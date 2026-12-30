@@ -30,8 +30,6 @@ export const GL_LAVA = /* glsl */ `
 `;
 /** Holes in it, at home: x, z and how wide. None are open while the width is nothing. */
 export const HOLES = { value: [new THREE.Vector3(), new THREE.Vector3()] };
-/** How far out the ragged edge of a hole is in a direction, as a share of its width. The shader below has the same. */
-export const rim = (a: number, x: number, z: number) => 0.9 + 0.06 * Math.sin(3 * a + x) + 0.045 * Math.sin(5 * a + z) + 0.028 * Math.sin(11 * a);
 /** Molten rivers. What the Dragon does to them is drawn over this, in surge.ts, out of the same lava. */
 export const lavaMaterial = () => {
   const m = new THREE.ShaderMaterial({
@@ -56,14 +54,7 @@ export const lavaMaterial = () => {
       ${GL_LAVA}
       uniform vec3 uHole[2];
       void main(){
-        for (int i = 0; i < 2; i++) {
-          vec2 q = vW - uHole[i].xy;
-          float r = length(q);
-          if (r < uHole[i].z * 1.05) {
-            float a = atan(q.y, q.x);
-            if (r < uHole[i].z * (.9 + .06 * sin(3. * a + uHole[i].x) + .045 * sin(5. * a + uHole[i].y) + .028 * sin(11. * a))) discard;
-          }
-        }
+        for (int i = 0; i < 2; i++) if (distance(vW, uHole[i].xy) < uHole[i].z) discard;
         gl_FragColor=vec4(lavaAt(vW,0.,fogColor.r), 1.);
       #include <fog_fragment>
       }

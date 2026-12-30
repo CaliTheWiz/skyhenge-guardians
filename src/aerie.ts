@@ -7,6 +7,8 @@ import { AIR, Carver, FLARE, GL_AIR } from './carver';
 import type { LightAt } from './carver';
 import { TAU, clamp, hash2, lerp, seeded, smooth } from './config';
 import { CRUST, GL_LAVA } from './lava';
+import { Ooze } from './ooze';
+import type { Lie } from './ooze';
 import { GL_NOISE, TIME } from './textures';
 import type { Making } from './making';
 
@@ -70,9 +72,11 @@ interface Look {
   readonly under?: number;
   readonly tilt?: number;
   readonly rise?: number;
+  /** How rough the weather has left it. */
+  readonly wild?: number;
 }
 /** One feather of the great hawk, from `at` along `way` in the plane of the wall, `out` metres off it. A ridge runs down it, in gold on the long ones. */
-function plume(b: Carver, at: THREE.Vector3, way: THREE.Vector3, long: number, wide: number, face: THREE.Vector3, { body, tip = body, from = 0.7, spine = false, under = 0.75, tilt = 0.16, rise = 0 }: Look) {
+export function plume(b: Carver, at: THREE.Vector3, way: THREE.Vector3, long: number, wide: number, face: THREE.Vector3, { body, tip = body, from = 0.7, spine = false, under = 0.75, tilt = 0.16, rise = 0, wild = 0 }: Look) {
   const d = way.clone().normalize(),
     side = V().crossVectors(d, face).normalize(),
     up = V().crossVectors(side, d).normalize(),
@@ -98,8 +102,8 @@ function plume(b: Carver, at: THREE.Vector3, way: THREE.Vector3, long: number, w
       open = (q: number) => 1 - under * smooth(0.5, 0, q);
     for (let j = 0; j < 4; j++) {
       const [o, o2] = [open(s), open(s2)];
-      b.tri(A[j], A[j + 1], B[j + 1], c, [{ open: o }, { open: o }, { open: o2 }]);
-      b.tri(A[j], B[j + 1], B[j], c, [{ open: o }, { open: o2 }, { open: o2 }]);
+      b.tri(A[j], A[j + 1], B[j + 1], c, [{ open: o, wild }, { open: o, wild }, { open: o2, wild }]);
+      b.tri(A[j], B[j + 1], B[j], c, [{ open: o, wild }, { open: o2, wild }, { open: o2, wild }]);
     }
   }
   if (!spine) return;
@@ -390,26 +394,6 @@ const FLOW = /* glsl */ `
   ${GL_LAVA}
   ${GL_AIR}
 `;
-/** Lava pouring over an edge. `aFlow` is where a point is in it: across and along, in metres. */
-export const pourMaterial = () =>
-  new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { uTime: TIME, uCrust: CRUST, ...AIR },
-    vertexShader: `attribute vec3 aFlow; varying vec2 vF; varying float vEdge; varying vec3 vP; void main(){ vF=aFlow.xy; vEdge=aFlow.z; vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: /* glsl */ `
-      ${FLOW}
-      void main(){
-        float t = uTime * 7.;
-        float rag = vn(vec2(vF.x * .55, vF.y * .11 - t * .11)) * .6 + vn(vec2(vF.x * 1.7 + 4., vF.y * .3 - t * .3)) * .4;
-        if (vEdge + rag * .55 < .42) discard;
-        vec3 c = lavaAt(vec2(vF.x * 1.5, vF.y * .42 - t * .42), .34, 0.) * 1.15;
-        c = mix(c, vec3(2.1, .85, .12), smoothstep(.62, .82, rag) * .65);
-        c *= mix(.5, 1., smoothstep(.42, .75, vEdge + rag * .55));
-        c *= mix(vec3(1.), vec3(.92, .6, .62), smoothstep(-165., -135., vP.y)); // by daylight it has the red of the canyon's
-        gl_FragColor = vec4(inAir(c, distance(cameraPosition, vP)), 1.);
-      }
-    `,
-  });
 /** Lava that lies in the rooms and tunnels: the same as the canyon's, in this place's own haze. */
 export const lakeMaterial = () =>
   new THREE.ShaderMaterial({
@@ -490,33 +474,21 @@ const POURS = [
   { a: Math.PI - 0.32, y: -272, w: 11 },
 ] as const;
 function pours() {
-  const pos: number[] = [],
-    flow: number[] = [],
-    idx: number[] = [];
-  for (const { a, y, w } of POURS) {
-    const N = 14,
-      M = 8,
-      from = pos.length / 3;
-    for (let i = 0; i <= N; i++)
-      for (let j = 0; j <= M; j++) {
-        const t = i / N,
-          h = lerp(y, ROOM.lava - 1, t),
-          s = (j / M - 0.5) * w * lerp(0.8, 1.25, t),
-          r = wallAt(h) + 5 - 2.4 * Math.sqrt(t) - 1.6 * smooth(0, 0.08, t) - 1.2 * (1 - (2 * (j / M) - 1) ** 2);
-        pos.push(ROOM.x + Math.cos(a) * r - Math.sin(a) * s, h, ROOM.z + Math.sin(a) * r + Math.cos(a) * s);
-        flow.push(s, y - h, Math.min(1, (1 - Math.abs(2 * (j / M) - 1)) * 2.2));
-      }
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < M; j++) {
-        const o = from + i * (M + 1) + j;
-        idx.push(o, o + 1, o + M + 2, o, o + M + 2, o + M + 1);
-      }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
-  g.setIndex(idx);
-  return g;
+  const o = new Ooze();
+  POURS.forEach(({ a, y, w }, k) => {
+    const line: Lie[] = [],
+      N = 24;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N,
+        out = Math.sqrt(Math.min(1, t / 0.1)),
+        h = lerp(y, ROOM.lava - 1, t),
+        r = wallAt(h) + 4.6 - 2.4 * Math.sqrt(t) - 1.4 * out,
+        b = a + (0.9 * Math.sin(h * 0.21 + k * 2)) / r;
+      line.push({ at: V(ROOM.x + Math.cos(b) * r, h, ROOM.z + Math.sin(b) * r), face: V(-Math.cos(b), 0.12, -Math.sin(b)).normalize(), half: (w / 2) * lerp(0.15, 1, out) * lerp(0.75, 1.1, t) * (0.9 + 0.2 * Math.sin(h * 0.33 + k)) * (1 + 0.6 * smooth(0.88, 1, t)), thick: lerp(0.4, 2.3, out) });
+    }
+    o.tongue(line, 40 + k, { open: true });
+  });
+  return o.build();
 }
 
 /** A band of runes round the wall, but for where the wings and the door are. */

@@ -4,18 +4,20 @@
    Arrow's skin flies free. burrow.ts has the shape of it, aerie.ts the room, carver.ts the stone. Nothing anywhere says that it is there.
    Nothing is loaded for it either: it is built a little at a time while a ship is at home, and lies in the same world as everything else. */
 import * as THREE from 'three';
-import { furnish, hallLight, lakeMaterial, pourMaterial } from './aerie';
+import { furnish, hallLight, lakeMaterial } from './aerie';
+import { brink } from './brink';
 import { BLOCK, ENDS, GRID, MOUTHS, ROOM, WALLS, WAYS_OF, blocks, lavaAt, noise, out, pillarAt, outOf, outOfRoom, skin, spotOf, wayOf } from './burrow';
 import type { Way } from './burrow';
 import { dress, glow, joined, lamps } from './grotto';
 import type { Lamp } from './grotto';
-import { AIR, BLAST, Carver, FLARE, LAMP, emberMaterial, geometryOf } from './carver';
+import { AIR, BLAST, FLARE, LAMP, emberMaterial, geometryOf } from './carver';
 import { CFG, TAU, clamp, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { Joining } from './joining';
 import type { Manner } from './joining';
 import { Works } from './making';
 import type { Making } from './making';
-import { HOLES, rim } from './lava';
+import { HOLES } from './lava';
+import { oozeMaterial } from './ooze';
 import { carved } from './runes';
 import { PAY } from './upgrades';
 import { Barrier } from './walls';
@@ -88,7 +90,10 @@ export class Warren {
   private done = false;
   private readonly rock = emberMaterial();
   private readonly lake = lakeMaterial();
-  private readonly pour = pourMaterial();
+  private readonly pour = oozeMaterial();
+  /** The same two by daylight, for what is seen of it from the canyon. */
+  private readonly curb = emberMaterial(true);
+  private readonly creep = oozeMaterial(true);
   /** What is drawn: in the tunnels, round the holes, and in the room. */
   private readonly parts: { readonly o: THREE.Object3D; readonly at: THREE.Vector3; readonly r: number; readonly of: 'way' | 'mouth' | 'room' }[] = [];
   private away: THREE.Object3D[] = [];
@@ -164,8 +169,10 @@ export class Warren {
       yield;
     }
     for (const m of MOUTHS) {
-      for (const o of this.brim(m)) put(o, 'mouth', V(m.x, CFG.lavaY, m.z), 24);
-      yield;
+      for (const o of brink(m, this.curb, this.creep)) {
+        if (o) put(o, 'mouth', V(m.x, CFG.lavaY, m.z), 32);
+        yield;
+      }
     }
     // slabs of the great room's own runes, hanging in the air where the dead ends close
     const slab = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x4a3a52 }),
@@ -257,59 +264,6 @@ export class Warren {
     g.computeBoundingSphere();
     return g;
   }
-  /** What there is to see of a hole from outside: broken black rock round it, and the canyon's lava running in over its edge. */
-  private brim(m: (typeof MOUTHS)[number]) {
-    // broken crust: plates of it that lean in over the edge, and smaller pieces between them
-    const b = new Carver((_x, y, _z, nx, ny, nz) => [0.30 + 0.16 * ny + 0.08 * nx, 0.13 + 0.09 * ny + 0.05 * nx, 0.14 + 0.1 * ny + 0.05 * nx, 0.85 * clamp(0.7 - ny + 0.25 * (nx + nz), 0, 1.3) * smooth(CFG.lavaY + 4, CFG.lavaY - 2, y)], 0),
-      rng = seeded(Math.round(m.x) & 255),
-      n = 34;
-    for (let i = 0; i < n; i++) {
-      const a = ((i + rng() * 0.7) / n) * TAU,
-        big = i % 3 === 0,
-        s = big ? 2.4 + rng() * 1.9 : 0.9 + rng() * 1.1,
-        r = m.r * rim(a, m.x, m.z) + (big ? 0.9 : -0.2) + rng() * 1.3;
-      if (noise(i * 0.31, m.x, 4) < 0.34) continue; // here the lava comes in
-      _m.compose(V(m.x + Math.cos(a) * r, CFG.lavaY + (big ? 0.1 : -0.5) + rng() * 0.5, m.z + Math.sin(a) * r), new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.5, -a, (big ? 0.3 : 0) + (rng() - 0.35) * 0.8, 'YXZ')), V(s * 1.05, s * (big ? 0.42 : 0.6), s * 1.25));
-      const g = new THREE.DodecahedronGeometry(1, 1),
-        p = g.attributes.position;
-      for (let q = 0; q < p.count; q++) {
-        const k = 1 + 0.95 * (noise(p.getX(q) * 1.5 + i * 7, p.getY(q) * 1.5, p.getZ(q) * 1.5) - 0.5);
-        p.setXYZ(q, p.getX(q) * k, p.getY(q) * k, p.getZ(q) * k);
-      }
-      b.solid(g, _m, 0x55434f, { wild: 1 }, 0.22);
-    }
-    const pos: number[] = [],
-      flow: number[] = [],
-      idx: number[] = [],
-      rows = [
-        [0.5, 0.03, 0.8],
-        [-0.1, -0.35, 0.66],
-        [-0.7, -1.8, 0.56],
-        [-1, -5, 0.46],
-        [-1.1, -11, 0.37],
-        [-1, -20, 0.28],
-      ],
-      N = 72;
-    rows.forEach(([out, y, e], i) => {
-      for (let j = 0; j <= N; j++) {
-        const a = (j / N) * TAU,
-          r = m.r * lerp(rim(a, m.x, m.z), 0.96, smooth(-1, -9, y)) + out;
-        pos.push(m.x + Math.cos(a) * r, CFG.lavaY + y, m.z + Math.sin(a) * r);
-        flow.push((j / N) * 62.8, i < 1 ? 3 : 4 - y, e);
-        if (i && j) {
-          const o = i * (N + 1) + j;
-          idx.push(o - N - 2, o - N - 1, o, o - N - 2, o, o - 1);
-        }
-      }
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    return [new THREE.Mesh(b.build(), this.rock), new THREE.Mesh(g, this.pour)];
-  }
-
   /* ---------------------------------------------------------------- the questions the world hands over */
   /** Whether a point is down here: under the canyon's lava, in one of the holes in it, or in the shaft before the vent has it. */
   has(x: number, y: number, z: number) {
@@ -496,7 +450,7 @@ export class Warren {
       p = skiff.pos;
     if (home !== this.on) {
       this.on = home;
-      if (home && this.done) MOUTHS.forEach((m, i) => HOLES.value[i].set(m.x, m.z, m.r));
+      if (home && this.done) MOUTHS.forEach((m, i) => HOLES.value[i].set(m.x, m.z, m.r + 1.4));
       if (!home) this.leave();
     }
     if (!home) return;
@@ -507,7 +461,7 @@ export class Warren {
       // built while nobody is near. Whoever comes down fast finds it done all the same
       this.done = close && m < 110 ? !!this.works.finish() : this.works.step(close ? 5 : 2);
       if (!this.done) return;
-      MOUTHS.forEach((m, i) => HOLES.value[i].set(m.x, m.z, m.r));
+      MOUTHS.forEach((m, i) => HOLES.value[i].set(m.x, m.z, m.r + 1.4));
     }
     this.look(p);
     const inside = this.has(p.x, p.y, p.z),

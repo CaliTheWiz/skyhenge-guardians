@@ -121,13 +121,21 @@ export const GL_AIR = /* glsl */ `
   uniform vec3 uHaze; uniform float uThick;
   vec3 inAir(vec3 c, float d){ return mix(uHaze, c, exp(-uThick * uThick * d * d)); }
 `;
-export const emberMaterial = () =>
+/** `canyon`: it is seen through the canyon's air, not the haze of the tunnels. */
+export const emberMaterial = (canyon = false) =>
   new THREE.ShaderMaterial({
-    uniforms: { uTime: TIME, uGrain: { value: grain('rock') }, uLamp: LAMP, uFlare: FLARE, uBlast: BLAST, ...AIR },
+    fog: canyon,
+    uniforms: { ...(canyon ? THREE.UniformsUtils.clone(THREE.UniformsLib.fog) : {}), uTime: TIME, uGrain: { value: grain('rock') }, uLamp: LAMP, uFlare: FLARE, uBlast: BLAST, ...AIR },
     vertexShader: /* glsl */ `
       attribute vec3 color, aKind; attribute vec4 aLit;
       varying vec3 vAt, vN, vCol, vKind; varying vec4 vLit;
-      void main(){ vAt = position; vN = normal; vCol = color; vKind = aKind; vLit = aLit; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }
+      #include <fog_pars_vertex>
+      void main(){
+        vAt = position; vN = normal; vCol = color; vKind = aKind; vLit = aLit;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime, uFlare; uniform vec3 uLamp; uniform vec4 uBlast;
@@ -135,6 +143,7 @@ export const emberMaterial = () =>
       ${GL_NOISE}
       ${GL_GRAIN}
       ${GL_AIR}
+      #include <fog_pars_fragment>
       void main(){
         vec3 n = normalize(vN), eye = cameraPosition - vAt, lean = vec3(0.);
         float far = length(eye), gold = vKind.x, wild = vKind.y, hall = vKind.z;
@@ -171,7 +180,7 @@ export const emberMaterial = () =>
         float crack = smoothstep(-.34, -.80, edge) * here;
         c += vec3(2.6, .62, .09) * crack * (.65 + .5 * vn(vec2(uTime * .4, dot(vAt, vec3(.07)))));
         c += vec3(.20, .035, .008) * smoothstep(-.02, -.6, edge) * here;
-        gl_FragColor = vec4(inAir(c, far), 1.);
+        ${canyon ? 'gl_FragColor = vec4(c, 1.);\n        #include <fog_fragment>' : 'gl_FragColor = vec4(inAir(c, far), 1.);'}
       }
     `,
   });

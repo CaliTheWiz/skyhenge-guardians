@@ -8,7 +8,9 @@ import { ENDS, WALLS, WAYS_OF, lavaAt, noise, out, spotOf, wayOf } from './burro
 import type { PlaceId, Way } from './burrow';
 import { Carver } from './carver';
 import type { LightAt } from './carver';
-import { CFG, TAU, clamp, hash2, lerp, seeded, smooth } from './config';
+import { CFG, TAU, hash2, lerp, seeded, smooth } from './config';
+import { Ooze } from './ooze';
+import type { Lie } from './ooze';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -238,37 +240,27 @@ export function* dress(all: readonly Lamp[], rock: THREE.Material, pour: THREE.M
     if (!b.size) yield null;
     else yield new THREE.Mesh(b.build(), rock);
   }
-  // lava that comes out of a crack high up and runs down the wall
-  for (const [id, deg, wide] of FALLS) {
+  // lava that comes out of a crack high up and sags down the wall
+  for (const [n, [id, deg, wide]] of FALLS.entries()) {
     const s = spotOf(id),
       a = (deg / 360) * TAU,
       ways = WAYS_OF.filter(w => w.from === id || w.to === id),
-      pos: number[] = [],
-      flow: number[] = [],
-      idx: number[] = [],
-      N = 14,
-      M = 8,
+      line: Lie[] = [],
+      N = 18,
       top = s.y + s.r * 0.62,
       low = s.y - s.r * 0.72;
-    for (let i = 0; i <= N; i++)
-      for (let j = 0; j <= M; j++) {
-        const h = lerp(top, low, i / N),
-          off = (j / M - 0.5) * wide * lerp(0.7, 1.3, i / N) + 0.8 * (noise(h * 0.2, deg, 3) - 0.5),
-          b = a + off / s.r,
-          d = V(Math.cos(b), 0, Math.sin(b)),
-          far = reach(V(s.x, h, s.z), d, ways, s.r * 1.3) - 0.2 - 0.9 * (1 - (2 * (j / M) - 1) ** 2) - 1.2 * (i / N) ** 2;
-        pos.push(s.x + d.x * far, h, s.z + d.z * far);
-        flow.push(off, top - h, Math.min(1, (1 - Math.abs(2 * (j / M) - 1)) * 2.2) * clamp((i / N) * 9, 0, 1));
-        if (i && j) {
-          const o = i * (M + 1) + j;
-          idx.push(o - M - 2, o - M - 1, o, o - M - 2, o, o - 1);
-        }
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 3));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    yield new THREE.Mesh(g, pour);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N,
+        h = lerp(top, low, t),
+        // it wells out of a crack no wider than it has to be, winds, and heaps up a little where it comes down
+        out = Math.sqrt(Math.min(1, t / 0.14)),
+        b = a + (3.4 * (noise(h * 0.13, deg, 3) - 0.5)) / s.r,
+        d = V(Math.cos(b), 0, Math.sin(b)),
+        far = reach(V(s.x, h, s.z), d, ways, s.r * 1.3) + 0.9 * (1 - out) - 0.1 - 0.7 * t ** 2;
+      line.push({ at: V(s.x + d.x * far, h, s.z + d.z * far), face: V(-d.x, 0.15, -d.z).normalize(), half: (wide / 2) * lerp(0.15, 1, out) * lerp(0.8, 1.15, t) * (0.7 + 0.6 * noise(h * 0.33, deg, 8)) * (1 + 0.7 * smooth(0.84, 1, t)), thick: lerp(0.3, 1.6, out) });
+    }
+    const o = new Ooze();
+    o.tongue(line, 20 + n, { open: true });
+    yield new THREE.Mesh(o.build(), pour);
   }
 }
