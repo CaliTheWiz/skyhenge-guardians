@@ -77,7 +77,7 @@ export default async ({ browser, url }) => {
       await page.evaluate(() => (game.toTitle(), game.goHome()));
       await run(page, 0.1);
       check(await page.evaluate(() => (d => d.sheet.open && !d.seal.bonds.crystals.visible && d.seal.k === 1)(game.home.doors.find(q => q.id === 'sandhenge'))), 'the next time home it is simply open');
-      check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'skyhenge,sandhenge'), 'and only that portal opens beside the first');
+      check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'sandhenge'), 'and no other portal opens with it');
       const locked = await page.evaluate(() => ((game.home.aimed = game.home.stands.find(s => s.ship === 'dragonfly')), game.home.aimed.won));
       check(!locked, 'the Spark is still to be won there');
       await page.evaluate(() => game.fetch('sandhenge'));

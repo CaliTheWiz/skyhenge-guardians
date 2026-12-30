@@ -8,6 +8,7 @@ import { desertMaterial } from './desert';
 import { GL_PART, PATH } from './furrows';
 import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
 import { GILDED, patinaMaterial } from './patina';
+import { sunring, shine } from './sunring';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
@@ -1133,33 +1134,16 @@ export class Strata {
     const m = new THREE.Mesh(carveGeometry(b.build(), 0.4), this.stone);
     m.castShadow = m.receiveShadow = true;
     this.add(m, GATE);
-    const light = (top: number, power: string) =>
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          uniforms: { uTime: TIME },
-          vertexShader: 'varying vec2 vU; varying float vR; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
-          fragmentShader: `varying vec2 vU; varying float vR; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 9., vU.y * ${top.toFixed(1)} - uTime * .9)); gl_FragColor = vec4(vec3(2.2, 1.45, .55) * ${power} * (.55 + .7 * n), 1.); }`,
-        }),
-      c = { ...this.g.at(GATE) },
-      beam = new THREE.Mesh(new THREE.CylinderGeometry(13, 9, 460, 24, 1, true), light(14, 'vR * vR * .5 * (1. - vU.y)')),
-      veil = new THREE.Mesh(new THREE.CircleGeometry(R - 3, 48), light(3, '.13'));
+    const c = { ...this.g.at(GATE) },
+      beam = new THREE.Mesh(new THREE.CylinderGeometry(13, 9, 460, 24, 1, true), shine(14, 'vR * vR * .5 * (1. - vU.y)')),
+      veil = new THREE.Mesh(new THREE.CircleGeometry(R - 3, 48), shine(3, '.13'));
     beam.position.set(c.x, 280, c.z);
     veil.position.set(c.x, c.y + up, c.z);
     veil.rotation.y = c.yaw;
     this.add(beam, GATE - 700, GATE);
     this.add(veil, GATE);
     // the ring that starts it stands on the line, under a light that can be seen from where you arrive
-    const ring = carving(78),
-      q = (this.spot = new THREE.Group());
-    ring.round = 0;
-    for (let i = 0; i < 16; i++) ring.add(box(3, 4.1, 3.4), M(Math.cos((i / 16) * TAU) * 12, Math.sin((i / 16) * TAU) * 12, 0, 0, 0, (i / 16) * TAU), i % 2 ? 0xcfae7c : 0xffffff, { gold: i % 2 ? 0 : 1, rough: 0.15 });
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4')),
-      ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
-    ray.position.y = 160;
-    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), this.stone), lens, ray);
+    const q = (this.spot = sunring(this.stone, 78, [0xffffff, 0xcfae7c], 0.25, [0.4, 0.85]));
     q.scale.setScalar(0.86);
     q.rotation.y = this.g.at(START).yaw;
     this.g.root.add(q);

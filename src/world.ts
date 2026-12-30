@@ -1393,7 +1393,7 @@ export class WorldBuilder {
   calm(on: boolean) {
     if (on === HUSH.on) return;
     HUSH.on = on;
-    for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
+    for (const r of this.rings) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
     this.part(this.open);
@@ -1424,7 +1424,7 @@ export class WorldBuilder {
       };
     };
     return [
-      ...this.rings.filter(r => !r.gate).map(r => fade(r, r.R, [r.stone, r.glow, r.disc])),
+      ...this.rings.map(r => fade(r, r.R, [r.stone, r.glow, r.disc])),
       ...this.gates.map(g => fade(g, 8.6, [g.ring, g.rot])),
       ...(this.airways?.drop() ?? []),
     ];

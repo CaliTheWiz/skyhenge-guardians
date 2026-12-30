@@ -140,8 +140,10 @@ const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whos
   _nose = new THREE.Vector3();
 /** Milliseconds of building in each picture of the passage. The rest of the picture's time is for drawing it. */
 const SLICE = 8;
+/** The light of the gold ring at home, out of which Skyhenge begins again. */
+const GILT = [1, 0.86, 0.6] as const;
 /** The light at the far end of the passage to each world, which that world then comes out of. */
-const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sky: [0.98, 0.8, 0.68], sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
+const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1888,7 +1890,7 @@ export class GameManager {
     if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
     this.start(true);
   }
-  /** A kept run in this very ship, which the portal at home then goes on with. */
+  /** A kept run in this very ship, which the gold ring at home then goes on with. */
   private get waiting() {
     return savedRun()?.ship === this.ship;
   }
@@ -1896,10 +1898,18 @@ export class GameManager {
   get free() {
     return this.stage === 'home' || (!!this.land && !this.land.timed);
   }
-  /** Starts a level from its portal, or goes on with the run that was left there. */
-  private enter(level: LevelId) {
-    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
-    else this.go(level);
+  /** From home into Skyhenge again, or on with the run that was left there. Nothing has to be loaded and it is the same place, so there is no passage on the way: the light of
+      the ring fills the picture, and when it clears the sun is gone and you are over the lava, still flying. */
+  private encore() {
+    this.going = null;
+    this.waiting ? this.pickUp() : this.start();
+    if (this.stage === 'home') return; // it could not be started
+    const s = this.skiff;
+    this.dazzle(...GILT);
+    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7);
+    this.rig.punch(8);
+    this.audio.surge(5);
+    this.audio.arrive();
   }
   /** Over from the beginning. */
   private again(byKey = false) {
@@ -2324,7 +2334,6 @@ export class GameManager {
   }
   /** Whether what lies ahead can be flown into. Does a little of what is left, so that the picture goes on moving. */
   private prepared(id: LevelId) {
-    if (id === 'skyhenge') return true;
     if (!this.makers[id] || !this.build(id, SLICE)) return false;
     return (this.drawing ??= new Works(this.readying.fresh(this.composer.renderTarget2))).step(SLICE);
   }
@@ -2378,7 +2387,7 @@ export class GameManager {
   private emerge(id: LevelId) {
     const pale = PALE[this.home.vista(id)];
     this.leavePassage();
-    this.enter(id);
+    this.go(id);
     if (this.stage === 'home') return; // it could not be started
     const s = this.skiff;
     this.dazzle(...pale);
@@ -2463,6 +2472,7 @@ export class GameManager {
     if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
     if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
+    if (this.fsm.inControl && this.home.encore.met(s.pos)) this.going = 'skyhenge';
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
@@ -2478,8 +2488,8 @@ export class GameManager {
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
       return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
-    if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : 'start'}`;
-    if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
+    if ('again' in s) return `Skyhenge: fly into the gold ring to ${this.waiting ? 'go on with your run' : 'play it again'}`;
+    if (s.open) return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
@@ -2713,7 +2723,7 @@ export class GameManager {
     getEl('again1').hidden = here;
     getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()}`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()}`.trim() : here ? `${why} Fly into the gold ring to ${this.waiting ? 'go on with your run' : 'play Skyhenge again'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -6042,7 +6052,7 @@ export class GameManager {
       if (this.heavy > 1.9) this.heavy = -1;
     }
     if (sdt > 0) this.simulate(sdt);
-    if (this.going) return this.depart(this.going);
+    if (this.going) return this.going === 'skyhenge' ? this.encore() : this.depart(this.going);
     if (this.drillT) {
       this.drillT += sdt;
       getEl('dark').style.opacity = String(smooth(DRILL_END - 0.8, DRILL_END, this.drillT));

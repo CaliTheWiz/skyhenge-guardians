@@ -21,10 +21,10 @@ clears them.
 ## Win ships, and a home
 
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: no clock and nothing that hurts, gongs to practise on, places for
-your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
+your ships, and a great ring to each world. A gold ring by where you come in plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
 finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
 level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
-plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
+plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and the gold ring takes you back to
 that run. A save from before this keeps every ship and skin.
 
 One ship is not won on the way through the worlds. Something at home knows where it is.
@@ -150,6 +150,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/exodus.ts` | The Void Titan's end: how it shatters and flees into the sealed portals |
 | `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
+| `src/sunring.ts` | The gold ring that a world is begun again from, at home and in the desert |
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
