@@ -412,7 +412,11 @@ const beams = (m: THREE.ShaderMaterial) =>
     `,
     fragmentShader: /* glsl */ `
       varying vec3 vR; varying float vK;
-      void main(){ float s = 1. - abs(vR.y); gl_FragColor = vec4(mix(vec3(1.5, .72, .22), vec3(1., .24, .04), vR.z) * vK * s * s * pow(1. - vR.z, 1.7) * .3, 1.); }
+      void main(){
+        // along the rim of a sheet seen edge on, both can come in far outside
+        float s = max(0., 1. - abs(vR.y)), far = clamp(vR.z, 0., 1.);
+        gl_FragColor = vec4(mix(vec3(1.5, .72, .22), vec3(1., .24, .04), far) * vK * s * s * pow(1. - far, 1.7) * .3, 1.);
+      }
     `,
   });
 

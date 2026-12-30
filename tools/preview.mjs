@@ -211,7 +211,7 @@ const after = () => {
         k.vel.set(0, 0, 0);
         S.was = S.gorge.near(p.x, p.z).s;
         S.gorge.jump(S.was);
-        k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(p.x - to.x, p.z - to.z) + 0.25;
+        k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(p.x - to.x, p.z - to.z);
         g.rig.pitch = g.inp.pitch = 0;
         g.rig.snap = true;
       }

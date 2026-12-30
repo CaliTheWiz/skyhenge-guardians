@@ -134,7 +134,7 @@ const pane = (page: THREE.Texture, uLit: { value: number }, uShown: { value: num
       vec4 page(vec2 uv, float by){ return texture(uPage, vec3(uv, ${VISTAS.indexOf('wood')}.), by); }
       void main(){
         vec3 n = normalize(vN), v = normalize(vV);
-        float skew = 1. - abs(dot(n, v)), t = uTime;
+        float skew = clamp(1. - abs(dot(n, v)), 0., 1.), t = uTime;
         // the parts it cracked into again each show it a very little aside
         vec2 look = .5 + vQ * ${(TAKES / 2).toFixed(3)} + (vS.xy - .5) * .02 * (1. - vC), far = -clamp(vTurn, -1.5, 1.5) * .05;
         look += far * (1. - page(look, 3.).a);
@@ -148,14 +148,14 @@ const pane = (page: THREE.Texture, uLit: { value: number }, uShown: { value: num
         c = max(mix(vec3(lum), c, 1.2), 0.) * (1.0 * pow(lum + .004, .92) / (lum + .05)) / (1. + .5 * max(lum - .5, 0.)) + vec3(.02, .008, .03);
         c = mix(vec3(.30, .13, .34), c, uShown);
         if (vC < .5) {
-          vec2 w = fwidth(vL), on = 1. - smoothstep(w * .5, w * 2., vL);
+          vec2 w = fwidth(vL) + 1e-5, on = 1. - smoothstep(w * .5, w * 2., vL);
           float crack = max(on.x, on.y), by = exp(-min(vL.x, vL.y) * 14.);
           c *= 1. - .3 * by;
           c += hue * hue * (.8 * crack + .05 * by) + .3 * pow(skew, 5.) * hue;
           // a gleam goes over it now and then, as over any glass that turns
           float gleam = exp(-pow((dot(vQ, vec2(.8, .6)) + 2.6 - 5.2 * fract(t * .13)) * 7., 2.));
           c += vec3(.55, .6, .7) * gleam * .3;
-        } else c = c * .5 + hue * hue * (.12 + .9 * pow(vL.x, 5.) + .3 * pow(skew, 2.)); // light comes apart in the cut round it
+        } else c = c * .5 + hue * hue * (.12 + .9 * pow(clamp(vL.x, 0., 1.), 5.) + .3 * pow(skew, 2.)); // light comes apart in the cut round it
         gl_FragColor = vec4(c * uLit, 1.);
       }`,
   });
@@ -359,9 +359,10 @@ const beams = (uLit: { value: number }) =>
     fragmentShader: /* glsl */ `
       varying vec3 vA; varying float vD; uniform float uTime, uLit;
       void main(){
-        float k = pow(1. - vA.x, 1.7) * smoothstep(0., .05, vA.x) * smoothstep(1., .5, abs(vA.y)) * (.5 + .5 * sin(uTime * .5 + vA.z * 40.)) * smoothstep(3., 14., vD);
+        float far = clamp(vA.x, 0., 1.); // along the rim of a sheet seen edge on it can come in far outside
+        float k = pow(1. - far, 1.7) * smoothstep(0., .05, far) * smoothstep(1., .5, abs(vA.y)) * (.5 + .5 * sin(uTime * .5 + vA.z * 40.)) * smoothstep(3., 14., vD);
         // it comes apart across its width
-        vec3 c = .5 + .5 * cos(vA.y * 2.3 + vec3(-1.9, 0., 1.9));
+        vec3 c = .5 + .5 * cos(clamp(vA.y, -1., 1.) * 2.3 + vec3(-1.9, 0., 1.9));
         gl_FragColor = vec4(c * c * k * .34 * uLit, 1.);
       }`,
   });

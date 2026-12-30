@@ -21,6 +21,9 @@ export const SANE = /* glsl */ `
     return any(equal(e, uvec3(0x7f800000u))) ? vec3(0.) : clamp(c, 0., 64.);
   }
 `;
+/* A power of anything below zero is no number at all, and one such point turns up as black: a phone draws it so, a computer mostly
+   does not. Rims are where it happens, since a value can run past its ends there. Every shader has its powers taken of the size alone. */
+THREE.ShaderChunk.colorspace_pars_fragment += '\n#define pow(a, b) pow(abs(a), b)\n';
 const QUAD_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
 /** Shafts of light around the sun. Whatever stands toward the sun shows the lens its dark side, so "as bright as open sky"
@@ -115,6 +118,19 @@ const SHAFTS = /* glsl */ `
   uniform float uShafts;
   vec3 shafts(vec2 at){ return uShafts > 0. ? texture2D(tShafts, at).rgb * uShafts : vec3(0.); }
 `;
+const MENDED = /* glsl */ `
+  bool broken(vec3 c){ return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))); }
+  vec3 mended(ivec2 at){
+    vec3 c = texelFetch(tDiffuse, at, 0).rgb;
+    if (!broken(c)) return c;
+    vec3 sum = vec3(0.); float n = 0.;
+    for (int i = 0; i < 9; i++) {
+      vec3 b = texelFetch(tDiffuse, clamp(at + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), textureSize(tDiffuse, 0) - 1), 0).rgb;
+      if (!broken(b)) { sum += sane(b); n++; }
+    }
+    return sum / max(n, 1.);
+  }
+`;
 const ACROSS = new THREE.Vector2(1, 0),
   DOWN = new THREE.Vector2(0, 1);
 /** Three.js's own glow, except that it stops short of blending itself over the picture. */
@@ -161,14 +177,19 @@ export class Glow extends UnrealBloomPass {
     super.dispose();
   }
 }
-/** Three.js's own last step, tone mapping, with the glow and the shafts added in just before it. */
+/** Three.js's own last step, tone mapping, with the glow and the shafts added in just before it. A point that is no number, which would
+    show as black, takes the look of those next to it: such faults come as threads a point wide. */
 export class Finish extends OutputPass {
   constructor(shafts: SunShafts, glow: Glow) {
     super();
     const m = this.material;
     Object.assign(m.uniforms, shafts.out, { tGlow: { value: glow.texture } });
-    m.fragmentShader = m.fragmentShader
-      .replace('void main() {', `uniform sampler2D tGlow;\n${SHAFTS}\nvoid main() {`)
-      .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv );\n gl_FragColor.rgb += texture2D( tGlow, vUv ).rgb + shafts( vUv );');
+    m.glslVersion = THREE.GLSL3; // to look at the bits of a number
+    m.vertexShader = '#define attribute in\n#define varying out\n' + m.vertexShader;
+    m.fragmentShader =
+      'precision highp float;\n#define varying in\n#define texture2D texture\n#define gl_FragColor shown\nout highp vec4 shown;\n' +
+      m.fragmentShader
+        .replace('void main() {', `uniform sampler2D tGlow;\n${SANE + SHAFTS + MENDED}\nvoid main() {`)
+        .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = vec4( mended( ivec2( gl_FragCoord.xy ) ) + texture2D( tGlow, vUv ).rgb + shafts( vUv ), 1. );');
   }
 }

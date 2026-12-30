@@ -295,7 +295,7 @@ export class Raiders {
           blending: THREE.AdditiveBlending,
           uniforms: { uTime: TIME, uC: { value: new THREE.Color(...hues[i]) }, uK: { value: 1 } },
           vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-          fragmentShader: `varying vec2 vU; uniform float uTime, uK; uniform vec3 uC; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 8., vU.y * 4. + uTime * 13.)); gl_FragColor = vec4(uC * pow(1. - vU.y, 1.4) * (.5 + n) * uK * .55, 1.); }`,
+          fragmentShader: `varying vec2 vU; uniform float uTime, uK; uniform vec3 uC; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 8., vU.y * 4. + uTime * 13.)); gl_FragColor = vec4(uC * pow(clamp(1. - vU.y, 0., 1.), 1.4) * (.5 + n) * uK * .55, 1.); }`,
         }),
       );
     (glow.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink);

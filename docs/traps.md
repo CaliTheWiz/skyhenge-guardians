@@ -38,7 +38,10 @@
   that spread light read the picture through `sane` (`src/post.ts`). A new pass that blurs or gathers light needs it too.
   - **Values run past their ends along a facet's rim.** Edges are smoothed by drawing partly outside the triangle, so a value
     that is 0 to 1 at the corners can arrive far outside that range when the facet is nearly edge on. Clamp it before raising
-    it to a power: the engine flames flashed for want of it.
+    it to a power: the engine flames flashed for want of it, and thin sheets of light left black threads on an iPhone, round
+    the lava tunnels' walls and round a piece of the mirror. A computer hides this, since it mostly makes 0 of such a power.
+    Two nets catch what is missed (`src/post.ts`): every power in a shader is taken of the size of a number, without its
+    sign, and a point that is no number at all is filled in from its neighbours before it is shown.
 - **One bad corner in a shape can black out the menu.** The last ring of the star dragon's tail sat a hair past the tip, where
   its thickness was a power of a number below zero, which is no number at all. The skin drew almost as it should, but the menu
   measures a ship before it lets it turn, so the camera was sent nowhere and only the buttons were left. Keep what goes

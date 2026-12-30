@@ -238,7 +238,7 @@ export class Ripple {
           c = c * (1. - f.a) + f.rgb;
           c *= 1. + (vS.x - .5) * .14 * show;
           // light comes apart along the cuts: a trace of it always, and more where a piece stands edge on or the wave is just going by
-          float skew = 1. - abs(dot(vN, normalize(vW - cameraPosition))), turn = vS.x * 6.28 + dot(vW, vec3(.3, .25, .3)) + uTime * .3;
+          float skew = clamp(1. - abs(dot(vN, normalize(vW - cameraPosition))), 0., 1.), turn = vS.x * 6.28 + dot(vW, vec3(.3, .25, .3)) + uTime * .3;
           vec3 hue = .5 + .5 * cos(turn + vec3(0., 2.1, 4.2));
           // no cut is bright all the way along, and none brighter than the air it is in, or they would look drawn on
           float some = smoothstep(-.2, .9, sin(dot(vW - vC, vec3(1.3, .9, 1.1)) + vS.y * 20. + uTime * .5));

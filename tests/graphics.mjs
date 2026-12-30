@@ -110,6 +110,22 @@ export default async ({ browser, url }) => {
     }, view);
     check(r.off <= r.of * 0.0005, `${name}: nothing missing with ${Math.round(100 - (r.few / r.many) * 100)}% of the triangles skipped (${r.off} of ${r.of} points differ)`);
   }
+  // a point that is no number at all, which a phone shows as black, takes the look of those beside it. Here every eighth row of the picture is made of them
+  const rows = await page.evaluate(() => {
+    const { composer, renderer } = game,
+      to = composer.renderTarget1,
+      w = Math.floor(to.width),
+      h = Math.floor(to.height),
+      data = new Uint16Array(w * h * 4).map((_, i) => (i % 4 === 3 ? 0x3c00 : Math.floor(i / 4 / w) % 8 === 4 ? 0x7e00 : 0x3800)),
+      texture = Object.assign(composer.renderTarget2.texture.clone(), { image: { data, width: w, height: h }, isDataTexture: true, isRenderTargetTexture: false });
+    texture.needsUpdate = true;
+    composer.passes.find(p => p.material?.fragmentShader.includes('tGlow')).render(renderer, to, { texture });
+    const out = new Uint16Array(4 * h);
+    renderer.readRenderTargetPixels(to, w >> 1, 0, 1, h, out);
+    renderer.setRenderTarget(null);
+    return { bad: out[4 * 12], good: out[4 * 14] };
+  });
+  check(rows.good > 0x3000 && Math.abs(rows.bad - rows.good) < 0x100, `a point that came out as no number at all is filled in from those beside it ${JSON.stringify(rows)}`);
   check(!errors.length, 'no errors ' + errors.join(' | '));
   await context.close();
 };
