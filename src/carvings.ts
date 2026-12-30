@@ -90,8 +90,9 @@ export const FORGE = {
 export const ENCORE = { front: ['ONCE', 'MORE', 'WITH', 'LOVE'], back: ['EVEN', 'LONG', 'DARK', 'ENDS'] } as const;
 /** The columns the stone fliers sleep on, read to the right round them. */
 export const FLOCK = ['WE', 'DREAM', 'TOO'] as const;
-/** The ships' island: the sun in its floor (9 round), the wall behind the ships, the six piers from in front and from behind, and the two great wings. */
-export const FLEET = { floor: 'FLY HOME ', wall: ['SWIFT', 'WINGS', 'REST', 'HERE', 'UNTIL', 'DAWN'], piers: ['WINGED', 'FRIEND'], wings: [['ALL', 'FLY'], ['ONE', 'SKY']] } as const;
+/** The ships' island: the sun in its floor (9 round), the wall behind the ships, the six piers from in front and from behind, and the old
+    stones at the back, read across from the single one on the left: go far, the wind will bring you home. */
+export const FLEET = { floor: 'FLY HOME ', wall: ['SWIFT', 'WINGS', 'REST', 'HERE', 'UNTIL', 'DAWN'], piers: ['WINGED', 'FRIEND'], gates: [['FAR', 'THE'], ['WIND', 'WILL'], ['BRING', 'YOU']], lone: ['GO', 'HOME'] } as const;
 /** The five tablets round a bomb charge, three runes each. */
 export const CHARGE = ['SEE', 'THE', 'SUN', 'AND', 'FLY'] as const;
 /** The Void Titan's wheel: five to each quarter. */

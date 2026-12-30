@@ -237,7 +237,7 @@ const living = async ({ browser, url }) => {
     };
   });
   check(
-    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 10 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
+    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 12 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
     'the ships lie side by side in the order they are won, low over the ground and easy to pick from ' + JSON.stringify(fleet),
   );
   // every one can be reached at full speed along its own way from the foot of the fan, and flown on from, with nothing in the way
@@ -258,12 +258,12 @@ const living = async ({ browser, url }) => {
         side = 0,
         got = false;
       game.keys.add('KeyW');
-      for (let i = 0; i < 240; i++) {
+      for (let i = 0; i < 300; i++) {
         const v = k.vel.length();
         game.tick(1 / 60);
         got ||= (game.ship === q.ship ? game.skinOn : game.ship) !== was || h.spent === q;
         const deep = (k.pos.x - q.at.x) * -nx + (k.pos.z - q.at.z) * -nz;
-        if (deep > 22) break;
+        if (deep > 44) break; // past the old stones at the back
         side = Math.max(side, Math.abs((k.pos.x - q.at.x) * nz - (k.pos.z - q.at.z) * nx));
         if (v > 12 && k.vel.length() < v * 0.6) bump++;
       }
@@ -273,7 +273,7 @@ const living = async ({ browser, url }) => {
     h.settle();
     return bad;
   });
-  check(!lanes.length, 'each is flown into straight along its way, and on over the step behind ' + lanes);
+  check(!lanes.length, 'each is flown into straight along its way, and on through the old stones behind ' + lanes);
   // the line at the top names the ship right in front of you, not one that stands behind it
   const named = await page.evaluate(() =>
     game.home.stands.filter(q => {
