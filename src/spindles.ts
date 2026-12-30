@@ -160,7 +160,11 @@ export class Spindles {
       p.addScaledVector(s.vel, dt * k).lerp(to, 1 - Math.exp(-(0.5 + 3.2 * k) * dt));
       const ready = p.distanceTo(to) < 26 && q.t > (q.mood === 'come' ? 1.6 : turn);
       if (on && ready && q.mate && q.first && !busy && q.mate.wait <= 0) {
-        q.turn = q.mate.turn = rand(TAU);
+        // laid along the turn the ship is in, if it is in one: a thread across that would miss whoever goes round and round
+        _b.copy(s.vel).normalize().sub(this.way);
+        const u = _b.dot(this.x),
+          w = _b.dot(this.y);
+        q.turn = q.mate.turn = Math.hypot(u, w) > 0.03 ? Math.atan2(w, u) + rand(-0.4, 0.4) : rand(TAU);
         this.mood(q, 'draw');
         this.audio.drawThread(draw, p.x, p.z);
       } else if (on && ready && !q.mate && !alone && Math.random() < dt * 1.6) {
@@ -172,16 +176,18 @@ export class Spindles {
       p.addScaledVector(s.vel, dt).lerp(_a, 1 - Math.exp(-6 * dt));
       hum = 1;
       if (q.t > draw && (q.first || !q.mate)) {
+        // from the middle of the thread at the ship, which may have been turning all this while
+        _b.copy(s.pos).sub(q.mate ? _x.addVectors(p, q.mate.mark.pos).multiplyScalar(0.5) : p).normalize();
         for (const o of [q, q.mate]) if (o) {
-          o.drift.copy(s.vel);
-          o.way.copy(this.way).negate();
+          o.way.copy(_b);
+          this.along(o, s.vel, o.drift);
         }
         this.mood(q, 'sweep');
         this.audio.scythe(p.x, p.z);
       }
     } else if (q.mood === 'sweep') {
       // straight back past the ship, which has got this far to be over it or under it
-      q.drift.lerp(s.vel, 1 - Math.exp(-0.9 * dt));
+      q.drift.lerp(this.along(q, s.vel, _a), 1 - Math.exp(-2.4 * dt));
       p.addScaledVector(q.drift, dt).addScaledVector(q.way, (55 + 105 * smooth(0, 0.5, q.t)) * dt);
       hum = 1;
       if (q.t > sweep) this.mood(q, 'turn');
@@ -210,13 +216,20 @@ export class Spindles {
     q.mark.vel.subVectors(p, was).divideScalar(dt);
     this.show(q, dt, hum);
   }
+  /** What a sweep takes along of the way a ship goes: all of it in the plane the thread cuts, and little of it out of that, which is the way to dodge. */
+  private along(q: Spindle, vel: THREE.Vector3, to: THREE.Vector3) {
+    to.copy(vel);
+    if (!q.mate) return to;
+    _x.subVectors(q.mate.mark.pos, q.mark.pos).cross(q.way).normalize();
+    return to.addScaledVector(_x, -0.65 * to.dot(_x));
+  }
   /** The thread between two of them, across the ship. */
   private cut(q: Spindle, o: Spindle, s: PlayerSkiff) {
     const a = q.mark.pos,
       ab = _a.subVectors(o.mark.pos, a),
       k = clamp(_b.subVectors(s.pos, a).dot(ab) / ab.lengthSq(), 0, 1),
       off = _b.subVectors(s.pos, _c.copy(a).addScaledVector(ab, k));
-    if (off.lengthSq() < 4.2 ** 2) this.onHurt(off.addScaledVector(q.way, 3).normalize(), SPINDLE.thread);
+    if (off.lengthSq() < 4.6 ** 2) this.onHurt(off.addScaledVector(q.way, 3).normalize(), SPINDLE.thread);
   }
   private show(q: Spindle, dt: number, hum: number) {
     const { staff, whorl, core, mark } = q,

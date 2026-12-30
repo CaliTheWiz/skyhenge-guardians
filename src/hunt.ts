@@ -34,7 +34,7 @@ const HP = 14,
   /** Seconds without a crystal broken after which the ones that are left begin to flare, and how long it takes them. */
   LOST = [50, 40] as const;
 /** Where on its body the rings stand that mend a ship, told as its crystals are: between those, down its back and along both sides. */
-const RINGS = [[12, 0.5], [6, 0.2], [6, 0.8], [-3, 0.5], [-14, 0.24], [-14, 0.76], [-26, 0.31], [-26, 0.69]].map(([z, a]) => on(z * SCALE, a * Math.PI, 21));
+const RINGS = [[12, 0.5, 21], [6, 0.2, 31], [6, 0.8, 31], [-3, 0.5, 22], [-14, 0.24, 37], [-14, 0.76, 37], [-26, 0.31, 32], [-26, 0.69, 32]].map(([z, a, off]) => on(z * SCALE, a * Math.PI, off));
 type Kind = 'song' | 'wave';
 interface Wall {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;

@@ -69,7 +69,7 @@ export default async ({ browser, url }) => {
     return out;
   });
   check(r.length === 3 && r.every(g => g.shut && g.open), 'each gate throws a ship back until its crystals are gone, and lets it through after that ' + say(r));
-  check(r.every(g => g.guards >= 2), 'something guards each of them');
+  check(r.every(g => g.guards >= 2), 'something guards each of them ' + r.map(g => g.guards).join());
   check(r.map(g => g.kept?.length).join() === '2,4,7', 'every gate that opens is kept');
 
   r = await page.evaluate(() => {
@@ -162,15 +162,19 @@ export default async ({ browser, url }) => {
     const sweep = dodge => {
       room(1, v(-120, -200, 300), v(0.1, 0, -1));
       belly.chamber.nextRing = 99;
+      // round and round, half way out
+      const round = () => {
+        const to = S.pos.clone().sub(heart);
+        return to.clone().cross(v(0, 1, 0)).setLength(80).addScaledVector(to, (260 - to.length()) / 160);
+      };
+      pass(3, () => (S.vel.copy(round()), false));
       belly.spindles.send([S.pos.clone().add(v(40, 30, -140)), S.pos.clone().add(v(-40, 30, -140))]);
       const a = belly.spindles.list[0];
       let swept = false;
       const secs = pass(9, () => {
         S.safe = 0;
         const o = a.mate,
-          to = S.pos.clone().sub(heart);
-        // round and round, half way out
-        const go = to.clone().cross(v(0, 1, 0)).setLength(80).addScaledVector(to, (260 - to.length()) / 160);
+          go = round();
         if (dodge && o && (a.mood === 'draw' || a.mood === 'sweep')) {
           const along = o.mark.pos.clone().sub(a.mark.pos).normalize(),
             off = go.clone().normalize().cross(along).normalize();

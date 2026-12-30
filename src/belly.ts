@@ -418,7 +418,7 @@ export class Belly {
       a = spots[i];
     this.s = s;
     NESTS.forEach((n, k) => {
-      if (s < n.s - 215 || s > n.s + 100 || this.woken & (1 << k)) return;
+      if (s < n.s - 215 || s > n.s + 150 || this.woken & (1 << k)) return;
       this.woken |= 1 << k;
       this.spindles.send(
         Array.from({ length: n.spindles }, (_, j) => {
