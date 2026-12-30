@@ -57,7 +57,7 @@ export default async ({ browser, url }) => {
   const race = await page.evaluate(() => [game.progress.raced(101.234), game.progress.raced(140), game.progress.raced(95.5)].join());
   check(race === 'false,false,true', 'only a faster race is a better one ' + race);
   await page.evaluate(() => {
-    for (let i = 0; i < 5; i++) game.progress.openWell(i);
+    for (let i = 0; i < 4; i++) game.progress.openWell(i); // the fifth would win a skin, and that does show (see wells)
     for (const id of ['crater', 'sleeper', 'racer']) game.progress.find(id);
   });
   await reopen(page);

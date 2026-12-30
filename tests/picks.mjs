@@ -23,7 +23,7 @@ export const TESTS = {
   race: { s: 45, of: 'sand raiders gust gale gorge hoops squall wastes secrets' },
   sand: { s: 220, of: 'sand gorge raiders hoops gust gale squall secrets wastes flora strata desert furrows hold sting lands' },
   scorpion: { s: 65, of: 'scorpion wayout sting hold rubble sand gorge squall scorpionday' },
-  wells: { s: 45, of: 'wells oasis pools desert critters furrows flora strata sand gorge scorpionday' },
+  wells: { s: 130, of: 'wells wisp progress skins oasis pools desert critters furrows flora strata sand gorge scorpionday' },
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
   passage: { s: 170, sharp: true, of: 'passage making readying lands sand strata wastes vistas portals' },
   flight: { s: 150, of: 'entities helm upgrades' },

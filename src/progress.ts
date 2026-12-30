@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / progress.ts
    What a save has won: the levels beaten in it, the ships and the home that come with them, and what else has been found. */
-import { CHASSIS_IDS } from './config';
+import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
 import { SLOTS, canSave, keepName, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
 import type { ChassisId, FindId, LevelId, SaveSlot } from './types';
 
@@ -17,6 +17,14 @@ export const LEVELS: readonly { id: LevelId; wins: ChassisId | null; aside?: tru
 export const WAY = LEVELS.filter(l => !l.aside);
 /** The level to beat for a ship, or null while its world is still to be built. */
 export const levelOf = (k: ChassisId): LevelId | null => LEVELS.find(l => l.wins === k)?.id ?? null;
+/** How many old wells there are in the free desert (wells.ts, which only loads with its world). */
+export const WELLS = 5;
+/** What wins a ship's skin: beating any level in the ship, or something to find out in a world. Every ship not named here goes by the first. */
+export type SkinFrom = 'level' | 'wells';
+const FROM: Partial<Record<ChassisId, SkinFrom>> = { dragonfly: 'wells' };
+export const skinFrom = (k: ChassisId): SkinFrom => FROM[k] ?? 'level';
+/** The same in words, for whoever has the ship and not yet its skin. Nothing for what is there to be found out: no menu or sign may hint at that. */
+export const skinTask = (k: ChassisId) => (skinFrom(k) === 'level' ? `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name}` : '');
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 
@@ -34,8 +42,9 @@ const STORY = 'skyhenge-story',
   /** The ships whose skins were really earned in a save. */
   earned = (n: SaveSlot): readonly ChassisId[] => {
     const d = load(keyOf('skins', n), null) as { earned?: unknown } | null,
-      list = d?.earned;
-    return CHASSIS_IDS.filter(k => Array.isArray(list) && list.includes(k));
+      list = d?.earned,
+      found = foundIn(n);
+    return CHASSIS_IDS.filter(k => found.includes(k) || (Array.isArray(list) && list.includes(k)));
   },
   isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0,
   /** Whether Skyhenge was finished while there was still a best time for it. */
@@ -62,6 +71,8 @@ export interface Won {
   readonly crack?: boolean;
   /** Which of the wells in the free desert have been opened. */
   readonly wells?: readonly number[];
+  /** Whether the racer who overslept was awake when the storm came, and lives in the free desert. Saves that freed it before that was counted have him. */
+  readonly racer?: boolean;
 }
 // a browser that blocks storage still counts what is won until the page closes
 const held = new Map<SaveSlot, Won>();
@@ -81,12 +92,18 @@ const read = (n: SaveSlot): Won | null => {
     all: d.all === true,
     crack: d.crack === true,
     wells: Array.isArray(d.wells) ? d.wells.filter((i): i is number => Number.isInteger(i)) : [],
+    racer: ((v: unknown) => (typeof v === 'boolean' ? v : undefined))((d as { racer?: unknown }).racer),
     first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
     had: Array.isArray(had) ? CHASSIS_IDS.filter(k => had.includes(k)) : early(beaten), // without a list it was last kept by a game with one world
     beaten,
     found: FINDS.filter(id => Array.isArray(found) && found.includes(id)),
     race: isTime(race) ? race : undefined,
   };
+};
+/** The ships whose skins a save has by what is open in it. That counts for wells opened before they won anything, too. */
+export const foundIn = (n: SaveSlot): readonly ChassisId[] => {
+  const open = new Set(read(n)?.wells?.filter(i => i >= 0 && i < WELLS));
+  return CHASSIS_IDS.filter(k => skinFrom(k) === 'wells' && open.size === WELLS);
 };
 /** What a save has won, whether or not it has been opened since levels were first counted. */
 export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, had: [], beaten: oldClear(n) || earned(n).length ? ['skyhenge'] : [], found: [] };
@@ -97,8 +114,6 @@ export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
   const w = wonIn(n);
   return CHASSIS_IDS.filter(k => opens(w, k));
 };
-/** The ships whose skins can be worn in a save. */
-export const skinsIn = (n: SaveSlot): readonly ChassisId[] => (wonIn(n).all ? CHASSIS_IDS : earned(n));
 /** The save that has come furthest: the most worlds won, then the most of everything. The one in use, unless another is ahead of it. */
 export const furthest = (): SaveSlot => {
   const far = (n: SaveSlot) => {
@@ -169,6 +184,15 @@ export class Progress {
   openWell(i: number) {
     if (this.wells.includes(i)) return;
     this.won = { ...this.won, wells: [...this.wells, i] };
+    keep(this.slot, this.won);
+  }
+  /** Whether the racer who overslept is out there in the free desert. */
+  get racer() {
+    return this.done('sandhenge') && this.won.racer !== false;
+  }
+  /** The desert is about to be free, with him or without. */
+  spare(racer: boolean) {
+    this.won = { ...this.won, racer };
     keep(this.slot, this.won);
   }
   done(id: LevelId) {
