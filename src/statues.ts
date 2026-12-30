@@ -10,7 +10,7 @@ import { GeoBatch, M } from './world';
 import type { Random } from './types';
 
 /** How thick a feather is along its length: narrow where it starts, widest past the middle, and to a point. */
-const vane = (w: number, thin: number) => (t: number) => [w * (0.3 + 0.7 * smooth(0, 0.35, t)) * Math.sqrt(Math.max(0.002, 1 - t ** 5)), thin * (1 - 0.6 * t)] as const;
+export const vane = (w: number, thin: number) => (t: number) => [w * (0.3 + 0.7 * smooth(0, 0.35, t)) * Math.sqrt(Math.max(0.002, 1 - t ** 5)), thin * (1 - 0.6 * t)] as const;
 /** A feather of stone, with a shaft of gold let into it if it is `gilt`. `up` is which way its flat looks. */
 export function feather(b: GeoBatch, pts: readonly THREE.Vector3[], w: number, thin: number, up: THREE.Vector3, at: THREE.Matrix4, colour: number, gilt = false, rows = 8) {
   limb(b, pts, vane(w, thin), 8, colour, { at, up, rows, crisp: 24 });
@@ -173,7 +173,7 @@ export function skull(b: GeoBatch, at: THREE.Matrix4, seed: number) {
   put([V(0, 2.2, 1), V(0, 1.9, 8), V(0, 1.7, 15)], taper(3.4, 1.8, 0.7, 0.5), { rows: 6 }, 0x9a7b55);
   for (const k of [-1, 1]) {
     // upper jaw, brow, cheek, and the bar behind the eye
-    put([V(k * 4.4, 3.6, -1.4), V(k * 4, 3.4, 4), V(k * 3, 3, 10), V(k * 1.7, 2.8, 15.4), V(k * 0.5, 2.7, 17.4)], t => [1.5 - 0.5 * t, 1.8 - 0.7 * t], { rows: 16 });
+    put([V(k * 4.4, 3.6, -1.4), V(k * 4, 3.4, 4), V(k * 3, 3, 10), V(k * 1.7, 2.8, 15.4), V(k * 0.5, 2.7, 17.4)], t => [(1.5 - 0.5 * t) * (1 - t ** 9 * 0.75), (1.8 - 0.7 * t) * (1 - t ** 9 * 0.75)], { rows: 20 });
     put([V(k * 2, 9.4, -5.5), V(k * 4.8, 9.9, -2.4), V(k * 5.4, 9, 1.2), V(k * 4, 7.4, 4.6), V(k * 2.6, 6.6, 6.6)], t => [1.2 * Math.sin(0.55 + t * 2.2), 1.05 * Math.sin(0.6 + t * 2.1)], { rows: 14 });
     put([V(k * 4.4, 3.4, 2.6), V(k * 6.5, 3.6, -0.8), V(k * 6.5, 3.9, -5), V(k * 4.6, 4.2, -9.4)], t => [0.95 + 0.3 * Math.sin(t * 3), 1.2 - 0.3 * Math.sin(t * 3)], { rows: 12 });
     put([V(k * 5, 9, -2.8), V(k * 6.4, 6.4, -3.2), V(k * 6.4, 4.2, -3)], t => [0.85, 0.75 + 0.2 * t], { rows: 6, up: V(0, 0, 1), code: ALONG.y });

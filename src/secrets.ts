@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
 import { ALONG } from './fabric';
-import { GOLD, drift, heap, hewn, lee, limb, quarry, rope, sheet, turned, weave } from './ruins';
+import { GOLD, drift, dyed, heap, hewn, lee, limb, quarry, rope, turned, weave } from './ruins';
 import { racer } from './statues';
 import { boulder } from './stones';
 import { GL_NOISE, TIME } from './textures';
@@ -138,19 +138,9 @@ export class Secrets {
       T = M(19, sit(19, 10), 10, 0, -0.95),
       W = at.clone().multiply(T),
       pole = (b: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, r: number, m = at) => limb(b, [a, a.clone().lerp(c, 0.5).add(V(0.12, 0, 0.1)), c], t => [r * (1.15 - 0.35 * t), r * (1.15 - 0.35 * t)], 8, 0x7a5230, { at: m, rows: 5, code: Math.abs(c.y - a.y) > 3 ? ALONG.y : ALONG.z }),
-      hue = new THREE.Color(),
       /** Cloth, `at` in the axes of `m`, with a colour for each part of it. */
       cloth = (m: THREE.Matrix4, nx: number, ny: number, f: (u: number, v: number) => THREE.Vector3, dye: (u: number, v: number) => number, loose: (u: number, v: number) => number, size: number) => {
-        const g = sheet(nx, ny, f, 0, loose).toNonIndexed(),
-          uv = g.attributes.uv,
-          col = new Float32Array(uv.count * 3);
-        for (let i = 0; i < uv.count; i += 3) {
-          const [u, v] = [0, 1].map(k => (uv.array[i * 2 + k] + uv.array[i * 2 + 2 + k] + uv.array[i * 2 + 4 + k]) / 3);
-          for (let k = 0; k < 3; k++) hue.setHex(dye(u, v)).toArray(col, (i + k) * 3);
-        }
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        g.applyMatrix4(m);
+        const g = dyed(nx, ny, f, dye, loose, size).applyMatrix4(m);
         const o = new THREE.Mesh(g, weave());
         o.castShadow = o.receiveShadow = true;
         this.st.add(o, CAMP.s);

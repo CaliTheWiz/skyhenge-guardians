@@ -671,6 +671,19 @@ export const web = (a: THREE.Vector3, a1: THREE.Vector3, b: THREE.Vector3, b1: T
       arch = Math.sin(v * 2.2) * 1.4;
     return p.lerp(q, u).add(V(0, arch - 1.6 * Math.sin(u * Math.PI) * v, 0));
   }, seed % 7, (u, v) => Math.sin(u * Math.PI) * v);
+/** A sheet with a colour for each part of it, for weave(). `size` is how large its threads are drawn. */
+export function dyed(nx: number, ny: number, f: (u: number, v: number) => THREE.Vector3, dye: (u: number, v: number) => number, loose: (u: number, v: number) => number, size: number) {
+  const g = sheet(nx, ny, f, 0, loose).toNonIndexed(),
+    uv = g.attributes.uv,
+    col = new Float32Array(uv.count * 3);
+  for (let i = 0; i < uv.count; i += 3) {
+    const [u, v] = [0, 1].map(k => (uv.array[i * 2 + k] + uv.array[i * 2 + 2 + k] + uv.array[i * 2 + 4 + k]) / 3);
+    for (let k = 0; k < 3; k++) _c.setHex(dye(u, v)).toArray(col, (i + k) * 3);
+  }
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
 let woven: THREE.MeshStandardMaterial | null = null;
 /** Cloth in good repair: a tent, a rug. Its colours are the mesh's own, and it moves a little where `aFree` says it is loose. */
 export function weave() {

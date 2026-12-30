@@ -61,9 +61,10 @@ const MADE: Record<Fabric, string> = {
 };
 
 const kept = new Map<string, THREE.MeshStandardMaterial>();
-/** One material of each kind is shared by all there is of it. `cave` takes the warmth of the sun out of it, for what stands under the ground. */
-export function fabric(kind: Fabric, cave = false) {
-  const key = kind + (cave ? '-cave' : '');
+/** One material of each kind is shared by all there is of it. `cave` takes the warmth of the sun out of it, for what stands under the ground. Stone
+    is worked out from where it is in the world, so that no two blocks are alike; what `moves` is worked out from its own shape. */
+export function fabric(kind: Fabric, cave = false, moves = false) {
+  const key = kind + (cave ? '-cave' : '') + (moves ? '-moves' : '');
   let m = kept.get(key);
   if (m) return m;
   kept.set(key, (m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.8, vertexColors: true })));
@@ -80,7 +81,7 @@ export function fabric(kind: Fabric, cave = false) {
           mat4 set = modelMatrix;
         #endif
         vUpN = mat3(set) * normal;
-        ${kind === 'stone' ? 'vAt = (set * vec4(position, 1.)).xyz; vOwn = vUpN;' : 'vAt = position; vOwn = normal;'}`,
+        ${kind === 'stone' && !moves ? 'vAt = (set * vec4(position, 1.)).xyz; vOwn = vUpN;' : 'vAt = position; vOwn = normal;'}`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(

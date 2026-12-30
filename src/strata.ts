@@ -10,7 +10,10 @@ import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UN
 import { fabric } from './fabric';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
-import { REGALIA, carving, gem, gemMaterial } from './titan';
+import { REGALIA, gem, gemMaterial } from './titan';
+import { arch, column, gateway, hoop, mass, sign, sun, wall } from './masonry';
+import { GOLD, hewn, limb, quarry } from './ruins';
+import { vane } from './statues';
 import { Geode, cluster, crystalMaterial, drip } from './geodes';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl, weld } from './world';
@@ -21,8 +24,6 @@ import type { Making } from './making';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const SEE = { back: 900, on: 900, round: 960 } as const; // metres of the line worth drawing, behind the ship and ahead, and of the desert in every direction. The storm hides the rest
 const TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60];
-const gold = { gold: 1, jitter: 0.1 },
-  rough = { rough: 0.45, jitter: 0.14 };
 /** Sand pouring over an edge: where, which side, how wide. */
 const FALLS: readonly (readonly [s: number, side: 1 | -1, wide: number])[] = [
   [1850, 1, 26],
@@ -687,13 +688,18 @@ export class Strata {
   /* ---------- what was built ---------- */
   /** One carved thing, standing at a place on a line. */
   own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4, reach = 0) {
-    const b = carving(Math.round(s));
-    b.round = 0;
+    const b = quarry(Math.round(s)),
+      [s0, s1] = this.range(L, s),
+      main = L === this.g.main;
     build(b, this.frame(s, L));
-    const m = new THREE.Mesh(carveGeometry(b.build(), edge), this.stone),
-      [s0, s1] = this.range(L, s);
-    m.castShadow = m.receiveShadow = true;
-    return this.add(m, s0, s1 + reach) as THREE.Mesh;
+    return this.wear(b.build(), 'stone', edge, s0, s1 + reach, main ? s > ROOF.s0 && s < ROOF.s1 : L === this.g.ways[1]);
+  }
+  /** How high the ground is round what stands at `s` on the main line, in the axes of `at`. */
+  foot(at: THREE.Matrix4, s: number) {
+    return (x: number, z: number) => {
+      _v.set(x, 0, z).applyMatrix4(at);
+      return this.g.ground(_v.x, _v.z, s) - at.elements[13];
+    };
   }
   /** Adds something made of timber, stone or bone (fabric.ts), with the shade in its corners and the wear on its edges, `edge` metres wide. */
   wear(q: THREE.BufferGeometry, kind: Fabric, edge: number, s0: number, s1 = s0, cave = false) {
@@ -716,57 +722,8 @@ export class Strata {
       yield;
       const c = { ...L.at(w.s) };
       this.own(L, w.s, (b, at) => {
-        const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, o: object, colour = tone(), ry = 0, rz = 0) => b.add(g, at.clone().multiply(M(x, y, z, 0, ry, rz)), colour, o);
-        if (w.arch) {
-          const x = w.arch + 3;
-          for (const k of [-1, 1]) {
-            for (let i = 0; i < 4; i++) put(box(6.4 - i * 0.35, UNDER / 4 + 0.1, w.deep + 1.4 - i * 0.2), k * x, (UNDER * (i + 0.5)) / 4 - 0.5, 0, rough, tone(), rng() * 0.05);
-            put(box(6.6, 0.9, w.deep + 1.8), k * x, UNDER - 1.1, 0, gold, 0xffffff);
-          }
-          const n = Math.max(3, Math.round(w.arch / 6));
-          for (let i = 0; i < n; i++) put(box((x * 2 + 8) / n - 0.12, BEAM + rng() * 0.8, w.deep + 1.2), -x - 4 + ((x * 2 + 8) * (i + 0.5)) / n, UNDER + BEAM / 2, 0, rough, tone(), rng() * 0.03, rng() * 0.02 - 0.01);
-          put(box(5, 5, w.deep + 2), 0, UNDER + BEAM / 2, 0, gold, 0xffffff, 0, Math.PI / 4);
-          return;
-        }
-        // blocks everywhere but in the openings
-        const X = c.run > c.h ? c.w + c.run : L.wide(c, 50) + (main ? 9 : 4),
-          top = w.tall ?? c.h + (c.cave ? 6 : 2),
-          cap = (v: number, lo: number, hi: number) => clamp(v, lo, hi),
-          ys = [-2, top, ...w.holes.flatMap(h => [cap(h.b0, -2, top), cap(h.b1, -2, top)])].sort((p, q) => p - q),
-          hue = new THREE.Color(),
-          other = new THREE.Color(0xb48f61);
-        // courses of long blocks, whose joints never stand over each other. What is ruined is worn down from the top and the ends
-        for (let j = 0, n = 0; j + 1 < ys.length; j++) {
-          const dy = ys[j + 1] - ys[j];
-          if (dy < 0.05) continue;
-          for (let q = 0, ny = Math.max(1, Math.round(dy / 4.6)); q < ny; q++, n++) {
-            const y = ys[j] + (dy * (q + 0.5)) / ny,
-              gaps = w.holes.filter(h => y > h.b0 && y < h.b1 && h.a1 > -X && h.a0 < X).sort((p, r) => p.a0 - r.a0),
-              ends = [-X, ...gaps.flatMap(h => [cap(h.a0, -X, X), cap(h.a1, -X, X)]), X],
-              trim = (n % 4 === 3 || (!!w.tall && y > w.tall - 5)) && top > 18;
-            for (let k = 0; k < ends.length; k += 2)
-              for (let x = ends[k]; x < ends[k + 1] - 0.05; ) {
-                let long = x === ends[k] && n % 2 ? 4.6 : 7.6 + rng() * 2.6;
-                if (ends[k + 1] - x - long < 3) long = ends[k + 1] - x;
-                const mid = x + long / 2,
-                  worn = w.tall ? w.tall - 1 - 13 * smooth(0.5, 1, Math.abs(mid) / X) * (0.4 + fbm(mid * 0.09 + w.s, 2)) : 1e9,
-                  near = gaps.some(h => mid > h.a0 - 8 && mid < h.a1 + 8);
-                x += long;
-                if (y > worn && !near) continue;
-                hue.setHex(0xcba877).lerp(other, rng() * 0.55);
-                put(box(long - 0.12, dy / ny - 0.1, w.deep + (trim ? 1.3 : rng() * 0.35)), mid, y, 0, { rough: 0.14, jitter: 0.07 }, hue.getHex());
-              }
-          }
-        }
-        for (const h of w.holes) {
-          if (h.b1 > 900) continue;
-          const t = h.slit ? 0.9 : 0.55,
-            d = w.deep + 1.7,
-            o = h.slit ? gold : rough,
-            lo = Math.max(h.b0, 0);
-          for (const x of [h.a0 - t / 2, h.a1 + t / 2]) if (Math.abs(x) < X) put(box(t, h.b1 - lo + t * 2, d), x, (lo + h.b1) / 2, 0, o, 0xffffff);
-          for (const y of h.b0 > 0 ? [h.b0 - t / 2, h.b1 + t / 2] : [h.b1 + t / 2]) put(box(h.a1 - h.a0, t, d), (h.a0 + h.a1) / 2, y, 0, o, 0xffffff);
-        }
+        if (w.arch) return arch(b, at, w.arch, w.deep, UNDER, BEAM, rng);
+        wall(b, at, w, c.run > c.h ? c.w + c.run : L.wide(c, 50) + (main ? 9 : 4), w.tall ?? c.h + (c.cave ? 6 : 2), rng);
       });
     }
     // standing columns, a few to a mesh, and what the wind has left of the rock
@@ -780,12 +737,9 @@ export class Strata {
       const some = built.slice(i, i + 4);
       this.own(L, some[0].s + 0.4, b => {
         for (const { s, a, r, tall } of some) {
-          const c = { ...L.at(s) },
-            at = L.place(s, a, 0, V()),
-            n = Math.ceil(tall / 9);
-          for (let j = 0; j < n; j++) b.add(cyl(r * 0.96, r, tall / n, 10), M(at.x + rng() * 0.4 - 0.2, c.y + (tall * (j + 0.5)) / n, at.z, 0, rng() * 6), tone(), { rough: 0.2, jitter: 0.12 });
-          for (const f of r < 2 ? [0.93] : [0.12, 0.5, 0.86]) b.add(cyl(r * 1.12, r * 1.12, 1, 10), M(at.x, c.y + tall * f, at.z), 0xffffff, gold);
-          b.add(cyl(r * 1.1, r * 1.5, 2.2, 8), M(at.x, c.y + 0.9, at.z), tone(), { rough: 0.2 });
+          const at = L.place(s, a, 0, V());
+          at.y = main && r < 5 ? L.at(s).y : at.y;
+          column(b, M(at.x, at.y, at.z, 0, L.at(s).yaw), r, tall, rng);
         }
       }, 0.4, 170);
     }
@@ -830,14 +784,23 @@ export class Strata {
           for (const k of [-1, 1]) {
             const c = { ...L.at(s) },
               x = (y: number) => k * (L.wide(c, y) + 2.4),
-              tall = 30 + rng() * 14;
+              tall = 30 + rng() * 14,
+              put = (g: THREE.BufferGeometry, m: THREE.Matrix4, colour: number = tone(), o: object = { jitter: 0.05 }) => b.add(g, at.clone().multiply(m), colour, o);
             if (k < 0 && s > 1770 && s < 1940) continue; // the door is there
-            for (let i = -2; i <= 2; i++) {
-              b.add(cyl(1.5, 1.8, tall, 8), at.clone().multiply(M(x(tall / 2), tall / 2, i * 7.4, 0, 0, k * -0.06)), tone(), { rough: 0.15, jitter: 0.1 });
-              b.add(cyl(2.1, 1.5, 1.4, 8), at.clone().multiply(M(x(tall), tall, i * 7.4)), 0xffffff, gold);
+            for (let i = -2; i <= 2; i++) if (i) column(b, at.clone().multiply(M(x(tall / 2), 0, i * 7.4, 0, 0, k * -0.06)), 1.7, tall + 1, rng);
+            // the beam they carry, with signs along it, and a roof that stands out over that
+            for (let i = 0; i < 4; i++) {
+              put(hewn(7, 3.6, 9, 0.24, i), M(x(tall) + k * 1.6, tall + 2.8, (i - 1.5) * 9.1));
+              put(hewn(8.4, 1.4, 9.4, 0.24, i + 9), M(x(tall) + k * 1.2, tall + 5.4, (i - 1.5) * 9.5));
+              if (i < 3) put(hewn(6, 4.2, 9.6, 0.3, i + 20), M(x(tall + 8) + k * 1.8, tall + 8.2, (i - 1) * 9.7));
             }
-            for (const [y, h] of [[tall + 2.4, 3.6], [tall + 7, 5]] as const) b.add(box(7, h, 36 - (y - tall) * 1.6), at.clone().multiply(M(x(y) + k * 1.6, y, 0)), tone(), { rough: 0.2, jitter: 0.12 });
-            b.add(box(3, 15, 7), at.clone().multiply(M(x(9) + k * 1.4, 9, 0)), 0x4a2a1c, { rough: 0.1 });
+            for (let i = 0; i < 7; i++) sign(b, at.clone().multiply(M(x(tall) - k * 1.96, tall + 2.8, (i - 3) * 5, 0, (-k * TAU) / 4)), 2.5, i + k + 1);
+            // the door, which was walled up, between two posts of gold, and who looks out over it
+            for (let i = 0; i < 4; i++) put(hewn(1.6, 3.9, 6.6, 0.2, i + 30), M(x(9) + k * 1.6, 2 + i * 4, 0), 0x8d6a46);
+            for (const j of [-1, 1]) for (let i = 0; i < 4; i++) put(hewn(2.2, 3.95, 1.3, 0.14, i + 40), M(x(9) + k * 1.2, 2 + i * 4, j * 3.9), 0xffffff, GOLD);
+            put(hewn(2.6, 1.6, 10.6, 0.2, 50), M(x(9) + k * 1.2, 16.8, 0), 0xffffff, GOLD);
+            sun(b, at.clone().multiply(M(x(22) - k * 0.5, 22, 0, 0, (-k * TAU) / 4)), 2.1, 7);
+            for (let i = 0; i < 3; i++) put(hewn(1.5 * (3 - i), 0.8, 12 - i * 1.6, 0.14, i + 60), M(x(1) - k * (1.5 * (3 - i)) / 2 + k * 1.6, 0.3 + i * 0.8, 0));
           }
         });
       }
@@ -853,52 +816,72 @@ export class Strata {
       for (let i = 0; i < 5; i++) {
         // steps back and up from the opening
         const x0 = W + i * 5,
-          deep = 14 - i * 2.2;
-        put(box(5, H + 12 + i * 5, deep), M(-x0 - 2.5, (H + 12 + i * 5) / 2 - 2, -i), { rough: 0.2, jitter: 0.12 });
-        if (i < 3) put(box(5, H + 12 + i * 5, deep), M(x0 + 2.5, (H + 12 + i * 5) / 2 - 2, -i), { rough: 0.2, jitter: 0.12 });
-        put(box(W * 2 + 14 + i * 4, 5.2, deep), M(-2, H + 3 + i * 5, -i), { rough: 0.2, jitter: 0.12 });
+          top = H + 10 + i * 5,
+          z = [-7 + i * 0.1, 7 - i * 2.2] as const;
+        mass(b, at, [-x0 - 5, -x0], [-2, top], z, rng, { long: 5 });
+        if (i < 3) mass(b, at, [x0, x0 + 5], [-2, top], z, rng, { long: 5 });
+        mass(b, at, [-W - 9 - i * 2, W + 5 + i * 2], [H + 0.4 + i * 5, H + 5.5 + i * 5], z, rng, { course: 5, long: 8 });
+        // each step has an edge that stands out
+        for (let q = 0, n = 5; q < n; q++) put(hewn((W * 2 + 14 + i * 4) / n - 0.08, 0.9, 1, 0.16, q + i * 7), M(-2 + ((q + 0.5) / n - 0.5) * (W * 2 + 14 + i * 4), H + 5.6 + i * 5, z[1] + 0.2), { jitter: 0.05 }, TONES[2]);
       }
       for (const k of [-1, 1]) {
-        put(box(1.4, H + 1, 15.4), M(k * (W + 0.4), H / 2, 0.4), gold, 0xffffff);
+        for (let i = 0; i < 6; i++) {
+          put(hewn(1.4, (H + 1) / 6 - 0.05, 15.6, 0.14, i), M(k * (W + 0.4), ((i + 0.5) * (H + 1)) / 6 - 0.5, 0.4), GOLD, 0xffffff);
+          if (k < 0 || i < 5) sign(b, at.clone().multiply(M(k * (W + 3.6), 2.4 + i * 4.2, 7.1)), 3, i + k + 1);
+        }
         // and on into the rock, or there is a gap to look in through
-        for (let i = 0; i < 4; i++) put(box(7, H + 8, 8.2), M(k * (W + 5), H / 2 + 2, -10 - i * 8), { rough: 0.2, jitter: 0.12 });
+        for (let i = 0; i < 4; i++) mass(b, at, k > 0 ? [W + 1.5, W + 8.5] : [-W - 8.5, -W - 1.5], [-2, H + 6], [-14.1 - i * 8, -6 - i * 8], rng, { long: 7 });
       }
-      for (let i = 0; i < 4; i++) put(box(W * 2 + 14, 6, 8.2), M(0, H + 4, -10 - i * 8), { rough: 0.2, jitter: 0.12 });
-      put(box(W * 2 + 2, 1.4, 15.4), M(0, H + 0.8, 0.4), gold, 0xffffff);
-      // the dragonfly: a long body and two pairs of wings
-      for (let i = 0; i < 7; i++) put(new THREE.OctahedronGeometry(1.7 - i * 0.14, 1), M(0, H + 22 - i * 2.4, 8.6 - i * 0.2, 0, 0, 0, 1, 1.1, 0.8), gold, 0xffffff);
-      for (const k of [-1, 1])
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) put(hewn((W * 2 + 14) / 4 - 0.08, 6, 8.1, 0.24, i * 4 + j), M(((j - 1.5) * (W * 2 + 14)) / 4, H + 4, -10 - i * 8), { jitter: 0.05 });
+      for (let i = 0; i < 4; i++) put(hewn((W * 2 + 2) / 4 - 0.05, 1.4, 15.6, 0.14, i + 70), M(((i - 1.5) * (W * 2 + 2)) / 4, H + 0.8, 0.4), GOLD, 0xffffff);
+      // the dragonfly: eyes, a long body in rings, and two pairs of wings with veins of stone
+      const body = [V(0, H + 23, 8.8), V(0, H + 16, 9), V(0, H + 7.4, 8.4)];
+      limb(b, body, t => {
+        const r = (1.9 - 1.25 * t) * (1 + 0.12 * Math.sin(t * 44)) * (t < 0.3 ? 1.15 : 1);
+        return [r, r * 0.9];
+      }, 14, 0xffffff, { at, rows: 40, code: 1 });
+      for (const k of [-1, 1]) {
+        put(new THREE.IcosahedronGeometry(1.25, 2), M(k * 1.15, H + 23.8, 9.2), GOLD, 0xffffff);
         for (const [y, tilt, long] of [
-          [18.4, 0.24, 15],
-          [15.6, -0.22, 12.6],
-        ])
-          put(new THREE.OctahedronGeometry(1, 0), M(k * (long * 0.56), H + y + tilt * long * 0.5, 8.2, 0, 0, k * tilt, long * 0.54, 1.5, 0.7), gold, 0xffffff);
+          [19.6, 0.24, 16],
+          [16.6, -0.22, 13.6],
+        ]) {
+          const a = V(k * 1.4, H + y, 8.7),
+            e = V(k * long, H + y + tilt * long, 7.9),
+            mid = a.clone().lerp(e, 0.5).add(V(0, 0.9 * Math.sign(tilt), 0.3));
+          limb(b, [a, mid, e], vane(2.1, 0.4), 10, 0xffffff, { at, up: V(0, 0, 1), rows: 14, code: 1, crisp: 26 });
+          for (const o of [-0.8, 0, 0.8]) limb(b, [a, mid, e].map((p, i) => V(p.x * [1, 1, 0.9][i], p.y + o * [0.2, 1, 0.5][i], p.z + [0.3, 0.4, 0.2][i])), t => [0.14 * (1 - t * 0.6), 0.16], 5, 0x8d6a46, { at, up: V(0, 0, 1), rows: 8 });
+        }
+      }
     });
     const door = L.barriers[0];
     // what it is let into fills the hall from side to side, so that there is nothing to see past it
     this.own(L, door.s, (b, at) => {
       const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, o: object, colour = tone()) => b.add(g, at.clone().multiply(M(x, y, z)), colour, o);
       for (const k of [-1, 1]) {
-        for (let i = 0; i < 4; i++) put(box(12, 9.4, 8.4), k * (W + 4.6), i * 9.2 + 2, 0, { rough: 0.2, jitter: 0.12 });
-        put(box(1.1, H + 2, 9.6), k * (W - 1.2), H / 2 - 0.4, 0, gold, 0xffffff);
+        mass(b, at, k > 0 ? [W - 1.4, W + 10.6] : [-W - 10.6, 1.4 - W], [-2.6, H + 9.4], [-4.2, 4.2], rng, { course: 4, long: 6 });
+        for (let i = 0; i < 6; i++) put(hewn(1.1, (H + 2) / 6 - 0.05, 9.6, 0.12, i), k * (W - 1.2), ((i + 0.5) * (H + 2)) / 6 - 1.4, 0, GOLD, 0xffffff);
       }
-      for (let i = 0; i < 4; i++) put(box(10.4, 14, 8.4), (i - 1.5) * 10.2, H + 6.4, 0, { rough: 0.2, jitter: 0.12 });
-      put(box(W * 2 - 1, 1.1, 9.6), 0, H - 0.4, 0, gold, 0xffffff);
+      for (let i = 0; i < 4; i++) put(hewn(10.1, 14, 8.4, 0.3, i), (i - 1.5) * 10.2, H + 6.4, 0, { jitter: 0.05 });
+      for (let i = 0; i < 3; i++) put(hewn((W * 2 - 1) / 3 - 0.05, 1.1, 9.6, 0.12, i + 8), ((i - 1) * (W * 2 - 1)) / 3, H - 0.4, 0, GOLD, 0xffffff);
     });
     // two leaves with a sun across them, which comes apart in the middle
     const o = new THREE.Group();
     for (const k of [-1, 1]) {
-      const b = carving(128 + k),
+      const b = quarry(128 + k),
         leaf = new THREE.Group();
-      b.round = 0;
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) b.add(box(W / 3 - 0.1, H / 5 - 0.1, 3.4 + rng()), M(k * (W / 3) * (i + 0.5), (H / 5) * (j + 0.5), 0), tone(), { rough: 0.2, jitter: 0.12 });
-      b.add(new THREE.TorusGeometry(5.6, 0.8, 6, 16, Math.PI).rotateZ((-k * Math.PI) / 2), M(0, 11, 2.4), 0xffffff, gold);
-      b.add(new THREE.CylinderGeometry(3.2, 3.6, 1.2, 7, 1, false, k > 0 ? 0 : Math.PI, Math.PI).rotateX(Math.PI / 2), M(0, 11, 2.6), 0xffffff, gold);
-      for (let i = 0; i < 4; i++) {
-        const t = ((i + 0.5) / 4 - 0.5) * Math.PI + (k < 0 ? Math.PI : 0);
-        b.add(box(0.7, 6, 1), M(Math.cos(t) * 8.6, 11 + Math.sin(t) * 8.6, 2.2, 0, 0, t + Math.PI / 2), 0xffffff, gold);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) b.add(hewn(W / 3 - 0.06, H / 5 - 0.06, 3.6 + rng() * 0.4, 0.18, i * 5 + j), M(k * (W / 3) * (i + 0.5), (H / 5) * (j + 0.5), 0), tone(), { jitter: 0.05 });
+      // half of the sun each, with its rays, and signs over and under it
+      b.add(new THREE.TorusGeometry(5.6, 0.62, 10, 28, Math.PI).rotateZ((-k * Math.PI) / 2), M(0, 11, 2.3), 0xffffff, GOLD);
+      b.add(new THREE.TorusGeometry(4.5, 0.24, 8, 28, Math.PI).rotateZ((-k * Math.PI) / 2), M(0, 11, 2.3), 0xffffff, GOLD);
+      b.add(new THREE.CylinderGeometry(2.7, 3.5, 1.3, 20, 1, false, k > 0 ? 0 : Math.PI, Math.PI).rotateX(Math.PI / 2), M(0, 11, 2.5), 0xffffff, GOLD);
+      for (let i = 0; i < 6; i++) {
+        const t = ((i + 0.5) / 6 - 0.5) * Math.PI + (k < 0 ? Math.PI : 0),
+          d = (r: number) => V(Math.cos(t) * r, 11 + Math.sin(t) * r, 2);
+        limb(b, [d(6.4), d(8.6), d(i % 2 ? 10 : 12)], vane(0.75, 0.5), 6, 0xffffff, { up: V(0, 0, 1), rows: 6, code: 1, crisp: 30 });
       }
-      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), this.stone);
+      for (const y of [2.4, 21.6]) for (let i = 0; i < 3; i++) sign(b, M(k * (W / 3) * (i + 0.5), y, 2.02), 2.9, i + (y > 9 ? 2 : 0));
+      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), fabric('stone', false, true));
       m.castShadow = m.receiveShadow = true;
       leaf.add(m);
       o.add(leaf);
@@ -911,8 +894,9 @@ export class Strata {
     lamps.lit = false;
     for (let s = 162; s < L.long - 110; s += 36) {
       this.own(L, s, (q, at) => {
-        q.add(box(W * 2, 2.6, 3.4), at.clone().multiply(M(0, H - 0.6, 0)), tone(), { rough: 0.2, jitter: 0.1 });
-        for (const k of [-1, 1]) q.add(box(1.2, 1.2, 3.8), at.clone().multiply(M(k * 5, H - 2.2, 0)), 0xffffff, gold);
+        for (let i = 0; i < 3; i++) q.add(hewn((W * 2) / 3 - 0.06, 2.6, 3.4, 0.2, i), at.clone().multiply(M(((i - 1) * W * 2) / 3, H - 0.6, 0)), tone(), { jitter: 0.05 });
+        for (const k of [-1, 0, 1]) sign(q, at.clone().multiply(M(k * 9, H - 0.6, 1.74)), 1.9, k + 2);
+        for (const k of [-1, 1]) q.add(hewn(1.2, 1.2, 3.8, 0.12, k), at.clone().multiply(M(k * 5, H - 2.2, 0)), 0xffffff, GOLD);
       });
       for (const k of [-1, 1]) lamps.add(new THREE.OctahedronGeometry(0.9, 0), this.frame(s, L).multiply(M(k * 12.6, 12, 0, 0, 0, 0, 1, 1.7, 1)), new THREE.Color(3, 1.6, 0.4), { jitter: 0.2 });
     }
@@ -921,13 +905,10 @@ export class Strata {
   private columns() {
     const rng = seeded(99);
     for (const l of this.g.logs) {
-      const b = carving(l.s),
-        n = 7,
+      const b = quarry(l.s),
         root = new THREE.Group();
-      b.round = 0;
-      for (let i = 0; i < n; i++) b.add(cyl(LOG.r * 0.96, LOG.r, l.long / n - 0.15, 10), M(0, (l.long * (i + 0.5)) / n, 0, 0, rng() * 6), TONES[i % 4], { rough: 0.22, jitter: 0.14 });
-      for (const y of [0.16, 0.5, 0.84]) b.add(cyl(LOG.r * 1.12, LOG.r * 1.12, 1.1, 10), M(0, l.long * y, 0), 0xffffff, gold);
-      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), this.stone),
+      column(b, M(), LOG.r, l.long, rng);
+      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), fabric('stone', false, true)),
         at = new THREE.Group();
       m.castShadow = m.receiveShadow = true;
       root.add(m);
@@ -1154,23 +1135,12 @@ export class Strata {
   /* ---------- the sky's edge and the gate ---------- */
   /** The gate at the end, a light over it that can be seen from far off. */
   private gate() {
-    const b = carving(77),
-      at = this.frame(GATE),
-      R = 25,
-      up = 23,
-      n = 22;
-    b.round = 0;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU,
-        big = i % 2 ? 1 : 1.18;
-      b.add(box(6.6 * big, (TAU * R) / n - 0.25, 7 * big), at.clone().multiply(M(Math.cos(a) * R, up + Math.sin(a) * R, 0, 0, 0, a)), i % 2 ? 0xcfae7c : 0xdcc294, { rough: 0.25, jitter: 0.12 });
-    }
-    for (const z of [-3.9, 3.9]) b.add(new THREE.TorusGeometry(R - 3, 0.7, 6, 48), at.clone().multiply(M(0, up, z)), 0xffffff, { gold: 1 });
-    for (const k of [-1, 1])
-      for (let i = 0; i < 3; i++) b.add(box(9, 56 - i * 13, 9), at.clone().multiply(M(k * (33 + i * 9.4), 28 - i * 6.5 - 2, i * -2)), 0xc49d6c, { rough: 0.3, jitter: 0.12 });
-    const m = new THREE.Mesh(carveGeometry(b.build(), 0.4), this.stone);
-    m.castShadow = m.receiveShadow = true;
-    this.add(m, GATE);
+    const R = 25,
+      up = 23;
+    this.own(this.g.main, GATE, (b, at) => {
+      const y = this.foot(at, GATE);
+      gateway(b, at, R, up, Math.min(-2, ...[-1, 1].flatMap(k => [28, 40, 57].map(x => y(k * x, 0) - 1.5))), seeded(77));
+    });
     const light = (top: number, power: string) =>
         new THREE.ShaderMaterial({
           transparent: true,
@@ -1190,14 +1160,13 @@ export class Strata {
     this.add(beam, GATE - 700, GATE);
     this.add(veil, GATE);
     // the ring that starts it stands on the line, under a light that can be seen from where you arrive
-    const ring = carving(78),
+    const ring = quarry(78),
       q = (this.spot = new THREE.Group());
-    ring.round = 0;
-    for (let i = 0; i < 16; i++) ring.add(box(3, 4.1, 3.4), M(Math.cos((i / 16) * TAU) * 12, Math.sin((i / 16) * TAU) * 12, 0, 0, 0, (i / 16) * TAU), i % 2 ? 0xcfae7c : 0xffffff, { gold: i % 2 ? 0 : 1, rough: 0.15 });
+    hoop(ring, M(), 12, 3.2);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4')),
       ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
     ray.position.y = 160;
-    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), this.stone), lens, ray);
+    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), fabric('stone', false, true)), lens, ray);
     q.scale.setScalar(0.86);
     q.rotation.y = this.g.at(START).yaw;
     this.g.root.add(q);
