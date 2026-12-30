@@ -144,16 +144,18 @@ const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
   { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
 /** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. The last of them is the vault's own,
-    which has not moved for an age and takes its time. */
-const GATES: readonly { s: number; after: Step; slow?: number }[] = [
+    which has not moved for an age and takes its time. It waits for no lesson: the push that breaks the ship out starts it, or the ship would be there first. */
+const GATES: readonly { s: number; after?: Step; slow?: number }[] = [
   { s: 348, after: Step.ring },
   { s: 1174, after: Step.boost },
-  { s: DOOR, after: Step.look, slow: 1.5 },
+  { s: DOOR, slow: 1.1 },
 ];
 /** How long the others take to part, and how far short of the last one the ship is brought to a stop: a boost begun there, or anywhere
     before it, finds it wide open. */
 const PART = 0.45,
-  WAIT = 62;
+  WAIT = 62,
+  /** Seconds between the ship breaking free and the vault's door starting to move, so that the two are heard apart. */
+  STIR = 0.2;
 /** The crystal that shoots: seconds between two shots, how long it glows before one, how fast they fly, and what one that hits takes. A good deal
     slower and weaker than a sentinel's, since this is where they are met for the first time. */
 const SPIT = { every: 3.4, glow: 1.2, pace: 40, dmg: 6 };
@@ -235,10 +237,12 @@ export class Cave {
   private since = -1;
   private rest = 0;
   private effort = 0;
-  private wasYaw = 0;
-  private wasPitch = 0;
+  /** How far the player had turned the view by the last step. */
+  private turned = 0;
+  /** One of the first two rings has been flown through, whichever line was up. */
+  private hopped = false;
   /** The stone doors, two halves each, and how far each is open. */
-  private readonly gates: { s: number; after: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
+  private readonly gates: { s: number; after?: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
@@ -825,8 +829,7 @@ export class Cave {
       g.open = 0;
       for (const h of g.halves) h.visible = true;
     }
-    this.wasYaw = k.yaw;
-    this.wasPitch = 0;
+    this.hopped = false;
     this.rumbleT = 2.4;
     const c = this.at(START);
     k.reset(c.x, c.z, c.yaw, c.y - 30);
@@ -946,7 +949,7 @@ export class Cave {
         if (d.o.scale.x < 0.5) d.o.visible = false;
       }
     for (const [i, g] of this.gates.entries()) {
-      if (this.step > g.after && g.open < 1) {
+      if ((g.after === undefined ? this.open : this.step > g.after) && g.open < 1) {
         g.open = Math.min(1, g.open + dt / (g.slow ?? PART));
         // grit runs down the edges as they part
         const c = this.at(g.s);
@@ -1020,10 +1023,12 @@ export class Cave {
   /** One lesson after the other: its line goes up where it is needed, and comes down when it is done. */
   private teach(dt: number, game: GameManager) {
     const { hud, rig, inp } = game;
-    const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
-    this.wasYaw = rig.yaw;
-    this.wasPitch = rig.pitch;
+    // only what the player turns: the bends take the view round as well, and that teaches nobody to look about
+    const turned = rig.turned - this.turned;
+    this.turned = rig.turned;
     if (Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift) > 0.25) this.vault.burst(game);
+    if (!this.open && this.vault.since > STIR) this.unbar(game);
+    this.hopped ||= this.rings.some((r, i) => i < 2 && r.cool > 0);
     if (this.t < 0.4 || this.step === Step.run) return; // not in the same breath
     const l = LESSONS[this.step];
     if (this.since < 0) {
@@ -1055,7 +1060,7 @@ export class Cave {
       case Step.look:
         return read && this.effort > 0.9;
       case Step.ring:
-        return this.rings.some((r, i) => i < 2 && r.cool > 0);
+        return this.since > 5 && this.hopped; // a long line, and somebody slow to look about has the rings behind them by now
       case Step.gun:
         // it breaks in a second, and the line has two things to say: the rest of it can be tried on the way to the next
         return this.since > 5 && !this.seals[0].alive;
@@ -1080,7 +1085,6 @@ export class Cave {
   private next(game: GameManager) {
     const { audio, rig } = game;
     audio.chime(this.step % 5);
-    if (this.step === Step.look) this.unbar(game);
     if (this.step === Step.ring || this.step === Step.boost) {
       audio.crumble();
       rig.shake(0.35);
@@ -1093,7 +1097,7 @@ export class Cave {
     game.hud.hold('');
     if (this.step === Step.run) game.hud.toast('The tunnel is falling in. *Get out*');
   }
-  /** The vault's own door grinds open. */
+  /** The vault's own door grinds open, wide before the ship is there. */
   private unbar(game: GameManager) {
     this.open = true;
     game.audio.crumble();
