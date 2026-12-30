@@ -94,6 +94,15 @@ export const FLIGHT = {
   plunge: 0.9, // seconds for its boost to reach full speed
   bend: 0.4, // how much the stick still counts while it plunges at the crosshair
 };
+/** A held bomb locks on, with any controls. */
+export const LOCK = {
+  time: 0.45, // seconds with a target near the crosshair for it to lock
+  cone: 0.13, // how near, in radians
+  reach: 135, // how far away it can be, in metres
+  slip: 0.85, // how far off the crosshair a locked target can get before it is lost, in radians
+  chase: 3.2, // seconds a locked bomb goes after its target
+  marks: 24, // most enemies marked at once
+};
 /** The Plane controls: the left stick turns the ship, a lever sets its speed. What each ship makes of a turn is its own. */
 export const PLANE = {
   catch: 0.07, // share of the lever at either end that counts as that end
@@ -111,11 +120,6 @@ export const PLANE = {
   swift: 0.28, // ...and the seconds it has to do it in. Any slower is looking round
   again: 0.55, // how long a dodge takes to come back, against the Space move of Classic
   fade: 6.4, // how fast the push of a dodge dies away, per second
-  charge: 0.45, // seconds with a target near the crosshair for a held bomb to lock on
-  cone: 0.13, // how near, in radians
-  reach: 135, // how far away it can be, in metres
-  slip: 0.85, // how far off the crosshair a locked target can get before it is lost, in radians
-  chase: 3.2, // seconds a locked bomb goes after its target
   // turn and rise: radians a second with the stick right over. quick: how soon it answers, per second. slide: how much it also
   // moves the way it turns. hop: how hard a dodge throws it. bank: how far it tips over
   ships: {
@@ -228,9 +232,12 @@ export const CFG = {
   bombBlast: 16, // everything within this many metres is hit...
   bombCore: 9, // ...and takes the full force inside this
   bombCoreDamage: 44, // to the Void Titan's core
-  // a throw puts every stored charge into one bomb. What each of them adds:
+  // the longer the button is held, the bigger the bomb: it goes up in steps, and what each of them adds is
   bombWider: 0.12, // to its size and to how far it reaches...
-  bombHarder: 0.5, // ...and to what it does to whatever it hits
+  bombHarder: 0.3, // ...and to what it does to whatever it hits
+  bombSizes: 5, // how many steps there are
+  bombTap: 0.2, // seconds. Let go before this is a tap, and the smallest bomb
+  bombFull: 1.8, // seconds held for the biggest
   bombMost: 190, // the most one blast can take from the Void Titan's core. Doubled while it is stunned, this is still short of a whole phase
   // ship abilities
   ramSpeed: 44, // Vanguard: fast enough to break things with the nose
@@ -245,13 +252,13 @@ export const CFG = {
   lanceReach: 150,
   wellTime: 1.4,
   wellFar: 34, // metres from which the Vortex drags things in
-  wellLonger: 0.2, // seconds each charge adds to that
+  wellLonger: 0.2, // seconds each step of its size adds to that
   stitchRun: 5, // needles in one run of the Needle's gun...
   stitchStep: 0.045, // ...seconds from one to the next...
   stitchWide: 4.6, // ...and how far out along each wing the run starts
   seamGap: 11, // metres between the stitches of the Needle's seam...
   seamMost: 10, // ...and how many it lays before it pulls tight...
-  seamMore: 2, // ...with this many more for each charge
+  seamMore: 2, // ...with this many more for each step of its size
   seamWait: 0.2, // seconds between the last stitch and the first blast...
   seamStep: 0.055, // ...and between one blast and the next
   seamBlast: 13, // how far from its stitch each blast reaches
@@ -273,7 +280,7 @@ export const CFG = {
   splitWide: 0.42, // ...how far round to either side, as a cosine...
   splitTall: 9, // ...and how far above and below the line
   missiles: 8,
-  missilesMore: 4, // seekers added by each charge
+  missilesMore: 3, // seekers added by each step of its size
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
   keeperHP: 230,
@@ -288,7 +295,7 @@ export const CFG = {
   barrelCore: 8,
   barrelHurt: 12,
   shellHP: 5,
-  chargeMax: 5,
+  chargeMax: 5, // most bombs that can be kept in store
   chargeBack: 20, // seconds before a collected charge returns
   // crystals: the shield soaks bolts, then the first body hit cracks and the second shatters
   crystalShield: 14,
@@ -324,7 +331,7 @@ export const CFG = {
   soulBoost: 0.35,
 };
 
-/** How much bigger a bomb is, and how much harder it hits, with `n` charges in it. */
+/** How much bigger a bomb is, and how much harder it hits, at step `n` of its size. */
 export const wider = (n: number) => 1 + CFG.bombWider * n;
 export const harder = (n: number) => 1 + CFG.bombHarder * n;
 

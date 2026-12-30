@@ -51,12 +51,11 @@ looks for this in the settings before they have flown; it opens a page (`pStyle`
   left of the middle, while the other thumb flies. A slow slide there still looks round. The push of it (`hop`) is added on top of whatever the ship is doing, as the wind is,
   because some ships would swallow it otherwise. It comes back in 55% of the usual time (`again`): with no sliding sideways or backing up it is the only way
   out of a shot's path, and at the usual pace the test pilot lost to the Void Titan in the Shard and the Needle.
-- **A held bomb locks on** to what the crosshair has rested on for a moment, and keeps it while you look elsewhere. Stored charges still make it bigger, and a quick tap still
-  throws it straight. Only one thing is marked and only while the button is held, since the screen has to stay clear.
+- **A held bomb locks on**, as it does in Classic: [effects.md](effects.md#holding-a-bomb).
 - **A nose left a hair off level comes level.** Unattended, it would sink into the lava a minute later. A climb or a dive that was meant is left alone.
 - **Each ship keeps its nature in how it turns**: the Hammer is slow round and skids, the Shadow drifts wide, the Halo swings out, the Spark turns on the spot. Slides to the side and
   backing up are gone, so the Halo and the Needle keep a part of theirs inside the turn (`slide`), and the Shard snaps shut when the lever comes down.
-- **The tutorial is the same one.** Only the lines for flying, looking round, bombs and, on a phone, sending a shot back have other words (`plane` in `LESSONS`). The help that turns a lost player to what is
+- **The tutorial is the same one.** Only the lines for flying, looking round and, on a phone, sending a shot back have other words (`plane` in `LESSONS`). The help that turns a lost player to what is
   next waits for the stick there, because with the lever up it would fly the ship on by itself.
 - **The lists of controls** in the menus change with the setting: `data-plane` on a line in `index.html` holds its other words.
 

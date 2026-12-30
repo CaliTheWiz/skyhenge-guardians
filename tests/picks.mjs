@@ -46,6 +46,7 @@ export const TESTS = {
   freed: { s: 45, of: 'keeper uprush dragon dragonfire surge shackles crags course dragonskin' },
   placing: { s: 10, of: 'layout moorings pickups springs seep stones leaves peak volcano wood edges' },
   bombs: { s: 30, of: 'ordnance pickups salvo cuts' },
+  held: { s: 90, of: 'caught ordnance cuts heavens' },
   layout: { s: 880, parts: 3, of: 'menu forge touch dom glyphs upgrades' },
   offline: { s: 70, sharp: true, of: 'chisel' },
   graphics: { s: 115, sharp: true, of: 'sight post bake voxels seep patina grain textures edges leaves flora fabric geodes' },

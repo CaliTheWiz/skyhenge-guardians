@@ -260,9 +260,11 @@ const tour = async (browser, url, sizes) => {
     }
     await page.evaluate(() => game.setHelm('classic'));
     await page.evaluate(() => {
-      game.charges = 5; // a full store: the bomb button is at its biggest
+      game.charges = 5;
       game.wakeKeeper();
-      for (let i = 0; i < 30; i++) game.tick(1 / 60);
+      game.holdBomb(); // and held to its full size: the bomb button is at its biggest
+      for (let i = 0; i < 120; i++) game.tick(1 / 60);
+      if (game.size !== 5) throw new Error('the bomb did not grow');
       game.hud.toast('Hammer: hold the stick and it winds up. Let go and it skids to a stop', 9000);
       // runes show for a moment only, so they are held there
       game.hud.runes(1234);

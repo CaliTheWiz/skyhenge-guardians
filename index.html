@@ -61,11 +61,12 @@
         <path class="base" d="M9 24.6L24.6 9M39.4 55L55 39.4" />
         <path class="corner" d="M3.5 45.8V55H12.7M60.5 18.2V9H51.3" />
         <circle class="dot" cx="32" cy="32" r="1.9" />
+        <circle class="swell" cx="32" cy="32" r="10" />
         <circle class="charge" id="charge" cx="32" cy="32" r="21" pathLength="1" stroke-dasharray="0 1" transform="rotate(-90 32 32)" />
         <g id="mark4"><path d="M10 10L19 19M54 10L45 19M10 54L19 45M54 54L45 45" /></g>
         <path class="lock" d="M3.5 45.8V55H12.7M60.5 18.2V9H51.3M3.5 18.2V9H12.7M60.5 45.8V55H51.3" />
       </svg>
-      <svg id="quarry" viewBox="-32 -32 64 64"><path d="M-22 -10V-22H-10M22 -10V-22H10M-22 10V22H-10M22 10V22H10" /></svg>
+      <svg id="quarry" class="prey" viewBox="-32 -32 64 64"><path d="M-22 -10V-22H-10M22 -10V-22H10M-22 10V22H-10M22 10V22H10" /></svg>
       <div id="lockHint" class="glass"></div>
       <div id="thrust" class="lever"><i><b>SPEED</b><span>HOVER</span></i></div>
       <div id="calls"></div>
@@ -291,7 +292,7 @@
             <dt>Left click</dt>
             <dd>Fire</dd>
             <dt>Right click or F</dt>
-            <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dd>Tap to throw your ship's bomb. Hold to aim, lock on and make it bigger, let go to throw. Blue charges are spare bombs</dd>
             <dt>Space</dt>
             <dd>Your ship's move; timed right, it returns shots</dd>
             <dt class="boon">G or middle click</dt>
@@ -315,7 +316,7 @@
             <dt>Tap BOOST</dt>
             <dd>Your ship's move; timed right, it returns shots</dd>
             <dt>BOMB</dt>
-            <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold and slide to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dd>Tap to throw your ship's bomb. Hold and slide to aim, lock on and make it bigger, let go to throw. Blue charges are spare bombs</dd>
             <dt class="boon">Boss ability</dt>
             <dd class="boon">What a freed boss lent you</dd>
             <dt data-plane="Lever">Wind columns</dt>
@@ -331,7 +332,7 @@
             <dt>LT</dt>
             <dd data-plane="Boost">Boost; push hard to the side to drift</dd>
             <dt>RB</dt>
-            <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dd>Tap to throw your ship's bomb. Hold to aim, lock on and make it bigger, let go to throw. Blue charges are spare bombs</dd>
             <dt>LB</dt>
             <dd data-plane="Dodge the way the left stick points; timed right, it returns shots">Your ship's move; timed right, it returns shots</dd>
             <dt>A, B</dt>

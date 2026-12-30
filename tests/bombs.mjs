@@ -1,10 +1,11 @@
-/* Stored charges make the next bomb bigger. Checks, for every ship, that a throw takes the whole store, that more charges hit
-   harder and reach further, that the button says how big the next one is, and that no bomb skips a part of a boss fight. */
-import { check, openGame, run, shot } from './lib.mjs';
+/* The longer a bomb is held the bigger it is. Checks, for every ship, that a bigger one hits harder, that one throw takes one
+   stored bomb whatever its size, that the button shows how many are left, and that no bomb skips a part of a boss fight. Holding
+   itself is in held.mjs. */
+import { check, openGame, run } from './lib.mjs';
 
 const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' };
 
-/** The first round with the Void Titan, wide open, and a bomb with `n` charges thrown straight into its core. What it lost. */
+/** The first round with the Void Titan, wide open, and a bomb of size `n` thrown straight into its core. What it lost. */
 const strike = ([ship, n, stunned]) => {
   game.toTitle();
   game.pick(ship);
@@ -34,14 +35,14 @@ const strike = ([ship, n, stunned]) => {
   };
   for (let i = 0; i < 20; i++) (stay(), tick(1));
   if (stunned) w.stun();
-  game.charges = n;
+  game.swell = n / 5;
   game.bombT = game.bombGap = 0;
   game.lock = w.core;
   game.bombBuffer = 0.15;
   for (let i = 0; i < 420; i++) (stay(), tick(1));
   delete game.shoot;
   delete game.sear;
-  return { lost: was - w.core.hp, phase: w.phase, stored: game.charges };
+  return { lost: was - w.core.hp, phase: w.phase };
 };
 
 export default async ({ browser, url }) => {
@@ -56,11 +57,11 @@ export default async ({ browser, url }) => {
       say = r => Math.round(r.lost);
     text.push(`${name} ${say(none)}, ${say(some)}, ${say(max)}, stunned ${say(open)}`);
     check(
-      none.lost > 0 && some.lost > none.lost && max.lost > some.lost && open.phase === 'sky' && open.lost < 390 && !max.stored,
-      `the ${name}: a bomb takes ${say(none)} from the Void Titan with no charges, ${say(some)} with two, ${say(max)} with five, and ${say(open)} of the round's 390 while it is stunned`,
+      none.lost > 0 && some.lost > none.lost && max.lost > some.lost && open.phase === 'sky' && open.lost < 390,
+      `the ${name}: a bomb takes ${say(none)} from the Void Titan tapped, ${say(some)} held for a while, ${say(max)} at its biggest, and ${say(open)} of the round's 390 while it is stunned`,
     );
   }
-  // the store: all of it goes at once, and with nothing stored the bomb has to come back by itself
+  // the store: first the one that comes back by itself, then one charge for each throw, big or small
   const store = await page.evaluate(() => {
     game.toTitle();
     game.pick('vanguard');
@@ -74,10 +75,11 @@ export default async ({ browser, url }) => {
         return game.bay.bombs.next === was ? null : game.bay.bombs.items[was].n;
       },
       out = [];
-    for (const c of [3, 0, 1, 0]) ((game.charges = c), out.push(go(), game.charges));
+    game.charges = 2;
+    for (const n of [5, 0, 5, 5]) ((game.swell = n / 5), out.push(go(), game.charges));
     return out.join();
   });
-  check(store === '3,0,,0,1,0,,0', 'three charges go into one bomb, then it is empty until one more is found: ' + store);
+  check(store === '5,2,0,1,5,0,,0', 'with two stored there are three throws, one for each whatever its size: ' + store);
   // the Dragon: one bomb, one shackle
   const left = await page.evaluate(() => {
     game.start();
@@ -91,21 +93,18 @@ export default async ({ browser, url }) => {
     return k.platesLeft;
   });
   check(left === 3, `the biggest blast there is, on the Sky Dragon, breaks one shackle and leaves ${left}`);
-  // the button
-  const size = [];
-  for (const n of [0, 1, 2, 3, 4, 5]) {
+  // the button: a bar for each one stored, and its size says nothing about them
+  const bars = [];
+  for (const n of [0, 2, 5]) {
     await page.evaluate(c => {
       game.start();
       for (let i = 0; i < 20; i++) game.tick(1 / 60);
       game.charges = c;
     }, n);
     await run(page, 2);
-    await page.evaluate(() => Promise.all(document.getElementById('btnBomb').getAnimations().map(a => a.finished)));
-    size.push(await page.evaluate(() => [document.getElementById('btnBomb').getBoundingClientRect().width, document.getElementById('bombTap').textContent]));
-    if (n % 5 === 0 || n === 2) await shot(page, `bombs-button-${n}`);
+    bars.push(await page.evaluate(() => [document.querySelectorAll('#btnBomb i.on').length, Math.round(document.getElementById('btnBomb').getBoundingClientRect().width), document.getElementById('bombTap').textContent].join(' ')));
   }
-  check(size.every(([w], i) => !i || w > size[i - 1][0] + 1), `the button grows with every charge: ${size.map(([w]) => Math.round(w)).join(', ')} px`);
-  check(size[5][1] === 'MAX' && size[4][1] === 'Siege', 'and says MAX when the store is full');
+  check(bars.join() === '0 76 Siege,2 76 Siege,5 76 Siege', 'the button has a bar for each one stored: ' + bars);
   check(!errors.length, 'bombs: no errors ' + errors.join(' | '));
   await context.close();
 };
