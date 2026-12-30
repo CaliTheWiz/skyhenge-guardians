@@ -6,7 +6,7 @@
    sting.ts as far as the gate and in scorpion.ts after that, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
-import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL } from './gorge';
+import { DROP, FALL, GATE, Gorge, IN, LAKE, MOUTH, ROOF, SEAM, SKYLIGHT, START } from './gorge';
 import { Furrows } from './furrows';
 import { Gale } from './gale';
 import { Gust } from './gust';
@@ -201,6 +201,7 @@ export class Sandhenge implements Land {
     this.oasis = new Oasis(g, this.strata, fx);
     yield;
     this.wells = new Wells(g, this.strata, fx, audio);
+    yield* this.strata.sands();
     this.wells.onOpen = (i, at, all) => this.found(i, at, all);
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
@@ -389,6 +390,7 @@ export class Sandhenge implements Land {
     this.fell.length = 0;
     this.shot.clear();
     g.reset();
+    this.strata.bury(free);
     if (!again) {
       g.jump(IN);
       g.held = false;
@@ -434,7 +436,7 @@ export class Sandhenge implements Land {
       if (racer) this.raiders.settle(false);
     }
     if (late) this.after(k, from);
-    this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(...SPRING.bomb, new THREE.Vector3())];
+    this.loot = free ? [] : [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(...SPRING.bomb, new THREE.Vector3())];
     // nothing of the rest of the world can be seen from here
     if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
     for (const o of this.away) o.visible = false;
@@ -725,6 +727,7 @@ export class Sandhenge implements Land {
         c = g.lane.at(at),
         low = c.run > c.h || Math.random() < 0.6,
         p = g.lane.place(at, rand(-0.9, 0.9) * c.w, low ? 0.6 : c.h - rand(2, 12), _p);
+      if (g.buried) p.y = this.height(p.x, p.z) + 0.6;
       this.fx.puff(p.x, p.y, p.z, rand(6, 16), rand(0, 2), rand(4, 12), rand(0.6, 1.3), rand(0.6, 1.5), 0.9, 0.64, 0.38);
     }
   }
@@ -1097,7 +1100,7 @@ export class Sandhenge implements Land {
       k = game.skiff,
       c = g.lane.at(g.along),
       wet = this.oasis.over(k.pos);
-    if ((this.state !== 'race' && this.state !== 'roam' && this.state !== 'free') || g.b > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
+    if ((this.state !== 'race' && this.state !== 'roam' && this.state !== 'free') || g.b > SKIM || k.speed < 40 || g.inside || (!(g.buried && g.s >= SEAM) && (c.run <= c.h || Math.abs(g.a) > c.w))) {
       this.skimT = 0;
       return;
     }
@@ -1142,7 +1145,7 @@ export class Sandhenge implements Land {
   /** It gets dark under the desert. */
   private shade(dt: number) {
     const g = this.gorge,
-      deep = g.aside ? (g.lane === g.ways[1] ? 1 : 0.55 * smooth(100, 190, g.along) * smooth(g.lane.long - 90, g.lane.long - 170, g.along)) : g.s > MOUTH.s0 - 50 ? 0.92 * smooth(MOUTH.s0 - 20, MOUTH.s0 + 120, g.s) : smooth(ROOF.s0 - 40, ROOF.s0 + 90, g.s) * smooth(ROOF.s1 - 30, ROOF.s1 - 200, g.s);
+      deep = g.buried ? (g.inside ? 0.8 * smooth(g.den.y + g.den.dome(SKYLIGHT.r), g.den.y + 45, this.fx.eye.y) : 0) : g.aside ? (g.lane === g.ways[1] ? 1 : 0.55 * smooth(100, 190, g.along) * smooth(g.lane.long - 90, g.lane.long - 170, g.along)) : g.s > MOUTH.s0 - 50 ? 0.92 * smooth(MOUTH.s0 - 20, MOUTH.s0 + 120, g.s) : smooth(ROOF.s0 - 40, ROOF.s0 + 90, g.s) * smooth(ROOF.s1 - 30, ROOF.s1 - 200, g.s);
     this.dark += clamp(deep * (1 - 0.42 * this.way.light) - this.dark, -1.1 * dt, 1.1 * dt);
     if (this.state !== 'free') this.fair = Math.max(0, this.fair - dt / 1.8); // it closes in again for the race
     this.world.cavern(this.dark < 0.002 ? 0 : this.dark, this.fair);
