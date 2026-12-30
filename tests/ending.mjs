@@ -48,7 +48,7 @@ const HELP = () => {
       rings: w.rings.map(r => [r.stone, r.glow, r.disc].map(part)),
       gates: w.gates.map(g => [g.ring, g.rot].map(part)),
       rocks: w.airways.loose.seen.map(m => [m.visible, Math.round(m.instanceMatrix.array.reduce((a, b) => a + b, 0))]),
-      ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
+      ships: h.stands.map(s => [s.ship, s.empty, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
       place: [seen(h.forge.spot), h.forge.spot.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
       shard: [seen(h.encore.spot), h.encore.spot.position.y.toFixed(2), w.gateway.visible],
       doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
@@ -78,6 +78,11 @@ export default async ({ browser, url }) => {
           fits: parts.length > 0 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
         };
       }, size.insets ?? {});
+    if (name === 'desktop')
+      await page.evaluate(() => {
+        game.progress.won = { ...game.progress.won, had: ['interceptor', 'vanguard'] };
+        game.pick('vanguard', true);
+      });
     await page.evaluate(() => titan());
     check(!(await say()).on, `${name}: nothing is said of a win before there is one`);
     await page.evaluate(() => {
@@ -94,9 +99,9 @@ export default async ({ browser, url }) => {
     await shot(page, `ending-${name}`);
     await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.finish()));
     check(!(await say()).on, `${name}: and go again by themselves`);
-    // the skin is won as well, and nothing is made of it: it is put on at home
-    const skin = await page.evaluate(() => (fly(9), { won: game.locker.has(game.ship), on: game.skinOn }));
-    check(skin.won && skin.on === 'craft' && !(await say()).on, `${name}: its skin is won too, and the ship keeps its own look ${JSON.stringify(skin)}`);
+    // a skin that a win gives is won as well, and nothing is made of it: it is put on at home. The Arrow's is not one of those
+    const skin = await page.evaluate(() => (fly(9), { ship: game.ship, won: game.locker.has(game.ship), on: game.skinOn }));
+    check(skin.ship === (name === 'desktop' ? 'vanguard' : 'interceptor') && skin.won === (name === 'desktop') && skin.on === 'craft' && !(await say()).on, `${name}: ${skin.won ? 'its skin is won too' : 'no skin is won in the Arrow'}, and the ship keeps its own look ${JSON.stringify(skin)}`);
     check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
     await context.close();
   };

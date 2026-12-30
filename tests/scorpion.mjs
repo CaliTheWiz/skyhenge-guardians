@@ -458,7 +458,7 @@ export default async ({ browser, url }) => {
                 c = e && getComputedStyle(e);
               return e && r.width && c.visibility !== 'hidden' && c.display !== 'none' && +c.opacity > 0.05 ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null;
             },
-            all = Object.fromEntries(['boss', 'hull', 'pause', 'btnPause', 'btnBoost', 'btnBomb', 'btnFire', 'stick'].map(id => [id, box(id)]).filter(q => q[1])),
+            all = Object.fromEntries(['boss', 'hull', 'pause', 'btnPause', 'btnBoost', 'btnBomb', 'btnPower', 'btnFire', 'stick'].map(id => [id, box(id)]).filter(q => q[1])),
             list = Object.entries(all),
             bad = [];
           for (const [a, p] of list) {

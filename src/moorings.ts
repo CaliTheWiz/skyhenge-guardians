@@ -1,27 +1,26 @@
 /* SKYHENGE GUARDIANS / moorings.ts
-   The island of the ships: its shape, and the stonework on it. It is built as a bird on the wing seen from above: an open fan of paved rays is
-   the tail, with a place for a ship at the end of each, and behind them stand two great wings of stone. The ships themselves, and what they float over,
-   come with home (home.ts). Every place is in layout.ts. It draws no numbers from the map's own row, so nothing else moves with it. */
+   The island of the ships: its shape, and the stonework on it. An open fan of paved rays runs from where you come in, with a place for a ship at
+   the end of each, and behind them stand old gates of rough stone, wide enough to fly on through. The ships themselves, and what they float over, come with
+   home (home.ts). Every place is in layout.ts. It draws no numbers from the map's own row, so nothing else moves with it. */
 import * as THREE from 'three';
 import { TAU, lerp, seeded, smooth } from './config';
 import { BERTHS, FLEET, RAY, downRay, moored, mooring } from './layout';
 import { Leaves } from './leaves';
 import { paver } from './obelisk';
-import { carved } from './runes';
+import { carved, inscribe } from './runes';
 import { FLEET as SAYS } from './carvings';
 import { GeoBatch, M, box, cyl } from './world';
 import type { WorldBuilder } from './world';
-import type { Island, ScenerySlot } from './types';
+import type { Island, Random, ScenerySlot } from './types';
 
 /** How high over the rim the lower ground is, and the step over that. Low enough to fly over from a ship in front without climbing. */
 const COURT = 4.2,
   STEP = 4.8,
   /** The floor at the foot of the fan. */
   FOOT = 9.5,
-  /** The wings: which ray each stands on and how far out, between the ways that lead on past the ships; how high its shoulder is over the ground there. */
-  WING = { a: 0.368, r: 88, up: 14.5 },
-  /** The long feathers of one, from the upright one to the lowest: how long each is. */
-  LONG = [27, 28.5, 28.5, 27.5, 25.5, 23, 20, 16],
+  /** The gates behind the ships: how far out they stand, how far each upright is from the middle of its gate, how tall those are over the ground there on the
+      ray in the middle and on the ones beside it, and the single stones past them. The ways out of all the places go through a gate or beside one. */
+  GATES = { r: 88, half: 6.7, tall: [18.6, 16], lone: 1.74, stump: 10.6 },
   STONE = [0xd8c6ad, 0xcbb89f, 0xbfae98, 0xe0d0b6],
   DARK = 0x8d7f7a,
   GOLD = 0xe0a356;
@@ -60,39 +59,41 @@ export const paved = (x: number, z: number) => {
   return BERTHS.some(b => !b.row && ((r < b.r && Math.abs(a - b.a) * r < 2.6) || Math.hypot(side - Math.sin(b.a) * b.r, deep - Math.cos(b.a) * b.r) < 7.2));
 };
 
-/** One feather, cut to an edge on both sides with a ridge down the middle. It grows from the origin straight up and bends over to the side of `k`, `bend`
-    radians by its tip; `wide` and `thick` are half of what they measure where it is widest. */
-const feather = (long: number, wide: number, thick: number, bend: number, k: number) => {
-  const N = 8,
+/** A stone roughly dressed, `w` by `d` across and `h` high from the ground up: worn round at its corners, thinner at the top, and out of true everywhere. */
+const hewn = (w: number, h: number, d: number, q: Random, thin = 0.82) => {
+  const N = 20,
+    ROWS = 7,
     pos: number[] = [],
+    lump = Array.from({ length: 4 }, () => q() * TAU),
+    row = (i: number) => {
+      const t = i / ROWS,
+        k = lerp(1, thin, t) * (i === ROWS ? 0.9 : 1),
+        dx = (q() - 0.5) * 0.16 * w * (i ? 1 : 0),
+        dz = (q() - 0.5) * 0.12 * d * (i ? 1 : 0);
+      return Array.from({ length: N }, (_, j) => {
+        const a = ((j + 0.5) / N) * TAU,
+          [c, s] = [Math.cos(a), Math.sin(a)],
+          out = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** (-1 / 5) * (1 + 0.035 * Math.sin(a * 3 + t * 5 + lump[0]) + 0.03 * Math.sin(a * 5 - t * 9 + lump[1]));
+        return new THREE.Vector3((c * out * w * k) / 2 + dx, h * t + (i === ROWS ? 0.03 * h * Math.sin(a + lump[2]) : 0), (s * out * d * k) / 2 + dz);
+      });
+    },
+    rows = Array.from({ length: ROWS + 1 }, (_, i) => row(i)),
     put = (...all: THREE.Vector3[]) => all.forEach(v => pos.push(v.x, v.y, v.z)),
-    rows = Array.from({ length: N }, (_, i) => {
-      const t = (i / N) * 1.04,
-        w = wide * lerp(0.5, 1, smooth(0, 0.4, t)) * Math.sqrt(Math.max(0.02, 1 - Math.max(0, (t - 0.62) / 0.42) ** 2)),
-        d = thick * (1 - 0.6 * t),
-        m = quill(long, bend, k, t);
-      // the edge that is outward is the narrow one, as on a bird
-      return ([[k > 0 ? 0.8 : 1.15, 0], [0, d], [k > 0 ? -1.15 : -0.8, 0], [0, -d]] as const).map(([x, z]) => new THREE.Vector3(x * w, 0, z).applyMatrix4(m));
-    }),
-    tip = new THREE.Vector3().applyMatrix4(quill(long, bend, k, 1));
-  for (let i = 0; i < N; i++)
-    for (let j = 0; j < 4; j++) {
-      const q = (j + 1) % 4,
-        a = rows[i][j],
-        b = rows[i][q];
-      if (i === N - 1) put(a, tip, b);
-      else put(a, rows[i + 1][j], rows[i + 1][q], a, rows[i + 1][q], b);
+    lid = (ring: THREE.Vector3[], up: boolean) => {
+      const mid = ring.reduce((m, v) => m.addScaledVector(v, 1 / N), new THREE.Vector3());
+      ring.forEach((v, j) => (up ? put(v, mid, ring[(j + 1) % N]) : put(mid, v, ring[(j + 1) % N])));
+    };
+  for (let i = 0; i < ROWS; i++)
+    for (let j = 0; j < N; j++) {
+      const n = (j + 1) % N;
+      put(rows[i][j], rows[i + 1][j], rows[i + 1][n], rows[i][j], rows[i + 1][n], rows[i][n]);
     }
-  put(rows[0][0], rows[0][1], rows[0][2], rows[0][0], rows[0][2], rows[0][3]);
+  lid(rows[ROWS], true);
+  lid(rows[0], false);
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
 };
-/** A point along the middle of a feather, and which way it runs there. */
-const quill = (long: number, bend: number, k: number, t: number) => {
-  const h = bend * t;
-  return M(k * long * (bend > 0.01 ? (1 - Math.cos(h)) / bend : 0), long * (bend > 0.01 ? Math.sin(h) / bend : t), 0, 0, 0, -k * h);
-};
 
-/** Puts up all that stands there. What it is made of goes with the rest of the scenery, but for the wings and the light in them, which it hands back. */
+/** Puts up all that stands there. What it is made of goes with the rest of the scenery, but for the words on the old stones at the back, which it hands back. */
 export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<ScenerySlot, THREE.BufferGeometry[]>) {
   const rng = seeded(7310),
     b = new GeoBatch(rng),
@@ -172,14 +173,10 @@ export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<Sc
     b.add(box(2.6, STEP + 1.2, 1.6), on(a, FLEET.wall - 1.2, low + STEP / 2 - 0.2), tone(), { rough: 0.12 }).add(box(2.9, 0.45, 1.9), on(a, FLEET.wall - 1.2, high + 0.6), GOLD, { gold: 1 });
   }
 
-  const wings = new GeoBatch(seeded(7312)),
-    light = new GeoBatch(seeded(7314));
-  wings.patina = true;
-  light.lit = false;
-  for (const k of [-1, 1]) wing(k);
+  const words = gates();
   // trees to the sides, where nothing is flown past
   world.rng = seeded(7313);
-  for (const [deep, side] of [[8, 25], [18, 34], [27, 41], [22, 45], [36, 50], [92, 13], [96, 20], [90, 41], [84, 47], [73, 49]])
+  for (const [deep, side] of [[8, 25], [18, 34], [27, 41], [22, 45], [36, 50], [95, 7], [96, 20], [90, 41], [84, 47]])
     for (const k of [-1, 1]) {
       if (deep === 18 && k < 0) continue; // the stream runs there
       const [x, z] = moored(deep + (k > 0 ? 2.2 : 0), k * side),
@@ -189,56 +186,54 @@ export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<Sc
   still.ruin.push(b.build());
   still.leaf.push(leaf.build());
   still.glyph.push(g.build());
-  return { wings: wings.build(), light: light.build() };
+  return words;
 
-  function wing(k: number) {
-    const deep = Math.cos(WING.a) * WING.r,
-      side = k * Math.sin(WING.a) * WING.r,
-      top = high + WING.up,
-      foot = fan.clone().multiply(M(side, high, -deep, 0, -k * 0.3));
-    // the shaft it stands on
-    b.add(box(8, 1.4, 6.6), foot.clone().multiply(M(0, 0)), tone(), { rough: 0.16, moss: 0.5 }).add(box(6.6, 1.2, 5.4), foot.clone().multiply(M(0, 1.2)), tone(), { rough: 0.12, moss: 0.3 });
-    for (let i = 0; i < 5; i++) {
-      const w = lerp(5, 3.7, i / 4),
-        h = (WING.up - 3.6) / 5;
-      b.add(box(w, h - 0.12, w * 0.8), foot.clone().multiply(M(0, 1.8 + h * (i + 0.5))), tone(), { rough: 0.12 });
-      if (i === 1 || i === 4) b.add(box(w + 0.4, 0.4, w * 0.8 + 0.4), foot.clone().multiply(M(0, 1.8 + h * (i + 1))), GOLD, { gold: 1 });
-      for (const f of [0, 1]) if (i > 0 && i < 4) carved(g, SAYS.wings[f][+(k > 0 !== !!f)][3 - i], foot.clone().multiply(M(0, 1.8 + h * (i + 0.45), 0, 0, f * Math.PI)).multiply(M(0, 0, w * 0.4 + 0.06, 0, 0, 0, 0.6, 0.6, 1)), 0xffffff);
-    }
-    // the shoulder: a round stone with a sun on it that every feather grows out of
-    const joint = foot.clone().multiply(M(0, WING.up));
-    wings.add(cyl(3.3, 3.3, 3.6, 20).rotateX(Math.PI / 2), joint, STONE[0], { rough: 0.05 });
-    for (const f of [-1, 1]) {
-      wings.add(new THREE.TorusGeometry(2.9, 0.3, 5, 28), joint.clone().multiply(M(0, 0, f * 1.85)), GOLD, { gold: 1 });
-      wings.add(cyl(1, 1.5, 0.7, 12).rotateX((f * Math.PI) / 2), joint.clone().multiply(M(0, 0, f * 2)), GOLD, { gold: 1 });
-      for (let i = 0; i < 8; i++) light.add(box(0.24, 0.9, 0.1), joint.clone().multiply(M(0, 0, f * 1.84, 0, 0, (i / 8) * TAU)).multiply(M(0, 2)), 0xffffff);
-    }
-    /** One row of them, the ones in front shorter. */
-    const row = (all: readonly number[], a0: number, a1: number, wide: number, thick: number, z: number, main: boolean) =>
-      all.forEach((long, i) => {
-        const t = i / (all.length - 1),
-          a = lerp(a0, a1, t),
-          bend = 0.42 * (1 - t * 0.8),
-          at = joint.clone().multiply(M(0, 0, z + (i % 2) * 0.35, 0, 0, -k * a)).multiply(M(0, 2.2));
-        wings.add(feather(long, wide, thick, bend, k), at, STONE[(i + (main ? 0 : 1)) % 4], { rough: 0.05, sharp: 20 });
-        wings.add(feather(long * 0.93, 0.26, thick + 0.22, bend, k), at, GOLD, { gold: 1, sharp: 20 });
-        if (!main) return;
-        // light in the barbs
-        for (const s of [0.62, 0.74])
-          for (const [f, e] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-            const w = wide * (e * k > 0 ? 0.8 : 1.15) * 0.92,
-              d = thick * (1 - 0.6 * s);
-            light.add(box(w * 0.5, 0.15, 0.1), at.clone().multiply(quill(long, bend, k, s)).multiply(M(e * w * 0.52, 0.35, f * (d * 0.5 + 0.1), 0, f * e * Math.atan2(d, w), e * 0.5)), 0xffffff);
-          }
-        for (let j = 1; j < 4; j++) {
-          const p = new THREE.Vector3().applyMatrix4(at.clone().multiply(quill(long, bend, k, (j + 0.4) / 4))),
-            tall = (long / 8) * Math.abs(Math.cos(a + bend * 0.6)) + 1.3;
-          world.colliders.push({ x: p.x, z: p.z, r: 1.7, low: p.y - tall, top: p.y + tall, nm: 0, mono: false });
-        }
-      });
-    row(LONG, -0.06, 1.42, 2.5, 0.62, -0.6, true);
-    row([15, 15.5, 15, 14, 12.5, 10.5, 8.5], 0.02, 1.36, 2.1, 0.6, 0.75, false);
-    row([8.6, 8.6, 8.2, 7.4, 6.4, 5.4], 0.06, 1.3, 1.7, 0.55, 1.7, false);
-    solid(deep, side, 2.9, high - 2, top + 3);
+  /** Three gates of two uprights and a stone laid over them, and a single one at either end. The last lintel has slid down on one side. */
+  function gates() {
+    const q = seeded(7312),
+      cut = new GeoBatch(seeded(7314)),
+      { r, half, tall, lone, stump } = GATES;
+    cut.lit = false;
+    /** One upright, `side` metres along from the ray `a`, with its word cut in the front from the top down. */
+    const upright = (a: number, side: number, h: number, word: string, whole = true) => {
+      const spot = on(a, r, 0).multiply(M(side, 0)),
+        [x, z] = [spot.elements[12], spot.elements[14]],
+        y = world.islandHeight(isl, x, z),
+        at = on(a, r, y).multiply(M(side, 0, 0, 0, 0, Math.sign(side || a) * 0.022)),
+        hue = STONE[Math.floor(q() * 3)];
+      b.add(hewn(4.6, h + 1.2, 3.5, q), at.clone().multiply(M(0, -1.2)), hue, { sharp: 34, moss: 0.35 });
+      // packed round the foot with smaller ones
+      for (let i = 0; i < 6; i++) {
+        const t = ((i + q() * 0.6) / 6) * TAU,
+          w = 1.1 + q() * 0.9;
+        b.add(hewn(w * 1.4, w, w, q, 0.7), at.clone().multiply(M(Math.cos(t) * 2.9, -0.35, Math.sin(t) * 2.4, 0, -t, 0)), STONE[2], { sharp: 34, moss: 0.7 });
+      }
+      if (whole) b.add(box(4.16, 0.42, 3.24), at.clone().multiply(M(0, h - 1.5)), GOLD, { gold: 1 });
+      const long = h - (whole ? 4.4 : 2.6);
+      inscribe(cut, word, at.clone().multiply(M(0, 1.7 + long / 2, 1.78, -0.02)), { down: true, size: 0.8, room: long, deep: 0.3 });
+      world.colliders.push({ x, z, r: 2.3, low: y - 2, top: y + h, nm: 0, mono: false });
+      return y + h;
+    };
+    /** The stone over two of them, from one top to the other. */
+    const lintel = (a: number, y0: number, y1: number) => {
+      const long = half * 2 + 5.4,
+        lean = Math.atan2(y1 - y0, half * 2),
+        at = on(a, r, (y0 + y1) / 2).multiply(M(0, 0, 0, 0, 0, lean));
+      b.add(hewn(3.1, long, 4.2, q, 0.94), at.clone().multiply(M(long / 2, 1.5, 0, 0, 0, Math.PI / 2)), STONE[1], { sharp: 34, moss: 0.5 });
+      b.add(box(0.5, 3.36, 4.46), at.clone().multiply(M(-half, 1.5)), GOLD, { gold: 1 }).add(box(0.5, 3.3, 4.4), at.clone().multiply(M(half, 1.5)), GOLD, { gold: 1 });
+      for (let i = -2; i <= 2; i++) {
+        const p = new THREE.Vector3().setFromMatrixPosition(at.clone().multiply(M(i * 3.8, 1.5)));
+        world.colliders.push({ x: p.x, z: p.z, r: 2.1, low: p.y - 1.8, top: p.y + 1.8, nm: 0, mono: false });
+      }
+    };
+    SAYS.gates.forEach(([left, right], i) => {
+      const a = (i - 1) * RAY,
+        h = tall[Math.abs(i - 1)],
+        slid = i === 2;
+      lintel(a, upright(a, -half, h, left), upright(a, half, slid ? h - 3.4 : h, right));
+    });
+    upright(-lone * RAY, 0, stump, SAYS.lone[0], false);
+    upright(lone * RAY, 0, stump, SAYS.lone[1], false);
+    return cut.build();
   }
 }

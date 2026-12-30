@@ -8,8 +8,9 @@ import { Pickups } from './pickups';
 import { Meteor, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
 import { ObjectPool, PropBatch } from './world';
-import { most, plain } from './upgrades';
+import { most } from './upgrades';
 import type { UpgradeId } from './upgrades';
+import type { Ways } from './ways';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Bomb, Charge, ChassisConfig, Missile, Shell, Target } from './types';
 
@@ -68,6 +69,8 @@ export class BombBay {
   private readonly holes: BlackHole[];
   private readonly sun: () => LittleSun;
   private readonly hole: () => BlackHole;
+  /** Set once the game is up: what an upgraded ship trails is drawn with these ribbons too. */
+  ways: Ways | null = null;
   /** Lines of light, fire and lightning, for the three bombs that strike at once. */
   readonly salvo: Salvo;
   private readonly meteors: Meteor[];
@@ -86,7 +89,7 @@ export class BombBay {
     this.world = world;
     const size = 4,
       glow = () => new THREE.MeshBasicMaterial({ fog: false }),
-      seekers = most('flock') * 3 + CFG.missilesMore * CFG.chargeMax,
+      seekers = CFG.missiles * 3 + CFG.missilesMore * CFG.chargeMax,
       cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size * (1 + CFG.chargeMax), { tint: true }),
       bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * SEAM * 3, { tint: true }),
       darts = new PropBatch(scene, DART(), glow(), seekers, { tint: true }),
@@ -329,6 +332,7 @@ export class BombBay {
   }
   /** The seekers' ribbons. One that has gone off is still reeled in from its far end. */
   private trails(r: Ribbons) {
+    this.ways?.trails(r);
     for (const m of this.missiles.items) {
       if (m.life <= 0) m.n = Math.max(0, m.n - 1);
       if (m.n < 2) continue;
@@ -385,7 +389,7 @@ export class BombBay {
     } else if (b.kind === 'well' && b.hole) {
       // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
       const hole = b.hole;
-      hole.set(p, a, b.well, big * (0.5 + (0.5 * this.up('pull')) / plain('pull')), CFG.wellTime + CFG.wellLonger * b.n);
+      hole.set(p, a, b.well, big, CFG.wellTime + CFG.wellLonger * b.n);
       // one bright stream for each charge, winding in from well outside the disc
       if (b.well > 0)
         for (let i = 0; i < b.n; i++) {

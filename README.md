@@ -22,8 +22,8 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs and stone fliers to practise on, places for
 your ships, and a great ring to each world. A great dark crystal behind the crater plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
-finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
-level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
+finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. For most
+ships, winning a level in one wins its skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and that crystal takes you back to
 that run. A save from before this keeps every ship and skin.
 
@@ -34,7 +34,10 @@ Nothing is timed but the desert race, which keeps your best time.
 ## Runes and upgrades
 
 Enemies, crystals, bosses and secrets give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
-the Upgrades button after a run or on the ship page. Every ship has three upgrades that only it has, with three steps each.
+the Upgrades button after a run or on the ship page. The Arrow's all come out of its Dive: hold it long enough and it breaks the sound barrier.
+There are six of them in three pairs. You buy each one, use one of each pair, and change between those you own for nothing. The other ships have three
+upgrades each, with three steps. As it is upgraded the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still.
+A freed Sky Dragon lends its fire to any ship, on a button of its own.
 
 ## Play with a controller
 
@@ -47,7 +50,8 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | RB | Your ship's bomb: hold to aim, let go to throw |
 | LB | Your ship's move |
 | A, B | Straight up, straight down |
-| Y, or click the right stick | Face the next target |
+| Click the right stick | Face the next target |
+| Y | What a freed boss lent you; until then it faces the next target too |
 | Menu | Pause |
 
 In menus the D-pad or left stick moves, A selects and B goes back. Where you pick a ship, LB and RB change it and the right stick
@@ -120,6 +124,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
+| `src/warren.ts`, `src/burrow.ts`, `src/grotto.ts`, `src/walls.ts`, `src/aerie.ts`, `src/brink.ts`, `src/ooze.ts`, `src/hewn.ts` | What lies under the lava at home: its shape, the ways in, the lava that hangs there, what stands in it, the walls that break, and the great room |
+| `src/joining.ts` | How a skin found out in a world goes into the ship |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
 | `src/voxels.ts`, `src/carver.ts`, `src/chisel.ts` | How shut in and how sharp each corner of a shape is, and the worker that finds that out on the side |
@@ -146,6 +152,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/carry.ts` | Moves saves from the game's first name to its new one |
+| `src/riddle.ts` | The question mark on the menu where a ship or skin still to be won would be |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/obelisk.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs and the portals, the great obelisk that is the forge, and the one that plays the tutorial |
 | `src/moorings.ts` | The island of the ships: its shape, the fan of paved ways, the step behind it and the two stone wings |
@@ -159,6 +166,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
+| `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | What the Arrow's upgrades and the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
+| `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts`, `src/sparkworks.ts`, `src/stormwing.ts`, `src/nightworks.ts`, `src/abysswing.ts` | How upgrades show on a ship, and what the Arrow, the Spark and the Shadow wear, each with its skin's |
 | `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |

@@ -7,7 +7,7 @@ import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
-import { REGALIA, carving, lump, plate, smoothed, voidMaterial } from './titan';
+import { REGALIA, carving, lump, plate, smoothed, sweep, voidMaterial } from './titan';
 import { GeoBatch, M } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
@@ -15,7 +15,6 @@ import type { GameManager } from './main';
 import type { Raiders } from './raiders';
 import type { VFXPool } from './world';
 
-type V3 = readonly [number, number, number];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Where it strikes, and how: the tail with the side it comes out on, or both claws. */
 const STRIKES: readonly (readonly [s: number, kind: 'tail' | 'claws', side: 1 | -1])[] = [
@@ -35,27 +34,6 @@ const BIG = 1.9, // how much larger it looks when it goes by before the race
   EARLY = 1.75, // seconds before you get there that it comes up
   TAIL = { lock: 0.7, up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
   CLAWS = { up: 1.05, shut: 1.3, stay: 2.1, end: 2.9 };
-
-/** A tapering tube through points. One that stays in a plane does not twist if it is told what stands square to that: `across`. */
-export function sweep(b: GeoBatch, pts: V3[], r: number[], n: number, colour: number, gold = 0, across: THREE.Vector3 | null = null) {
-  const P = new THREE.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 4),
-    c = new THREE.Color(colour),
-    rings = P.map((p, i) => {
-      const t = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(i - 1, 0)]).normalize(),
-        x = across ?? V().crossVectors(Math.abs(t.y) > 0.95 ? V(0, 0, 1) : V(0, 1, 0), t).normalize(),
-        y = V().crossVectors(t, x),
-        f = (i / (P.length - 1)) * (r.length - 1),
-        k = Math.min(f | 0, r.length - 2),
-        q = lerp(r[k], r[k + 1], f - k);
-      return Array.from({ length: n }, (_, j) => p.clone().addScaledVector(x, Math.cos((j / n) * TAU) * q).addScaledVector(y, Math.sin((j / n) * TAU) * q));
-    });
-  for (let i = 0; i < rings.length - 1; i++)
-    for (let j = 0; j < n; j++) {
-      const k = (j + 1) % n;
-      b.tri(rings[i][j], rings[i][k], rings[i + 1][j], c, gold);
-      b.tri(rings[i][k], rings[i + 1][k], rings[i + 1][j], c, gold);
-    }
-}
 
 export class Sting {
   private readonly tail: THREE.InstancedMesh;

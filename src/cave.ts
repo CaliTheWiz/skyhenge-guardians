@@ -937,7 +937,7 @@ export class Cave {
   }
   /** Whether the crosshair may settle on it: only where shooting at it is the thing to do. */
   fair(g: CaveSeal) {
-    return g.by === 'gun' || (g.by === 'bomb' && this.step >= Step.bomb);
+    return g.by === 'gun' || g.by === 'wall' || (g.by === 'bomb' && this.step >= Step.bomb);
   }
   get rings(): EnergyRing[] {
     return this.world.rings.slice(-HOPS.length);

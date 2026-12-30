@@ -146,6 +146,8 @@ export interface TouchElements {
   aim: HTMLElement;
   fire: HTMLElement;
   bomb: HTMLElement;
+  /** What a freed boss lent. */
+  power: HTMLElement;
   /** The speed lever of the Plane controls. */
   lever: HTMLElement;
   toggle: HTMLElement;
@@ -499,7 +501,8 @@ export interface TitanCore {
 export interface CaveSeal {
   readonly kind: 'seal';
   readonly i: number;
-  readonly by: 'gun' | 'jar' | 'bomb' | 'back';
+  /** `wall` is a wall of slabs in the tunnels under the lava (warren.ts), which any gun breaks. */
+  readonly by: 'gun' | 'jar' | 'bomb' | 'back' | 'wall';
   /** How far along the tunnel it is, and which way the tunnel runs there. */
   readonly s: number;
   readonly yaw: number;
@@ -574,7 +577,7 @@ export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 export type Stage = RunStage | 'home' | 'away';
 export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood' | 'starhenge';
 /** What a save remembers having found or freed that nothing else in it tells. The wells of the free desert have a list of their own. */
-export type FindId = 'crater' | 'climb' | 'sleeper' | 'racer';
+export type FindId = 'crater' | 'climb' | 'sleeper' | 'racer' | 'hawk' | `vein${0 | 1 | 2 | 3 | 4 | 5}`;
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {
@@ -656,6 +659,8 @@ export interface HullMotion {
   apart: number;
   swirl: number;
   flung: number;
+  /** How near the sound barrier it is, 0 to 1. Only an Arrow in a held Dive gets there (ways.ts). */
+  brink: number;
   /** On show in the menu, where a creature may do as it likes. In flight it has to keep out of the way of the crosshair. */
   shown: boolean;
 }
@@ -692,6 +697,19 @@ export type Hull = {
   readonly gun: RGB;
   /** For a hull whose gun moves about: shots leave from here instead of from `gun`. */
   readonly mouth?: THREE.Object3D;
+  /** The moving parts that upgrades hang on (fittings.ts). Pairs are left and right. */
+  readonly joints?: {
+    readonly wings?: readonly THREE.Object3D[];
+    readonly core?: THREE.Object3D;
+    readonly head?: THREE.Object3D;
+    readonly tail?: THREE.Object3D;
+    readonly arms?: readonly THREE.Object3D[];
+    readonly fores?: readonly THREE.Object3D[];
+    readonly hands?: readonly THREE.Object3D[];
+    /** What is taken off once an upgrade takes its place. */
+    readonly sail?: THREE.Object3D;
+    readonly drives?: THREE.Object3D;
+  };
   readonly flex: (m: HullMotion) => void;
   /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */
   readonly dress: () => void;

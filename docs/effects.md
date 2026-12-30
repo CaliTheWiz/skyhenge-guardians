@@ -21,6 +21,30 @@
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
+  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
+
+  | Way | Shape and motion | Ends as | Sound |
+  | --- | --- | --- | --- |
+  | Sonic boom | A disc of cloud that snaps open ahead of the nose, square to the way you fly | It thins out as it spreads | `sonicBoom` |
+  | Thunder ring | The same, far wider and gold, with twelve teeth that run on ahead of it, again and again | As above | `sonicBoom`, with thunder rolling after it |
+  | Long wake | One broken hoop after another left hanging behind the ship, as wide as it cuts, with a jagged crack through them all | It fades from the far end, and cuts whatever touches it with a sheaf of splinters | As the boom does |
+  | Loaded bolts | Long, thick white gold bolts that each punch a ring out of the air | As a bolt does | `pew`, higher the fuller they are |
+  | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
+  | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
+  | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
+  | Forked bolt, Static | Lightning from one enemy to another. Who is charged has arcs crawling over it | Gone in a blink | `arc` |
+  | Last strike | The Storm's bolt again on everyone in the row, one after the other | As the Storm's | `rod`, lower each time |
+  | Stored thunder | Arcs crawl round the ship while it waits | The thunderclap, where the bomb went off | `boltStored` |
+  | Shades | The mask of what was beaten, torn loose and black, with two hooks for arms and rags of dark behind it. It is solid and dark, since a pale see-through one was lost against this sky | It thins out to nothing | `shadeUp`, `shadeShot` |
+  | Restless | The same, flung headlong at the next enemy | A dark burst with violet splinters | `shadeBurst` |
+  | Turned enemies | A thread of violet runs from the decoy back to whoever shot it. A crooked violet crown turns over it, and a sentinel's shield goes from orange to violet | The crown breaks and takes most of its strength along | `turned` |
+  | Stalker | The ship goes to dark glass; the first Lance out of it is wider and violet white | The hull comes back with the shot | `unseen`, `ambush` |
+  | Double | The decoy fires a Lance of its own whenever the ship does | As the decoy does | `shadeShot` |
+  | Dragon's fire | Light and scraps of fire stream into the nose. Then a huge horn of billows that opens as it goes and bends as you turn | It is let go and flies on. Rock it met and enemies it touched burn on for seconds | `inhale`, then `flame`, held |
+  | Scorpion's sting | A tail of twenty-six links unrolls out of the stern, arches over one shoulder, stabs as far as it aims and pumps venom along itself | A green splash that flies on past what it hit, then it draws back into the ship. The poisoned drip and smoke | `tailOut`, `tailHit` |
+
+  The tail goes round the side and never straight over the ship: from there it stood between the lens and what it struck.
+
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
   | Sentinel | Charged shot | A ball of light hung in three pieces of a broken wheel | The wheel turns, streaming flame, and one loose strand snakes behind | `charge`, then `plasma` |
@@ -160,6 +184,9 @@
 - **Sound never stops dead.** Pausing used to cut the audio off in the middle of a wave, which clicks, and can buzz on a phone. `suspend`
   in `src/audio.ts` shuts `gate`, the last thing before the speaker, over about a twentieth of a second, and only then stops the audio. Stop it any
   other way and the click is back.
+- **A menu you fly into silences the ship, not the game.** The forge and the obelisk's question have sounds of their own, so the audio runs on
+  under them. But the engine only changes when a frame tells it to, and a paused game has no frames: a boost held on the way in would roar until you
+  left. So every pause calls `rest` in `src/audio.ts`, and the frame that paused doesn't start the ship up again on its way out.
 - **A ship revs once when it is picked on the menu**, so you hear what you chose, but quietly (`REV`). It used to rev as loud as in flight with a
   chime on top, in a place with nothing else but soft music, and people tap through every ship one after another. The test keeps it
   under the music.

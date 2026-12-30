@@ -90,8 +90,9 @@ export const FORGE = {
 export const ENCORE = { front: ['ONCE', 'MORE', 'WITH', 'LOVE'], back: ['EVEN', 'LONG', 'DARK', 'ENDS'] } as const;
 /** The columns the stone fliers sleep on, read to the right round them. */
 export const FLOCK = ['WE', 'DREAM', 'TOO'] as const;
-/** The ships' island: the sun in its floor (9 round), the wall behind the ships, the six piers from in front and from behind, and the two great wings. */
-export const FLEET = { floor: 'FLY HOME ', wall: ['SWIFT', 'WINGS', 'REST', 'HERE', 'UNTIL', 'DAWN'], piers: ['WINGED', 'FRIEND'], wings: [['ALL', 'FLY'], ['ONE', 'SKY']] } as const;
+/** The ships' island: the sun in its floor (9 round), the wall behind the ships, the six piers from in front and from behind, and the old
+    stones at the back, read across from the single one on the left: go far, the wind will bring you home. */
+export const FLEET = { floor: 'FLY HOME ', wall: ['SWIFT', 'WINGS', 'REST', 'HERE', 'UNTIL', 'DAWN'], piers: ['WINGED', 'FRIEND'], gates: [['FAR', 'THE'], ['WIND', 'WILL'], ['BRING', 'YOU']], lone: ['GO', 'HOME'] } as const;
 /** The five tablets round a bomb charge, three runes each. */
 export const CHARGE = ['SEE', 'THE', 'SUN', 'AND', 'FLY'] as const;
 /** The Void Titan's wheel: five to each quarter. */
@@ -117,8 +118,12 @@ export const STARS = {
 } as const;
 /** In gold down either flank of the creatures that are too large for anything smaller. */
 export const BEASTS = { whale: 'STARS SLEEP IN ME' } as const;
-/** Hulls: the drive stones, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
-export const HULLS = { drive: 'FLIGHT', flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
+/** Hulls: the drive stones, the lids on the upgraded Arrow's blades, left and right, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
+export const HULLS = { drive: 'FLIGHT', lids: ['OUR', 'SKY'], flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
+/** Under the lava. Round the great room from the left, between its ribs: 8, 10 and 8 at the most, and the same again past the door. */
+export const NEST = ['THE HAWK', 'LOVES FIRE', 'AND SKY', 'FLY WITH', 'US AND SEE', 'THE SUN'] as const;
+/** The five slabs that hang in each dead end. */
+export const DEAD_ENDS = ['FOUND', 'LUCKY', 'EMBER', 'SHINE', 'MAGMA', 'GUEST'] as const;
 /** Sandhenge. Down the four sides of the tall stones that show the way, a word to a side and eight runes at the most. */
 export const WAYSTONES = ['FOLLOW THE GOLDEN WIND', 'WATER SLEEPS BELOW US', 'THE DUNES REMEMBER RAIN', 'RACE FAIR FLY FAR', 'EVERY ROAD FINDS SHADE', 'THE SCORPION IS KIND', 'SAND WAS ONCE STONE', 'GOLD WINGS LOVE DAWN', 'REST IN OUR SHADE'] as const;
 /** The posts of its arches, left and right, on the near face and on the far one: three runes down each. Those of a sunk one show their top two. */

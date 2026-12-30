@@ -16,6 +16,12 @@ export default async ({ browser, url }) => {
         const b = await page.locator(id).boundingBox();
         return [b.x + b.width / 2, b.y + b.height / 2];
       },
+      /** How far a stick's middle is drawn from the middle of its ring, in px. */
+      astray = id =>
+        page.evaluate(q => {
+          const [a, b] = [`${q} i`, `${q} .ring`].map(k => document.querySelector(k).getBoundingClientRect());
+          return Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2);
+        }, id),
       say = text => `${name}: ${text}`;
     await page.tap('#launch');
     await run(page, 40);
@@ -28,6 +34,7 @@ export default async ({ browser, url }) => {
     await touch('touchMove', [up]);
     let r = await read();
     check(r.throttle > 0.9 && Math.abs(r.steer) < 0.05, say('left stick up flies forward'));
+    check((await astray('#stick')) > 40, say('its middle follows the thumb'));
     await touch('touchMove', [[1, L[0], L[1] - 40]]);
     await touch('touchMove', [[1, L[0], L[1] - 20]]);
     r = await read();
@@ -51,6 +58,7 @@ export default async ({ browser, url }) => {
     await touch('touchEnd', []);
     r = await read();
     check(!r.throttle && !r.steer && !r.boost && !r.fire, say('letting go stops everything'));
+    check((await astray('#stick')) < 1, say('and the middle of the left stick goes back to the centre'));
     await run(page, 300);
     r = await read();
     check(r.speed < 3, say(`the ship coasts to a stop by itself (${r.speed.toFixed(1)} m/s after five seconds)`));
@@ -82,6 +90,7 @@ export default async ({ browser, url }) => {
     await page.waitForTimeout(250);
     const back = await ring.boundingBox();
     check(Math.hypot(back.x - rest.x, back.y - rest.y) < 1, say('letting go puts it back in its place'));
+    check((await astray('#aim')) < 1, say('with its middle in the centre'));
     // BOMB is aimed while it is held and goes when it is let go
     const M = await middle('#btnBomb'),
       bomb = () =>
@@ -121,6 +130,7 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => game.resume());
     r = await read();
     check(!r.steer, say('pausing with a thumb down does not leave the stick stuck'));
+    check((await astray('#stick')) < 1, say('nor its middle off the centre'));
     await touch('touchEnd', []);
     check(!errors.length, say('no errors ' + errors.join(' | ')));
     await context.close();

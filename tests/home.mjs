@@ -124,11 +124,12 @@ const arriving = async ({ browser, url }) => {
     check(bare.calm && bare.portals && !bare.shining && !bare.again && bare.gate && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    const said = async () => (await page.textContent('#goSay')) + (await page.textContent('#say'));
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && /^Locked. Its world is not open yet/.test(await page.textContent('#goSay')), 'a locked ship whose world is not there says so');
+    check(s.off && !(await said()), 'a locked ship whose world is not there is only locked');
     await page.click('#ships [data-k="dragonfly"]');
-    check(/^Locked. Beat the Void Scorpion/.test(await page.textContent('#goSay')), 'and one that can be won says how');
+    check(!(await said()), 'and so is one that can be won: nothing says how');
     await page.keyboard.press('Enter');
     await page.evaluate(() => (game.start(), game.goHome()));
     await run(page, 2);
@@ -147,7 +148,7 @@ const arriving = async ({ browser, url }) => {
       for (let i = 0; i < 900; i++) game.tick(1 / 60);
     });
     s = await now(page);
-    check(s.state === 'PLAYING' && s.stage === 'home' && !s.parked.length && s.kept.run === null, 'beating the Void Titan wins a home and no ship, and only outlines hang where the ships belong ' + s.parked);
+    check(s.state === 'PLAYING' && s.stage === 'home' && !s.parked.length && s.kept.run === null, 'beating the Void Titan wins a home and no ship, and the seats of the ships still to be won are bare ' + s.parked);
     await shot(page, 'home-won');
     await page.evaluate(() => (game.progress.beat('sandhenge'), game.goHome()));
     await run(page, 30);
@@ -168,7 +169,7 @@ const arriving = async ({ browser, url }) => {
     await reopen(page);
     await hangar(page);
     await run(page, 2);
-    check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, with the one skin that was won');
+    check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => !game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, and the run won no skin in the Arrow, whose skin is won elsewhere');
     check(!errors.length, 'no errors' + errors);
     await context.close();
   }
@@ -236,7 +237,7 @@ const living = async ({ browser, url }) => {
     };
   });
   check(
-    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 10 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
+    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 12 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
     'the ships lie side by side in the order they are won, low over the ground and easy to pick from ' + JSON.stringify(fleet),
   );
   // every one can be reached at full speed along its own way from the foot of the fan, and flown on from, with nothing in the way
@@ -257,12 +258,12 @@ const living = async ({ browser, url }) => {
         side = 0,
         got = false;
       game.keys.add('KeyW');
-      for (let i = 0; i < 240; i++) {
+      for (let i = 0; i < 300; i++) {
         const v = k.vel.length();
         game.tick(1 / 60);
         got ||= (game.ship === q.ship ? game.skinOn : game.ship) !== was || h.spent === q;
         const deep = (k.pos.x - q.at.x) * -nx + (k.pos.z - q.at.z) * -nz;
-        if (deep > 22) break;
+        if (deep > 44) break; // past the old stones at the back
         side = Math.max(side, Math.abs((k.pos.x - q.at.x) * nz - (k.pos.z - q.at.z) * nx));
         if (v > 12 && k.vel.length() < v * 0.6) bump++;
       }
@@ -272,7 +273,7 @@ const living = async ({ browser, url }) => {
     h.settle();
     return bad;
   });
-  check(!lanes.length, 'each is flown into straight along its way, and on over the step behind ' + lanes);
+  check(!lanes.length, 'each is flown into straight along its way, and on through the old stones behind ' + lanes);
   // the line at the top names the ship right in front of you, not one that stands behind it
   const named = await page.evaluate(() =>
     game.home.stands.filter(q => {
@@ -902,10 +903,25 @@ const living = async ({ browser, url }) => {
   await run(page, 2);
   const sign = (await now(page)).goal;
   await page.keyboard.down('KeyW');
-  await run(page, 60);
+  const asks = () => page.evaluate(() => document.getElementById('offer').classList.contains('on') && game.state === 'PAUSED' && game.stage === 'home');
+  for (let i = 0; i < 12 && !(await asks()); i++) await run(page, 10);
   await page.keyboard.up('KeyW');
+  const say = await page.evaluate(() => [game.eclipse, document.activeElement.id, ...['offerHead', 'offerSay', 'offerYes'].map(id => document.getElementById(id).textContent)]);
+  check((await asks()) && say.join() === '0,offerYes,Skyhenge,Go on with the run you left?,Go on', 'the shard asks before it takes you in ' + say);
+  await shot(page, 'home-again');
+  await page.click('#offerNo');
+  await run(page, 120);
+  const no = await page.evaluate(() => [game.state, game.stage, game.eclipse, game.home.encore.called]);
+  check(no.join() === 'PLAYING,home,0,-1' && !(await asks()), 'Not now goes on flying, and it lets you be ' + no);
+  await place(page, ...(await shard(page, 50)));
+  await run(page, 2);
+  await place(page, ...(await shard(page, 26)));
+  await run(page, 2);
+  check(await asks(), 'from a little way off, it asks again');
+  await page.keyboard.press('Enter');
+  await run(page, 30);
   const dim = await page.evaluate(() => [game.stage, game.eclipse]);
-  check(dim[0] === 'home' && dim[1] > 0.2, 'the sky goes dark as you fly up to it ' + dim);
+  check(dim[0] === 'home' && dim[1] > 0.2, 'and with a yes the sky goes dark ' + dim);
   await run(page, 60);
   check(!(await page.evaluate(() => game.passage.on)), 'with no passage behind it, as it leads to the very same place');
   s = await now(page);
@@ -929,10 +945,15 @@ const living = async ({ browser, url }) => {
   check((await now(page)).stage === 'home', 'a controller gets there from the menu');
   await place(page, ...(await shard(page, 60)), 20);
   await pad({ l: [0, -1] });
-  await run(page, 90);
+  for (let i = 0; i < 12 && !(await asks()); i++) await run(page, 10);
   await pad({});
-  await run(page, 70);
-  check((await now(page)).stage === 'canyon' && (await page.evaluate(() => game.world.hoops.length === 7 && game.world.gateway.visible)), 'and flies up to the shard; the Sun Gate stands again in the run');
+  await run(page, 40);
+  check(await asks(), 'and flies up to the shard, which asks');
+  await pad({ b: [0] });
+  await run(page, 2);
+  await pad({});
+  await run(page, 80);
+  check((await now(page)).stage === 'canyon' && (await page.evaluate(() => game.world.hoops.length === 7 && game.world.gateway.visible)), 'A is a yes; the Sun Gate stands again in the run');
   await context.close();
 };
 const leaving = async ({ browser, url }) => {
@@ -1023,8 +1044,12 @@ const leaving = async ({ browser, url }) => {
       m = await q.evaluate(() => (r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#stick .ring').getBoundingClientRect()));
     await t('touchStart', [[1, ...m]]);
     await t('touchMove', [[1, m[0], m[1] - 60]]);
-    await run(q, 170);
+    const asks = () => q.evaluate(() => document.getElementById('offer').classList.contains('on') && game.state === 'PAUSED');
+    for (let i = 0; i < 12 && !(await asks()); i++) await run(q, 10);
     await t('touchEnd', []);
+    await shot(q, 'home-again-phone');
+    await q.tap('#offerYes');
+    await run(q, 90);
     check(/Go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the shard goes on with it ("${on}")`);
     // from every other part of a level, with nothing of it left behind
     for (const [what, go] of [
@@ -1073,20 +1098,22 @@ const leaving = async ({ browser, url }) => {
             const { at, yaw } = game.home.stands.find(s => s.ship === ship),
               p = game.skiff.pos,
               skins = [];
+            let signs = '';
             for (let d = 34; d > -34; d -= Math.abs(d) < 9 ? slow : 1) {
               p.set(at.x + Math.sin(yaw) * d, at.y, at.z + Math.cos(yaw) * d);
               game.skiff.vel.set(0, 0, 0);
               game.tick(1 / 60);
               if (skins.at(-1) !== game.skinOn) skins.push(game.skinOn);
+              if (game.home.sign(p, p.clone().set(-Math.sin(yaw), 0, -Math.cos(yaw)))?.ship === ship) signs = ship;
             }
-            return { ship: game.ship, skins: skins.join(), kept: JSON.parse(localStorage.getItem('skyhenge-skins')).worn.join(), says: document.getElementById('toast').textContent, parked: game.home.stands.filter(s => s.hull).length };
+            return { ship: game.ship, signs, skins: skins.join(), kept: JSON.parse(localStorage.getItem('skyhenge-skins')).worn.join(), says: document.getElementById('toast').textContent, parked: game.home.stands.filter(s => s.hull).length };
           },
           [ship, slow],
         );
     await q.evaluate(() => (game.goHome(), 0));
     await run(q, 10);
     let w = await pass('interceptor');
-    check(w.ship === 'interceptor' && w.skins === 'craft' && /^Beat the Void Titan in the Arrow/.test(w.says), `flying through its own place says how the skin is won: "${w.says}"`);
+    check(w.ship === 'interceptor' && w.skins === 'craft' && w.says === '' && !w.signs, `there is nothing in its own place before its skin is won, and nothing is said of it: "${w.says}${w.signs}"`);
     check(await q.evaluate(() => game.home.stands.filter(s => s.spirit.visible).map(s => s.ship).join() === 'phantom'), 'a spirit circles the one ship whose skin is won');
     w = await pass('phantom');
     check(w.ship === 'phantom' && w.skins === 'craft', 'one slow pass takes the ship and leaves its skin');
@@ -1105,6 +1132,10 @@ const leaving = async ({ browser, url }) => {
     w = await pass('phantom');
     check(w.skins === 'relic,craft' && w.kept === '', 'and one more turns it back');
     check(await q.evaluate(() => Object.values(game.skiff.bodies).filter(h => h.group.parent === game.skiff.root && h.group.visible).length === 1), 'with one hull on the ship');
+    await pass('orrery');
+    w = await pass('orrery');
+    check(w.ship === 'orrery' && w.skins === 'craft' && w.says === '' && !w.signs, `nor of one that a level wins: "${w.says}${w.signs}"`);
+    await pass('phantom');
     // no other ship is held back until the world that wins it is built, so this one is made to be
     await q.evaluate(() => {
       const p = game.progress,
@@ -1113,7 +1144,7 @@ const leaving = async ({ browser, url }) => {
       game.goHome();
     });
     w = await pass('needle');
-    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won shows only its outline and can not be taken');
+    check(w.ship === 'phantom' && w.parked === 5 && !w.signs && (await q.evaluate(() => (n => n.spot.visible && n.seat.children.length === 0 && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'of a ship still to be won there is only a bare seat, and nothing to take');
     check(!t.errors.length, 'no errors' + t.errors);
     await t.context.close();
   }
@@ -1166,15 +1197,15 @@ const leaving = async ({ browser, url }) => {
     await run(q, 2);
     const line = (await now(q)).goal;
     await q.keyboard.down('KeyW');
-    const asks = () => q.evaluate(() => document.getElementById('lesson').classList.contains('on')); // it fades out after a no
+    const asks = () => q.evaluate(() => document.getElementById('offer').classList.contains('on')); // it fades out after a no
     for (let i = 0; i < 12 && !(await asks()); i++) await run(q, 15);
     await q.keyboard.up('KeyW');
     let w = await where();
-    check((await asks()) && w.state === 'PAUSED' && w.stage === 'home' && w.at === 'lessonYes' && !(await q.isVisible('#resume')), 'the obelisk asks first ' + JSON.stringify(w));
+    check((await asks()) && w.state === 'PAUSED' && w.stage === 'home' && w.at === 'offerYes' && !(await q.isVisible('#resume')), 'the obelisk asks first ' + JSON.stringify(w));
     await shot(q, 'home-lesson');
     // no, in each way there is to say it, and it does not ask again until you have been away
     const back = () => q.evaluate(() => { const { at } = game.home.primer; game.skiff.pos.set(at.x, at.y + 14, at.z + 50); for (let i = 0; i < 5; i++) game.tick(1 / 60); game.skiff.pos.set(at.x, at.y + 14, at.z + 9); for (let i = 0; i < 2; i++) game.tick(1 / 60); });
-    await q.click('#lessonNo');
+    await q.click('#offerNo');
     await run(q, 30);
     check(!(await asks()) && (await where()).state === 'PLAYING' && (await where()).stage === 'home', 'Not now goes on flying');
     await back();

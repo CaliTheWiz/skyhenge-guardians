@@ -202,7 +202,8 @@ export class PadController {
     if (this.hit.size && !hit(B.menu) && g.stir()) return;
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.holdBomb();
-    if (hit(B.y) || hit(B.rs)) g.faceNext();
+    if (hit(B.y) && g.ways.lent) g.usePower();
+    else if (hit(B.y) || hit(B.rs)) g.faceNext();
     if (hit(B.view)) g.skipTunnel();
     if (hit(B.menu)) {
       this.use();
@@ -280,7 +281,7 @@ export class PadController {
   /** The button a menu opens on: the one that carries on. */
   private first() {
     const all = this.choices(),
-      lead = this.game.forge.up ? all.find(e => e.matches('.up.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
+      lead = this.game.forge.up ? all.find(e => e.matches('.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
     return all.find(e => e === lead) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
   }
   private current() {
@@ -337,9 +338,14 @@ export class PadController {
     let best: Choice | null = null,
       least = Infinity;
     for (const e of this.choices()) {
-      const b = spot(e),
-        // how far past this one it begins, and how far off to the side it is
-        gap = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom,
+      const b = spot(e);
+      // left and right move a slider, so the one beside it comes next on the way down, and before it on the way up
+      if (y && slides(cur) && slides(e) && Math.abs(b.top - a.top) < 8 && (y > 0 ? b.left >= a.right : b.right <= a.left)) {
+        best = e;
+        break;
+      }
+      // how far past this one it begins, and how far off to the side it is
+      const gap = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom,
         side = x ? Math.max(b.top - a.bottom, a.top - b.bottom, 0) : Math.max(b.left - a.right, a.left - b.right, 0),
         off = x ? Math.abs(b.top + b.height / 2 - a.top - a.height / 2) : Math.abs(b.left + b.width / 2 - a.left - a.width / 2),
         far = Math.max(gap, 0) + side * 3 + off * 0.15;
@@ -388,5 +394,6 @@ export class PadController {
     f.setSelectionRange(i, i + 1);
   }
 }
+const slides = (e: Choice) => e instanceof HTMLInputElement && e.type === 'range';
 /** The one that is on in the same row of choices. */
 const ticked = (e: Choice) => e.closest('[role="radiogroup"]')?.querySelector<Choice>('[aria-checked="true"]') ?? e;

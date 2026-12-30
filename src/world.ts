@@ -39,6 +39,8 @@ import { Volcano, torn } from './volcano';
 import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
+import { Warren } from './warren';
+import { MOUTHS } from './burrow';
 import { carved, inscribe, over, sides } from './runes';
 import * as CUT from './carvings';
 import { buildMoorings, moorage, paved } from './moorings';
@@ -614,6 +616,8 @@ export class WorldBuilder {
   readonly draftTip = { value: 1 };
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
+  /** The tunnels under the canyon's lava, which are only there at home. */
+  warren: Warren | null = null;
   /** The desert, once it has been made. */
   dunes: Sandhenge | null = null;
   /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
@@ -814,6 +818,7 @@ export class WorldBuilder {
     this.airways = airways;
     this.chimneys = chimneys;
     this.cave = cave;
+    this.warren = new Warren(this);
     this.outside = scene.children.slice(before).filter(o => !made.has(o) && !(o instanceof THREE.Light));
   }
 
@@ -886,6 +891,7 @@ export class WorldBuilder {
     if (this.wood?.on) return this.wood.ground(x, z, y);
     let h = this.floor(x, z);
     if (this.cave?.has(z) || this.dunes?.has(z)) return h;
+    if (this.warren?.has(x, y, z)) return this.warren.floor(x, y, z);
     const rock = this.peak.height(x, z);
     // where the mountain bulges out over its foot, the height read between the two is in the open air, so there has to be rock just under it
     if (rock > h && y > rock - 3 && this.peak.gap(x, rock - 1, z) < 2.5) h = rock;
@@ -907,6 +913,7 @@ export class WorldBuilder {
     if (this.deep?.on) return Infinity;
     if (this.wood?.on) return this.wood.roof(x, z, y);
     if (this.cave?.has(z)) return this.cave.roof(x, z);
+    if (this.warren?.has(x, y, z)) return this.warren.roof(x, y, z);
     if (this.dunes?.has(z)) return this.dunes.gorge.roof(x, z);
     let h = Infinity;
     for (const isl of this.land) {
@@ -927,6 +934,7 @@ export class WorldBuilder {
     if (this.deep?.on) return this.deep.orbit.solid(x, y, z);
     if (this.wood?.on) return this.wood.solid(x, y, z);
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
+    if (this.warren?.has(x, y, z)) return this.warren.solid(x, y, z);
     if (this.dunes?.has(z)) return this.dunes.gorge.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     if (this.peak.has(x, y, z) && this.peak.gap(x, y, z) < 0) return true;
@@ -1002,6 +1010,7 @@ export class WorldBuilder {
   draftAt(x: number, y: number, z: number) {
     if (this.wood?.on || this.deep?.on) return 0;
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
+    if (this.warren?.has(x, y, z)) return this.warren.draftAt(x, y, z);
     if (this.dunes?.has(z)) return this.dunes.gorge.air(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i],
@@ -1017,6 +1026,7 @@ export class WorldBuilder {
   ventAt(x: number, y: number, z: number) {
     if (this.wood?.on || this.deep?.on) return null;
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
+    if (this.warren?.has(x, y, z)) return null;
     if (this.dunes?.has(z)) return null;
     const v = this.airways?.mouth;
     if (v && v.blow > 0.35 && y > v.y - 6 && y < Math.min(34, this.airways!.top) && len(x - v.x, z - v.z) < v.r * 1.3) return v;
@@ -1139,8 +1149,10 @@ export class WorldBuilder {
         for (const [u, v, w] of [
           [p, r, q],
           [q, r, s],
-        ]) {
+        ].map(t => t.map(o => o.clone()))) {
           if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
+          // nor must it hang into the shafts that go down through the lava
+          for (const o of [u, v, w]) if (MOUTHS.some(m => len(o.x - m.x, o.z - m.z) < 40)) o.y = Math.max(o.y, CFG.lavaY - 2);
           nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
           const y = (u.y + v.y + w.y) / 3;
           c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
@@ -1433,8 +1445,8 @@ export class WorldBuilder {
       this.fog.color.g = -this.fair;
     } else this.fog.color.b = this.chill;
     this.fog.density = lerp(this.haze, 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
-    HEAT.value = heatAt(y) * (1 - this.chill);
-    PATINA.uPatCold.value = this.chill;
+    HEAT.value = heatAt(y) * (1 - Math.min(Math.abs(this.chill), 1));
+    PATINA.uPatCold.value = Math.max(this.chill, 0);
   }
   /** Home, where nothing is a course to fly: the speed rings, the turning gates and the hanging rocks are put away. What can't be
       seen can't be flown into either. The place itself is the same, and all of it is back for a run. */
@@ -1589,11 +1601,9 @@ export class WorldBuilder {
     this.colliders = [];
     this.trees = [];
     this.terrain(isl);
-    const { wings, light } = buildMoorings(this, isl, this.still),
+    const words = buildMoorings(this, isl, this.still),
       map = this.bakeIsland(isl, FLEET.isle, from);
-    // the wings are too big for the block model that the rest is shaded with, and touch nothing. Nor does their light fall on them: it drowned the stone
-    this.still.ruin.push(isleOf(wings, FLEET.isle));
-    this.still.glyph.push(light);
+    this.still.glyph.push(words); // after the light is worked out, or theirs falls on the stones they stand on and drowns them
     this.fleet = { isl, hits: this.colliders, trees: this.trees };
     [this.rng, this.colliders, this.trees] = own;
     return map;
@@ -2988,11 +2998,12 @@ export class WorldBuilder {
             float beat = uTime*(5.+fract(I.x)*3.)+I.z, wing = abs(position.x), work = .25+.75*smoothstep(-.35,.35,sin(uTime*.7+I.x*2.3));
             transformed.y += wing*(.16+sin(beat)*.42*work) + max(wing-.95,0.)*(sin(beat-1.1)*.75*work-.10);
             transformed.x *= 1.-.10*work*(.5+.5*cos(beat));
-            transformed.y += position.x*.32;
+            transformed.y -= position.x*.32;
             float a = uTime*.09+fract(I.x*.37)*1.1+floor(mod(I.z,3.))*2.1;
             float R = 62.+fract(I.z*.61)*46.;
             float c=cos(a), n=sin(a);
-            transformed.xz = mat2(c,n,-n,c)*transformed.xz;
+            vec2 f = normalize(vec2(-n, c*1.4)); // the way it is going round. Its head, at -z, points along that
+            transformed.xz = mat2(-f.y,f.x,-f.x,-f.y)*transformed.xz;
             transformed += vec3(c*R, sin(uTime*.3+I.x)*3., n*R*1.4-20.);
           `,
         );
@@ -4005,6 +4016,13 @@ export class BoltPool {
     c[i * 3 + 2] = t[2];
     this.ms[b.gun]!.instanceColor!.needsUpdate = true;
     return b;
+  }
+  /** Turns a bolt just fired toward white gold, `k` running from 0 to 1. */
+  warm(b: Bolt, k: number) {
+    const m = this.ms[b.gun]!.instanceColor!,
+      i = this.pool.items.indexOf(b);
+    m.setXYZ(i, m.getX(i) + (3.8 - m.getX(i)) * k, m.getY(i) + (2.7 - m.getY(i)) * k, m.getZ(i) + (0.8 - m.getZ(i)) * k);
+    m.needsUpdate = true;
   }
   clear() {
     this.pool.clear();

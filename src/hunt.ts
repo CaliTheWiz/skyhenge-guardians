@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { AIR, GL_AIR } from './air';
 import { TAU, clamp, damp, rand, seeded, smooth, wrapAngle } from './config';
-import { BIG, BURNT, CHIN, HOLDS, TAIL, girth, on } from './leviathan';
+import { BURNT, CHIN, HOLDS, TAIL, girth, on } from './leviathan';
 import { folds } from './stream';
 import { TIME } from './textures';
 import { gem, gemMaterial } from './titan';
