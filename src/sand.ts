@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { DROP, FALL, GATE, Gorge, IN, LAKE, MOUTH, ROOF, SEAM, SKYLIGHT, START } from './gorge';
+import { Captive } from './captive';
 import { Furrows } from './furrows';
 import { Gale } from './gale';
 import { Gust } from './gust';
@@ -28,6 +29,7 @@ import { GUST } from './textures';
 import { PAY } from './upgrades';
 import { WHIRL, Wastes } from './wastes';
 import { WayOut } from './wayout';
+import { Wells } from './wells';
 import type { AudioEngine } from './audio';
 import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
@@ -66,6 +68,8 @@ const BACK: Readonly<Record<LandStage, string>> = {
   chase: 'to the start of the chase',
   den: 'to the Void Scorpion',
 };
+/** The ship whose skin is held in the den. */
+const HELD = 'dragonfly';
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
 export class Sandhenge implements Land {
@@ -84,6 +88,8 @@ export class Sandhenge implements Land {
   hold!: Hold;
   boss!: Scorpion;
   oasis!: Oasis;
+  wells!: Wells;
+  captive!: Captive;
   /** Out of the den, once there is nothing left to fight in it. */
   way!: WayOut;
   readonly furrows = new Furrows();
@@ -200,6 +206,20 @@ export class Sandhenge implements Land {
     yield;
     yield* this.strata.sands();
     yield;
+    this.wells = new Wells(g, this.strata, fx, audio);
+    this.wells.onOpen = (i, at) => {
+      this.game.progress.openWell(i);
+      this.game.pay(PAY.well, at);
+      this.captive.lit(this.game.progress.springs);
+    };
+    yield* this.wells.raise();
+    this.captive = new Captive(g.den, g.root, fx, audio, () => this.game.skiff.twin(HELD));
+    g.pen = (x, y, z) => this.captive.solid(x, y, z);
+    this.captive.onTake = () => void this.game.locker.earn(HELD, 'found'); // at once, whatever becomes of the ship while it comes
+    this.captive.onJoin = () => this.joined();
+    yield;
+    if (!this.game.locker.won(HELD)) this.captive.ready();
+    yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     yield;
     const wild: Dart[] = [];
@@ -253,7 +273,7 @@ export class Sandhenge implements Land {
   }
   private readonly fell: Drop[] = [];
   get marks() {
-    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks];
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks, ...this.wells.marks];
   }
   /** The race is over, whatever has come after it. */
   get over() {
@@ -365,6 +385,16 @@ export class Sandhenge implements Land {
     game.cleared('sandhenge');
   }
 
+  /** The creature from the den has gone into the ship, which stays as it is: a skin is put on at home. */
+  private joined() {
+    const { skiff, rig } = this.game,
+      { x, y, z } = skiff.pos;
+    this.audio.wakeSkin(true);
+    rig.punch(7);
+    this.fx.shock(x, y, z, 15, 0.6, 0.4, 1.2, 1.1, false);
+    for (let i = 0; i < 60; i++) this.fx.spark(x, y, z, skiff.vel.x + rand(-40, 40), skiff.vel.y + rand(-40, 40), skiff.vel.z + rand(-40, 40), rand(0.4, 1), rand(0.1, 0.24), 0.9, 2.4, 2, 0, 1);
+  }
+
   /* ---------- coming and going ---------- */
   /** Out over the desert, on the way to the line, or on it when `again`. `late` is straight to the scorpion, and `free` is the desert after it. */
   begin(k: PlayerSkiff, again: boolean, late = false, free = false, from?: LandSave) {
@@ -390,6 +420,8 @@ export class Sandhenge implements Land {
     g.barred = !again && !free;
     g.calm = this.wastes.calm = free;
     this.oasis.set(free);
+    this.wells.set(free, this.game.progress.springs);
+    this.captive.set(free, this.game.progress.springs, this.game.locker.won(HELD));
     this.furrows.clear();
     this.gale.reset(free);
     this.squall.reset();
@@ -533,6 +565,8 @@ export class Sandhenge implements Land {
   end() {
     if (!this.on) return;
     this.oasis.set(false);
+    this.wells.set(false, []);
+    this.captive.set(false, [], true);
     this.furrows.clear();
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
@@ -565,6 +599,7 @@ export class Sandhenge implements Land {
       gem = this.strata.gems[i];
     if (c.role === 'rose' || c.role === 'guard') return this.hold.strike(c, dmg, game);
     if (c.role === 'boss') return this.boss.strike(c, dmg, game);
+    if (c.role === 'well') return this.wells.strike(c, dmg, game);
     if (!gem) return this.raiders.strike(c, dmg, game);
     c.hit = gem.hit = 1;
     c.hp -= dmg;
@@ -659,6 +694,8 @@ export class Sandhenge implements Land {
     this.gust.update(dt, game, this.state === 'race' || this.state === 'chase' ? 'course' : this.state === 'roam' ? 'idle' : null, this.raiders.list);
     this.gale.update(dt, this.state !== 'roam' && !free && this.t > -COUNT + 0.8, this.dark, g.s, Math.max(this.squall.near, this.gust.near), this.fair);
     this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio);
+    this.wells.update(dt, game, this.fx.eye);
+    if (free) this.captive.update(dt, s, game.phase === STATE.PLAYING && !s.dead, g.inside);
     this.see();
     this.hold.update(dt, game, this.over && this.rest < 0);
     this.hunt(dt, game);
