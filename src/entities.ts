@@ -285,7 +285,7 @@ export class PlayerSkiff {
     this.vel = new THREE.Vector3();
     this.muzzle = [new THREE.Vector3(), new THREE.Vector3()];
     this.vent = [new THREE.Vector3(), new THREE.Vector3()];
-    this.bubble = new EnergyShield(shields, [0.22, 1.05, 0.95], 4.3, 3.0);
+    this.bubble = new EnergyShield(shields, [1.3, 0.2, 0.13], 4.3, 3.0);
     this.mesh();
     this.trails = [new Ribbon(scene, 46, 0.42, ...this.hues), new Ribbon(scene, 46, 0.42, ...this.hues)];
     this.reset(0, 180, 0);
@@ -369,7 +369,7 @@ export class PlayerSkiff {
     this.plate = new THREE.Mesh(
       cap,
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(3, 1.9, 0.5),
+        color: new THREE.Color(3, 1.05, 0.12),
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -471,7 +471,7 @@ export class PlayerSkiff {
     );
     this.pool.frustumCulled = false;
     this.scene.add(this.pool);
-    this.lamp = new THREE.PointLight(0x6ff5e0, 0, 26, 1.7);
+    this.lamp = new THREE.PointLight(0xffffff, 0, 26, 1.7);
     this.lamp.position.set(0, -0.5, 4.6);
     this.root.add(this.lamp);
     this.setChassis('interceptor');
@@ -574,8 +574,10 @@ export class PlayerSkiff {
       top = Math.max(r, g, b1);
     this.gem.color.setRGB(0.04 + (r / top) * 0.5, 0.04 + (g / top) * 0.5, 0.04 + (b1 / top) * 0.5);
     this.gem.emissive.setRGB(r / top, g / top, b1 / top).multiplyScalar(0.07);
-    this.film.color.setRGB(r / top, g / top, b1 / top).lerp(_white, 0.22);
-    this.film.emissive.copy(this.gem.emissive).multiplyScalar(3);
+    const [cr, cg, cb] = this.st.cast ?? this.st.glow;
+    this.film.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
+    this.film.emissive.copy(this.film.color).multiplyScalar(0.21);
+    this.film.color.lerp(_white, 0.22);
     this.arcU.uCell.value = this.st.cell;
     this.hull = this.st.hull;
   }
@@ -1460,7 +1462,8 @@ export class PlayerSkiff {
       k = (0.55 + pw * 0.35 + this.boostVis * 0.55) * live,
       rest = 0.02 + 0.08 * Math.min(1, live);
     this.glow.color.setRGB(r * k * 0.72 + rest, g * k * 0.72 + rest, b * k * 0.72 + rest);
-    patinaGlow(this.paint).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
+    const [cr, cg, cb] = this.st.cast ?? [r, g, b];
+    patinaGlow(this.paint).setRGB(cr * k * 0.72 + rest, cg * k * 0.72 + rest, cb * k * 0.72 + rest).multiplyScalar(1.8); // the glowing strips light the hull around them
     patinaGlow(this.brass).copy(patinaGlow(this.paint));
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
@@ -1471,6 +1474,7 @@ export class PlayerSkiff {
     }
     const lit = this.lit[0];
     this.lamp.color.copy(lit).multiplyScalar(1 / 3);
+    if (this.st.cast) this.lamp.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
     this.lamp.intensity = (5 + pw * 3 + this.boostVis * 14) * live;
     this.lamp.position.set(0, -0.5, 4.6);
     if (this.sleep && this.sleep.bright > this.lamp.intensity) {
@@ -1509,9 +1513,7 @@ export class PlayerSkiff {
     au.uFill.value = damp(au.uFill.value, fill, 14, dt);
     this.burst > 0 || this.charge > 0.95
       ? au.uC.value.setRGB(2.6, 1.6, 0.5)
-      : fill < 0.2
-        ? au.uC.value.setRGB(2.2, 0.5, 0.5)
-        : au.uC.value.setRGB(0.45, 1.9, 1.7);
+      : au.uC.value.setRGB(gr, gg, gb).multiplyScalar((1.9 / Math.max(gr, gg, gb)) * (fill < 0.2 ? 0.75 + 0.55 * Math.sin(TIME.value * 14) : 1)); // it flickers when it is nearly out
     au.uShow.value = this.sleep && live < 1 ? 0 : 0.8 + this.boostVis * 0.5;
     this.tr = r;
     this.tg = g;

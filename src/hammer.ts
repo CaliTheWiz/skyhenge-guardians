@@ -13,8 +13,7 @@ import type { Hull, HullMaterials } from './types';
 const WHITE = 0xffffff,
   STONE = 0xe4d8ca,
   STONE2 = 0xcfc0b0,
-  JADE = 0x2a7f69,
-  PINE = 0x1b4f49,
+  AMBER = 0xe87d16,
   BASALT = 0x3b3540;
 /** Rise and fall of a trip-hammer over one turn of its cam: a slow lift, a short hang, then it drops. */
 const cam = (turn: number) => {
@@ -38,7 +37,7 @@ export function hammerCraft(mats: HullMaterials): Hull {
         { z: 1.5, w: 0.74, h: 0.5, y: 0.0, p: 5 },
       ],
       16,
-      mottled((i, a) => (a > 0.56 && a < 0.96 ? BASALT : i === 1 ? JADE : PINE)),
+      mottled((i, a) => (a > 0.56 && a < 0.96 ? BASALT : i === 1 ? AMBER : STONE2)),
     );
     canopy(b.gem, b.gold, 0.74, -1.55, 0.15, 0.48, 0.34);
     // a stepped plinth to float on, with light along its seam
@@ -80,7 +79,7 @@ export function hammerCraft(mats: HullMaterials): Hull {
         { z: 2.42, w: 0.86, h: 0.84, p: 6 },
       ],
       16,
-      mottled(i => (i === 2 ? JADE : i % 2 ? STONE2 : STONE)),
+      mottled(i => (i === 2 ? AMBER : i % 2 ? STONE2 : STONE)),
       across,
     );
     for (const k of sides) {
@@ -119,7 +118,7 @@ export function hammerCraft(mats: HullMaterials): Hull {
       const g = y.hinge(k * 1.24, 0, z, deck);
       y.piece(g, b => {
         b.gold.add(box(0.24, 1.0, 0.3), M(0, 0, 0), WHITE);
-        b.paint.add(box(0.5, 0.42, 0.7), M(0, 0.62, 0), i === 1 ? PINE : JADE, { jitter: 0.04 });
+        b.paint.add(box(0.5, 0.42, 0.7), M(0, 0.62, 0), i === 1 ? AMBER : BASALT, { jitter: 0.04 });
         b.gold.add(box(0.56, 0.1, 0.76), M(0, 0.46, 0), WHITE);
       }, ['paint']);
       return { g, turn: i / 3 + (k > 0 ? 1 / 6 : 0) };

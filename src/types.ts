@@ -55,6 +55,8 @@ export interface ChassisConfig {
   readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
   /** Colour of the light in the ship itself and in its shots. */
   readonly glow: RGB;
+  /** The light it throws on its own hull, and the shade of its thin glass, where `glow` would dye the whole ship. Otherwise as `glow`. */
+  readonly cast?: RGB;
   /** The two colours of the hull each skin shows most, seen from behind: what it leaves in the air is drawn in them, the first
       down the middle and the second along the edges. */
   readonly trail: Readonly<Record<Skin, readonly [middle: number, edge: number]>>;
