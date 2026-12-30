@@ -53,8 +53,9 @@ const PATCH = 3,
 const WAIT = 2.5;
 /** How far to the right of the course the wall is that the others hit, seen from the gate. */
 const WALL = 0.68;
-/** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
-const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
+/** The rings that mend the hull in the den, and the bomb across from the low one: how far to the side of its middle, how high, how far
+    in, and how long until a ring is back. The high one hangs over the reach of the claws, between the scorpion and the roof. */
+const SPRING = { at: [[-112, 32, 0], [0, 84, 62]], bomb: [112, 32, 0], back: 12, hull: 0.3 } as const;
 /** Seconds from coming out over the oasis until the sun breaks through. */
 const BREAK = 0.9;
 const LATE = 9330; // where you are put for the scorpion alone
@@ -113,8 +114,8 @@ export class Sandhenge implements Land {
   readonly lid = 1e4;
   private hoops!: Hoops;
   private darts!: { o: Hoop; d: Dart; been: boolean }[];
-  /** The one in the den, which mends the hull and comes back. */
-  private spring!: Hoop;
+  /** The ones in the den, which mend the hull and come back. */
+  private springs: Hoop[] = [];
   /** The pink stones that are part of the place. */
   private stones!: SandMark[];
   /** Teeth that somebody shot down, who is owed for what they land on. */
@@ -196,11 +197,14 @@ export class Sandhenge implements Land {
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     yield;
-    this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
-    this.spring = this.hoops.add();
-    g.den.put(-SPRING.u, SPRING.b, 0, this.spring.stone.position);
-    this.spring.stone.rotation.set(0, g.den.yaw, 0, 'YXZ');
-    this.spring.stone.visible = false;
+    this.hoops = new Hoops(world.scene, fx, g.darts.length + SPRING.at.length);
+    this.springs = SPRING.at.map(([u, b, v]) => {
+      const o = this.hoops.add();
+      g.den.put(u, b, v, o.stone.position);
+      o.stone.rotation.set(0, g.den.yaw, 0, 'YXZ');
+      o.stone.visible = false;
+      return o;
+    });
     this.darts = g.darts.map(d => {
       const o = this.hoops.add();
       d.lane.place(d.s, d.a, d.b, o.stone.position);
@@ -389,7 +393,7 @@ export class Sandhenge implements Land {
     this.free = 0;
     this.outT = this.rest = -1;
     this.stones.forEach(m => (m.hp = 1));
-    this.spring.t = -1;
+    for (const o of this.springs) o.t = -1;
     const { racer } = this.game.progress;
     this.secrets.reset(again, racer, free);
     this.raiders.reset(!again, this.game.touch.on);
@@ -411,7 +415,7 @@ export class Sandhenge implements Land {
       if (racer) this.raiders.settle(false);
     }
     if (late) this.after(k);
-    this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(SPRING.u, SPRING.b, 0, new THREE.Vector3())];
+    this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(...SPRING.bomb, new THREE.Vector3())];
     // nothing of the rest of the world can be seen from here
     if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
     for (const o of this.away) o.visible = false;
@@ -521,7 +525,7 @@ export class Sandhenge implements Land {
     this.way.reset();
     for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.stone.visible = false;
-    this.spring.stone.visible = false;
+    for (const o of this.springs) o.stone.visible = false;
     for (const o of this.away) o.visible = true;
     this.away.length = 0;
     this.world.desert(false);
@@ -664,7 +668,7 @@ export class Sandhenge implements Land {
     this.answer(dt, game);
     this.mouth(game);
     this.rings(dt, game);
-    this.mend(dt, game);
+    for (const o of this.springs) this.mend(o, dt, game);
     this.thread(dt, game);
     // the hollow of air behind a raider
     const tow = this.state === 'race' ? this.raiders.tow : 0;
@@ -1002,10 +1006,9 @@ export class Sandhenge implements Land {
       this.hoops.take(d.o, s.vel);
     });
   }
-  /** The ring in the den. Nobody is on a line in there, so it is simply near enough or not. */
-  private mend(dt: number, game: GameManager) {
-    const o = this.spring,
-      k = game.skiff,
+  /** A ring in the den. Nobody is on a line in there, so it is simply near enough or not. */
+  private mend(o: Hoop, dt: number, game: GameManager) {
+    const k = game.skiff,
       p = o.stone.position;
     o.stone.visible = this.hunting && k.pos.distanceToSquared(p) < 460 * 460;
     if (!o.stone.visible) return;
