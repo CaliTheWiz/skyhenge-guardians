@@ -104,18 +104,17 @@ export const BERTHS: readonly { r: number; a: number; row: 0 | 1 }[] = [
 ];
 /** How high a ship floats over the ground of its place. */
 export const AFLOAT = 8.2;
-/** The stone fliers that wake to be practised on: on the grass at the front of the back island on the right, where you see them as
-    you come, and clear of its stones, the spring, the Dragon asleep with its tail round it, and the way the fox runs. */
-export const FLOCK = { x: 109, z: -151, turn: -0.25 } as const;
+/** The stone fliers that wake to be practised on: in the very middle of the back island on the right, which is theirs, and how they are turned. */
+export const FLOCK = { isle: 7, turn: -0.25 } as const;
 /** Where the freed Dragon's day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over
     the ground from where you come home to. Written like the places after it. */
 export const BED = [8, 25, -0.5, -0.7] as const;
 /** Where it lies down to rest: level ground between the old stones, which way its body points, and how far round it curls its neck and
     tail, asleep: as far as the stones leave room for. No tree is planted there. Never on the island in front of where you come home to: that
     one is yours, and it would fill the view. */
-export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [BED, [103.3, -172.7, 2.62, 0.6]];
-/** Open grass on that island, kept as clear as if it did lie there, so that you see past it to home. */
-export const LAWN = [-2, 170, 0.26] as const;
+export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [BED];
+/** Open grass, kept as clear as if it did lie there: on that island, so that you see past it to home, and round the stone fliers. */
+export const LAWNS: readonly (readonly [x: number, z: number, yaw: number])[] = [[-2, 170, 0.26], [103.3, -172.7, 2.62]];
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
@@ -336,7 +335,7 @@ export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0
   [60, -298, 56, 0],
   [80, -258, 54, 0],
   [86, -216, 53, 0],
-  [106, -178, 52, 1],
+  [112, -194, 52, 1], // past the back of the stone fliers
   [138, -168, 55, 0],
   [158, -124, 54, 0],
   [178, -84, 38, 0],

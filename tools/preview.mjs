@@ -157,8 +157,8 @@ const after = () => {
         g.goHome();
         const f = g.home.flock.at,
           k = g.skiff;
-        k.reset(f.x + 14, f.z + 62, 0.22);
-        k.pos.y = k.mark.y = f.y + 13;
+        k.reset(f.x + 14, f.z + 66, 0.22);
+        k.pos.y = k.mark.y = f.y + 19;
         k.yaw = g.inp.yaw = g.rig.yaw = 0.22;
         g.inp.pitch = g.rig.pitch = 0;
         g.rig.snap = true;

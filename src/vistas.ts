@@ -4,6 +4,8 @@
    then only have to read it (src/portals.ts).
    To change what a world looks like, change its own piece of code in VIEWS and nothing else. */
 import * as THREE from 'three';
+import { HENGES } from './carvings';
+import { glRunes, runePage } from './runes';
 import { GL_NOISE } from './textures';
 
 /** In the order their worlds are won, and then the fox's wood, which has no ring. Skyhenge isn't among them: home is Skyhenge. */
@@ -14,6 +16,7 @@ export type Vista = (typeof VISTAS)[number];
     alpha: 1 at the ring, 0 at the horizon. */
 export const GL_UNPACK = /* glsl */ `vec3 lit(vec3 c){ return c * c * 4.; }`;
 
+const UPRIGHTS = HENGES.split(' ');
 const TOOLS = /* glsl */ `
   ${GL_NOISE}
   uniform float uSize;
@@ -36,17 +39,8 @@ const TOOLS = /* glsl */ `
     return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r;
   }
   float melt(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
-  // the marks cut in standing stones: a column of strokes, different on every stone
-  float marks(vec2 q, float seed){
-    vec2 g = vec2(q.x, q.y * 1.15);
-    float row = floor(g.y), up = fract(g.y) - .5;
-    if (abs(g.x) > .34) return 0.;
-    float k = h31(vec3(row, seed, 5.)), l = h31(vec3(row, seed, 9.));
-    float s = smoothstep(.06, .025, abs(g.x - (k > .5 ? .18 : -.18)));
-    s = max(s, smoothstep(.06, .025, abs(up - (l - .5) * .5 - g.x * (k > .3 ? .9 : -.8))) );
-    if (l > .55) s = max(s, smoothstep(.06, .025, abs(up + .22)));
-    return s * smoothstep(.42, .36, abs(up));
-  }
+  ${glRunes({ said: UPRIGHTS.map(w => w.padEnd(6)).join('') })}
+  int tall(int i){ const int all[${UPRIGHTS.length}] = int[${UPRIGHTS.length}](${UPRIGHTS.map(w => w.length).join(',')}); return all[i]; }
   // a ring of standing stones with lintels: middle at the origin, radius R, n doorways, h high. Some lintels have fallen
   float henge(vec3 p, float R, float n, float h, float lost){
     float s = 6.28318 / n, r = length(p.xz);
@@ -62,11 +56,19 @@ const TOOLS = /* glsl */ `
     d -= (n3(p * 1.7 / (h * .12)) - .5) * h * .018;
     return d * .8;
   }
+  // the word down each of its uprights, read from inside the ring or out
   float hengeRunes(vec3 p, float R, float n, float h){
-    float s = 6.28318 / n, a = atan(p.z, p.x), id = floor(a / s + .5), r = length(p.xz);
+    float s = 6.28318 / n, a = atan(p.z, p.x), r = length(p.xz), id = floor(a / s + .5);
     a -= id * s;
-    float z = r * sin(a), gap = R * s * .28;
-    return p.y < h * .94 && p.y > h * .1 ? marks(vec2(abs(z) - gap, p.y) * 4.6 / h * vec2(1., 1.) , id * 2. + step(0., z)) : 0.;
+    float z = r * sin(a), side = z < 0. ? -1. : 1., out_ = r * cos(a) > R ? -1. : 1.;
+    int w = int(mod(out_ * (id * 2. + step(0., z)), min(n * 2., ${UPRIGHTS.length}.)));
+    int tall_ = tall(w);
+    float k = min(h * .078, h * .78 / (3.05 * float(tall_)));
+    vec2 q = vec2(out_ * (z - side * R * s * .28), h * .5 - p.y) / k;
+    float row = q.y / 3.05 + float(tall_) * .5;
+    if (row < 0. || row >= float(tall_)) return 0.;
+    float px = 60. / (uSize * k);
+    return rune(said(w * 6 + int(row)), vec2(q.x, (.5 - fract(row)) * 3.05), vec2(px, 0.), vec2(0., px));
   }
 `;
 /** What every view with solid ground in it goes on to do once it has said how far off things are (map). */
@@ -825,7 +827,7 @@ export class VistaBook {
       brush.material = new THREE.ShaderMaterial({
         depthTest: false,
         depthWrite: false,
-        uniforms: { uSize: { value: size } },
+        uniforms: { uSize: { value: size }, uRunes: { value: runePage() } },
         vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: vistaShader(v),
       });

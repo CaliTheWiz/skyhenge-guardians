@@ -160,6 +160,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
+| `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |

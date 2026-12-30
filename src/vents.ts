@@ -7,9 +7,11 @@ import { CFG, TAU, clamp, hash2, len, lerp, rand, seeded, smooth } from './confi
 import { carveGeometry } from './bake';
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { ECL, GL_FRAY, GL_FRAY_SHAPE, GL_NOISE, SURFACE, TIME } from './textures';
+import { inscribe } from './runes';
+import { VENTS as SAID } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { Prop } from './world';
-import type { Draft, Part } from './types';
+import type { Draft } from './types';
 
 /** How far the chimney stands over the ground in its middle, or over the lava, and how far its foot runs out past the mouth. */
 const TALL = 10,
@@ -268,24 +270,20 @@ export class Vents {
   }
   /** Runes cut in the collar: embers while the vent is plugged, the Dragon's own green once it is free. */
   private runes(scene: THREE.Scene, head: string) {
-    const parts: Part[] = [],
+    const b = new GeoBatch(seeded(720)),
       own: number[] = [];
+    b.lit = false;
     this.list.forEach((v, i) => {
-      for (let k = 0; k < 14; k++) {
+      const words = SAID[i % SAID.length].split(' ');
+      for (let k = 13; k > 0; k--) {
         if (k % 7 === 0 || k % 7 === 3) continue;
         const a = (k / 14) * TAU,
-          at = M(v.x + Math.cos(a) * (v.r + LIP / 2), v.y + 0.1, v.z + Math.sin(a) * (v.r + LIP / 2), 0, -a, 0),
-          put = (w: number, h: number, y: number, z: number, turn = 0) => {
-            parts.push([box(0.14, h, w), at.clone().multiply(M(LIP / 2 + 0.08, y, z, turn))]);
-            for (let q = 0; q < 36; q++) own.push(i);
-          };
-        put(0.2, 1.05, 0, -0.75);
-        put(0.2, 1.05, 0, 0.75);
-        put(0.2, 1.3, 0, 0, k % 2 ? 0.8 : -0.8);
-        if (k % 3) put(0.2, 1.3, 0, 0, k % 2 ? -0.8 : 0.8);
+          at = M(v.x + Math.cos(a) * (v.r + LIP / 2), v.y + 0.1, v.z + Math.sin(a) * (v.r + LIP / 2), 0, -a, 0);
+        inscribe(b, words.shift() ?? '', at.multiply(M(LIP / 2 + 0.08, 0, 0, 0, Math.PI / 2)), { size: 0.52, room: 4.3, deep: 0.2 });
       }
+      while (own.length < b.pos.length / 3) own.push(i);
     });
-    const g = weld(parts, ['position']);
+    const g = weld([[b.build()]], ['position']);
     g.setAttribute('aI', new THREE.Float32BufferAttribute(own, 1));
     const m = new THREE.Mesh(
       g,
@@ -299,7 +297,7 @@ export class Vents {
             int i=int(aI+.5);
             float beat=.5+.5*sin(uTime*(1.7+uStrain*7.)+aI*1.9);
             vec3 held=vec3(.95,.20,.05)*(.35+.65*beat+uStrain);
-            vC=mix(held, vec3(.7,2.8,2.5), smoothstep(0.,.25,uBlow[i]));
+            vC=mix(held, vec3(.4,1.45,1.3), smoothstep(0.,.25,uBlow[i]));
             vec4 p=modelViewMatrix*vec4(position,1.);
             vC*=exp(-length(p.xyz)*.0035);
             gl_Position=projectionMatrix*p;

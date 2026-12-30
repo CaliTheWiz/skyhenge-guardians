@@ -8,6 +8,8 @@ import { GL_GRAIN, grain } from './grain';
 import { Leaves, leafSheet, leafy } from './leaves';
 import { beam } from './shard';
 import { GL_NOISE, GL_SKY, SUN, TIME } from './textures';
+import { carved } from './runes';
+import { CLEARING } from './carvings';
 import { GeoBatch, M } from './world';
 import type { Making } from './making';
 import type { Collider, Hoop, EnergyRing, Tree } from './types';
@@ -336,33 +338,29 @@ export class Wood {
   private ring() {
     const q = seeded(5),
       b = new GeoBatch(q),
-      e = new GeoBatch(q),
+      e = new GeoBatch(seeded(8)),
       [home] = this.pieces,
       tone = new THREE.Color(0xa79db0);
     e.lit = false;
-    const stone = (x: number, z: number, h: number, w: number, yaw: number, lean: number) => {
+    const stone = (x: number, z: number, h: number, w: number, yaw: number, lean: number, word: string) => {
       const y = roll(home, x, z, Math.hypot(x, z) / reach(home, Math.atan2(z, x))) - 0.6,
         at = M(x, y, z, lean, yaw, (q() - 0.5) * 0.14),
         g = new THREE.BoxGeometry(w * 2, h, w * 1.3, 4, 8, 3).translate(0, h / 2, 0);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * lerp(1.08, 0.8, p.getY(i) / h)).setZ(i, p.getZ(i) * lerp(1.1, 0.78, p.getY(i) / h));
       b.add(g, at, tone, { rough: 0.7, jitter: 0.1, sharp: 30 });
-      // three marks down its face, broken like the rest of the place
-      const cut = new GeoBatch(q);
-      cut.lit = false;
-      for (let k = 0; k < 4; k++) {
-        const v = h * (0.32 + k * 0.14),
-          s = w * 0.42;
-        beam(cut, V(-s, v, w * 0.72), V(q() * s, v + s * (q() - 0.3), w * 0.72), 0.16, 0.1, V(0, 0, 1), HUES[k % 3]);
-        beam(cut, V(s, v + 0.3, w * 0.7), V(q() * s, v - s * q(), w * 0.7), 0.14, 0.1, V(0, 0, 1), HUES[k % 3]);
-      }
-      e.add(cut.build(), at, 0xffffff, { jitter: 0 });
+      // a word down its face, in the wood's own colours
+      const slope = Math.atan((w * 0.208) / h),
+        size = Math.min(w * 0.36, (h * 0.74) / (word.length * 3.05)),
+        face = at.clone().multiply(M(0, h * 0.53, w * 0.6 + 0.16, -slope));
+      [...word].forEach((c, k) => carved(e, c, face.clone().multiply(M(0, ((word.length - 1) / 2 - k) * 3.05 * size, 0, 0, 0, 0, size, size, 1)), HUES[k % 3], 0.5));
+      for (let k = 0; k < 208; k++) q(); // what it took before: the other stones are dealt from the same numbers
       this.stones.push({ x: home.x + x, z: home.z + z, r: w * 1.05, low: home.y - 4, top: home.y + y + h - 0.4, nm: 0, mono: false });
     };
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * TAU + 0.35;
       if (i === 2) continue; // it is let in by one gap
-      stone(Math.cos(a) * 27, Math.sin(a) * 27, 7 + q() * 6, 1.6 + q() * 0.5, Math.PI / 2 - a + Math.PI, (q() - 0.5) * 0.4);
+      stone(Math.cos(a) * 27, Math.sin(a) * 27, 7 + q() * 6, 1.6 + q() * 0.5, Math.PI / 2 - a + Math.PI, (q() - 0.5) * 0.4, CLEARING[(i + 6) % 9]);
     }
     const mine = this.earth(false),
       s = new THREE.Mesh(b.build(), mine),

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TAU, lerp, rand, seeded, smooth } from './config';
 import { AGAIN } from './layout';
 import { carved } from './runes';
+import { ENCORE } from './carvings';
 import { GL_NOISE, TIME } from './textures';
 import { gem, gemMaterial } from './titan';
 import { GeoBatch, M, box } from './world';
@@ -25,12 +26,12 @@ const HIGH = 21, // of the shard, from its middle to either point
   CLEAR = 60,
   TONES = [0xc2b3a1, 0xb4a596, 0xa99a8c, 0xbcab95],
   GOLD = 0xe0a356;
-/** The stones: where each one stands, how tall and wide it is, how it leans and which way it is turned. All four lean in to the shard. */
+/** The stones: where each one stands, how tall and wide it is, how it leans, which way it is turned, and its place from left to right as you face them. All four lean in to the shard. */
 const STONES = [
-  { x: -13, z: 6, tall: 25, wide: 5.2, lean: 0.1, turn: 0.35 },
-  { x: 13.5, z: 5, tall: 20, wide: 5, lean: -0.13, turn: -0.4 },
-  { x: -16.5, z: -8, tall: 17, wide: 4.4, lean: 0.16, turn: 0.6 },
-  { x: 16, z: -9, tall: 24, wide: 4.8, lean: -0.08, turn: -0.5 },
+  { x: -13, z: 6, tall: 25, wide: 5.2, lean: 0.1, turn: 0.35, says: 1 },
+  { x: 13.5, z: 5, tall: 20, wide: 5, lean: -0.13, turn: -0.4, says: 2 },
+  { x: -16.5, z: -8, tall: 17, wide: 4.4, lean: 0.16, turn: 0.6, says: 0 },
+  { x: 16, z: -9, tall: 24, wide: 4.8, lean: -0.08, turn: -0.5, says: 3 },
 ] as const;
 
 const S = AGAIN.size;
@@ -48,7 +49,7 @@ const block = (w0: number, d0: number, w1: number, d1: number, y0: number, y1: n
   return g;
 };
 /** One standing stone, torn out of the ground: courses that narrow as they rise, runes down its face, a band of gold, and a rough foot. */
-const stele = (b: GeoBatch, light: GeoBatch, tall: number, wide: number, n: number, m: THREE.Matrix4) => {
+const stele = (b: GeoBatch, light: GeoBatch, tall: number, wide: number, says: readonly [front: string, back: string], m: THREE.Matrix4) => {
   const { rng } = b,
     deep = wide * 0.62,
     at = (k: number) => lerp(1, 0.66, k), // how wide it still is, by how far up
@@ -64,8 +65,9 @@ const stele = (b: GeoBatch, light: GeoBatch, tall: number, wide: number, n: numb
   }
   // its head is broken off at a slant
   b.add(block(wide * at(0.95), deep * at(0.95), wide * 0.3, deep * 0.5, y(0.95), y(1.04), wide * 0.14), m, tone(), { rough: 0.5, sharp: 40 });
-  [0.27, 0.46, 0.71, 0.87].forEach((k, i) => {
-    for (const f of [0, 1]) carved(light, n + i, m.clone().multiply(M(0, 0, 0, 0, f * Math.PI)).multiply(M(0, y(k), (deep * at(k)) / 2 + 0.07, 0, 0, 0, wide * 0.27, wide * 0.27, 1)), 0xffffff);
+  const size = Math.min(wide * 0.27, tall * 0.05);
+  [0.3, 0.46, 0.7, 0.86].forEach((k, i) => {
+    for (const f of [0, 1]) carved(light, says[f][3 - i], m.clone().multiply(M(0, 0, 0, 0, f * Math.PI)).multiply(M(0, y(k), (deep * at(k)) / 2 + 0.07, 0, 0, 0, size, size, 1)), 0xffffff);
   });
 };
 /** The eclipse: the dark, the light that streams off its edge, and the sky going dim round it. It always faces you. */
@@ -159,7 +161,7 @@ export class Encore {
     light.lit = false;
     STONES.forEach((s, i) => {
       const at = M(s.x, 0, s.z, 0, 0, -s.lean).multiply(M(0, s.tall / 2 - DOWN, 0, 0, s.turn));
-      stele(b, light, s.tall, s.wide, i * 2, at);
+      stele(b, light, s.tall, s.wide, [ENCORE.front[s.says], ENCORE.back[3 - s.says]], at);
       for (const k of [0, 0.5]) post(s.x + Math.sin(s.lean) * (k + 0.25) * s.tall, s.z, s.wide * 0.55, k * s.tall - DOWN * 2, (k + 0.5) * s.tall - DOWN);
     });
     post(0, 0, WIDE * 0.9, -4, UP + HIGH - 6);

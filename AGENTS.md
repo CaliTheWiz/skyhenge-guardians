@@ -40,7 +40,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/warren.md](docs/warren.md) | the hidden tunnels under the lava at home, their walls, and the room with the Arrow's skin |
 | [docs/worlds.md](docs/worlds.md) | adding a world, or anything that every world has to do |
 | [docs/sandhenge.md](docs/sandhenge.md) | the desert: its race, crystals and scorpion |
-| [docs/free-desert.md](docs/free-desert.md) | the desert after that: the oasis, the wells to find |
+| [docs/free-desert.md](docs/free-desert.md) | the desert after that: the oasis, the freed scorpion |
 | [docs/fox.md](docs/fox.md) | the fox at home, the chase and the fight in the wood |
 | [docs/bosses.md](docs/bosses.md) | the Sky Dragon, the Void Titan, and how enemies and crystals look |
 | [docs/ships.md](docs/ships.md) | how a ship flies, looks or moves, its skin, or a new ship |

@@ -7,6 +7,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU } from './config';
+import { carved } from './runes';
+import { HULLS } from './carvings';
 import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides, wear } from './yard';
 import { hammerCraft } from './hammer';
@@ -55,7 +57,8 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU;
       wear(b.paint, 'stone', () => b.paint.add(box(0.2, 0.44, 0.62), M(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0, 0, 0, a), i % 3 ? STONE : accent, { jitter: 0.05 }));
-      b.glow.add(box(0.03, 0.1, 0.36), M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a), 0xffffff);
+      // on the outside of it, with its head to the bow
+      carved(b.glow, HULLS.drive[5 - i], M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a).multiply(M(0, 0, 0, 0, Math.PI / 2, Math.PI / 2, 0.17, 0.17, 1)), 0xffffff, 0.03);
     }
   });
   y.piece(y.group, b => {
@@ -71,8 +74,8 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
 function arrowCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats, 'swift'),
     IVORY = 0xf4e6cb,
-    CORAL = 0xe0603f,
-    TEAL = 0x1f6f78;
+    RED = 0xc9281f,
+    WINE = 0x6e1620;
   y.piece(y.group, b => {
     loft(
       b.paint,
@@ -86,7 +89,7 @@ function arrowCraft(mats: HullMaterials): Hull {
         { z: 2.7, w: 0.08, h: 0.12, y: 0.18 },
       ],
       16,
-      mottled((i, a) => (a > 0.55 && a < 0.97 ? TEAL : a > 0.18 && a < 0.32 && i > 0 ? CORAL : i === 0 ? CORAL : IVORY)),
+      mottled((i, a) => (a > 0.55 && a < 0.97 ? WINE : a > 0.22 && a < 0.28 && i > 0 ? IVORY : RED)),
     );
     canopy(b.gem, b.gold, 0.4, -2.3, 0.1, 0.34, 0.34);
     for (const k of sides) {
@@ -98,15 +101,15 @@ function arrowCraft(mats: HullMaterials): Hull {
     // a raked dorsal sail on a gold mast
     blade(b.film, 2.3, 1.05, 0.03, 0xffffff, M(0, 0.5, 0.75, -0.52, 0, Math.PI / 2), 0, 0.55);
     blade(b.gold, 2.7, 0.12, 0.08, 0xffffff, M(0, 0.42, 0.55, -0.72), 0, 0.2);
-    b.paint.add(box(0.16, 0.2, 1.0), M(0, 0.48, 0.9, 0.06), CORAL);
+    b.paint.add(box(0.16, 0.2, 1.0), M(0, 0.48, 0.9, 0.06), RED);
   });
-  const drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, CORAL)),
+  const drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, RED)),
     wings = sides.map(k => {
       const g = y.hinge(k * 0.52, 0.1, -0.5);
       y.piece(g, b => {
-        panel(b.paint, k, [0, -0.9, 1.2, 0.17, 0], [1.35, -0.45, 0.95, 0.11, 0.05], IVORY, TEAL);
-        panel(b.paint, k, [1.35, -0.45, 0.95, 0.11, 0.05], [2.75, 0.75, 1.55, 0.06, 0.12], IVORY, TEAL);
-        panel(b.paint, k, [2.75, 0.75, 1.55, 0.06, 0.12], [3.85, 2.35, 2.55, 0.015, 0.22], CORAL, TEAL);
+        panel(b.paint, k, [0, -0.9, 1.2, 0.17, 0], [1.35, -0.45, 0.95, 0.11, 0.05], IVORY, WINE);
+        panel(b.paint, k, [1.35, -0.45, 0.95, 0.11, 0.05], [2.75, 0.75, 1.55, 0.06, 0.12], RED, WINE);
+        panel(b.paint, k, [2.75, 0.75, 1.55, 0.06, 0.12], [3.85, 2.35, 2.55, 0.015, 0.22], RED, WINE);
         for (let i = 0; i < 4; i++)
           blade(
             b.film,

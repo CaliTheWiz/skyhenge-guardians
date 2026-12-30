@@ -40,12 +40,14 @@ import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
 import { Warren } from './warren';
+import { carved, inscribe, over, sides } from './runes';
+import * as CUT from './carvings';
 import { buildMoorings, moorage, paved } from './moorings';
 import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, HUSHED, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, HUSHED, ISLANDS, ISLETS, LAIRS, LAPS, LAWNS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -515,6 +517,17 @@ export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, 
     new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')),
     new THREE.Vector3(sx, sy, sz),
   );
+/** Moves the numbers the map is dealt from on by `n`, for something that used to take as many: everything after it would stand somewhere else. */
+const dealt = (rng: Random, n: number) => {
+  while (n-- > 0) rng();
+};
+/** Adds to a batch without taking any of the numbers the map is dealt from. */
+const apart = (b: GeoBatch, put: () => void) => {
+  const was = b.rng;
+  b.rng = seeded(b.pos.length);
+  put();
+  b.rng = was;
+};
 export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (t: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(t, b, h, n);
 /** Skins cross-sections {z,w,h,y,p,drop} into a closed hull; p is the superellipse exponent. The sections may run either way
@@ -1280,17 +1293,21 @@ export class WorldBuilder {
     // inlaid in the top: a ring of gold, and a ring of runes inside it
     ruin.add(new THREE.RingGeometry(r * 0.8, r * 0.87, 16).rotateX(-Math.PI / 2), M(x, top + 0.05, z, 0, spin), 0xe0a356, { gold: 1 });
     ruin.add(new THREE.RingGeometry(r * 0.3, r * 0.34, 16).rotateX(-Math.PI / 2), M(x, top + 0.05, z, 0, spin), 0xe0a356, { gold: 1 });
-    for (let k = 0; k < 16; k++) {
-      const f = M(x, top + 0.02, z, 0, spin + (k / 16) * TAU).multiply(M(0, 0, r * 0.57));
-      glyph.add(box(0.36, 0.12, r * 0.2), f, 0xffffff, { jitter: 0.3 });
-      glyph.add(box(r * 0.12, 0.12, 0.34), f.clone().multiply(M(k % 2 ? r * 0.05 : -r * 0.05, 0, k % 3 ? r * 0.06 : -r * 0.05)), 0xffffff, { jitter: 0.3 });
-    }
-    for (let k = 0; k < 16; k++) {
-      const a = spin + ((k + 0.5) / 16) * TAU,
-        f = M(x, cap + 1.3, z, 0, a).multiply(M(0, 0, r * 1.035 * Math.cos(Math.PI / 16), 0.07));
-      glyph.add(box(0.26, 1.5, 0.14), f.clone().multiply(M(0, 0, 0)), 0xffffff, { jitter: 0.3 });
-      glyph.add(box(1.2, 0.24, 0.14), f.clone().multiply(M(k % 2 ? 0.45 : -0.45, k % 3 ? 0.35 : -0.35, 0)), 0xffffff, { jitter: 0.3 });
-    }
+    dealt(glyph.rng, 768);
+    apart(glyph, () => {
+      const top_ = over(CUT.ROOST.top, CUT.ROOST.top.length + 2);
+      [...top_].forEach((c, k) => carved(glyph, c, M(x, top + 0.05, z, 0, spin + (k / top_.length) * TAU).multiply(M(0, 0, r * 0.57, -Math.PI / 2, 0, 0, r * 0.075, r * 0.075, 1)), 0xffffff, 0.2));
+      // round the lip, along its flats, which lean back: twice, so that there is a whole one from every side
+      const line = `${CUT.ROOST.edge}  `.repeat(2),
+        n = 16,
+        out = r * 1.05 * Math.cos(Math.PI / n),
+        flat = r * 1.05 * Math.sin(Math.PI / n) * 2;
+      [...line].forEach((c, k) => {
+        const at = (k / line.length) * n,
+          i = Math.floor(at);
+        carved(glyph, c, M(x, cap + 3.9, z, 0, spin + ((i + 0.5) / n) * TAU).multiply(M((at - i - 0.5) * flat, 0, out + 0.05, -Math.atan((r * 0.04) / 1.4), 0, 0, 0.42, 0.42, 1)), 0xffffff, 0.3);
+      });
+    });
   }
 
   sky() {
@@ -1811,6 +1828,8 @@ export class WorldBuilder {
     this.collide(x, z, r * 1.35, at + 1);
     return at + 1.3;
   }
+  /** How many tall stones have been put up, so that they don't all say the same. */
+  private told = 0;
   monolith(b: GeoBatch, g: GeoBatch, x: number, z: number, h: number, r: number, dark = false) {
     const y = this.lay(x, z) - 0.6,
       spin = this.rng() * TAU,
@@ -1834,39 +1853,25 @@ export class WorldBuilder {
         gold: 1, // and a gilded tip
       },
     );
+    // what it says: a word down every face
     for (let s = 0; s < 4; s++) {
-      // carved light-lines on every face
-      const f = mat.clone().multiply(M(0, 0, 0, 0, (s * Math.PI) / 2));
       let yy = -h * 0.3;
       while (yy < h * 0.36) {
-        const len = 0.8 + this.rng() * 1.1,
-          k = lerp(1.12, 0.78, (yy + h / 2) / h) * r * 0.7071;
-        const put = (w: number, hh: number, gx: number, gy: number, rz = 0) =>
-            g.add(box(w, hh, 0.1), f.clone().multiply(M(gx, gy, k + 0.03, -0.02, 0, rz)), 0xffffff, { jitter: 0.3 }),
-          side = this.rng() < 0.5 ? -1 : 1,
-          kind = this.rng();
-        if (kind < 0.3) {
-          put(0.15, len, side * 0.3, yy + len / 2);
-          put(0.55, 0.15, 0, yy + len * 0.3);
-          put(0.34, 0.15, side * -0.1, yy + len * 0.75);
-        } // branch
-        else if (kind < 0.55) {
-          put(0.15, len * 0.8, side * 0.22, yy + len / 2, side * 0.5);
-          put(0.15, len * 0.8, side * -0.22, yy + len / 2, side * -0.5);
-        } // chevron
-        else if (kind < 0.8) {
-          put(0.8, 0.15, 0, yy);
-          put(0.15, len, side * -0.33, yy + len / 2);
-          put(0.8, 0.15, 0, yy + len);
-        } // gate
-        else {
-          put(0.22, 0.22, 0, yy + 0.1, 0.785);
-          put(0.22, 0.22, 0, yy + 0.6, 0.785);
-          put(0.22, 0.22, 0, yy + 1.1, 0.785);
-        } // dots
+        const len = 0.8 + this.rng() * 1.1;
+        this.rng();
+        const kind = this.rng();
+        dealt(g.rng, kind >= 0.3 && kind < 0.55 ? 24 : 36);
         yy += len + 0.75;
       }
     }
+    const lines = CUT.TALL[dark ? (y < -60 ? 'deep' : 'high') : 'low'],
+      words = lines[this.told++ % lines.length].split(' '),
+      most = Math.max(...words.map(w => w.length)),
+      size = Math.min(r * 0.34, (h * 0.68) / (most * 3.05));
+    apart(g, () => {
+      for (let s = 0; s < 4; s++)
+        inscribe(g, words[s], mat.clone().multiply(M(0, 0, 0, 0, (s * Math.PI) / 2)).multiply(M(0, h * 0.02, 0.946 * r * 0.7071 + 0.06, -Math.atan((0.34 * r * 0.7071) / h))), { size, down: true, deep: 0.36, extra: { jitter: 0.3 } });
+    });
     this.collide(x, z, r * 1.25, y + h + 3);
     this.colliders[this.colliders.length - 1].mono = true;
   }
@@ -2072,7 +2077,7 @@ export class WorldBuilder {
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
   private inLair(x: number, z: number, r: number) {
-    return [...LAIRS, LAWN].some(([X, Z, yaw]) => {
+    return [...LAIRS, ...LAWNS].some(([X, Z, yaw]) => {
       const dx = x - X,
         dz = z - Z,
         along = dx * Math.sin(yaw) + dz * Math.cos(yaw),
@@ -2124,8 +2129,12 @@ export class WorldBuilder {
         y = this.lay(x, z) - 0.5,
         at = M(x, y + h / 2, z, 0, -a + Math.PI / 2 + ((k % 4) - 1.5) * 0.03);
       b.add(box(((TAU * R) / n) * 0.9, h, 2.4), at, this.stone(), { rough: 0.22, ao: 0.3, moss: 0.6 });
-      for (const s of [-1, 1])
-        g.add(box(tall ? 0.24 : 1.5, tall ? 1.5 : 0.2, 0.12), at.clone().multiply(M(0, 0.25, s * 1.22)), 0xffffff);
+      dealt(g.rng, 24);
+      const words = CUT.SHAFT.split(' '),
+        nth = (from: number) => ((from + 18) % 18) - Math.floor(((from + 18) % 18) / 6);
+      apart(g, () => {
+        for (const s of [0, 1]) inscribe(g, words[s ? nth(k - 5) : nth(3 - k)], at.clone().multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, tall ? 0.35 : 0.2, 1.26)), { size: tall ? 0.52 : 0.32, room: ((TAU * R) / n) * 0.8, deep: 0.3 });
+      });
     }
   }
   gateRing!: EnergyRing;
@@ -2140,7 +2149,8 @@ export class WorldBuilder {
     // the landmark: a colossal broken ring you can fly through, stood in the break in the volcano's rim at the back
     const R = 21,
       { y: cy, z } = SUN_GATE,
-      n = 30;
+      n = 30,
+      line = sides(CUT.GATE, 25, 7);
     this.gate = { x: 0, y: cy, z };
     this.hoops.push(...ARCH);
     for (let i = 0; i < n; i++) {
@@ -2155,13 +2165,10 @@ export class WorldBuilder {
         this.stone(),
         { rough: 0.28, ao: 0.1, jitter: 0.05, moss: 0.5 },
       );
-      for (const s of [-1, 1])
-        g.add(
-          box(w * 0.62, 0.22, 0.12),
-          M(Math.cos(a) * (R - 0.6), cy + Math.sin(a) * (R - 0.6), z + s * (d / 2 + 0.03), 0, 0, a - Math.PI / 2 + off),
-          0xffffff,
-          { jitter: 0.1 },
-        );
+      dealt(g.rng, 24);
+      apart(g, () => {
+        for (const s of [0, 1]) carved(g, line[s ? (34 - i) % 30 : (i + 20) % 30], M(Math.cos(a) * R, cy + Math.sin(a) * R, z, 0, 0, a + Math.PI / 2 + off).multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0, d / 2 + 0.08, 0, 0, 0, 1.05, 1.05, 1)), 0xffffff, 0.4);
+      });
     }
     for (const s of [-1, 1]) {
       const foot = Math.max(this.peak.height(s * 18.5, z), -10);
@@ -2322,7 +2329,9 @@ export class WorldBuilder {
     // gold bands round the big stones and a gold line round the inside of the rest; a rune on both faces of each small one.
     // These draw their numbers from elsewhere, so that they don't move the map
     const seed = b.rng,
-      runes: Part[] = [];
+      runes = new GeoBatch(seeded(89)),
+      READ = [1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15]; // the stones that have one, in the order they are read from behind
+    runes.lit = false;
     b.rng = seeded(88);
     for (let i = 0; i < n; i++) {
       if (i === 6) continue;
@@ -2334,14 +2343,10 @@ export class WorldBuilder {
       else b.add(box(wide * 0.96, 0.16, 1.76), at.clone().multiply(M(0, -0.62, 0)), 0xe0a356, { gold: 1 });
       if (big) b.add(cyl(0.3, 0.5, 0.3, 4), at.clone().multiply(M(0, 0, 1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 }).add(cyl(0.5, 0.3, 0.3, 4), at.clone().multiply(M(0, 0, -1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 });
       else
-        for (const s of [-1, 1])
-          for (const [x, y, w, h, r] of [
-            [-0.5, 0.12, 0.13, 0.86, 0],
-            [0.5, 0.12, 0.13, 0.86, 0],
-            [0, 0.12, 0.13, 0.98, i % 2 ? 0.8 : -0.8],
-            i % 3 ? [0, 0.12, 0.13, 0.98, i % 2 ? -0.8 : 0.8] : [0, 0.5, 0.7, 0.12, 0],
-          ])
-            runes.push([box(w, h, 0.1), at.clone().multiply(M(x, y, s * 0.84, 0, 0, r))]);
+        for (const s of [0, 1]) {
+          const at_ = s ? READ.indexOf(i) : READ.length - 1 - READ.indexOf(i);
+          carved(runes, CUT.RING.replaceAll(' ', '')[s ? at_ : (at_ + READ.length - 3) % READ.length], at.clone().multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0.12, 0.84, 0, 0, 0, 0.44, 0.44, 1)), 0xffffff);
+        }
     }
     b.rng = seed;
     const n1 = this.rings.length,
@@ -2352,7 +2357,7 @@ export class WorldBuilder {
         n1 + this.gates.length,
         { shadow: true, tint: true },
       )),
-      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], ...runes]), new THREE.MeshBasicMaterial(), n1, {
+      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], [runes.build()]]), new THREE.MeshBasicMaterial(), n1, {
         tint: true,
       }),
       disc = new PropBatch(
@@ -2727,7 +2732,7 @@ export class WorldBuilder {
         ...BARRELS.map(([x, z]) => [x, z, 3] as const),
         ...SHELLS.map(([x, z]) => [x, z, 3.2] as const),
         ...CRYSTALS.map(([x, z]) => [x, z, 6] as const),
-        ...LAIRS.map(([x, z]) => [x, z, 9] as const),
+        ...[...LAIRS, ...LAWNS.slice(1)].map(([x, z]) => [x, z, 9] as const),
       ];
     let best = [0, 0, 1.5],
       from = 0.5;
