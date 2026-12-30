@@ -1802,8 +1802,9 @@ export class GameManager {
       .forEach((pip, i) => (pip.hidden = i >= st.tricks));
     getEl('boostName').textContent = st.driveName;
     if (quiet) return;
-    const p = this.skiff.pos;
-    this.fx.shock(p.x, p.y, p.z, 8, 0.45, 0.6, 2.3, 2.1, false);
+    const p = this.skiff.pos,
+      [r, g, b] = st.glow;
+    this.fx.shock(p.x, p.y, p.z, 8, 0.45, r, g, b, false);
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU;
       this.fx.spark(
@@ -1815,9 +1816,9 @@ export class GameManager {
         Math.sin(a) * 5,
         rand(0.3, 0.7),
         0.08,
-        0.9,
-        2.8,
-        2.5,
+        r + 0.5,
+        g + 0.5,
+        b + 0.5,
         0,
         2,
       );
@@ -3440,7 +3441,7 @@ export class GameManager {
     this.rig.shake(0.2);
     this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 1, 3.4, 3);
     this.fx.flash(o.p.x, o.p.y, o.p.z, 8, 0.16, 0.8, 2.6, 2.3);
-    this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 8, 0.3, 0.6, 2.4, 2.1, false);
+    this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 8, 0.3, ...s.st.glow, false);
     this.addFlow(1, 'PARRY DEFLECT!');
     this.earn(200);
   }
@@ -3539,14 +3540,14 @@ export class GameManager {
     this.rig.punch(4);
     this.wave(p, 0.8);
     // not a bubble: a wall of stone plates thrown outward in a ring, over two rings that run along the level
-    this.fx.shock(p.x, p.y, p.z, R * 1.15, 0.45, 2.8, 1.9, 0.5);
-    this.fx.shock(p.x, p.y - 1.5, p.z, R * 0.75, 0.32, 2.8, 1.9, 0.5);
-    this.fx.flash(p.x, p.y, p.z, 9, 0.16, 2.4, 1.8, 0.7);
+    this.fx.shock(p.x, p.y, p.z, R * 1.15, 0.45, 2.9, 1.25, 0.2);
+    this.fx.shock(p.x, p.y - 1.5, p.z, R * 0.75, 0.32, 2.9, 1.25, 0.2);
+    this.fx.flash(p.x, p.y, p.z, 9, 0.16, 2.6, 1.3, 0.35);
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU + rand(-0.08, 0.08),
         v = rand(30, 44);
       this.fx.shard(p.x + Math.cos(a) * 3, p.y + rand(-1.4, 1.4), p.z + Math.sin(a) * 3, Math.cos(a) * v, rand(-2, 7), Math.sin(a) * v, rand(0.5, 0.8), rand(0.7, 1.3), 0.5, 0.34, 0.14);
-      this.fx.spark(p.x + Math.cos(a) * 3, p.y, p.z + Math.sin(a) * 3, Math.cos(a) * v * 1.4, rand(-2, 2), Math.sin(a) * v * 1.4, 0.4, 0.14, 2.8, 1.9, 0.5, 0, 1.5);
+      this.fx.spark(p.x + Math.cos(a) * 3, p.y, p.z + Math.sin(a) * 3, Math.cos(a) * v * 1.4, rand(-2, 2), Math.sin(a) * v * 1.4, 0.4, 0.14, 2.9, 1.25, 0.2, 0, 1.5);
     }
     for (const c of this.targets) {
       if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.pos.distanceTo(p) > R) continue;
@@ -4542,8 +4543,8 @@ export class GameManager {
           .addScaledVector(up, Math.sin(a) * out);
       this.bay.seek(b.p, v, prey.length ? prey[i % apart] : null, 1 + b.n * 0.07, 1.9 + (i / all) * b.n * 0.12);
     }
-    this.fx.flash(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.14, 0.6, 2, 1.8);
-    this.fx.shock(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.22, 0.4, 1.4, 1.3, false);
+    this.fx.flash(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.14, 2.4, 0.55, 0.35);
+    this.fx.shock(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.22, 1.7, 0.32, 0.2, false);
     this.audio.fan(all);
     this.bay.douse(b);
   }
@@ -4587,7 +4588,7 @@ export class GameManager {
   popMissile(m: Missile) {
     const p = m.p;
     this.bay.spend(m);
-    this.fx.flash(p.x, p.y, p.z, 3.4, 0.13, 0.6, 2, 1.8);
+    this.fx.flash(p.x, p.y, p.z, 3.4, 0.13, 2.4, 0.55, 0.35);
     this.bay.salvo.split(p, m.v);
     this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();

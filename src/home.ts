@@ -295,8 +295,10 @@ export class Home {
       // the same colours the ship gets when it is flown
       gem.color.setRGB(0.04 + mine.r * 0.5, 0.04 + mine.g * 0.5, 0.04 + mine.b * 0.5);
       gem.emissive.copy(mine).multiplyScalar(0.07);
-      film.color.copy(mine).lerp(WHITE, 0.22);
-      film.emissive.copy(gem.emissive).multiplyScalar(3);
+      const cast = CHASSIS_CONFIGS[ship].cast ?? CHASSIS_CONFIGS[ship].glow;
+      film.color.setRGB(...cast).multiplyScalar(1 / Math.max(...cast));
+      film.emissive.copy(film.color).multiplyScalar(0.21);
+      film.color.lerp(WHITE, 0.22);
       spot.position.set(x, y, z);
       seat.rotation.y = yaw + Math.PI;
       spot.add(seat);
