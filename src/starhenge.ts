@@ -9,6 +9,7 @@ import { Collapse } from './collapse';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
 import { CHIN, S as MOUTH } from './leviathan';
+import { turnBy } from './loop';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
 import { PAY } from './upgrades';
@@ -358,28 +359,65 @@ export class Starhenge implements Land {
     const { game, deep } = this,
       { skiff: s } = game,
       { feast, whale, orbit } = deep;
-    if (!feast.on) return void (this.at > 2.4 && feast.call(s.pos));
+    if (!feast.on) return void (this.at > 1.6 && feast.call(s.pos));
     if (s.dead) return;
-    const out = (from: THREE.Vector3, pace: number) => s.pos.addScaledVector(_a.subVectors(s.pos, from).normalize(), pace * dt);
-    if (feast.torn >= 0 && feast.torn < 4) {
-      // whoever is on that world as it breaks is thrown off with the pieces, aside from what is coming up under it
-      _b.subVectors(s.pos, feast.home);
-      const side = _b.addScaledVector(whale.way, -_b.dot(whale.way)).length() || 1,
-        k = smooth(1500, 900, side) * Math.exp(-feast.torn * 0.7);
-      s.pos.addScaledVector(_b, (430 * k * dt) / side);
-      for (const t of s.trails) t.carry(_c.copy(_b).multiplyScalar((430 * k * dt) / side));
+    // the world it is after, then what is left of that, and then the whale
+    if (feast.eaten) this.seen.lerp(feast.coming ? whale.throat(_a) : whale.body.bones[14], 1 - Math.exp(-1.6 * dt));
+    else this.seen.copy(feast.home);
+    this.watch(dt, this.seen);
+    const drift = (from: THREE.Vector3, pace: number) => {
+      const to = _b.subVectors(s.pos, from).setLength(pace * dt),
+        inward = -s.vel.dot(_a.copy(to).normalize());
+      s.pos.add(to);
+      if (inward > 0) s.vel.addScaledVector(_a, inward * Math.min(1, pace / 200) * (1 - Math.exp(-2 * dt)));
+      for (const t of s.trails) t.carry(to);
+    };
+    if (!feast.gone) {
+      // the hold of that world gives out, and whoever is near it drifts off, far enough to see all of what comes for it
+      orbit.shut ??= { orbs: [GIANT], pace: 3.4 };
+      // round the great world to where it can be seen, if it is not in sight, and up out of the clouds
+      const up = _c.subVectors(s.pos, GIANT.at),
+        high = up.length() - GIANT.R,
+        at = _d.subVectors(feast.home, s.pos).normalize().dot(up.normalize()),
+        low = -Math.acos(Math.min(1, (GIANT.R + 160) / (GIANT.R + Math.max(160, high))));
+      feast.watched = at > Math.sin(low) + 0.12;
+      if (high < 1500 && feast.torn < 0) {
+        _d.addScaledVector(up, -at).setLength((feast.watched ? 0 : 130) * dt).addScaledVector(up, 45 * smooth(520, 300, high) * dt);
+        s.pos.add(_d);
+        for (const t of s.trails) t.carry(_d);
+      }
+      const d = s.pos.distanceTo(feast.home);
+      if (d < 2300) drift(feast.home, 40 + 330 * smooth(2300, 1500, d));
     }
     if (!feast.eaten) return;
     // nothing holds the ship now, and it drifts off the great world, so that there is room for what is coming
-    orbit.shut ??= { orbs: [], pace: 1.5 };
+    orbit.shut = { orbs: [], pace: 1.5 };
     const high = s.pos.distanceTo(GIANT.at) - GIANT.R;
-    if (high < 1500) out(GIANT.at, 150 * smooth(1500, 1200, high));
+    if (high < 1500) drift(GIANT.at, 150 * smooth(1500, 1200, high));
     const d = feast.near - 20 * MOUTH,
       k = smooth(2600, 300, d) * (feast.coming ? 1 : 0);
     whale.throat(_a);
     game.rig.shake(0.3 * k);
     if (k > 0) this.breathe(dt, _a, k);
     if (feast.coming && feast.near < 21 * MOUTH) this.cover(0, 0, 0, 0.35, () => this.inside());
+  }
+  private readonly seen = V();
+  /** Whoever leaves the view alone has it turned, slowly, to what goes on. The first touch of it takes it back. */
+  private watch(dt: number, p: THREE.Vector3) {
+    const { rig, camera, helm } = this.game,
+      k = smooth(0.7, 2.2, (rig.still += dt));
+    if (!k || (helm.plane && helm.lever)) return; // Plane flies where the view goes
+    const l = _a.subVectors(p, camera.position).normalize(),
+      off = _b.subVectors(camera.position, GIANT.at),
+      low = 0.08 - Math.acos(Math.min(1, (GIANT.R + 90) / off.length())),
+      at = l.dot(off.normalize());
+    // what is behind the great world is looked for just over its edge
+    if (at < Math.sin(low)) l.addScaledVector(off, -at).setLength(Math.cos(low)).addScaledVector(off, Math.sin(low));
+    l.applyQuaternion(_q.copy(camera.quaternion).invert());
+    const right = Math.atan2(l.x, -l.z),
+      up = Math.atan2(l.y, Math.hypot(l.x, l.z)) - 0.1,
+      most = 0.75 * k * dt;
+    turnBy(rig, clamp(right * 1.5 * dt * k, -most, most), Math.abs(right) < 2 ? clamp(up * 1.5 * dt * k, -most, most) : 0);
   }
   /** Everything loose goes with its breath. */
   private breathe(dt: number, to: THREE.Vector3, k: number) {

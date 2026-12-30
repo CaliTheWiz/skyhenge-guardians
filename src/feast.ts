@@ -191,22 +191,22 @@ export class Feast {
     this.lining += dt;
     const far = _a.subVectors(home, whale.at).dot(rise), // how far under it is
       off = _b.subVectors(whale.at, home).addScaledVector(rise, far).addScaledVector(lean, -LOW).length(),
-      out = this.lining < 14 && !this.turned;
+      out = this.lining < 24 && !this.turned;
     whale.jaw = 1.2;
     whale.wants.gape = 0.05;
     whale.wants.flap = 0.25 * Math.sin(this.lining * 0.8);
     whale.wants.back = 0.4;
     whale.wring = 0.6;
     if (out) {
-      whale.pace = 950;
-      whale.nimble = damp(whale.nimble, 0.6, 1.5, dt);
+      whale.pace = far > 5200 ? 500 : 1250;
+      whale.nimble = damp(whale.nimble, 0.75, 1.5, dt);
       whale.to.copy(home).addScaledVector(rise, -9000).addScaledVector(lean, 2200);
       whale.back.copy(whale.up);
-      if (far > 5200) this.turned = true;
+      if (far > 5200 && (this.watched || this.lining > 22)) this.turned = true;
       return;
     }
-    whale.nimble = damp(whale.nimble, 0.8, 1, dt);
-    whale.pace = whale.way.dot(rise) < 0.6 ? 800 : 950;
+    whale.nimble = damp(whale.nimble, 0.95, 1, dt);
+    whale.pace = whale.way.dot(rise) < 0.6 ? 1050 : far > 5200 ? 1250 : 900;
     whale.to.copy(home).addScaledVector(lean, LOW).addScaledVector(rise, -Math.max(0, far * 0.62 - 400));
     whale.back.copy(lean);
     if (far < 4300 && far > 2600 && off < 420 && whale.way.dot(rise) > 0.985) this.begin(p, null);
@@ -214,6 +214,8 @@ export class Feast {
     else if ((far < 2600 && whale.way.dot(rise) > 0) || this.lining > 40) this.begin(p, rise);
   }
   private turned = false;
+  /** Whether anybody can see that world from where they are. It waits a while for that. */
+  watched = false;
   /** It sets out, so as to be seen from the side by a ship at `p`: from where it is, or put there if it is given which way is up for it. */
   begin(p: THREE.Vector3, up: THREE.Vector3 | null) {
     if (up) this.clear();
@@ -337,17 +339,17 @@ export class Feast {
     if (round) {
       whale.to.copy(round);
       whale.back.copy(whale.up);
-      whale.pace = 700;
-      whale.nimble = damp(whale.nimble, 0.75, 1.2, dt);
+      whale.pace = 950;
+      whale.nimble = damp(whale.nimble, 0.95, 1.2, dt);
       wants.flap = 0.3 * Math.sin(this.held * 0.8);
       wants.back = 0.3;
       if (_a.subVectors(round, whale.at).dot(whale.way) < 350) this.loop.shift();
       return;
     }
     const off = whale.way.angleTo(_d);
-    whale.nimble = damp(whale.nimble, off > 0.5 ? 0.46 : 0.9, 0.9, dt);
+    whale.nimble = damp(whale.nimble, off > 0.5 ? 0.6 : 0.95, 0.9, dt);
     whale.wring = 1.1;
-    whale.pace = this.near < CHIN + 1500 && off < 0.6 ? 420 : 760;
+    whale.pace = this.near < CHIN + 1500 && off < 0.6 ? 460 : 1000;
     whale.to.copy(ship).addScaledVector(whale.up, LOW);
     whale.back.copy(this.rise);
     wants.flap = off > 0.5 ? 0.3 * Math.sin(this.held * 0.8) : -0.2;
