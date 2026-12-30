@@ -138,6 +138,8 @@ export class Sandhenge implements Land {
   private towT = 0;
   private seen = 1;
   private dustT = 0;
+  /** Seconds until the course is there again for a race begun out of the free desert. */
+  private veilT = 0;
   private lost: 'hull' | 'race' | 'storm' = 'race';
   private skimT = 0;
   /** How hard the ground is still shaking. */
@@ -413,6 +415,7 @@ export class Sandhenge implements Land {
     this.shot.clear();
     g.reset();
     this.strata.bury(free);
+    this.veilT = 0;
     if (!again) {
       g.jump(IN);
       g.held = false;
@@ -660,6 +663,7 @@ export class Sandhenge implements Land {
       s = game.skiff,
       was = this.t;
     const free = this.state === 'free';
+    if (this.veilT > 0 && (this.veilT -= dt) <= 0) this.strata.bury(false);
     if (this.state === 'roam') this.roam(dt, game);
     else if (free) this.wander(dt, game);
     else if (!this.over) this.t += dt;
@@ -943,6 +947,9 @@ export class Sandhenge implements Land {
     this.since = 9;
     this.fair = 1;
     this.gale.gather();
+    // the course is only laid bare once that stands in front of it
+    this.strata.bury(true);
+    this.veilT = 1.7;
     this.gorge.s = START;
     this.gorge.a = 0;
     this.gorge.b = 11;

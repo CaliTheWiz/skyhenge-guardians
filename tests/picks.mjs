@@ -23,6 +23,7 @@ export const TESTS = {
   story: { s: 90, of: 'prelude shore fall bound seals home warden dragon dragonfire vault cave pad' },
   race: { s: 45, of: 'sand raiders gust gale gorge hoops squall wastes secrets' },
   sand: { s: 220, of: 'sand gorge raiders hoops gust gale squall secrets wastes flora strata desert furrows hold sting lands' },
+  storm: { s: 60, of: 'squall remnants sand gorge strata wastes hollows raiders' },
   scorpion: { s: 65, of: 'scorpion wayout sting hold rubble sand gorge squall scorpionday' },
   wells: { s: 130, of: 'oasis daybreak pools wells hollows remnants desert critters furrows flora strata sand gorge scorpionday' },
   captive: { s: 90, of: 'wells hollows captive joining pools sand gorge progress skins glasswing' },

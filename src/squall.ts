@@ -261,6 +261,7 @@ export class Squall {
       this.yaw = g.at(g.s).yaw;
       this.pace = RACE.quick;
       this.was = g.s;
+      this.t = 9.7; // the first swell comes a few seconds into the race
     }
     this.how = how ?? this.how;
     this.t += dt;
@@ -272,8 +273,9 @@ export class Squall {
     if (this.wall.visible) this.show(dt, game);
     if (how === 'chase' && on) this.carry(dt, game, g.at(g.s).yaw);
     this.pour(dt, game);
-    this.ring.visible = shut > 0 && inside && this.calm < 1;
-    this.door.visible = this.drift.visible = shut > 0 && inside;
+    this.ring.visible = shut > 0 && inside && this.calm < 1 && !g.buried;
+    this.drift.visible = shut > 0 && (inside || g.buried); // with the roof open it can be seen from up there as well
+    this.door.visible = shut > 0 && inside && !g.buried;
     this.drift.scale.y = Math.max(shut, 1e-3);
     this.ring.material.uniforms.uK.value = shut * (1 - this.calm);
     this.door.material.uniforms.uK.value = shut * (1 - 0.6 * this.calm);
