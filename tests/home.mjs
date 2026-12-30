@@ -3,6 +3,8 @@
 import { check, controller, fingers, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
+/** In front of what Skyhenge is begun again from at home, so far off and turned to it. */
+const shard = (page, off) => page.evaluate(k => (({ at }) => [at.x, at.y, at.z + k, 0])(game.home.encore), off);
 /** Puts the ship somewhere, looking along `yaw`. */
 const place = (page, x, y, z, yaw = 0, speed = 0) =>
   page.evaluate(
@@ -32,7 +34,9 @@ const behind = page =>
       crystals: game.crystals.left,
       portals: h.root.visible,
       shining: h.doors.filter(d => d.sheet.open).length,
-      sheet: w.gateRing.disc.visible,
+      // what begins Skyhenge again, in the picture and where the Sun Gate stands in a run
+      again: (g => h.place.visible && h.encore.spot.visible && g.z < 1 && Math.abs(g.x) < 1 && Math.abs(g.y) < 1)(at(h.encore.at)),
+      gate: w.gateway.visible,
       on: h.on,
       ship: Math.abs((ship.x * 0.5 + 0.5) * game.W - (free.left + free.width / 2)) < free.width / 4,
       crater: crater.z < 1 && Math.abs(crater.x) < 1 && Math.abs(crater.y) < 1,
@@ -45,13 +49,13 @@ const now = page =>
     ship: game.ship,
     home: game.home.on,
     parked: game.home.stands.filter(s => s.hull && s.ship !== game.ship).map(s => s.ship),
-    time: game.time,
+    clock: document.getElementById('clock').textContent,
     walls: game.world.colliders.length,
     goal: document.getElementById('goal').textContent,
     launch: document.getElementById('launch').textContent,
     off: document.getElementById('launch').disabled,
     other: document.getElementById('over').hidden ? '' : document.getElementById('over').textContent,
-    kept: Object.fromEntries(['run', 'best', 'ghost-route', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
+    kept: Object.fromEntries(['run', 'best', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
   }));
 
 const arriving = async ({ browser, url }) => {
@@ -73,7 +77,8 @@ const arriving = async ({ browser, url }) => {
     });
     check(beast, `${name}: with the Dragon lying on the grass of the crater, where it still is when you fly home`);
     await page.evaluate(() => game.toTitle());
-    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && q.shining && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
+    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && q.shining && !q.gate && !q.on), `${name}: in the calm of home, with this save's portals`);
+    check(seen.some(q => q.again), `${name}: and what begins Skyhenge again ` + seen.map(q => q.again));
     await shot(page, `home-menu-${name}`);
     await page.evaluate(() => game.start());
     await run(page, 5);
@@ -92,10 +97,10 @@ const arriving = async ({ browser, url }) => {
     });
     await run(page, 5);
     const far = await page.evaluate(() => [game.home.seen, game.home.doors.filter(d => d.sheet.open).length, game.progress.home, game.eclipse]);
-    check(far[0] && far[1] === 2 && !far[2] && !far[3], 'with a new save in use the menu still shows how far another has come ' + far);
+    check(far[0] && far[1] === 1 && !far[2] && !far[3], 'with a new save in use the menu still shows how far another has come ' + far);
     await page.evaluate(() => game.start());
     await run(page, 5);
-    check(await page.evaluate(() => game.home.doors.slice(1).every(d => !d.sheet.open) && game.eclipse === 1 && !game.keeper.settled), 'and the run in it starts from nothing');
+    check(await page.evaluate(() => game.home.doors.every(d => !d.sheet.open) && !game.home.place.visible && game.eclipse === 1 && !game.keeper.settled), 'and the run in it starts from nothing');
     await context.close();
   }
   /* ---- the light on the very first menu, which only a page that draws everything ahead of time could get wrong ---- */
@@ -116,7 +121,7 @@ const arriving = async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked:not([hidden])')].map(e => e.dataset.k));
     const bare = await behind(page);
-    check(bare.calm && bare.portals && !bare.shining && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
+    check(bare.calm && bare.portals && !bare.shining && !bare.again && bare.gate && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
@@ -184,8 +189,8 @@ const living = async ({ browser, url }) => {
   await page.click('#over');
   await run(page, 60);
   let s = await now(page);
-  check(s.stage === 'home' && s.time === (await page.evaluate(() => (game.tick(1 / 60), game.time))), 'no clock runs at home');
-  check(await page.evaluate(() => ['top', 'score'].every(i => document.getElementById(i).offsetHeight === 0)), 'and none is shown');
+  check(s.stage === 'home' && !s.clock, 'no clock runs at home');
+  check(await page.evaluate(() => ['clock', 'score'].every(i => document.getElementById(i).offsetHeight === 0)), 'and none is shown');
   const hurt = await page.evaluate(() => {
     const k = game.skiff;
     k.damage(9999, 1, 0);
@@ -193,16 +198,18 @@ const living = async ({ browser, url }) => {
     return { hull: k.hull, of: k.st.hull, state: game.state };
   });
   check(hurt.hull === hurt.of && hurt.state === 'PLAYING', 'nothing hurts');
-  // the ships climb in a short spiral, in the order they are won, clear of the stones, and the one you fly at is the one you get
-  const tower = await page.evaluate(() => {
+  // the ships lie side by side in the order they are won, clear of the stones, and the one you fly at is the one you get
+  const fleet = await page.evaluate(() => {
     const h = game.home,
       at = h.stands.map(q => q.at),
       p = game.skiff.pos.clone();
-    let other = 0;
-    // in from all round, level and from the height you come home at
+    let other = 0,
+      ways = 0;
+    // in from in front, however slanted, level, from the height you come home at and from high over them
     for (const q of h.stands)
-      for (const y of [q.at.y, 40])
-        for (let a = 0; a < 6.28; a += 0.1) {
+      for (const y of [q.at.y, 40, 70])
+        for (let a = Math.PI / 2 - q.yaw - 0.8; a < Math.PI / 2 - q.yaw + 0.8; a += 0.1) {
+          ways++;
           h.spent = null;
           h.calm = 0;
           for (let k = 0; k < 1.2; k += 0.008) {
@@ -217,15 +224,55 @@ const living = async ({ browser, url }) => {
     h.calm = 0;
     return {
       order: h.stands.map(q => q.ship).join(),
-      climbs: at.every((p, i) => !i || p.y > at[i - 1].y + 3),
-      tall: at.at(-1).y - at[0].y,
+      // seen from where you come in: how far round from the first each next one is
+      round: at.slice(0, 6).map(p => Math.atan2(p.x + 2, 214 - p.z)),
+      level: Math.max(...at.slice(0, 6).map(p => Math.abs(p.y - at[0].y))),
+      step: at[6].y - at[0].y,
+      room: game.home.stands.map(q => Math.round(q.seat.scale.x * 10) / 10),
       over: at[0].y - game.world.ground(at[0].x, at[0].z, 90),
       apart: Math.min(...at.flatMap((p, i) => at.slice(i + 1).map(q => p.distanceTo(q)))),
-      hit: at.flatMap(p => [...game.world.colliders, ...game.world.trees].filter(c => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 7 && c.top > p.y - 5 && c.low < p.y + 8)).length,
-      other: other / (at.length * 2 * 63),
+      hit: at.flatMap(p => [...game.world.colliders, ...game.world.trees].filter(c => !h.stands.some(q => q.post === c) && Math.hypot(c.x - p.x, c.z - p.z) < c.r + 7 && c.top > p.y - 5 && c.low < p.y + 8)).length,
+      other: other / ways,
     };
   });
-  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && tower.climbs && tower.tall < 21 && tower.over < 10 && tower.apart > 12 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a low stack over the grass that is easy to pick from ' + JSON.stringify(tower));
+  check(
+    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 10 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
+    'the ships lie side by side in the order they are won, low over the ground and easy to pick from ' + JSON.stringify(fleet),
+  );
+  // every one can be reached at full speed along its own way from the foot of the fan, and flown on from, with nothing in the way
+  const lanes = await page.evaluate(() => {
+    const h = game.home,
+      k = game.skiff,
+      bad = [];
+    for (const q of h.stands) {
+      const nx = Math.sin(q.yaw),
+        nz = Math.cos(q.yaw),
+        was = game.ship === q.ship ? game.skinOn : game.ship;
+      k.reset(q.at.x + nx * 62, q.at.z + nz * 62, q.yaw);
+      k.pos.y = k.mark.y = q.at.y;
+      k.yaw = game.inp.yaw = game.rig.yaw = q.yaw;
+      game.inp.pitch = game.rig.pitch = 0;
+      h.settle();
+      let bump = 0,
+        side = 0,
+        got = false;
+      game.keys.add('KeyW');
+      for (let i = 0; i < 240; i++) {
+        const v = k.vel.length();
+        game.tick(1 / 60);
+        got ||= (game.ship === q.ship ? game.skinOn : game.ship) !== was || h.spent === q;
+        const deep = (k.pos.x - q.at.x) * -nx + (k.pos.z - q.at.z) * -nz;
+        if (deep > 22) break;
+        side = Math.max(side, Math.abs((k.pos.x - q.at.x) * nz - (k.pos.z - q.at.z) * nx));
+        if (v > 12 && k.vel.length() < v * 0.6) bump++;
+      }
+      game.keys.delete('KeyW');
+      if (!got || bump || side > 3) bad.push([q.ship, got, bump, side.toFixed(1)].join(' '));
+    }
+    h.settle();
+    return bad;
+  });
+  check(!lanes.length, 'each is flown into straight along its way, and on over the step behind ' + lanes);
   // the line at the top names the ship right in front of you, not one that stands behind it
   const named = await page.evaluate(() =>
     game.home.stands.filter(q => {
@@ -269,8 +316,32 @@ const living = async ({ browser, url }) => {
       return g.alive ? 0 : n;
     });
     if (!broke) guns.push(ship);
+    // and wake the stone fliers, whichever of them it goes for
+    const slept = await page.evaluate(() => {
+      const { flock } = game.home,
+        k = game.skiff,
+        out = [];
+      for (const { mark: g } of flock.sleepers) {
+        const a = Math.atan2(g.pos.x - flock.at.x, g.pos.z - flock.at.z);
+        flock.wake();
+        let n = 0;
+        game.mouse = true;
+        while (flock.state === 'asleep' && n++ < 300) {
+          k.pos.set(g.pos.x + Math.sin(a) * 34, g.pos.y, g.pos.z + Math.cos(a) * 34);
+          k.vel.set(0, 0, 0);
+          game.rig.yaw = game.inp.yaw = a;
+          game.rig.pitch = game.inp.pitch = 0;
+          game.tick(1 / 60);
+        }
+        game.mouse = false;
+        if (flock.state === 'asleep') out.push(g.pos.y | 0);
+      }
+      flock.wake();
+      return out;
+    });
+    if (slept.length) guns.push(`${ship} at the stone fliers ${slept}`);
   }
-  check(!guns.length, 'every ship can break a gong with its gun ' + guns);
+  check(!guns.length, 'every ship can break a gong and wake the stone fliers with its gun ' + guns);
   const bombed = await page.evaluate(() => {
     const g = game.home.gongs.at(-1);
     for (const q of game.home.gongs) game.home.hang(q);
@@ -282,7 +353,7 @@ const living = async ({ browser, url }) => {
     return { once, gone, back: g.alive && g.hp === g.full };
   });
   check(bombed.once && bombed.gone && bombed.back, 'the great gong takes bombs, and grows back ' + JSON.stringify(bombed));
-  await place(page, 0, 14, 150, 0);
+  await place(page, 200, 60, -178, Math.PI / 2);
   await run(page, 20);
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
@@ -322,7 +393,7 @@ const living = async ({ browser, url }) => {
     r.resetState();
     return tell;
   });
-  check(views.length === 8 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
+  check(views.length === 7 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
   check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals: which are open and which are sealed can be told by looking at them
   const looks = await page.evaluate(() => {
@@ -331,7 +402,7 @@ const living = async ({ browser, url }) => {
   });
   check(looks.some(d => d.open) && looks.some(d => !d.open) && looks.every(d => d.held === !d.open && d.glow === d.open && (d.open ? d.runes > 1 : d.runes < 0.1)), 'an open portal shines and its runes are lit; a sealed one is in irons and grown over with crystals, and every light on it is out ' + JSON.stringify(looks));
   const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
-  for (const i of [2, 3, 4, 5, 6]) {
+  for (const i of [1, 2, 3, 4, 5]) {
     await place(page, ...(await door(i)), 60);
     let near = '';
     await run(page, 3);
@@ -346,7 +417,6 @@ const living = async ({ browser, url }) => {
   const barred = await page.evaluate(() =>
     game.home.doors.flatMap((d, i) =>
       [...game.world.colliders.filter(c => !game.home.posts.includes(c) && !game.home.feet.includes(c)), ...game.world.trees]
-        .filter(c => i || Math.abs(c.z - d.z) > 1) // the Sun Gate's own feet
         .filter(c => {
           const dx = c.x - d.x,
             dz = c.z - d.z,
@@ -420,6 +490,16 @@ const living = async ({ browser, url }) => {
       seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
       // the vents still blow, faintly to look at, and none of them stands between where you come in and a portal, or rises over the crater
       wind: [w.draftAt(w.drafts[0].x, 14, w.drafts[0].z), ...w.drafts.slice(1).map(d => w.draftAt(d.x, 60, d.z))].map(k => +k.toFixed(1)).join(),
+      // a ship let go of over the way to the ships' island is still there three seconds on
+      hover: (() => {
+        const s = game.skiff,
+          v = w.drafts[1],
+          y = game.home.stands[2].at.y;
+        s.reset(v.x, v.z, game.home.stands[2].yaw);
+        s.pos.y = s.mark.y = y;
+        for (let i = 0; i < 180; i++) game.tick(1 / 60);
+        return Math.abs(s.pos.y - y);
+      })(),
       faint: w.draftU.value,
       tip: w.draftTip.value,
       inWay: w.drafts.slice(1).filter(v => game.home.doors.some(d => {
@@ -481,7 +561,7 @@ const living = async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && quiet.tip === 1 && !quiet.inWay, 'the vents blow at home, faint, right up to their last wisps, and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.tip, quiet.inWay]));
+  check(quiet.wind === '0,0,1,1,1,1' && quiet.hover < 1 && quiet.faint < 0.7 && quiet.tip === 1 && !quiet.inWay, 'the vents blow at home, faint, right up to their last wisps, clear of the way to every portal, and low in front of the ships ' + JSON.stringify([quiet.wind, quiet.hover, quiet.faint, quiet.tip, quiet.inWay]));
   check(!quiet.seen && !quiet.hit, 'home puts away the rings, gates and hanging rocks, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
   // the Dragon you freed lives as it likes: a whole day of it, with nobody near, and then with you
@@ -633,7 +713,7 @@ const living = async ({ browser, url }) => {
     check(hail.near > 0 && hail.deep < 2.3 && hail.rock > 8 && hail.close > 40, 'its feet on the ground, its wings clear of the stones and the rim, and not into you ' + JSON.stringify(hail));
   }
   await page.setViewportSize(wall);
-  // it comes down on its feet, lies like an animal, and gets up again: on each island it uses, and on a rock in the lava
+  // it comes down on its feet, lies like an animal, and gets up again: in the crater, and on a rock in the lava
   const lain = await page.evaluate(() => {
     const k = game.keeper,
       s = game.skiff,
@@ -651,7 +731,7 @@ const living = async ({ browser, url }) => {
         }
         return false;
       };
-    for (const e of [0, 1, 'sleep']) {
+    for (const e of [0, 'sleep']) {
       if (e === 'sleep') {
         at.y = -60;
         k.settle();
@@ -670,7 +750,6 @@ const living = async ({ browser, url }) => {
         k.to('cross');
         k.lay(-130, 90, 150, 1, 0, 0.3);
         k.speed = 30;
-        k.day.rested = 1 - e;
         k.set('rest');
         k.day.now = 'rest';
       }
@@ -725,7 +804,7 @@ const living = async ({ browser, url }) => {
     for (const [i, top] of k.day.ledges.entries()) {
       k.settle();
       k.waits = false;
-      const [, , yaw, curl] = [[8, 25, -0.5, -0.7], [103.3, -172.7, 2.62, 0.6]][i];
+      const [, , yaw, curl] = [[8, 25, -0.5, -0.7]][i];
       k.top = top;
       k.mid.set(top.c.x, top.c.top, top.c.z);
       k.stance = yaw;
@@ -756,7 +835,7 @@ const living = async ({ browser, url }) => {
     game.goHome();
     return out;
   });
-  check(shy.apart > 30 && [0, 1].every(i => shy[i].swings < 2 && shy[i].wide < 1.9), 'the Dragon never lands where you arrive, and does not swing its head about with you behind it ' + JSON.stringify(shy));
+  check(shy.apart > 30 && [0].every(i => shy[i].swings < 2 && shy[i].wide < 1.9), 'the Dragon never lands where you arrive, and does not swing its head about with you behind it ' + JSON.stringify(shy));
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
@@ -781,14 +860,14 @@ const living = async ({ browser, url }) => {
   check(up.every(t => t < 18), 'every ship climbs to the highest portal by itself, in seconds: ' + up);
   await page.evaluate(() => (game.goHome(), game.pick('vanguard', true)));
   await page.keyboard.press('Escape');
-  check(/lit ring/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
+  check(/dark crystal/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
   await shot(page, 'home-paused');
   await page.click('#resume');
   await page.keyboard.press('KeyR');
   await run(page, 2);
   check((await page.evaluate(() => game.skiff.pos.z)) > 170 && (await now(page)).stage === 'home', 'R goes back to where you came in');
   s = await now(page);
-  check(s.kept.run === before.kept.run && s.kept.best === before.kept.best && s.kept['ghost-route'] === before.kept['ghost-route'], 'the kept run, best time and ghost are left alone');
+  check(s.kept.run === before.kept.run, 'the kept run is left alone');
   await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands.find(q => q.ship === 'orrery').hull)), 'a parked ship wears its skin');
@@ -805,17 +884,34 @@ const living = async ({ browser, url }) => {
   );
   check(outside.every(Boolean), 'home from a world is out of its portal, looking away from it ' + outside);
   await page.evaluate(() => game.goHome());
-  await place(page, ...(await door(0)), 60);
+  // what begins Skyhenge again is in the picture where you come in, in the Sun Gate's place, and waits to be flown up to
+  await page.evaluate(() => game.goHome());
+  await run(page, 120);
+  const first = [await behind(page), await now(page)];
+  check(first[0].again && !first[0].gate && first[1].stage === 'home', 'the shard is there to see as you come home, with no gate, and does nothing by itself');
+  check(
+    await page.evaluate(() => {
+      // nothing to run into is left of the gate: only the four stones round the shard
+      const { at, posts } = game.home.encore,
+        w = game.world;
+      return w.hoops.length === 6 && !w.hoops.some(h => h.z === at.z) && !w.colliders.some(c => !posts.includes(c) && Math.abs(c.z - at.z) < 4 && Math.abs(c.x) < 30) && posts.every(p => w.colliders.includes(p));
+    }),
+    'and what is not there any more can not be flown into',
+  );
+  await place(page, ...(await shard(page, 62)), 40);
   await run(page, 2);
   const sign = (await now(page)).goal;
   await page.keyboard.down('KeyW');
   await run(page, 60);
   await page.keyboard.up('KeyW');
-  await run(page, 150); // the passage behind it
+  const dim = await page.evaluate(() => [game.stage, game.eclipse]);
+  check(dim[0] === 'home' && dim[1] > 0.2, 'the sky goes dark as you fly up to it ' + dim);
+  await run(page, 60);
+  check(!(await page.evaluate(() => game.passage.on)), 'with no passage behind it, as it leads to the very same place');
   s = await now(page);
-  const walls = await page.evaluate(() => game.home.feet.length); // the sealed rings stand in a run too
-  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls + walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
-  check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
+  const walls = await page.evaluate(() => game.home.feet.length); // the sealed rings stand in a run too, and so do the Sun Gate's two
+  check(sign === 'Go on with your run' && s.stage === 'canyon' && !s.home && !s.clock && s.walls === before.walls + walls + 2 && !s.parked.length, `and then a run starts ("${sign}") `);
+  check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('gems')).display !== 'none'), 'every hull is back with the ship, and the crystals are back on screen');
   check(!errors.length, 'no errors ' + errors);
   // a controller all the way: menu, home, portal
   const pad = await controller(page);
@@ -831,12 +927,12 @@ const living = async ({ browser, url }) => {
     await run(page, 40);
   }
   check((await now(page)).stage === 'home', 'a controller gets there from the menu');
-  await place(page, ...(await door(0)), 20);
+  await place(page, ...(await shard(page, 60)), 20);
   await pad({ l: [0, -1] });
   await run(page, 90);
   await pad({});
-  await run(page, 150);
-  check((await now(page)).stage === 'canyon', 'and flies through the portal');
+  await run(page, 70);
+  check((await now(page)).stage === 'canyon' && (await page.evaluate(() => game.world.hoops.length === 7 && game.world.gateway.visible)), 'and flies up to the shard; the Sun Gate stands again in the run');
   await context.close();
 };
 const leaving = async ({ browser, url }) => {
@@ -919,14 +1015,17 @@ const leaving = async ({ browser, url }) => {
     await run(q, 30);
     let w = await quiet();
     check(w.stage === 'home' && (await now(q)).state === 'PLAYING' && JSON.parse((await now(q)).kept.run).broken.length === 2, 'Fly home on the pause menu leaves the level, and the run is kept');
-    await place(q, ...(await q.evaluate(() => (d => [d.at.x + d.nx * 40, d.at.y, d.at.z + d.nz * 40, Math.atan2(d.nx, d.nz)])(game.home.doors[0]))), 60);
+    await place(q, ...(await shard(q, 60)), 40);
     await run(q, 2);
     const on = (await now(q)).goal;
-    await q.evaluate(() => {
-      for (let i = 0; i < 90 && !game.passage.on; i++) ((game.skiff.vel.x = -game.home.doors[0].nx * 60), (game.skiff.vel.z = -game.home.doors[0].nz * 60), game.tick(1 / 60));
-      while (game.passage.on) game.tick(1 / 60);
-    });
-    check(/go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the portal goes on with it ("${on}")`);
+    // by thumb
+    const t = await fingers(q),
+      m = await q.evaluate(() => (r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#stick .ring').getBoundingClientRect()));
+    await t('touchStart', [[1, ...m]]);
+    await t('touchMove', [[1, m[0], m[1] - 60]]);
+    await run(q, 170);
+    await t('touchEnd', []);
+    check(/Go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the shard goes on with it ("${on}")`);
     // from every other part of a level, with nothing of it left behind
     for (const [what, go] of [
       ['the dragon fight', () => game.wakeKeeper()],
@@ -967,19 +1066,15 @@ const leaving = async ({ browser, url }) => {
         },
       }),
       q = t.page,
-      // up to a ship from outside the tower, clear of its neighbours, through it at a crawl, and off again
+      // up to a ship from in front, clear of its neighbours, through it at a crawl, and off again
       pass = (ship, slow = 0.12) =>
         q.evaluate(
           ([ship, slow]) => {
-            const all = game.home.stands,
-              { at } = all.find(s => s.ship === ship),
-              mx = (all[0].at.x + all[2].at.x) / 2,
-              mz = (all[0].at.z + all[2].at.z) / 2,
-              far = Math.hypot(at.x - mx, at.z - mz),
+            const { at, yaw } = game.home.stands.find(s => s.ship === ship),
               p = game.skiff.pos,
               skins = [];
             for (let d = 34; d > -34; d -= Math.abs(d) < 9 ? slow : 1) {
-              p.set(at.x + ((at.x - mx) / far) * d, at.y, at.z + ((at.z - mz) / far) * d);
+              p.set(at.x + Math.sin(yaw) * d, at.y, at.z + Math.cos(yaw) * d);
               game.skiff.vel.set(0, 0, 0);
               game.tick(1 / 60);
               if (skins.at(-1) !== game.skinOn) skins.push(game.skinOn);
@@ -1146,25 +1241,23 @@ const leaving = async ({ browser, url }) => {
     await t.context.close();
   }
 
-  /* ---- the times, and starting with another ship ---- */
+  /* ---- what each level wins, in a save that was begun with another ship ---- */
   const last = await openGame(browser, url, {
       w: 320,
       h: 180,
       before: () => {
         if (localStorage.getItem('skyhenge-2-levels')) return;
-        localStorage.setItem('skyhenge-2-levels', JSON.stringify({ all: false, first: 'needle', beaten: [], times: {} }));
+        localStorage.setItem('skyhenge-2-levels', JSON.stringify({ all: false, first: 'needle', beaten: [] }));
         localStorage.setItem('skyhenge-slot', '2');
       },
     }),
     p = last.page,
-    ships = () => p.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), SHIPS),
-    kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-2-levels')));
+    ships = () => p.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), SHIPS);
   await run(p, 2);
   check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
-  await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
-  check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
+  await p.evaluate(() => game.progress.beat('skyhenge'));
   check((await ships()) === 'needle', 'Skyhenge wins no ship');
-  await p.evaluate(() => game.progress.beat('sandhenge', null));
+  await p.evaluate(() => game.progress.beat('sandhenge'));
   check((await ships()) === 'dragonfly,needle', 'and Sandhenge only its own: ' + (await ships()));
   check(!last.errors.length, 'no errors ' + last.errors);
   await last.context.close();

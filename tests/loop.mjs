@@ -40,7 +40,6 @@ const watch = (page, frames, drag = 0) =>
       V = s.pos.constructor;
     for (let i = 0; i < n; i++) {
       game.elapsed = 0; // the enemies stay asleep
-      game.time = 500;
       if (drag) window.dispatchEvent(new MouseEvent('mousemove', { movementX: 0, movementY: -drag, clientX: innerWidth / 2, clientY: innerHeight / 2 }));
       game.pad.poll(1 / 60);
       game.tick(1 / 60);
@@ -177,7 +176,6 @@ const every = async (page, how, helm, push) => {
         let was = null;
         for (let i = 0; i < 200; i++) {
           game.elapsed = 0;
-          game.time = 500;
           game.hitstop = 0; // brushing an island freezes everything for a moment, on purpose
           game.pad.poll(1 / 60);
           game.tick(1 / 60);

@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / menu.ts
    The start menu: tap to start, the main menu, choosing a ship for a new game or a loaded save, what has been won, settings
    and credits. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
-import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
-import { BoardPanel } from './leaderboard';
-import { FIRST, aside, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn, levelOf } from './progress';
+import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
+import { glyphOf } from './glyphs';
+import { FIRST, aside, beginSave, dropSave, inUse, shipsIn, wonIn, levelOf, skinTask } from './progress';
 import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -11,7 +11,7 @@ import type { ChassisId, RunSave, SaveSlot, Skin } from './types';
 import type { GameManager } from './main';
 
 export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'name' | 'style' | 'collection' | 'settings' | 'credits';
-type Tab = 'options' | 'controls' | 'times' | 'ships' | 'skins';
+type Tab = 'options' | 'controls' | 'ships' | 'skins';
 type Way = readonly [x: number, y: number];
 
 const el = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -41,8 +41,7 @@ const drawing = (box: string, d: string, cls = '') => {
 const BIN = 'M6 2H10V3.5H14V5H2V3.5H6ZM3.5 6H12.5L11.8 14.5H4.2Z';
 /** Stands in for the drawing of a ship or a skin that is still to be won. */
 const UNKNOWN = 'M16.5 13.5A7.5 7.5 0 1 1 27.5 20C25 21.4 24 23 24 26.5M24 33V33.6';
-const glyph = (k: ChassisId, skin: Skin) => drawing('0 0 48 40', CHASSIS_CONFIGS[k].glyph[skin], 'glyph'),
-  padlock = () => drawing('0 0 16 16', 'M4.5 7V5a3.5 3.5 0 0 1 7 0V7H13V14H3V7ZM6 7H10V5a2 2 0 0 0-4 0Z', 'lock');
+const padlock = () => drawing('0 0 16 16', 'M4.5 7V5a3.5 3.5 0 0 1 7 0V7H13V14H3V7ZM6 7H10V5a2 2 0 0 0-4 0Z', 'lock');
 const ARROWS: Readonly<Record<string, Way>> = {
   ArrowUp: [0, -1],
   KeyW: [0, -1],
@@ -114,8 +113,6 @@ export class Menu {
     for (const t of all('#title [aria-controls]')) g.listenTo(t, 'click', () => this.turn(t.dataset.k as Tab));
     for (const row of all('.ships')) row.append(...CHASSIS_IDS.map(k => this.shipButton(k)));
     el('skinList').append(...CHASSIS_IDS.map(k => this.skinButton(k)));
-    new BoardPanel(g.board, el('board'));
-    new BoardPanel(g.board, el('tTimes'));
     this.turn('ships');
     this.turn('options');
   }
@@ -223,7 +220,7 @@ export class Menu {
   }
   private slotButton(n: SaveSlot) {
     const card = saveCard(n),
-      { run, best } = card,
+      { run } = card,
       ship = card.ship ?? FIRST,
       b = make('button', '', 'slot') as HTMLButtonElement;
     b.style.setProperty('--n', String(n));
@@ -236,11 +233,10 @@ export class Menu {
     if (n === saveSlot()) b.classList.add('on');
     b.style.setProperty('--tint', CHASSIS_CONFIGS[ship].hue);
     b.append(
-      glyph(ship, 'craft'),
+      glyphOf(ship),
       make('strong', nameOf(n)),
       make('span', run ? placeOf(run) : wonIn(n).beaten.length ? 'At home in Skyhenge' : 'Ready to start'),
       make('span', `${shipsIn(n).length} of ${known(shipsIn(n)).length} ships`),
-      make('span', best ? `Best ${fmtTime(best)}` : 'Not finished yet'),
     );
     b.onclick = () => {
       if (!this.replacing) return this.hangar(n);
@@ -263,9 +259,7 @@ export class Menu {
     this.slot = n;
     this.deleting = deleting;
     el('askHead').textContent = name === `Save ${n}` ? `${word} ${name}?` : `${word} the save ${name}?`;
-    el('askSay').textContent =
-      'Its run, ships, skins and best time will be gone for good. Times on the leaderboard stay.' +
-      (opensAll(n) ? ` New games will start with only the ${CHASSIS_CONFIGS[FIRST].name} again.` : '');
+    el('askSay').textContent = 'Its run, its ships and skins, and everything won in it will be gone for good.';
     el('askYes').textContent = `${word} it`;
     this.open('ask');
   }
@@ -278,7 +272,7 @@ export class Menu {
   }
 
   /* ---------- choosing a ship ---------- */
-  /** Opens a save's ships, or with `fresh` those a new game may begin in. Nothing is replaced until it starts. */
+  /** Opens a save's ships, or with `fresh` the ship every new game begins in. Nothing is replaced until it starts. */
   hangar(n: SaveSlot = saveSlot(), fresh = false) {
     const g = this.game;
     this.slot = n;
@@ -288,6 +282,7 @@ export class Menu {
       g.locker = new SkinLocker(false, [], true);
       g.pick(FIRST, true);
     } else g.takeSave(n);
+    this.root.classList.toggle('fresh', fresh);
     this.title();
     this.open('hangar');
   }
@@ -316,11 +311,11 @@ export class Menu {
   }
   /** Whether the save on show may fly a ship. */
   private owns(k: ChassisId) {
-    return (this.fresh ? starters() : shipsIn(this.slot)).includes(k);
+    return this.fresh ? k === FIRST : shipsIn(this.slot).includes(k);
   }
   /** The ships there are, as far as the save on show can tell. */
   private get known() {
-    return known(this.fresh ? starters() : shipsIn(this.slot));
+    return known(this.fresh ? [] : shipsIn(this.slot));
   }
   /** Whether a look is still to be won, so that nothing may be told about it but that it is there. */
   hides(k: ChassisId, skin: Skin = 'craft') {
@@ -330,11 +325,12 @@ export class Menu {
     const b = make('button', '', 'ship');
     b.dataset.k = k;
     b.setAttribute('role', 'radio');
-    b.append(glyph(k, 'craft'), make('strong'));
+    b.append(glyphOf(k), make('strong'));
     b.onclick = () => this.choose(k);
     return b;
   }
   choose(k: ChassisId) {
+    if (this.fresh) return; // a new game has the one ship
     this.game.pick(k);
     if (this.page === 'hangar' && !this.fresh && this.owns(k)) keepShip(k);
     this.game.stageTitle(); // the words about a ship take more room or less
@@ -353,11 +349,9 @@ export class Menu {
       k = g.ship;
     if (!this.owns(k)) return;
     if (this.fresh) {
-      const worn = g.locker.of(k);
-      beginSave(this.slot, k);
+      beginSave(this.slot);
       keepName(this.naming);
       g.takeSave(this.slot);
-      g.dress(worn);
       this.fresh = false;
       return g.start();
     }
@@ -401,7 +395,8 @@ export class Menu {
     const won = levelOf(k) === 'sandhenge' ? `Beat the ${BOSS.scorpion} to win it.` : 'Its world is not open yet.';
     el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
     el('bookSay').textContent = mine ? `${st.say}.` : won;
-    el('say').textContent = !mine ? '' : relic && !open ? `Beat the ${BOSS.warden} in the ${st.name} to win this skin.` : `${st.say}.`;
+    const task = skinTask(k);
+    el('say').textContent = !mine ? '' : !relic || open ? `${st.say}.` : task && `${task} to win this skin.`;
     // what each control does on this ship, by the names its gun, bomb and moves have
     for (const e of all('[data-own]')) {
       const [gun, bomb, trick, drive] = mine ? st.kit.map(([name]) => name) : ['Fire', 'Bomb', 'Special move', 'Boost'],
@@ -488,7 +483,7 @@ export class Menu {
     b.dataset.k = k;
     b.setAttribute('role', 'radio');
     say.append(make('strong'), make('small'));
-    b.append(glyph(k, 'relic'), say);
+    b.append(glyphOf(k, 'relic'), say);
     b.onclick = () => {
       this.game.pick(k);
       this.game.dress('relic', true);

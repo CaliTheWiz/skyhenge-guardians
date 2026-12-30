@@ -21,9 +21,9 @@ export interface StateView {
   controls: boolean;
 }
 /** Why a run ended. */
-export type Outcome = 'win' | 'time' | 'hull' | 'race';
+export type Outcome = 'win' | 'hull' | 'race';
 
-/* ---------- ships and medals ---------- */
+/* ---------- ships ---------- */
 /** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
 export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle' | 'shard';
 /** The regular craft, or the relic earned with it. */
@@ -87,13 +87,6 @@ export interface ChassisConfig {
   readonly parry: number;
   readonly tint: RGB;
 }
-export type RankMedal = 'BRONZE' | 'SILVER' | 'GOLD' | 'S_RANK';
-export interface MedalRule {
-  readonly id: RankMedal;
-  readonly name: string;
-  readonly time: number;
-  readonly flow: number;
-}
 /** One mood of the sky. Vectors are linear RGB, the rest sRGB colours and plain levels. */
 export interface Mood {
   readonly horizonFar: RGB;
@@ -112,42 +105,6 @@ export interface Mood {
   readonly fog: number;
   readonly reflect: number;
 }
-
-/* ---------- scoreboard ---------- */
-/** A run as it is written to this device. */
-export interface StoredRun {
-  id: string;
-  name: string;
-  score: number;
-  time_seconds: number | null;
-  chassis: ChassisId;
-  created_at: string;
-  /** Seconds each leg took. Rows from older versions have none. */
-  legs?: LegTimes;
-}
-/** The parts of the game that are timed on their own. A new one goes here and into LEGS. */
-export type LegId = 'canyon' | 'islands' | 'sandhenge';
-export type LegTimes = Partial<Record<LegId, number>>;
-/** A row ready to show. */
-export interface LeaderboardEntry {
-  readonly id: string;
-  readonly name: string;
-  readonly score: number;
-  /** Null when the run didn't finish. */
-  readonly time: number | null;
-  readonly ship: ChassisId;
-  readonly at: number;
-  readonly legs: LegTimes;
-}
-export interface RunResult {
-  readonly id: string;
-  readonly score: number;
-  readonly time: number | null;
-  readonly chassis: ChassisId;
-  readonly legs: LegTimes;
-}
-/** `rank` is null when the pilot already has a better time in that ship. `board` is the part of the leaderboard it counts for. */
-export type SubmitResult = { ok: true; rank: number | null; board: string; kept: boolean } | { ok: false; message: string };
 
 /* ---------- input ---------- */
 /** One frame of intent, already merged from keyboard, mouse and thumbs. Directions are relative to where the camera looks. */
@@ -323,8 +280,8 @@ export interface Soul extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
   t: number;
-  /** Seconds added to the clock when collected; 0 for a plain energy orb. */
-  time: number;
+  /** Out of something big, which shows in its colour. */
+  rich: boolean;
   swirl: number;
   e: number;
 }
@@ -385,6 +342,8 @@ export interface Island {
   readonly rim: Float32Array;
   /** What has come through the ring that stands on it, if anything has. */
   readonly seep: Seep | null;
+  /** Its top, if that is built and not grown: metres over the rim, `out` being 0 in the middle and 1 at the rim. */
+  readonly shape?: (x: number, z: number, out: number) => number;
 }
 /** A column of rising air. */
 export interface Draft {
@@ -435,6 +394,8 @@ export interface EnergyRing {
   readonly R: number;
   /** The Sun Gate itself rather than a free-standing ring. */
   readonly gate: boolean;
+  /** One of those that climb round the volcano to the highest island. */
+  readonly climb: boolean;
   readonly nx: number;
   readonly nz: number;
   cool: number;
@@ -576,7 +537,7 @@ export interface BossPart {
   hp: number;
   hit: number;
 }
-/** A practice target at home. It rings when it is hit and grows back after it breaks. */
+/** A practice target at home: a gong, which rings when it is hit, or a flier in stone, which wakes. Both grow back after they break. */
 export interface Gong {
   readonly kind: 'gong';
   readonly pos: THREE.Vector3;
@@ -593,7 +554,7 @@ export interface Gong {
     a crystal and what guards it, and what keeps an old well shut. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss' | 'well';
+  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;
@@ -607,9 +568,11 @@ export interface SandMark {
 }
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
-/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `away` is any world past Skyhenge: which one is in `land`. */
+/** `home` is no run at all: flying free, with nothing that can hurt you. `away` is any world past Skyhenge: which one is in `land`. */
 export type Stage = RunStage | 'home' | 'away';
 export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood';
+/** What a save remembers having found or freed that nothing else in it tells. The wells of the free desert have a list of their own. */
+export type FindId = 'crater' | 'climb' | 'sleeper' | 'racer';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {
@@ -618,20 +581,13 @@ export interface RunSave {
   /** The crystals already broken in this half of the run. */
   readonly broken: readonly number[];
   readonly score: number;
-  /** Seconds that were left on the clock there. */
-  readonly left: number;
-  /** Seconds flown so far, including any after the place was kept. */
-  readonly spent: number;
   /** The best Flow so far. */
   readonly flow: number;
-  /** Seconds the canyon took, once it is behind you. Runs kept by older versions don't know. */
-  readonly canyon?: number | null;
 }
 /** One save, as the Load game screen shows it. */
 export interface SaveCard {
   readonly run: RunSave | null;
   readonly ship: ChassisId | null;
-  readonly best: number | null;
 }
 export type FoeKind = 'flanker' | 'turret' | 'brute';
 export interface TitanBeam {
@@ -653,17 +609,6 @@ export interface TitanBeam {
 }
 export type TitanPhase = 'off' | 'watch' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
 
-/** The fastest full clear on this device: its time, and the clock at each crystal along the way. */
-export interface BestTimes {
-  time: number;
-  splits: number[];
-}
-/** The flight the ghost replays: ten samples a second, each a place and a rotation. */
-export interface GhostRun {
-  time: number;
-  ship: ChassisId;
-  path: Int16Array;
-}
 /** A sound that can be cut short. */
 export interface Cue {
   stop(): void;

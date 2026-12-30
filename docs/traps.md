@@ -5,9 +5,8 @@
   the host, so they carried over; an iPhone home screen icon has its own and starts afresh. `src/carry.ts` moves old saves over, and must be imported
   before anything reads one. Ship ids (`interceptor`, `vanguard`, `phantom`) are older names still. Scores and
   unlocked skins store the ids, so don't rename them (see [Names](names.md)). Saved keys start with `skyhenge-`.
-- **Best times once lived inside a recorded flight.** The game used to fly a see-through copy of your best run beside you and
-  kept the best time in the same save, `skyhenge-ghost-4`. The ghost has a save of its own now (see [The ghost](screens.md#the-ghost)). `BestRun` in `src/leaderboard.ts` moves the time
-  to `skyhenge-best` and only then deletes the old save, so leave that step in: someone may not have opened the game since.
+- **Old times are still read.** There is no leaderboard any more, but what it kept stays in the browser and still proves things: `skyhenge-best`, or `skyhenge-ghost-4` before that, says that Save 1 has beaten
+  Skyhenge (`oldClear`), and `skyhenge-board` which skins it won (`oldWinners`). Leave those in: someone may not have opened the game since.
 - **The icon opens `index.html`, not the bare folder.** After the rename, GitHub kept serving an old 404 at the folder address
   and broke home screen icons. `public/sw.js` also falls back to its saved copy when the host answers with an error.
 - **Shaders can be built twice.** `prepare()` compiles them for the off-screen target the game draws into. Compiling for the

@@ -655,15 +655,67 @@ export default async ({ browser, url }) => {
         game.hud.toast = toast;
         game.toTitle();
         game.goSand();
-        return { said: said.filter(t => /woke|five|gold\b(?! ring)/i.test(t)), before, glints, heard, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
+        return { found: game.progress.won.found.join(), said: said.filter(t => /woke|five|gold\b(?! ring)/i.test(t)), before, glints, heard, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
       });
       check(hid.before[0] === 3 && !hid.before[1] && hid.woken, `flying low over the camp wakes the one who sleeps there ${JSON.stringify(hid)}`);
       check(hid.glints[0] >= 2 && hid.glints[0] <= 4 && !hid.glints[1], `the old ship's mirror flashes now and then as you fly toward it, and never as you leave (${hid.glints})`);
       check(hid.heard, 'a shot with no bolt near the camp wakes him as well');
       check(hid.gilt, 'flying through the old hull turns the trail to gold');
+      check(/sleeper/.test(hid.found) && /racer/.test(hid.found), 'both count as found ' + hid.found);
       check(!hid.said.length, 'neither brings up a message ' + JSON.stringify(hid.said));
       check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
       check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');
+
+      // the one who overslept, once he is up: to the line by himself, whatever the ship does, through the old hull and into nothing else
+      const trip = await page.evaluate(() => {
+        game.toTitle();
+        game.goSand();
+        const s = game.sand,
+          g = s.gorge,
+          h = g.hulk,
+          k = game.skiff,
+          R = s.raiders,
+          him = R.late,
+          line = 34 - 70,
+          out = { early: R.gilt, through: 0, stuck: 0, back: 0, t: 0 },
+          at = k.pos.clone(),
+          stay = () => set(-1296, 34, 9, Math.PI);
+        s.sting.roam = () => {};
+        stay();
+        go(60 * 6, () => (stay(), R.woken));
+        for (let was = him.s; him.s < line - 0.5 && out.t < 60 * 30; out.t++, was = him.s) {
+          stay();
+          game.tick(1 / 60);
+          at.copy(him.mark.pos);
+          if (him.s < was) out.back++;
+          const u = (at.x - h.x) * Math.sin(h.yaw) + (at.z - h.z) * Math.cos(h.yaw),
+            v = (at.x - h.x) * Math.cos(h.yaw) - (at.z - h.z) * Math.sin(h.yaw);
+          if (Math.abs(u) < h.half) out.through = Math.max(out.through, Math.hypot(v, at.y - h.y) / h.r(u));
+          g.jump(him.s);
+          if (g.solid(at.x, at.y - 2, at.z) || g.blocks.some(q => q.top > at.y - 2 && Math.hypot(q.x - at.x, q.z - at.z) < q.r + 5)) out.stuck++;
+        }
+        out.t = Math.round(out.t / 60);
+        out.gold = R.gilt && R.ribbons.every(o => o.mesh.visible);
+        out.own = s.secrets.gilt || k.golden;
+        go(120, () => (stay(), false));
+        out.waits = Math.abs(him.s - line) < 1 && s.state === 'roam';
+        // he has lit the hull, and it is still there to be flown through
+        g.jump(h.s - 75);
+        k.pos.set(h.x + 75 * Math.sin(h.yaw), h.y + 9, h.z + 75 * Math.cos(h.yaw));
+        k.yaw = game.rig.yaw = game.inp.yaw = h.yaw;
+        k.vel.set(-Math.sin(h.yaw) * 50, 0, -Math.cos(h.yaw) * 50);
+        go(200, () => s.secrets.gilt);
+        out.mine = s.secrets.gilt && k.golden;
+        game.goSand(true);
+        out.keeps = R.gilt && R.many === 4;
+        game.toTitle();
+        game.goSand();
+        out.anew = R.gilt || R.woken;
+        return out;
+      });
+      check(trip.waits && !trip.back && trip.t > 8 && trip.t < 25, `once awake he goes straight to the line and waits there ${JSON.stringify(trip)}`);
+      check(trip.through && trip.through < 0.75 && !trip.stuck, 'through the middle of the old hull, and through no rock');
+      check(!trip.early && trip.gold && trip.keeps && !trip.own && trip.mine && !trip.anew, 'which turns his trail to gold for the races as well, and leaves the ship to do it for itself');
 
       // the crystals past the finish
       const rose = await page.evaluate(() => {
@@ -676,6 +728,7 @@ export default async ({ browser, url }) => {
         s.gale.gone = 1;
         set(8640, 0, 14);
         go(60 * 4, () => s.state === 'done');
+        go(60 * 14, () => s.rest < 0); // the others come in
         go(30);
         const at = [s.state, h.left, s.sign()],
           seen = [];

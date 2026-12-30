@@ -5,7 +5,7 @@ import { check, openGame, run, shot } from './lib.mjs';
 const won = () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"],"times":{}}'),
   enter = (page, id) =>
     page.evaluate(async id => {
-      if (id !== 'skyhenge') await game.fetch(id);
+      await game.fetch(id);
       game.going = id;
       game.tick(1 / 60);
     }, id),
@@ -77,7 +77,7 @@ export default async ({ browser, url }) => {
         const { page, context, errors } = await openGame(browser, url, { w, h, phone, before: won });
         await page.evaluate(() => game.goHome());
         await run(page, 60);
-        await enter(page, 'skyhenge');
+        await enter(page, 'sandhenge');
         const seen = await page.evaluate(() => {
           const out = [],
             at = () => {
