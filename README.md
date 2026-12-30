@@ -13,7 +13,7 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
+The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge, and once in Starhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
 the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
 replaces one. Load game can also delete one. Each can have a name: press the pencil on its ship page. They stay on that device, and clearing the browser's data
 clears them.
@@ -22,7 +22,8 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs and stone fliers to practise on, places for
 your ships, and a great ring to each world. A great dark crystal behind the crater plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
-finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. For most
+finish, and the Void Scorpion to chase into its den and beat. That wins the Spark, and opens the way to Starhenge: open space, with rivers of stars to ride round
+its worlds, and a whale so large that it can swallow one. Free it from the void to win the Shadow. Every other world to come wins a ship of its own. For most
 ships, winning a level in one wins its skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and that crystal takes you back to
 that run. A save from before this keeps every ship and skin.

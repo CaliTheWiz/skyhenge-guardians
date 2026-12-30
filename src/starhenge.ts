@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / starhenge.ts
-   Starhenge, as a world: so far, two worlds to swing round, the rivers between them, and the pikes that hunt there. The place itself is in
-   deep.ts, how a ship flies round something in orbit.ts, and the pikes in pikes.ts. */
+   Starhenge, as a world: two worlds to swing round, the rivers between them, the pikes that hunt there, and the fight with the Void Whale from the hunt to what is
+   left after it. The place itself is in deep.ts, how a ship flies round something in orbit.ts, the pikes in pikes.ts, and the parts of the fight are in files of
+   their own: docs/starhenge.md says which. */
 import * as THREE from 'three';
 import { BOSS, CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
 import { Deep, GIANT, ORBS } from './deep';

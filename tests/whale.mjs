@@ -2,7 +2,7 @@
    that there the world it ate is gone for good, with islands in its place and a piece of the mirror under one of them. */
 import { check, openGame, reopen, run, shot } from './lib.mjs';
 
-const SAVE = JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'vanguard', 'phantom'], beaten: ['skyhenge', 'sandhenge'] });
+const SAVE = JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly'], beaten: ['skyhenge', 'sandhenge'] });
 
 export default async ({ browser, url }) => {
   const { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 7, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${SAVE}')` });
@@ -29,13 +29,28 @@ export default async ({ browser, url }) => {
         window.now = () => {
           const L = land(),
             { feast, wreck, worlds } = L.deep;
-          return { stage: L.stage, world: worlds[1].root.visible, gone: feast.gone, isles: wreck.root.visible, piece: L.piece.there, stuck: game.skiff.dead, place: JSON.parse(localStorage.getItem('skyhenge-place') ?? 'null'), beaten: game.progress.done('starhenge') };
+          return { stage: L.stage, world: worlds[1].root.visible, gone: feast.gone, isles: wreck.root.visible, piece: L.piece.there, stuck: game.skiff.dead, place: JSON.parse(localStorage.getItem('skyhenge-place') ?? 'null'), beaten: game.progress.done('starhenge'), shadow: game.progress.has('phantom') };
         };
         game.skiff.damage = () => false;
       });
     },
     say = o => JSON.stringify(o);
   await tools();
+
+  const ways = await page.evaluate(() => {
+    const { progress } = game,
+      was = progress.won,
+      out = {};
+    for (const [name, o] of [['titan', { beaten: ['skyhenge'], had: ['interceptor'] }], ['desert', {}], ['old', { had: ['interceptor', 'phantom'] }]]) {
+      progress.won = { ...was, ...o };
+      game.goHome();
+      out[name] = [game.home.doors.find(d => d.id === 'starhenge').open, progress.has('phantom')].join();
+    }
+    progress.won = was;
+    return out;
+  });
+  check(ways.titan === 'false,false' && ways.desert === 'true,false', 'its portal at home opens once the desert is free, and the Shadow is still to be won ' + say(ways));
+  check(ways.old === 'true,true', 'a save that had the Shadow keeps it');
 
   let r = await page.evaluate(() => {
     game.go('starhenge');
@@ -93,7 +108,7 @@ export default async ({ browser, url }) => {
     return { race, back, born, end: now(), state: game.state, left: L.reached() };
   });
   check(r.race.stage === 'race' && r.back === 'belly' && !r.race.world, 'out of the top of its head, and the world it ate is gone ' + say(r.race));
-  check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.state === 'PLAYING', 'then the world is free, with islands where the other one stood, and flying goes on ' + say(r.end));
+  check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.end.shadow && !r.race.shadow && r.state === 'PLAYING', 'then the world is free and the Shadow won, with islands where the other one stood, and flying goes on ' + say(r.end));
 
   // up into the hollow island from below, from all round
   r = await page.evaluate(() => {
