@@ -1294,6 +1294,31 @@ export class AudioEngine {
     this.hiss('bandpass', rand(1500, 2100), rand(500, 800), 0.62, 0.34 * vol, 0.7, wet, pan);
     this.hiss('lowpass', 420, 160, 0.55, 0.3 * vol, 0.8, 0.1, pan);
   }
+  /** The sun breaks through and the desert comes back to life: a warm chord that opens slowly, with a long breath of air under it. */
+  daybreak() {
+    if (!this.ctx) return;
+    this.swell('bandpass', 300, 1500, 5, 0.2, { q: 0.6, wet: 0.5, peak: 0.4 });
+    [0, 7, 12, 16, 19].forEach((s, i) => {
+      const f = 146.83 * 2 ** (s / 12);
+      this.tone('triangle', f, f, 7.5 - i * 0.4, 0.085 - i * 0.009, { attack: 1.6 + i * 0.35, at: i * 0.22, wet: 0.8, pan: (i % 2 ? 1 : -1) * 0.12 * i });
+    });
+  }
+  /** What grows, the `i`th time: two plucked notes, higher each time. */
+  bloom(i: number) {
+    if (!this.ctx) return;
+    const f = 440 * 2 ** ([0, 5, 9, 12, 17, 21][i % 6] / 12);
+    for (const [q, at] of [[1, 0], [1.5, 0.13]]) {
+      this.tone('sine', f * q, f * q, 1.5, 0.06, { at, wet: 0.9, pan: rand(-0.5, 0.5) });
+      this.tone('triangle', f * q * 2, f * q * 2, 0.35, 0.018, { at, wet: 0.7 });
+    }
+  }
+  /** Water that comes down for the first time lands in a dry pool. */
+  flood(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 96, 38, 0.5, 0.3 * vol, { pan });
+    this.hiss('lowpass', 3600, 500, 1.5, 0.36 * vol, 0.7, wet, pan);
+  }
   /** A volcanic vent blowing its plug: a cork, the crack of stone, then a long breath that climbs as the way up clears. */
   vent(x: number, z: number) {
     if (!this.ctx) return;

@@ -323,6 +323,51 @@ const place = async ({ browser, url }) => {
   check(near.still && near.up > 0 && near.ran[0] && near.ran[1] > 20, `birds go up and gazelles run from it (${near.up} up)`);
   check(near.back && near.fine, 'and all of them settle again');
 
+  // coming out of the den: light, water, green and scorpion, in that order, and in front of whoever flies straight on
+  const dawn = await page.evaluate(() => {
+    const k = game.skiff,
+      b = S.boss,
+      o = S.oasis,
+      come = away => {
+        game.goSand(false, false, true);
+        go(5);
+        S.through();
+        const at = {},
+          first = (id, on) => on && (at[id] ??= +S.dawn.toFixed(1)),
+          out = { at, jump: 0, early: b.root.visible, seen: 1 };
+        let was = b.depth;
+        push.throttle = +!away;
+        if (away) game.rig.yaw = game.inp.yaw = game.rig.yaw + Math.PI;
+        go(60 * 28, () => {
+          first('sun', S.fair > 0.02);
+          first('water', o.pour.value > 0.1);
+          first('lake', S.oasis.t > 0 && o.pour.value > 0.9);
+          first('green', o.reach > 5);
+          if (b.digT >= 0) {
+            if (at.dig === undefined) out.far = k.pos.distanceTo(b.pos);
+            first('dig', true);
+            first('claw', b.claws[0].wrist.y - b.depth > 8);
+            first('up', b.depth < 1);
+            if (was < 60) out.jump = Math.max(out.jump, was - b.depth); // all of it is under the sand before that
+            if (b.depth > 1) out.seen = Math.min(out.seen, b.pos.clone().sub(k.pos).normalize().dot(game.rig.sight()));
+          }
+          was = b.depth;
+          first('done', b.about && b.digT < 0);
+          return at.done !== undefined && S.dawn < 0;
+        });
+        push.throttle = 0;
+        out.free = S.gorge.glide;
+        out.ok = b.about && b.mode === 'free' && o.reach === 260 && S.fair === 1 && S.gorge.mounds[0].w === 0 && !document.getElementById('goal').textContent;
+        return out;
+      };
+    return { on: come(false), off: come(true) };
+  });
+  const { at } = dawn.on;
+  check(at.sun < at.water && at.water < at.green && at.water < at.lake && at.green < at.up && at.dig < at.claw && at.claw < at.up && at.up < at.done, 'out of the den the sun breaks through, the water comes down, it goes green, and the scorpion digs itself out, claws first ' + JSON.stringify(dawn));
+  check(!dawn.on.early && dawn.on.jump < 1 && dawn.on.far > 90 && dawn.on.seen > 0.3, `it comes up bit by bit, in front of a ship that flies straight on (${dawn.on.far.toFixed(0)} m off as it starts)`);
+  check(dawn.off.at.dig > at.dig + 5, 'and waits a while for whoever looks the other way');
+  check(dawn.on.ok && dawn.off.ok && !dawn.on.free && !dawn.off.free, 'after that the ship is as quick as ever, and nothing is written over it');
+
   // the scorpion: it goes its round, stays on the rock, the sand and out of the palms, looks at whoever comes by, and hides from shots
   const life = await page.evaluate(() => {
     game.goSand(false, false, true);
