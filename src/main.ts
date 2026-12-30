@@ -243,13 +243,15 @@ export class CameraRig {
   upright() {
     this.over = this.slip = this.panned = this.tipped = this.rest = this.roll.v = 0;
   }
-  /** Turns the view, in radians: right and up are positive. */
-  /** Seconds since the player last turned the view. */
+  /** Seconds since the player last turned the view, and how far they have turned it altogether, in radians. */
   still = 0;
+  turned = 0;
+  /** Turns the view, in radians: right and up are positive. */
   gaze(right: number, up: number) {
     if (Math.abs(right) + Math.abs(up) > 1e-4) this.still = 0;
     this.panned += Math.abs(right);
     this.tipped += Math.abs(up);
+    this.turned += Math.abs(right) + Math.abs(up);
     turnBy(this, right, up);
   }
   /** Once a frame: a view that was left upside down, or tipped, rolls the right way up about the crosshair, so the aim stays where it is.

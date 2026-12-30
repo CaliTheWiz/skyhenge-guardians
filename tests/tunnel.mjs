@@ -88,7 +88,7 @@ const fly = ([ship, how, plane]) => {
     } else {
       game.keys.add('KeyW');
       if (c.step === 8 && game.drones.threat?.tti < 0.3) game.rollBuffer = 0.08; // sends it back as it lands
-      if (!c.open && t > 5) game.rig.gaze(0.02 * Math.sign(Math.sin(t * 3)), 0);
+      if (c.step === 1 && c.line) game.rig.gaze(0.02 * Math.sign(Math.sin(t * 3)), 0);
       if (c.open && (how === 'idle' || how === 'push') && !c.line) face(c.ahead(s.pos.clone(), game), 0.02); // only on to the next line
       else if (c.open) {
         const gate = c.seals.find(q => q.alive && q.s > c.s && q.s - c.s < 75),
@@ -122,7 +122,7 @@ const fly = ([ship, how, plane]) => {
     if (c.step < 9 && t - flung > 2.5) fast = Math.max(fast, Math.hypot(s.vel.x, s.vel.z));
     if ((c.step < 9 && s.boosting) || (c.step < 6 && game.bombT > 0)) early++;
     c.gates.forEach((q, i) => { if (!parted[i] && c.s > q.s - 8) parted[i] = [q.open, Math.hypot(s.vel.x, s.vel.z)]; });
-    c.gates.forEach((q, i) => { if (!slid[i] && c.s > q.s) slid[i] = c.step > q.after ? 'open' : 'shut'; });
+    c.gates.forEach((q, i) => { if (!slid[i] && c.s > q.s) slid[i] = q.open > 0.7 && c.step > (q.after ?? -1) ? 'open' : 'shut'; });
     for (const q of c.seals) if (!q.alive && !broke[q.i]) broke[q.i] = q.age;
     const q = c.at(c.s);
     if (!c.out && !lost && !(Math.hypot(s.pos.x - q.x, s.pos.z - q.z) <= q.w + 1 && Math.abs(s.pos.y - q.y) <= q.h + 1)) lost = `outside at ${c.s | 0}`;
@@ -233,6 +233,7 @@ export default async ({ browser, url }) => {
         // twenty flights or so, happen to be pointing up there and climb out by itself, so for that one getting out is enough
         if (how !== 'clumsy') check(r.lift > 15, `${ship}, ${how}: the vent carries it up`);
         check(!r.early && r.slid.join() === 'open,open,open', `${ship}, ${how}: boost and bombs wait for their lesson, and so do the stone doors ${r.early} ${r.slid}`);
+        check(r.parted[2][0] > 0.9, `${ship}, ${how}: the first door is wide by the time the ship is there ${r.parted[2][0].toFixed(2)}`);
         check(r.parted[1][0] === 1 && (how === 'clumsy' || r.parted[1][1] > 28), `${ship}, ${how}: the last door is wide open before a boost is there, and takes nothing from it ${r.parted.map(q => q.map(v => v.toFixed(2)))}`);
         if (how === 'idle' || how === 'push') check(!r.moved.length && r.held > 8, `${ship}, ${how}: nothing goes on by itself in half a minute at each of ${r.held} lessons ${r.moved}`);
         if (how !== 'learner') continue;
