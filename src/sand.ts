@@ -297,8 +297,7 @@ export class Sandhenge implements Land {
     this.begin(game.skiff, again, late, free, game.progress.wells, from);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = free;
-    // the skin that may be won out here is made now, or the picture would stop while it is
-    if (game.ship === WELL_SHIP && game.skinOn === 'craft' && game.progress.wells.length < WELLS && game.skiff.build(WELL_SHIP, 'relic')) game.ahead(game.skiff.root);
+    game.sculpt(!free ? game.ship : game.progress.wells.length < WELLS ? WELL_SHIP : null);
     return -0.02; // level, so that a thumb on the left stick alone stays off the sand
   }
   /** By key, whoever is still looking round starts looking round again. */
@@ -365,11 +364,7 @@ export class Sandhenge implements Land {
     game.pay(all ? PAY.wells : PAY.well, at);
     if (!all) return;
     this.audio.fanfare();
-    if (!game.locker.earn(WELL_SHIP, 'wells')) return;
-    this.wells.send(at, () => {
-      if (game.ship === WELL_SHIP && game.skinOn !== 'relic') game.hatch();
-      else game.audio.boardShip(); // it goes along in there, and circles its own ship at home
-    });
+    game.award(WELL_SHIP, 'wells', 1.1); // when the water has had its moment
   }
 
   /* ---------- coming and going ---------- */

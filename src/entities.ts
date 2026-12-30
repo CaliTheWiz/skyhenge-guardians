@@ -534,6 +534,9 @@ export class PlayerSkiff {
     }
     return h;
   }
+  wears(kind: ChassisId, skin: Skin) {
+    return this.kind === kind && this.skin === skin;
+  }
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
   }
