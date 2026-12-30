@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { DROP, FALL, GATE, Gorge, IN, LAKE, MOUTH, ROOF, SEAM, SKYLIGHT, START } from './gorge';
-import { Captive } from './captive';
+import { Captive, HELD } from './captive';
 import { Furrows } from './furrows';
 import { Gale } from './gale';
 import { Gust } from './gust';
@@ -68,8 +68,6 @@ const BACK: Readonly<Record<LandStage, string>> = {
   chase: 'to the start of the chase',
   den: 'to the Void Scorpion',
 };
-/** The ship whose skin is held in the den. */
-const HELD = 'dragonfly';
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
 export class Sandhenge implements Land {
@@ -212,10 +210,9 @@ export class Sandhenge implements Land {
       this.captive.lit(this.game.progress.springs);
     };
     yield* this.wells.raise();
-    this.captive = new Captive(g.den, g.root, fx, audio, () => this.game.skiff.twin(HELD));
+    this.captive = new Captive(g.den, g.root, fx, audio, this.game);
     g.pen = (x, y, z) => this.captive.solid(x, y, z);
     this.captive.onTake = () => void this.game.locker.earn(HELD, 'found'); // at once, whatever becomes of the ship while it comes
-    this.captive.onJoin = () => this.joined();
     yield;
     if (!this.game.locker.won(HELD)) this.captive.ready();
     yield;
@@ -371,16 +368,6 @@ export class Sandhenge implements Land {
     game.score += Math.round(game.skiff.hull * 10);
     game.skiff.hull = game.skiff.st.hull;
     game.cleared('sandhenge');
-  }
-
-  /** The creature from the den has gone into the ship, which stays as it is: a skin is put on at home. */
-  private joined() {
-    const { skiff, rig } = this.game,
-      { x, y, z } = skiff.pos;
-    this.audio.wakeSkin(true);
-    rig.punch(7);
-    this.fx.shock(x, y, z, 15, 0.6, 0.4, 1.2, 1.1, false);
-    for (let i = 0; i < 60; i++) this.fx.spark(x, y, z, skiff.vel.x + rand(-40, 40), skiff.vel.y + rand(-40, 40), skiff.vel.z + rand(-40, 40), rand(0.4, 1), rand(0.1, 0.24), 0.9, 2.4, 2, 0, 1);
   }
 
   /* ---------- coming and going ---------- */
@@ -683,7 +670,7 @@ export class Sandhenge implements Land {
     this.gale.update(dt, this.state !== 'roam' && !free && this.t > -COUNT + 0.8, this.dark, g.s, Math.max(this.squall.near, this.gust.near), this.fair);
     this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio);
     this.wells.update(dt, game, this.fx.eye);
-    if (free) this.captive.update(dt, s, game.phase === STATE.PLAYING && !s.dead, g.inside);
+    if (free) this.captive.update(dt, game.phase === STATE.PLAYING && !s.dead, g.inside);
     this.see();
     this.hold.update(dt, game, this.over && this.rest < 0);
     this.hunt(dt, game);

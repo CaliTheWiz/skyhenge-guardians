@@ -6,12 +6,14 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, TAU, clamp, lerp, rand, smooth } from './config';
 import { Joining } from './joining';
+import type { Manner } from './joining';
 import { GILDED, patinaMaterial } from './patina';
 import { carving, gem, gemMaterial } from './titan';
 import { M, PropBatch, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Den } from './gorge';
+import type { GameManager } from './main';
 import type { Hull, HullMotion } from './types';
 import type { Prop, VFXPool } from './world';
 
@@ -27,8 +29,32 @@ const MANY = 5,
   SIZE = 2.5, // how much larger it is than on a ship
   SEEN = 150, // metres at which somebody is there to see them open
   LET = 2.6, // seconds they take
-  ROUND = { wide: 104, pace: 17 } as const; // the way it flies: metres from the middle, and metres a second
+  ROUND = { wide: 84, pace: 17 } as const; // the way it flies: metres from the middle, and metres a second
 const gold = { gold: 1, jitter: 0.1 };
+/** How it comes to a ship: not in one sweep but in darts, and between two of them it hangs there on its wings. */
+const DARTS = 7,
+  MANNER: Partial<Manner> = {
+    time: 4.8,
+    turns: 2.6,
+    wide: 7.4,
+    span: 5.2,
+    beat: 1.7,
+    curl: 1.3,
+    fold: 4,
+    still: true,
+    hue: [0.3, 1, 0.34],
+    trail: [0xc2e88c, 0x178463],
+    gait: k => k + (0.93 * Math.sin(TAU * DARTS * k)) / (TAU * DARTS),
+    // it leans into a dart and lays its wings back in it, and folds them away for the dive
+    pose(m, k, dive) {
+      const dart = dive ? 1 : 0.5 + 0.5 * Math.cos(TAU * DARTS * k);
+      m.boost = 0.2 + 1.3 * dart + 1.2 * dive;
+      m.steer *= 0.35 + 0.9 * dart;
+    },
+  };
+
+/** The ship whose skin it is. */
+export const HELD = 'dragonfly';
 
 export class Captive {
   private readonly root = new THREE.Group();
@@ -49,19 +75,17 @@ export class Captive {
   private away = 0;
   private readonly bump = V();
   private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0.6, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
-  /** A ship has come up to it, and it is inside that. */
+  /** A ship has come up to it. */
   onTake: () => void = () => {};
-  onJoin: () => void = () => {};
 
   constructor(
     private readonly den: Den,
     private readonly parent: THREE.Object3D,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    /** Makes the creature. Its own, not the ship's: somebody may be flying that one. */
-    private readonly make: () => Hull,
+    private readonly game: GameManager,
   ) {
-    this.joining = new Joining(fx);
+    this.joining = new Joining(game);
     const look = { color: new THREE.Color(1.75, 1.5, 1.3), metalness: 0.04, envMapIntensity: 1.2 }, // it is dark down there
       stone = patinaMaterial('stone', look, GILDED, null, 'prop'),
       b = carving(1501),
@@ -107,9 +131,7 @@ export class Captive {
   /** The creature, made if it isn't yet. */
   ready() {
     if (this.hull) return this.hull;
-    const h = (this.hull = this.make());
-    h.dress();
-    for (const p of h.pods) p.fm.uniforms.uL.value = 0; // it isn't under way
+    const h = (this.hull = this.game.skiff.twin(HELD)); // its own, not the ship's: somebody may be flying that one
     h.group.visible = false;
     this.parent.add(h.group);
     return h;
@@ -170,8 +192,11 @@ export class Captive {
     const down = t < 0 ? 0 : clamp(t / 0.9, 0, 1);
     this.band.position.y = lerp(HIGH, 0.4, down * down);
   }
-  update(dt: number, ship: PlayerSkiff, flying: boolean, inside: boolean) {
+  update(dt: number, flying: boolean, inside: boolean) {
     if (!this.root.visible) return;
+    const ship = this.game.skiff;
+    // also when nothing is on: its trails take a moment to go out
+    if (this.joining.update(dt)) this.there = this.hull!.group.visible = false;
     this.clock += dt;
     const { den, hull } = this,
       near = flying && inside && den.far(ship.pos.x, ship.pos.z) < SEEN;
@@ -195,16 +220,11 @@ export class Captive {
       if (this.t < LET + 2) this.pose();
     }
     if (this.t < 1) this.stand(ship);
-    if (!this.there || !hull) return;
+    if (!this.there || !hull || this.joining.on) return;
     const b = hull.group;
     b.visible = inside || den.far(ship.pos.x, ship.pos.z) < 420;
-    if (!b.visible && !this.joining.on) return;
-    if (this.joining.on) {
-      if (this.joining.update(dt, ship.pos, ship.vel)) {
-        this.there = b.visible = false;
-        this.onJoin();
-      }
-    } else if (this.t < 1.2) this.flutter(dt, b);
+    if (!b.visible) return;
+    if (this.t < 1.2) this.flutter(dt, b);
     else this.roam(b, dt, ship, flying && inside);
     this.motion.t = this.clock;
     this.motion.dt = dt;
@@ -238,9 +258,8 @@ export class Captive {
     b.scale.setScalar(SIZE * (1 + 0.35 * out));
     const [cr, cg, cb] = CHASSIS_CONFIGS.dragonfly.glow;
     if (Math.random() < 0.5) this.fx.spark(_p.x + rand(-4, 4), _p.y + rand(-1, 1), _p.z + rand(-4, 4), rand(-2, 2), rand(-2, 2), rand(-2, 2), rand(0.8, 2), rand(0.1, 0.24), cr, cg, cb, 0, 0.6);
-    if (s < 1.6 || !may || !this.joining.near(b, ship.pos)) return;
-    this.joining.begin(b, ship.pos, ship.vel);
-    this.audio.whoosh(0.7);
+    if (s < 1.6 || !may || !this.joining.near(b.position)) return;
+    this.joining.begin(this.hull!, MANNER);
     this.onTake();
   }
   /** Nobody flies into the cage. */
