@@ -73,6 +73,7 @@ export default async ({ browser, url }) => {
         out.rings = some.length;
         game.charges = 0;
         g.last = 1e9;
+        for (const r of s.raiders.list) r.wrecked = true; // nobody to wait for at the gate
         for (const q of g.bombs) {
           if (q.lane.pillars.some(p => Math.abs(p.s - q.s) < p.r + 10 && Math.abs(p.a - q.a) < p.r + 3)) out.blocked++;
           if (q.lane !== g.main) continue;
