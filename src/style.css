@@ -2050,15 +2050,12 @@ body.skips.flying #past {
 :is(#btnBomb, #btnPower):not(.ready) b {
   opacity: 0.6;
 }
-/* what a freed boss lent: over FIRE, where the thumb already is. The stick waits in the empty space above it instead */
+/* what a freed boss lent: left of BOOST and BOMB, halfway between them, so that the right stick keeps its own place over FIRE */
 #btnPower {
-  right: calc(var(--near) + 9px);
-  bottom: calc(var(--low) + 131px);
+  right: calc(var(--near) + 204px);
+  bottom: calc(var(--low) + 48px);
   width: 72px;
   height: 72px;
-}
-body.lent:not(.below) #aim:not(.on) {
-  top: calc(100% - var(--low) - 258px);
 }
 #btnPower b {
   font-size: 13px;
@@ -2069,43 +2066,24 @@ body.lent .plain:has(+ .boon),
 body.below :is(#btnPower, #power) {
   display: none;
 }
-/* in Plane the speed lever has that place and is too tall to share it: upright this goes over the bomb, sideways past it */
-body.plane #btnPower {
-  right: calc(var(--near) + 92px);
-  bottom: calc(var(--low) + 190px);
-  width: 64px;
-  height: 64px;
-}
-@media (orientation: landscape) {
-  body.plane #btnPower {
-    right: calc(var(--near) + 194px);
-    bottom: calc(var(--low) + 82px);
+/* upright there is just room for it over the left stick, which waits a little lower then */
+@media (orientation: portrait) {
+  #btnPower {
+    right: calc(var(--near) + 197px);
+    bottom: calc(var(--low) + 91px);
+    width: 62px;
+    height: 62px;
+  }
+  body.lent:not(.below) #stick:not(.on) {
+    left: calc(76px + var(--l));
+    top: calc(100% - 104px - var(--b));
   }
 }
-/* the smallest phones: clear of the crosshair and the messages, over the left stick when upright */
-@media (orientation: portrait) and (max-height: 620px) {
-  body.plane #btnPower {
-    right: calc(var(--near) + 186px);
-    bottom: calc(var(--low) + 117px);
-    width: 60px;
-    height: 60px;
-  }
-}
+/* the smallest phones, clear of the crosshair */
 @media (orientation: landscape) and (max-width: 700px) {
-  body.plane #btnPower {
+  #btnPower {
     width: 56px;
     height: 56px;
-  }
-}
-@media (orientation: landscape) and (max-height: 340px) {
-  #btnPower {
-    bottom: calc(var(--low) + 120px);
-    width: 60px;
-    height: 60px;
-  }
-  body.lent:not(.below) #aim:not(.on) {
-    top: calc(100% - var(--low) - 218px);
-    transform: scale(0.46) !important;
   }
 }
 #btnPower.ready .bg {

@@ -362,6 +362,10 @@ export const CAMERA = {
   fovBoost: 14,
   fovW: 13,
   shakeDecay: 1.5,
+  // over the shoulder: metres back, and up and to the left, each on a wide screen and then on an upright one
+  perchBack: 4,
+  perchUp: [2.2, 4.2],
+  perchAside: [-4.4, -1],
 };
 
 /** What players call the bosses. `keeper` and `warden` are the names the first two were built under. */

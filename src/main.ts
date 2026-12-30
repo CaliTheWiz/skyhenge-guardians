@@ -167,6 +167,9 @@ export class CameraRig {
   look: THREE.Vector3;
   /** How far the Dragon's body has pushed the lens aside. */
   readonly shove = new THREE.Vector3();
+  /** Over the shoulder, 0 to 1: up, back and to one side, so that what leaves the nose is seen from beside it and not from right behind. */
+  perch = 0;
+  private perched = 0;
   /** How much of its arm the camera had last frame, 1 being all of it. */
   private drawn = 1;
   /** Metres an upside-down lens is lifted off the ground. */
@@ -234,7 +237,7 @@ export class CameraRig {
     this.kick = Math.max(this.kick, deg);
   }
   reset() {
-    this.trauma = this.kick = 0;
+    this.trauma = this.kick = this.perch = 0;
     this.shove.set(0, 0, 0);
     this.endT = 0;
     this.snap = true;
@@ -339,13 +342,16 @@ export class CameraRig {
     const F = this.sight(),
       S = Math.sin(this.yaw),
       Z = Math.cos(this.yaw),
-      arm = s.arm.x + s.lag.x,
-      up = C.height - s.dip.x + k.boostVis * 0.3 - s.y.x,
+      over = (this.perched = this.snap ? this.perch : damp(this.perched, this.perch, 4.5, sdt)),
+      tall = smooth(1.5, 0.7, g.W / g.H), // an upright screen has room over the ship, and one on its side has room beside it
+      arm = s.arm.x + s.lag.x + over * C.perchBack,
+      up = C.height - s.dip.x + k.boostVis * 0.3 - s.y.x + over * lerp(C.perchUp[0], C.perchUp[1], tall),
       cp = Math.cos(this.pitch),
       co = Math.cos(this.over),
       so = Math.sin(this.over),
-      aside = s.lead.x * co + up * so;
-    let rise = up * co - s.lead.x * so; // above the ship and to the side of it in the picture, which may be upside down
+      lead = s.lead.x + over * lerp(C.perchAside[0], C.perchAside[1], tall),
+      aside = lead * co + up * so;
+    let rise = up * co - lead * so; // above the ship and to the side of it in the picture, which may be upside down
     const { tilt } = this;
     const W = g.world;
     // over the ground an upside-down lens would be under it, and is drawn up level with the ship instead
