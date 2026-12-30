@@ -73,9 +73,9 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
-/** The stone fliers that wake to be practised on: on open grass at the outer edge of the back island on the right, clear of its stones, the spring, the
-    Dragon's bed and the way the fox runs. */
-export const FLOCK = { x: 108, z: -210, turn: -0.25 } as const;
+/** The stone fliers that wake to be practised on: on the grass at the front of the back island on the right, where you see them as
+    you come, and clear of its stones, the spring, the Dragon asleep with its tail round it, and the way the fox runs. */
+export const FLOCK = { x: 109, z: -151, turn: -0.25 } as const;
 /** Where the freed Dragon's day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over
     the ground from where you come home to. Written like the places after it. */
 export const BED = [8, 25, -0.5, -0.7] as const;

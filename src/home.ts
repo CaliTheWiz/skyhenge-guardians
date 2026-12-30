@@ -88,7 +88,7 @@ const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, 
   // two that move, one at either end of the row
   [46, 50, -228, 20, 0, 1.2, 3],
   [176, 52, -148, 0, 10, 1.2, 3],
-  // three close together, and a great one, behind the stone fliers: what a bomb is for
+  // three close together, and a great one, round the back: what a bomb is for
   [100, 56, -240, 0, 0, 1, 5],
   [106, 60, -242, 0, 0, 1, 5],
   [99, 63, -244, 0, 0, 1, 5],

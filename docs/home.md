@@ -88,7 +88,8 @@
   - The sentinel used to be up all the time, and shot at whoever only wanted to hit a gong. Now it is one of the three.
   - Once all are down they grow back in stone after a few seconds, and wake again when you have been away and come back. If you go far off they give up.
   - Their shots are felt and cost nothing. They pay no runes, or the forge could be paid for without playing a level. While they are up, T and the double tap turn to them before the gongs.
-  - They stand where the grass is clear of the old stones, the spring, the Dragon's bed and the fox's way. There is little such ground on that island: measure again before moving them.
+  - They stand at the front of the island, where you see them as you come, clear of the old stones, the spring and the fox's way. The Dragon sleeps on that island with its tail
+    curled round it, further than its bed (`LAIRS`) looks: at the outer edge the tail lay in the columns. The `home` test measures that.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
 

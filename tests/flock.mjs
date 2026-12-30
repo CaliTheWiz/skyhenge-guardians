@@ -3,15 +3,15 @@
 import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
 const HOME = () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
-/** Out in the air behind them, looking at them, `far` metres off. */
+/** Out in the air in front of them, looking at them, `far` metres off. */
 const face = (page, far) =>
   page.evaluate(d => {
     const { skiff: s, rig, inp, home } = game,
       { at } = home.flock,
       a = 0.3;
-    s.pos.set(at.x + Math.sin(a) * d, at.y + 13, at.z - Math.cos(a) * d);
+    s.pos.set(at.x + Math.sin(a) * d, at.y + 13, at.z + Math.cos(a) * d);
     s.vel.set(0, 0, 0);
-    s.yaw = rig.yaw = inp.yaw = Math.atan2(Math.sin(a), -Math.cos(a));
+    s.yaw = rig.yaw = inp.yaw = a;
     rig.pitch = inp.pitch = 0;
     rig.snap = true;
   }, far);
@@ -77,7 +77,7 @@ const desk = async ({ browser, url }) => {
     k.damage = (...a) => (hurt(...a) ? (hits++, true) : false);
     drones.launch = (...a) => (shots++, launch(...a));
     for (let i = 0; i < 1800; i++) {
-      k.pos.set(150, 74, -262);
+      k.pos.set(170, 74, -110);
       k.vel.set(0, 0, 0);
       game.tick(1 / 60);
       low = Math.min(low, k.hull / k.st.hull);
@@ -120,7 +120,7 @@ const desk = async ({ browser, url }) => {
   const again = await page.evaluate(() => {
     const { skiff: k, home } = game,
       f = home.flock,
-      at = d => (k.pos.set(f.at.x, f.at.y + 14, f.at.z - d), k.vel.set(0, 0, 0), game.tick(1 / 60)),
+      at = d => (k.pos.set(f.at.x, f.at.y + 14, f.at.z + d), k.vel.set(0, 0, 0), game.tick(1 / 60)),
       wait = (d, n) => { for (let i = 0; i < n; i++) at(d); return f.state; };
     const first = wait(10, 200),
       all = [first];
@@ -139,7 +139,7 @@ const desk = async ({ browser, url }) => {
   // going off into a run with them up leaves none of them in it
   await page.evaluate(() => {
     const f = game.home.flock;
-    for (let i = 0; i < 200; i++) (game.skiff.pos.set(f.at.x, f.at.y + 14, f.at.z - 10), game.tick(1 / 60));
+    for (let i = 0; i < 200; i++) (game.skiff.pos.set(f.at.x, f.at.y + 14, f.at.z + 10), game.tick(1 / 60));
     game.start();
     for (let i = 0; i < 30; i++) game.tick(1 / 60);
   });
