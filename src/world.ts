@@ -3856,6 +3856,14 @@ export class Ribbon {
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
   }
+  /** Takes all of it along, with something the ship is riding on. */
+  carry({ x, y, z }: THREE.Vector3) {
+    for (let i = 0; i < this.n; i++) {
+      this.p[i * 3] += x;
+      this.p[i * 3 + 1] += y;
+      this.p[i * 3 + 2] += z;
+    }
+  }
   reset(v: THREE.Vector3) {
     for (let i = 0; i < this.n; i++) {
       this.p[i * 3] = v.x;

@@ -55,6 +55,13 @@ export interface Lump {
   readonly r: number;
   readonly loose?: { readonly im: THREE.InstancedMesh; readonly i: number; readonly big: number; readonly home: THREE.Vector3; readonly q: THREE.Quaternion; readonly v: THREE.Vector3; t: number };
 }
+/** Where a crystal of the void hangs, which way is off whatever it is on, and whether it is out of the way there. */
+export interface Lair {
+  readonly at: THREE.Vector3;
+  readonly up: THREE.Vector3;
+  readonly hidden: boolean;
+}
+const UP = new THREE.Vector3(0, 1, 0);
 const AWAY = 16; // seconds a rock is gone for
 const _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4(),
@@ -108,7 +115,7 @@ export class Deep {
       heaps(gl, TOUCH_DEVICE ? 512 : 1024),
     );
     this.root.add(this.airs.root);
-    this.whale = new Whale(GIANT, this.airs);
+    this.whale = new Whale();
     this.root.add(this.whale.root);
     const world = (o: Look, size: number) => {
       const w = look(gl, o, size, TIME, this.airs.veil);
@@ -348,6 +355,48 @@ export class Deep {
     this.root.add(m);
   }
 
+  /** The way the whale swims: wide round both worlds, over the plane of the rivers at one and under it at the other, with its back to them. */
+  belt() {
+    const [a, b] = [2150, 1750],
+      at = (o: Orb, k: number, R: number, side: number) => o.at.clone().addScaledVector(E1, Math.cos(k) * R).addScaledVector(E2, Math.sin(k) * R).addScaledVector(POLE, side),
+      half = (o: Orb, from: number, R: number, side: number) => [0.08, 0.3, 0.5, 0.7, 0.92].map(k => at(o, from + k * Math.PI, R, side * Math.sin(k * Math.PI))),
+      way = new THREE.CatmullRomCurve3([...half(GIANT, Math.PI / 2, a, 700), ...half(CRACKED, -Math.PI / 2, b, -560)], true, 'centripetal').getSpacedPoints(240).slice(0, 240);
+    return {
+      way,
+      inward: way.map(p => {
+        const k = clamp(_d.subVectors(p, GIANT.at).dot(E1) / APART, 0, 1);
+        return GIANT.at.clone().addScaledVector(TO, APART * k).sub(p).normalize();
+      }),
+    };
+  }
+  /** Where the crystals hang that hold the whale and are not on it: one in plain sight, the rest behind and under things. */
+  lairs(): Lair[] {
+    const [s0, s1] = this.streams,
+      plain = s0.spot(0.46, 34, 8, V()),
+      off = (at: THREE.Vector3, o: Orb) => at.clone().sub(o.at).normalize(),
+      // behind the largest island on the way back
+      isle = this.lumps
+        .filter(l => !l.loose && l.r > 14 && ORBS.every(o => l.at.distanceTo(o.at) > o.R + 200))
+        .map(l => ({ l, f: s1.find(l.at) }))
+        .filter(q => q.f.u > 0.2 && q.f.u < 0.8)
+        .sort((p, q) => q.l.r - p.l.r)[0],
+      way = isle ? isle.l.at.clone().sub(s1.at[isle.f.i]).normalize() : V(0, 1, 0),
+      behind = isle ? isle.l.at.clone().addScaledVector(way, isle.l.r + 24) : s1.spot(0.5, -120, 0, V()),
+      a = this.ice.round(s1.at[Math.round(s1.at.length * 0.8)]) + 1.25,
+      ice = this.ice.spot(this.ice.richest(), a, 0),
+      low = beside(GIANT, 2.5, -150, -40),
+      dark = off(MOON.at.clone().multiplyScalar(2).sub(s0.at[s0.find(MOON.at).i]), MOON),
+      crag = beside(CRACKED, 0.5, 215, 26);
+    return [
+      { at: plain, up: V(0, 1, 0), hidden: false },
+      { at: behind, up: way, hidden: true },
+      { at: ice, up: off(ice, GIANT), hidden: true },
+      { at: low, up: off(low, GIANT), hidden: true },
+      { at: MOON.at.clone().addScaledVector(dark, MOON.R + 30), up: dark, hidden: true },
+      { at: crag, up: off(crag, CRACKED), hidden: false },
+    ];
+  }
+
   /** The whole way round: out by one river, about the far world, back by the other, and about the great one. */
   way() {
     const some = (s: Stream) => s.at.filter((_, i) => !(i % 16)),
@@ -361,7 +410,6 @@ export class Deep {
     this.airs.begin();
     this.ice.clear();
     this.feast.clear();
-    this.whale.put(round(GIANT, Math.PI, 0).sub(GIANT.at), E2);
     for (const l of this.adrift) this.put(l, l.loose!.home, 1);
     this.adrift.clear();
     for (const b of this.beads) b.out = 0;
@@ -447,6 +495,7 @@ export class Deep {
     this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
+    if (this.feast.gone && this.feast.torn < 0) this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);
     this.whale.update(dt);
     WAKER.uWaker.value.copy(ship);
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
@@ -487,7 +536,9 @@ export class Deep {
   }
   /** The rock a ship at this point is touching. */
   rock(p: THREE.Vector3) {
-    return this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0));
+    const { feast } = this,
+      lost = (feast.gone || feast.torn >= 0) && p.distanceTo(feast.home) < CRACKED.R + 520;
+    return feast.sunder.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));
   }
   /** A light the ship has just flown through. */
   take(p: THREE.Vector3) {

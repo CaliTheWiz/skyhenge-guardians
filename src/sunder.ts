@@ -49,7 +49,7 @@ const LIT = /* glsl */ `
 export class Sunder {
   readonly root = new THREE.Group();
   /** What stays behind: where it comes to rest and how large it is. */
-  readonly rests: { readonly at: THREE.Vector3; readonly r: number }[] = [];
+  private readonly rests: { readonly own: THREE.Vector4; readonly goes: THREE.Vector3; readonly at: THREE.Vector3; readonly r: number }[] = [];
   private readonly u;
   private readonly heart: THREE.Mesh;
 
@@ -125,7 +125,7 @@ export class Sunder {
         return V(0.5 * r() + 1.1 * (0.5 + 0.5 * o.y), 1.9 + 1 * r(), stays ? 0.7 + 1.9 * r() : 0);
       });
     own.forEach((o, i) => {
-      if (goes[i].z) this.rests.push({ at: V(o.x, o.y, o.z), r: R * 0.17 });
+      if (goes[i].z) this.rests.push({ own: o, goes: goes[i], at: V(), r: R * 0.15 });
     });
     const pos: number[] = [],
       how: number[] = [],
@@ -255,6 +255,29 @@ export class Sunder {
       }),
     );
   }
+  /** The piece of it that somebody at `p` has flown into: the same sums as in GO, for the ones that stay. */
+  solid(p: THREE.Vector3) {
+    const t = this.u.uT.value,
+      { R } = this;
+    if (!this.root.visible || t < 2 || p.distanceTo(this.root.position) > R * 5) return undefined;
+    const rise = this.u.uRise.value;
+    return this.rests.find(q => {
+      const { own, goes, at } = q,
+        s = Math.max(t - goes.x, 0),
+        dir = _a.set(own.x, own.y, own.z),
+        up = dir.dot(rise),
+        out = _b.copy(dir).addScaledVector(rise, -up).normalize(),
+        far = goes.z * R,
+        r = Math.max(far, R * (2.15 + own.w * 0.9)),
+        end = out.multiplyScalar(r + (far - r) * smooth(9, 40, t)).addScaledVector(rise, up * R * (1.1 + own.w) + (own.w - 0.5) * R * 0.8);
+      at.copy(dir)
+        .multiplyScalar(R * (1 - DEEP / 2))
+        .lerp(end, 1 - Math.exp(-s * 0.75))
+        .applyAxisAngle(rise, 0.004 * t * (1.3 - own.w))
+        .add(this.root.position);
+      return at.distanceToSquared(p) < (q.r + 1.6) ** 2;
+    });
+  }
   /** Shows it `t` seconds after it began, with the throat it goes down at `to`, which swallows along `rise`. `big` is how large it stood to begin with. */
   show(t: number, to: THREE.Vector3, rise: THREE.Vector3, big = 1) {
     const { u, heart, root } = this;
@@ -270,3 +293,5 @@ export class Sunder {
     (heart.material as THREE.ShaderMaterial).uniforms.uE.value = smooth(0.35, 0.95, e);
   }
 }
+const _a = V(),
+  _b = V();

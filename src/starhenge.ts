@@ -3,12 +3,12 @@
    deep.ts, how a ship flies round something in orbit.ts, and the pikes in pikes.ts. */
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
-import { Deep, GIANT, ORBS, POLE } from './deep';
+import { Deep, GIANT, ORBS } from './deep';
 import { Belly, HEART } from './belly';
 import { Collapse } from './collapse';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
-import { CHIN } from './leviathan';
+import { CHIN, S as MOUTH } from './leviathan';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
 import { PAY } from './upgrades';
@@ -26,7 +26,8 @@ const V = () => new THREE.Vector3(),
   _b = V(),
   _c = V(),
   _d = V(),
-  _near = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() };
+  _near = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() },
+  _lens = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() };
 
 export class Starhenge implements Land {
   readonly id = 'starhenge';
@@ -72,16 +73,17 @@ export class Starhenge implements Land {
       if (hard < 6) return;
       game.rig.shake(clamp(hard / 60, 0.1, 0.5));
       game.audio.thud(0.5);
-      if (hard > 34) game.skiff.damage(8, n.x, n.z);
+      if (hard > 34 && orbit.near !== this.deep.whale.hull) game.skiff.damage(8, n.x, n.z);
     };
     this.pikes.onAim = p => game.audio.lockOn(p.x, p.z);
     this.pikes.onDart = p => game.audio.dart(p.x, p.z);
     this.pikes.onBite = (_p, way) => this.bitten(way);
-    const { sun, airs, whale } = this.deep,
-      hunt = (this.hunt = new Hunt(whale, GIANT, POLE, game.audio));
+    const belt = this.deep.belt(),
+      { sun, airs, whale, feast } = this.deep,
+      hunt = (this.hunt = new Hunt(whale, belt.way, belt.inward, this.deep.lairs(), game.audio));
     this.deep.root.add(hunt.root);
     const belly = (this.belly = new Belly(game.audio)),
-      hole = (this.hole = new Collapse(GIANT.at.clone().add(_a.set(-2900, 1500, -600))));
+      hole = (this.hole = new Collapse(feast.home.clone()));
     this.deep.root.add(hole.root);
     scene.add(belly.root);
     this.veil = new THREE.Mesh(
@@ -126,21 +128,30 @@ export class Starhenge implements Land {
     };
     whale.onCall = p => {
       const [d, pan] = heard(p);
-      game.audio.leviathan(clamp(1.4 - d / 1400, 0.3, 1), pan);
-    };
-    whale.onBurst = (p, hard) => {
-      const [d, pan] = heard(p),
-        k = clamp(1.3 - d / 1300, 0, 1) * hard;
-      game.audio.breach(k, pan);
-      if (k > 0.1) game.rig.shake(0.15 + 0.7 * k);
+      game.audio.leviathan(clamp(1.3 - d / 4000, 0.25, 1), pan);
     };
     hunt.onStart = () => game.boss('The Void Whale');
     hunt.onHurt = (way, much) => this.bashed(way, much);
-    hunt.onSlam = p => {
+    feast.onCall = () => {
+      const [d, pan] = heard(whale.head);
+      game.audio.leviathan(clamp(1.6 - d / 6000, 0.5, 1), pan);
+      game.rig.shake(0.3);
+    };
+    // a world breaks: it is seen first, and heard and felt after that
+    feast.onCrack = p => {
       const [d, pan] = heard(p);
-      game.audio.breach(clamp(1.4 - d / 1000, 0.2, 1), pan);
-      game.rig.shake(clamp(1.1 - d / 900, 0.15, 0.9));
-      airs.volume.wakes.hole(p, 130, 280);
+      game.audio.riven(p.x, p.z, 1.6);
+      game.audio.breach(clamp(1.5 - d / 4000, 0.4, 1), pan);
+      game.fx.flash(p.x, p.y, p.z, 1500, 1.4, 1.5, 1.4, 3);
+      game.fx.shock(p.x, p.y, p.z, 2600, 3.2, 1, 0.9, 2.6, false);
+      game.rig.shake(clamp(1.6 - d / 2500, 0.35, 1));
+      game.rig.punch(8);
+    };
+    feast.onBite = p => {
+      const [d, pan] = heard(p);
+      game.audio.breach(clamp(1.7 - d / 4000, 0.5, 1), pan);
+      game.audio.rumble(1, pan, 0.4);
+      game.rig.shake(clamp(1.4 - d / 3000, 0.3, 0.9));
     };
     hunt.onBreak = (p, left) => {
       this.shatter(p, left);
@@ -205,7 +216,6 @@ export class Starhenge implements Land {
     this.veilTo = this.veil.material.uniforms.uC.value.w = 0;
     this.veil.visible = false;
     deep.root.visible = true;
-    deep.whale.orb = GIANT;
     game.boss(null);
     game.mist.big = 2.3;
     game.mist.near = 0.22;
@@ -276,7 +286,7 @@ export class Starhenge implements Land {
       if (this.stage !== 'belly') this.giant(dt);
       if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
-    this.pikes.update(them, s, playing && this.stage === 'hunt' && !this.hunt.begun);
+    this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && (this.stage === 'hunt' || this.stage === 'free'));
     this.tale(dt, playing);
   }
   private go(stage: Starhenge['stage']) {
@@ -295,7 +305,7 @@ export class Starhenge implements Land {
   private tale(dt: number, playing: boolean) {
     const { game, deep, belly, hole, hunt } = this,
       { skiff: s } = game,
-      { whale, orbit } = deep,
+      { whale } = deep,
       c = this.veil.material.uniforms.uC.value as THREE.Vector4;
     c.w = clamp(c.w + Math.sign(this.veilTo - c.w) * Math.min(Math.abs(this.veilTo - c.w), this.veilRate * dt), 0, 1);
     this.veil.visible = c.w > 0;
@@ -313,24 +323,8 @@ export class Starhenge implements Land {
     hole.update(dt, s, playing);
     if (!playing) return;
     this.at += dt;
-    whale.prey.copy(s.pos);
-    if (this.stage === 'gulp') {
-      // the last of them has gone. It dives, and comes back up with its mouth open
-      if (whale.doing !== 'gulp') {
-        if (this.at > 2.6 && whale.doing === 'swim' && orbit.near === GIANT) whale.gulp(s.pos, s.vel);
-        return;
-      }
-      const to = whale.throat(_a, _q),
-        off = _b.subVectors(to, s.pos),
-        d = off.length();
-      if (s.dead) return;
-      // it breathes in
-      const k = smooth(900, 150, d) * smooth(1, 3, whale.t);
-      s.pos.addScaledVector(off, (Math.min(1, dt * 60) * (90 * k + Math.max(0, whale.t - 5) * 30) * dt) / Math.max(d, 1));
-      game.rig.shake(0.25 * k);
-      this.breathe(dt, to, k);
-      if (d < 210) this.cover(0, 0, 0, 0.32, () => this.inside());
-    } else if (this.stage === 'belly') {
+    if (this.stage === 'gulp') this.swallowed(dt);
+    else if (this.stage === 'belly') {
       if (belly.free > 3) this.cover(1.6, 1.05, 0.5, 0.7, () => this.out());
     } else if (this.stage === 'race') {
       const near = hole.near(s.pos);
@@ -352,12 +346,40 @@ export class Starhenge implements Land {
       if (Math.abs(ahead) < 200 && side < 120 && whale.body.gape > 0.35) {
         this.cover(0, 0, 0, 0.32, () => {
           this.go('hunt');
-          hunt.begin();
-          whale.put(_a.subVectors(GIANT.at, s.pos).negate(), s.vel);
-          this.place(_b.copy(s.pos).sub(GIANT.at).setLength(GIANT.R + 70).add(GIANT.at), s.vel, 1.6, GIANT.at);
+          hunt.begin(0.2);
+          const b = deep.beads[2].at;
+          this.place(_b.copy(b).addScaledVector(_a.subVectors(b, GIANT.at).normalize(), 30), _c.subVectors(deep.beads[3].at, b), 1.6, GIANT.at);
         });
       }
     }
+  }
+  /** The last of them has gone. It swims off, comes back with its mouth open under the cracked world, and then for the ship. */
+  private swallowed(dt: number) {
+    const { game, deep } = this,
+      { skiff: s } = game,
+      { feast, whale, orbit } = deep;
+    if (!feast.on) return void (this.at > 2.4 && feast.call(s.pos));
+    if (s.dead) return;
+    const out = (from: THREE.Vector3, pace: number) => s.pos.addScaledVector(_a.subVectors(s.pos, from).normalize(), pace * dt);
+    if (feast.torn >= 0 && feast.torn < 4) {
+      // whoever is on that world as it breaks is thrown off with the pieces, aside from what is coming up under it
+      _b.subVectors(s.pos, feast.home);
+      const side = _b.addScaledVector(whale.way, -_b.dot(whale.way)).length() || 1,
+        k = smooth(1500, 900, side) * Math.exp(-feast.torn * 0.7);
+      s.pos.addScaledVector(_b, (430 * k * dt) / side);
+      for (const t of s.trails) t.carry(_c.copy(_b).multiplyScalar((430 * k * dt) / side));
+    }
+    if (!feast.eaten) return;
+    // nothing holds the ship now, and it drifts off the great world, so that there is room for what is coming
+    orbit.shut ??= { orbs: [], pace: 1.5 };
+    const high = s.pos.distanceTo(GIANT.at) - GIANT.R;
+    if (high < 1500) out(GIANT.at, 150 * smooth(1500, 1200, high));
+    const d = feast.near - 20 * MOUTH,
+      k = smooth(2600, 300, d) * (feast.coming ? 1 : 0);
+    whale.throat(_a);
+    game.rig.shake(0.3 * k);
+    if (k > 0) this.breathe(dt, _a, k);
+    if (feast.coming && feast.near < 21 * MOUTH) this.cover(0, 0, 0, 0.35, () => this.inside());
   }
   /** Everything loose goes with its breath. */
   private breathe(dt: number, to: THREE.Vector3, k: number) {
@@ -413,39 +435,34 @@ export class Starhenge implements Land {
     deep.orbit.shut = hole.shut;
     const { at, way } = hole.enter();
     this.place(at, way, hole.shut.pace, hole.orb.at);
-    whale.orb = hole.orb;
+    deep.feast.clear(true);
     const up = _a.subVectors(at, hole.orb.at).normalize();
-    whale.put(up.clone().multiplyScalar(Math.cos(0.7)).addScaledVector(way, Math.sin(0.7)).addScaledVector(_b.crossVectors(way, up), 0.5), way, at.distanceTo(hole.orb.at) - hole.orb.R + 90);
-    whale.beside();
+    whale.float(_b.copy(at).addScaledVector(up, 900).addScaledVector(way, 1500), way, up);
     this.burst(at, 90, 120, [3, 1.9, 0.7], 0.8, 2);
     game.audio.breach(1, 0);
     game.audio.leviathan(1, 0);
     game.rig.punch(12);
     game.skiff.hull = game.skiff.st.hull;
   }
-  /** It keeps its head a good way ahead of the ship, over it and off to the side. */
+  /** It swims ahead of the ship, further out from what they both run from, so that all of it can be seen from there. */
   private escort(p: THREE.Vector3, v: THREE.Vector3) {
     const { whale } = this.deep,
-      u = _a.subVectors(p, whale.orb.at).normalize(),
+      u = _a.subVectors(p, this.hole.orb.at).normalize(),
       go = _b.copy(v).addScaledVector(u, -v.dot(u)).normalize(),
-      side = _c.crossVectors(go, u),
-      a = 1.2,
-      to = _d.copy(u).multiplyScalar(Math.cos(a)).addScaledVector(go, Math.sin(a)).addScaledVector(side, 0.62).normalize(),
-      lead = Math.atan2(whale.up.dot(go), whale.up.dot(u)),
-      r = whale.orb.R + whale.high;
-    whale.pace = clamp((v.length() * r) / Math.max(1, p.distanceTo(whale.orb.at)) + clamp((a - lead) * 330, -150, 220), 60, 620);
-    // where the way through that place goes on from there
-    const on = to.addScaledVector(go, 0.9).addScaledVector(u, -1.4);
-    on.addScaledVector(whale.up, -on.dot(whale.up)).normalize();
-    whale.bear(on, 0.6, 1 / 60);
+      ahead = _c.subVectors(whale.at, p).dot(go);
+    whale.nimble = 0.5;
+    whale.wring = 0.5;
+    whale.pace = clamp(v.length() + (3200 - ahead) * 0.15, 120, 700);
+    whale.to.copy(p).addScaledVector(go, 4600).addScaledVector(u, 1500).addScaledVector(_c.crossVectors(go, u), 700);
+    whale.back.copy(u).negate();
+    whale.wants.gape = 0.05;
+    whale.wants.flap = 0.35 * Math.sin(this.at * 0.6);
   }
   /** Nothing is left to run from. The ship finds its own way back, and the whale is there before it. */
   private home() {
     const { deep } = this;
     this.go('free');
     deep.orbit.shut = null;
-    deep.whale.orb = GIANT;
-    deep.whale.put(_a.subVectors(this.game.skiff.pos, GIANT.at), _b.set(0.3, 0.2, 1));
     this.freed = true;
   }
   /** It has been freed once since the world was built. */
@@ -505,9 +522,22 @@ export class Starhenge implements Land {
     const { game, deep } = this,
       { skiff: s } = game,
       { whale, orbit } = deep;
-    const n = whale.near(s.pos, _near);
-    this.hunt.update(dt, s, n, deep.feast.t < 0 && orbit.near === GIANT && (this.stage === 'hunt' || this.stage === 'free'));
-    if (s.dead || s.phased || whale.doing === 'gulp' || (this.stage === 'free' && n.z > CHIN * 0.3 && whale.body.gape > 0.2)) return;
+    const n = whale.near(s.pos, _near),
+      { hull } = whale,
+      own = !deep.feast.on && (this.stage === 'hunt' || this.stage === 'free'),
+      was = orbit.near === hull ? orbit.held : 0;
+    this.hunt.update(dt, s, n, own);
+    // it can be flown round like a world, and takes along whatever is near its hide
+    whale.carry(n, _a);
+    hull.R = s.pos.distanceTo(hull.at) + n.deep;
+    orbit.extra = own && n.deep > -hull.reach * 1.3 ? hull : null;
+    orbit.goal = own && !was && !s.dead ? this.hunt.ahead(s.pos, s.vel) : null;
+    if (was > 0 && _a.length() < 40) {
+      _a.multiplyScalar(was);
+      s.pos.add(_a);
+      for (const t of s.trails) t.carry(_a);
+    }
+    if (s.dead || s.phased || deep.feast.on || (this.stage === 'free' && n.z > CHIN * 0.3 && whale.body.gape > 0.2)) return;
     if (n.deep < -2.5) return;
     // along its skin a ship slides: none of its speed is lost, and nothing breaks
     const speed = s.vel.length(),
@@ -516,7 +546,7 @@ export class Starhenge implements Land {
     if (into <= 0) return;
     s.vel.addScaledVector(n.off, into + 0.9);
     // and whoever meets it head on goes up its side and over its back
-    if (into > speed * 0.35) s.vel.addScaledVector(_c.subVectors(s.pos, whale.orb.at).normalize(), into * 0.6);
+    if (into > speed * 0.35) s.vel.addScaledVector(n.off, into * 0.4);
     s.vel.setLength(speed * 0.995);
     if (into > 6) s.onScrape(n.off.x, n.off.z, clamp(speed / 160, 0.2, 0.8), clamp(into / 60, 0.1, 0.7));
   }
@@ -666,6 +696,11 @@ export class Starhenge implements Land {
   }
   lens(at: THREE.Vector3) {
     if (this.stage === 'belly') return this.belly.lens(at);
+    if (this.hunt.ridden) {
+      // over its hide, however low the ship goes
+      const n = this.deep.whale.near(at, _lens);
+      if (n.deep > -9) at.addScaledVector(n.off, n.deep + 9);
+    }
     for (const o of ORBS) {
       const d = at.distanceTo(o.at);
       const least = o.R - (o.give ?? 0) + 2;

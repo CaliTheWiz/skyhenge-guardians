@@ -51,8 +51,28 @@ export const girth = (z: number) => {
   return q < HZ ? { side: at(HALF, q) * S, over: at(OVER, q) * S, under: at(UNDER, q) * S } : { side: at(HEAD, q) * S, over: (at(BROW, q) + 0.8) * S, under: lerp(8, 2, smooth(HZ, 46, q)) * S };
 };
 
+/** The ridge down the back of its tail, over everything else. */
+const keel = (z: number) => 0.5 * smooth(-50, -30, z) * (1 - smooth(-24, 0, z));
+/** How far out it goes at a place along it, against a point that far to the side and over its spine: 1 on its skin. */
+export const within = (z: number, x: number, y: number) => {
+  const g = girth(z),
+    c = Math.abs(x) / g.side,
+    h = y > 0 ? g.over + keel(z / S) * S * Math.exp(-((c / 0.12) ** 2)) : g.under;
+  return (c ** (2 / 0.92) + (Math.abs(y) / h) ** (2 / 0.92)) ** 0.46;
+};
+
+/** The fin on its back: half how long and half how thick it is, a share `u` of the way up it. */
+const DORSAL = { z: -25, lean: 4.5, y: at(OVER, -25) - 0.6, tall: 4.2, long: (u: number) => 2.3 * (1 - u) ** 0.7, thick: (u: number) => 0.6 * (1 - u) ** 0.7 } as const;
+/** How deep a point is inside that fin, in metres through its side, or less than nothing. */
+export const finned = (z: number, x: number, y: number) => {
+  const u = (y / S - DORSAL.y) / DORSAL.tall;
+  if (u <= 0 || u >= 1) return -Infinity;
+  const k = (z / S - DORSAL.z + DORSAL.lean * u) / DORSAL.long(u);
+  return Math.abs(k) < 1 ? DORSAL.thick(u) * Math.sqrt(1 - k * k) * S - Math.abs(x) : -Infinity;
+};
+
 /** The crystals that hold the crust on: how far along, and where round it, 0 on its right, a quarter turn on its back. */
-export const HOLDS: readonly (readonly [z: number, a: number])[] = [[30, 0.5], [16, 0.2], [16, 0.8], [3, 0.5], [-8, 0.12], [-8, 0.88], [-20, 0.5], [-32, 0.3], [-32, 0.7]].map(([z, a]) => [z * S, a * Math.PI] as const);
+export const HOLDS: readonly (readonly [z: number, a: number])[] = [[21, 0.5], [16, 0.2], [16, 0.8], [3, 0.5], [-8, 0.12], [-8, 0.88], [-20, 0.5], [-32, 0.3], [-32, 0.7]].map(([z, a]) => [z * S, a * Math.PI] as const);
 /** A place on its skin at rest, and the way straight off it. */
 export const on = (z: number, a: number, off = 0) => {
   const f = (y: number, b: number) => {
@@ -113,12 +133,12 @@ function shape(gape: number) {
     const z = lerp(-52, HZ, u),
       w = at(HALF, z),
       h = at(OVER, z),
-      keel = 0.5 * smooth(-50, -30, z) * (1 - smooth(-24, 0, z));
+      ridge = keel(z);
     return v => {
       const a = lerp(-0.075, 1.075, v) * Math.PI,
         c = Math.cos(a),
         n = Math.max(0, Math.sin(a));
-      return [w * pow(c, 0.92), h * n ** 0.92 + keel * Math.exp(-((c / 0.12) ** 2)) + Math.min(0, Math.sin(a)) * 5, z];
+      return [w * pow(c, 0.92), h * n ** 0.92 + ridge * Math.exp(-((c / 0.12) ** 2)) + Math.min(0, Math.sin(a)) * 5, z];
     };
   }, Kind.Skin, true);
   // its belly behind the navel
@@ -283,9 +303,8 @@ function shape(gape: number) {
     fin([[0, 0, -50, 7, 0], [4.5, 0.5, -52, 7.6, 0], [10, 1.2, -55.5, 5.6, 0], [15.5, 1.4, -60, 1.4, 0]], 0.8, 0.05, k, 30);
   }
   s.add(12, 14, u => {
-    const c = 4.6 * (1 - u) ** 0.7,
-      z = -25 - u * 4.5;
-    return v => [Math.sin(v * TAU) * c * 0.13, at(OVER, -25) - 0.6 + u * 4.2, z + Math.cos(v * TAU) * c * 0.5];
+    const z = DORSAL.z - u * DORSAL.lean;
+    return v => [Math.sin(v * TAU) * DORSAL.thick(u), DORSAL.y + u * DORSAL.tall, z + Math.cos(v * TAU) * DORSAL.long(u)];
   });
   // plates of gold down both sides of the upper jaw, one behind another like the pages of a book, each worn to a fringe along its inner edge. They are folded away while its mouth is shut
   const PLATES = 96,
@@ -536,7 +555,11 @@ export class Leviathan {
               float l = max(dot(k, uSun), 0.) * smoothstep(-.1, .3, dot(n, uSun)), r = pow(1. - max(dot(k, V), 0.), 4.);
               vec3 g = mix(vec3(.022, .016, .04), vec3(.05, .036, .085), p.w) * (${LIGHT} * l + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, k), uSun), 0.), 40.) * .5 + vec3(.34, .2, .95) * r * (.12 + .5 * p.w * p.w);
               // close to, it is glass that has flaked: rippled, with a sharp light along every flake
-              if (close > 0.) { mat2 on = mat2(.8, .6, -.6, .8); vec4 e = texture2D(uFolds, on * u * .21), f = texture2D(uFolds, on * u * .9); float rip = sin(p2.z * 34. + e.g * 5. + p2.w * 9.) * .5 + .5; g *= mix(1., .45 + .9 * rip * (.5 + f.b), close); g += (vec3(.16, .1, .34) + ${LIGHT} * l * .12) * smoothstep(.75, 1., rip) * f.g * close * .16 + vec3(.2, .13, .42) * smoothstep(.05, .0, p2.z) * close * .35; }
+              if (close > 0.) {
+                mat2 on = mat2(.8, .6, -.6, .8); vec4 e = texture2D(uFolds, on * u * .13), f = texture2D(uFolds, u.yx * .57 + e.rg * .1); float rip = (sin(p2.z * 40. + e.g * 6.) * .5 + .5) * smoothstep(.3, .05, p2.z);
+                vec3 k2 = normalize(k + (T * (e.g + f.g - 1.) + B * (e.b + f.b - 1.)) * .9); float l2 = max(dot(k2, uSun), 0.);
+                g *= mix(1., .35 + .8 * e.b + .5 * f.g, close); g += (${LIGHT} * (pow(max(dot(reflect(-V, k2), uSun), 0.), 24.) * .35 + l2 * l2 * .02) + vec3(.2, .13, .5) * pow(1. - max(dot(k2, V), 0.), 3.) * .7 + vec3(.1, .07, .22) * rip * .35 + vec3(.2, .13, .42) * smoothstep(.04, .0, p2.z) * .3) * close;
+              }
               float away = smoothstep(1800., 5000., far), beat = .55 + .45 * sin(uTime * 1.7 - vO.z * .03 + p.w * 2.), wide = fwidth(p.z) * 1.3, crack = smoothstep(.016 + wide, .004, p.z) + pow(smoothstep(.12, .0, p.z), 2.) * .22 + smoothstep(.03, .008, p2.z) * .1 * near;
               g = mix(g, vec3(.006, .003, .012), smoothstep(.2, .06, p.z)); g += mix(vec3(.7, .14, 1.5), vec3(2.6, .3, 1.1), beat * p.w) * crack * (.3 + .7 * beat) * smoothstep(.42 + .1 * away, .7, a.b + .12 * beat) * (1. - .55 * away);
               g += vec3(2.2, 1.25, .42) * pow(vHow.x, 1.7) * (.35 + flow * 1.6) * (1.15 + uSong * 2.);

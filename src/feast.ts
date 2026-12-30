@@ -43,7 +43,6 @@ export class Feast {
   t = -1;
   eaten = false;
   private held = -1;
-  private readonly home: THREE.Vector3;
   private readonly bits: Bit[] = [];
   private readonly lumps: Lump[] = [];
   private readonly touched = new Set<THREE.InstancedMesh>();
@@ -119,8 +118,13 @@ export class Feast {
     l.renderOrder = 5;
     return l;
   }
-  /** Everything back where it was. */
-  clear() {
+  /** The world has gone for good, and only what was left of it is there. */
+  gone = false;
+  /** Everything back where it was, or, with `gone`, as it is once the world has been eaten. */
+  clear(gone = false) {
+    this.gone = gone;
+    this.lining = -1;
+    this.turned = false;
     this.t = this.held = -1;
     this.pulled = 0;
     this.near = 1e9;
@@ -130,27 +134,110 @@ export class Feast {
     this.whale.body.meal.y = 0;
     (this.orb.at as THREE.Vector3).copy(this.home);
     this.torn = -1;
+    if (gone) {
+      this.leave();
+      return;
+    }
     this.sunder.root.visible = false;
     this.world.root.visible = this.world.ball.visible = true;
     this.world.thin(1);
     for (const b of this.bits) b.im.setMatrixAt(b.i, b.m);
     for (const im of this.touched) im.instanceMatrix.needsUpdate = true;
   }
-  /** It sets out, so as to be seen from the side by a ship at `p`. */
-  begin(p: THREE.Vector3, up: THREE.Vector3) {
-    this.clear();
-    this.t = 0;
-    const v = this.toShip.subVectors(p, this.home).normalize(),
-      a = this.rise.copy(up).addScaledVector(v, -up.dot(v)).normalize(),
-      back = V().crossVectors(a, v).multiplyScalar(0.94 * this.side).addScaledVector(v, -0.34).normalize();
-    a.addScaledVector(v, -0.06).normalize();
-    back.addScaledVector(a, -back.dot(a)).normalize();
+  /** Nothing is there to be pulled by any more, only a field of broken ground. */
+  private leave() {
+    this.gone = true;
+    this.world.root.visible = false;
+    if (this.orb.at.distanceTo(this.home) < 1) (this.orb.at as THREE.Vector3).y -= 1e6;
+    this.sunder.show(600, this.home, _a.set(0, 1, 0), 1);
+    this.scatter(14, this.home);
+  }
+  /** How long the world has been coming apart, or -1. */
+  torn = -1;
+  readonly home: THREE.Vector3;
+  /** It has been told to come, and swims off into the dark to do so: seconds since then, or -1. */
+  private lining = -1;
+  private readonly lean = V();
+  get on() {
+    return this.lining >= 0 || this.t >= 0;
+  }
+  /** It leaves off what it was at. There is a world to eat, or, once that has gone, only whoever is at `p`. */
+  call(p: THREE.Vector3) {
     const { whale } = this;
-    whale.speed = whale.pace = PACE;
-    whale.nimble = 0.02;
+    this.clear(this.gone);
+    if (this.gone) {
+      this.t = 0;
+      this.eaten = true;
+      this.pulled = 14;
+      this.held = 9;
+      this.loop = [];
+      this.rise.copy(whale.up);
+      this.onCall();
+      return;
+    }
+    this.lining = 0;
+    // it comes from the side it is on, straight across the ship's view
+    const v = this.toShip.subVectors(p, this.home).normalize(),
+      a = this.rise.subVectors(this.home, whale.at);
+    a.addScaledVector(v, -a.dot(v));
+    if (a.length() < 400) a.crossVectors(v, whale.way);
+    a.normalize();
+    this.lean.crossVectors(a, v).multiplyScalar(0.94 * this.side).addScaledVector(v, -0.34).normalize();
+    this.onCall();
+  }
+  /** Out, round, and in under the world with its mouth still shut. */
+  private line(dt: number, p: THREE.Vector3) {
+    const { whale, rise, home, lean } = this;
+    this.lining += dt;
+    const far = _a.subVectors(home, whale.at).dot(rise), // how far under it is
+      off = _b.subVectors(whale.at, home).addScaledVector(rise, far).addScaledVector(lean, -LOW).length(),
+      out = this.lining < 14 && !this.turned;
+    whale.jaw = 1.2;
+    whale.wants.gape = 0.05;
+    whale.wants.flap = 0.25 * Math.sin(this.lining * 0.8);
+    whale.wants.back = 0.4;
+    whale.wring = 0.6;
+    if (out) {
+      whale.pace = 950;
+      whale.nimble = damp(whale.nimble, 0.6, 1.5, dt);
+      whale.to.copy(home).addScaledVector(rise, -9000).addScaledVector(lean, 2200);
+      whale.back.copy(whale.up);
+      if (far > 5200) this.turned = true;
+      return;
+    }
+    whale.nimble = damp(whale.nimble, 0.8, 1, dt);
+    whale.pace = whale.way.dot(rise) < 0.6 ? 800 : 950;
+    whale.to.copy(home).addScaledVector(lean, LOW).addScaledVector(rise, -Math.max(0, far * 0.62 - 400));
+    whale.back.copy(lean);
+    if (far < 4300 && far > 2600 && off < 420 && whale.way.dot(rise) > 0.985) this.begin(p, null);
+    // it has missed, and nobody saw: far away it is put right
+    else if ((far < 2600 && whale.way.dot(rise) > 0) || this.lining > 40) this.begin(p, rise);
+  }
+  private turned = false;
+  /** It sets out, so as to be seen from the side by a ship at `p`: from where it is, or put there if it is given which way is up for it. */
+  begin(p: THREE.Vector3, up: THREE.Vector3 | null) {
+    if (up) this.clear();
+    this.lining = -1;
+    this.t = 0;
+    const { whale } = this,
+      v = this.toShip.subVectors(p, this.home).normalize(),
+      a = this.rise;
+    if (up) a.copy(up);
+    a.addScaledVector(v, -a.dot(v)).normalize();
+    const back = V().crossVectors(a, v).multiplyScalar(0.94 * this.side).addScaledVector(v, -0.34).normalize();
+    if (up) {
+      a.addScaledVector(v, -0.06).normalize();
+      back.addScaledVector(a, -back.dot(a)).normalize();
+      whale.speed = PACE;
+      whale.float(V().copy(this.home).addScaledVector(back, LOW).addScaledVector(a, -FROM), a, back);
+    } else {
+      a.copy(whale.way);
+      back.copy(this.lean).addScaledVector(a, -this.lean.dot(a)).normalize();
+    }
+    whale.pace = PACE;
+    whale.nimble = 0.05;
     whale.wring = 0.35;
-    whale.float(V().copy(this.home).addScaledVector(back, LOW).addScaledVector(a, -FROM), a, back);
-    whale.to.copy(whale.at).addScaledVector(a, 30000);
+    whale.to.copy(this.home).addScaledVector(back, LOW).addScaledVector(a, 30000);
     whale.back.copy(back);
     // over backwards and round in front of its own tail
     const way = (s: number, r: number, t: number) => V().copy(this.home).addScaledVector(back, s).addScaledVector(a, r).addScaledVector(v, t);
@@ -158,14 +245,15 @@ export class Feast {
     whale.wants.gape = 0.05;
     whale.wants.flap = -0.25;
     whale.wants.back = 0.7;
-    this.onCall();
+    if (up) this.onCall();
   }
   update(dt: number, ship: THREE.Vector3) {
+    if (this.lining >= 0) this.line(dt, ship);
     if (this.t < 0) return;
     this.t += dt;
     const { whale, orb, world } = this,
       { body, wants } = whale,
-      at = orb.at as THREE.Vector3,
+      at = this.home,
       z = CHIN + _a.subVectors(at, whale.at).dot(whale.way);
     if (this.held < 0) {
       wants.gape = z > CHIN + 2300 ? 0.05 : z > SHUT ? 1 : 0;
@@ -188,9 +276,8 @@ export class Feast {
       body.meal.set(lerp(GRIP, DOWN, k), lerp(0.75, 0.55, k) * smooth(6, 3, this.held), 11 * S);
       if (!this.eaten) {
         if (this.held > 1.8) {
-          this.eaten = true;
+          this.eaten = this.gone = true;
           world.root.visible = false;
-          at.y -= 1e6; // nothing is there to be pulled by any more
         }
       }
       if (this.held > 1.2) this.turn(dt, ship);
@@ -200,6 +287,7 @@ export class Feast {
     if (this.torn < 0 && z < CHIN + TEAR) {
       this.torn = 0;
       this.big = world.ball.scale.x;
+      (orb.at as THREE.Vector3).y -= 1e6; // nothing is there to be pulled by any more
       this.onCrack(at);
     }
     if (this.torn >= 0) {
@@ -215,26 +303,28 @@ export class Feast {
     this.dust.material.uniforms.uTo.value.copy(_c);
     if (z > CHIN + 1500 && this.held < 0) return;
     this.pulled += dt;
-    if (this.pulled > 14) return;
+    if (this.pulled < 14) this.scatter(this.pulled, _c);
+  }
+  /** What hung about the world, so many seconds after the pull began, with what is not left there going to `to`. */
+  private scatter(t: number, to: THREE.Vector3) {
     for (const l of this.lumps) {
-      const k = clamp((this.pulled - l.wait) / l.takes, 0, 1),
+      const k = clamp((t - l.wait) / l.takes, 0, 1),
         e = k * k * (0.35 + 0.65 * k),
         // knocked aside and left to turn there, or gone
-        o = 1 - Math.exp(-Math.max(0, this.pulled - l.wait) * 0.42) * (1 - smooth(10, 14, this.pulled));
+        o = 1 - Math.exp(-Math.max(0, t - l.wait) * 0.42) * (1 - smooth(10, 14, t));
       if (l.off) _b.copy(l.at).lerp(_a.addVectors(this.home, l.off), o);
-      else _b.lerpVectors(l.at, _c, e);
+      else _b.lerpVectors(l.at, to, e);
       _q.setFromAxisAngle(l.spin, l.off ? 1.6 * o : 5 * k * k);
       l.to.compose(_b, _q, _d.setScalar(l.off ? 1 : k < 1 ? 1 - 0.5 * e : 1e-3)).multiply(_m.makeTranslation(-l.at.x, -l.at.y, -l.at.z));
     }
     for (const b of this.bits) b.im.setMatrixAt(b.i, _m.multiplyMatrices(b.lump.to, b.m));
     for (const im of this.touched) im.instanceMatrix.needsUpdate = true;
   }
-  private torn = -1;
   private big = 1;
   private pulled = 0;
   /** Then it comes round for whoever was watching. `near` is how far along it they are by then: under 30 of its measures they are in its mouth. */
   near = 1e9;
-  private coming = false;
+  coming = false;
   private loop: THREE.Vector3[] = [];
   /** To which side of whoever watches its back is. */
   side = 1;

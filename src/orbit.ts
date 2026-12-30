@@ -70,6 +70,9 @@ export class Orbit {
   /** Somewhere out in the dark that a ship may fly to after all, and how far off that still is while it does. Heading for it, nothing bends the way back. */
   lure: THREE.Vector3 | null = null;
   lured = Infinity;
+  /** The same, but only for as long as a ship is pointed at it, and something that swims there and pulls like a world. */
+  goal: THREE.Vector3 | null = null;
+  extra: Orb | null = null;
   /** Far out, and on the way back to a world or a river. */
   homing = false;
   /** Somewhere shut off from all the worlds: only these pull there, if any, there is no way back to bend to, and a ship goes as fast as `pace` at the most. */
@@ -86,7 +89,7 @@ export class Orbit {
     this.held = this.swung = this.rolling = 0;
     this.high = Infinity;
     this.wasHeld = false;
-    this.shut = null;
+    this.shut = this.goal = this.extra = null;
   }
   /** Which way is up from here on, all at once. */
   stand(up: THREE.Vector3) {
@@ -119,7 +122,7 @@ export class Orbit {
       v = s.vel;
     let near: Orb | null = null,
       held = 0;
-    const orbs = this.shut?.orbs ?? this.orbs;
+    const orbs = this.shut?.orbs ?? (this.extra ? [...this.orbs, this.extra] : this.orbs);
     for (const o of orbs) {
       const k = smooth(o.reach, o.reach * 0.42, this.over(o, p));
       if (k > held) {
@@ -148,16 +151,17 @@ export class Orbit {
     // out to the lure, or back from it: whichever the ship is pointed at
     this.lured = Infinity;
     let sure = 0; // and no doubt about it: the way back lets go bit by bit as a ship turns to the lure
-    if (this.lure && far > ORBIT.edge * 0.5) {
-      const off = this.lure.distanceTo(p),
+    const lure = this.goal ?? this.lure;
+    if (lure && (this.goal || far > ORBIT.edge * 0.5)) {
+      const off = lure.distanceTo(p),
         go = _f.copy(v).normalize(),
-        to = go.dot(_s.subVectors(this.lure, p).divideScalar(off || 1));
-      if (off < 750 || to > 0.9) this.lured = off;
+        to = go.dot(_s.subVectors(lure, p).divideScalar(off || 1));
+      if ((off < 750 && !this.goal) || to > 0.9) this.lured = off;
       sure = smooth(0.7, 0.92, to);
       if (this.lured < Infinity) far = 0;
-      else if (off < 1500 && go.dot(_t.subVectors(_w, p).normalize()) < 0.3) {
+      else if (!this.goal && off < 1500 && go.dot(_t.subVectors(_w, p).normalize()) < 0.3) {
         far = off;
-        _w.copy(this.lure);
+        _w.copy(lure);
       }
     }
     this.homing = far > ORBIT.edge * 1.5 && _f.copy(v).normalize().dot(_s.subVectors(_w, p).normalize()) > 0.8;
@@ -177,7 +181,7 @@ export class Orbit {
       rate = deep > 0.3 && this.swift < aim ? 0.9 : 1 / ORBIT.fade;
     if (this.lured < Infinity) {
       // it falls toward it, and is let down gently
-      aim = 1.1 + 2.3 * smooth(60, 1500, this.lured);
+      aim = this.goal ? 3.1 + 0.8 * smooth(500, 1500, this.lured) : 1.1 + 2.3 * smooth(60, 1500, this.lured); // what swims has to be caught up with
       rate = this.swift > aim ? 2 : 0.5;
     }
     if (this.homing) {
