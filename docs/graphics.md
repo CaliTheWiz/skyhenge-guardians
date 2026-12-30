@@ -68,3 +68,7 @@
   **A setting the player picked is never changed for them.**
 - Low halves the points drawn and thins grass, sparks and smoke. It never removes anything you fight, steer by or are warned by.
 - Speed on a real phone has to be judged on one: heat and battery saving slow it down, and no test here can show that.
+  So the preview (`tools/preview.mjs`) records it (`tools/recorder.js`): frame times by place, the worst seconds and hitches,
+  and what was on screen then. The live game has none of this. A published preview that declares `db` keeps the report itself,
+  in `speed/`; otherwise "Speed report" on the pause screen gives it to copy. Safari can't time the graphics chip, so a long
+  frame with little code time in it means the chip or the phone.
