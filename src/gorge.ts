@@ -77,6 +77,8 @@ const LINE: readonly Stretch[] = [
   [150, 0, -40, 40, 46, 5, 1], // into its den
 ];
 const STEP = 4,
+  AT_LINE = { s: 34, b: 9 },
+  AT_GATE = { s: 8722, b: 20 }, // clear of the ring, so that the lens is too
   OVER = 3.4, // this far over the open sand a ship is let down, and how far ahead, in seconds, it looks for dunes
   AHEAD = [0.2, 0.4, 0.65, 1],
   _tide = { slope: 0, bare: 0 },
@@ -518,6 +520,8 @@ export class Gorge {
   b = 0;
   /** Held on the line until the start, and how firmly: a ship that has just come in is let run out and brought to its place. */
   held = true;
+  /** Where it is held: on the line, or at the gate when the race is won. */
+  private berth: { readonly s: number; readonly b: number } = AT_LINE;
   grip = 1;
   /** The storm stands across the way, and nobody gets past it. */
   barred = false;
@@ -1380,9 +1384,9 @@ export class Gorge {
       const q = this.grip,
         near = q < 1 ? 1 - Math.exp(-dt * 16 * q * q) : 1,
         keep = q < 1 ? Math.exp(-dt * 9 * q) : 0;
-      at = lerp(at, START, near);
+      at = lerp(at, this.berth.s, near);
       a = lerp(a, 0, near);
-      b = lerp(b, 9 + Math.sin(TIME.value * 2) * 0.3, near);
+      b = lerp(b, this.berth.b + Math.sin(TIME.value * 2) * 0.3, near);
       go *= keep;
       va *= keep;
       vb *= keep;
@@ -2014,9 +2018,17 @@ export class Gorge {
     this.u = this.s = s;
   }
 
+  /** Brings the ship to a stop in front of the gate it has just come through, until `held` is off again. */
+  halt() {
+    this.berth = AT_GATE;
+    this.held = true;
+    this.grip = 0.3;
+  }
+
   /* ---------- coming and going ---------- */
   reset() {
     this.jump(START);
+    this.berth = AT_LINE;
     this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
     this.turnT = 0;
     this.calmT = -9;

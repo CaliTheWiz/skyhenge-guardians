@@ -71,6 +71,8 @@ export interface Won {
   readonly crack?: boolean;
   /** Which of the wells in the free desert have been opened. */
   readonly wells?: readonly number[];
+  /** Whether the racer who overslept was awake when the storm came, and lives in the free desert. Saves that freed it before that was counted have him. */
+  readonly racer?: boolean;
 }
 // a browser that blocks storage still counts what is won until the page closes
 const held = new Map<SaveSlot, Won>();
@@ -96,6 +98,7 @@ const read = (n: SaveSlot): Won | null => {
     all: d.all === true,
     crack: d.crack === true,
     wells: Array.isArray(d.wells) ? d.wells.filter((i): i is number => Number.isInteger(i)) : [],
+    racer: ((v: unknown) => (typeof v === 'boolean' ? v : undefined))((d as { racer?: unknown }).racer),
     first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
     had: Array.isArray(had) ? CHASSIS_IDS.filter(k => had.includes(k)) : early(beaten), // without a list it was last kept by a game with one world
     beaten,
@@ -199,6 +202,15 @@ export class Progress {
   openWell(i: number) {
     if (this.wells.includes(i)) return;
     this.won = { ...this.won, wells: [...this.wells, i] };
+    keep(this.slot, this.won);
+  }
+  /** Whether the racer who overslept is out there in the free desert. */
+  get racer() {
+    return this.done('sandhenge') && this.won.racer !== false;
+  }
+  /** The desert is about to be free, with him or without. */
+  spare(racer: boolean) {
+    this.won = { ...this.won, racer };
     keep(this.slot, this.won);
   }
   done(id: LevelId) {

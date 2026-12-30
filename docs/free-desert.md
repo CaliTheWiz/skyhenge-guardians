@@ -51,5 +51,8 @@ means any harm.
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.
   - After the win it comes up out of the sand as the green reaches it (`settle`, `up`).
+- **The racer who overslept lives here too, if he was up when the storm came** (`settle`, `live` in `src/raiders.ts`): figures of eight over the oasis, with his gold trail, and now and then a roll.
+  He comes in over the arch as the green spreads. If nobody woke him the storm had him: his camp is there with the fire out and nobody in it. Nothing says so. Which of the two it is stays in the save
+  (`racer` in `src/progress.ts`), and he races again from here only if he is here. A save that freed the desert before this was counted has him.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
 - `npm test -- wells` opens every one of them, flies low over sand and water, and scares the birds.

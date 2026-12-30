@@ -366,6 +366,76 @@ const place = async ({ browser, url }) => {
   check(life.stops && life.shy && life.over && !life.targets && life.whole, 'shots stop at it and send it behind its claws, and nobody comes to harm');
   check(!life.words, 'and no words about it: ' + life.words);
   check(!back.words.join(''), `and neither says so in words (${back.words.join()})`);
+
+  // the racer who overslept lives here if he was up before the storm came
+  const racer = await page.evaluate(() => {
+    const R = S.raiders,
+      r = R.late,
+      out = {},
+      won = v => {
+        const w = { ...game.progress.won };
+        delete w.racer;
+        game.progress.won = v === undefined ? w : { ...w, racer: v };
+      },
+      look = () => ({ there: r.root.visible && R.homeT >= 0, fire: S.secrets.hearth[0].visible, bed: S.secrets.him.visible });
+    game.toTitle();
+    won(undefined); // a save from before this was counted
+    game.goSand(false, false, true);
+    go(5);
+    out.old = look();
+    out.rock = 0;
+    out.low = 1e9;
+    out.reach = [1e9, -1e9, 1e9, -1e9];
+    const at = r.mark.pos.clone();
+    out.way = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      game.tick(1 / 60);
+      const p = r.mark.pos;
+      for (const [x, y, z] of [[0, -4, 0], [6, 0, 0], [-6, 0, 0], [0, 0, 6], [0, 0, -6], [0, 5, 0]]) if (S.gorge.solid(p.x + x, p.y + y, p.z + z)) out.rock++;
+      out.low = Math.min(out.low, p.y - S.gorge.height(p.x, p.z));
+      out.way += p.distanceTo(at);
+      at.copy(p);
+      out.reach = [Math.min(out.reach[0], r.s), Math.max(out.reach[1], r.s), Math.min(out.reach[2], r.a), Math.max(out.reach[3], r.a)].map(Math.round);
+    }
+    out.speed = Math.round(out.way / 60);
+    out.gold = R.gilt && R.ribbons.every(o => o.mesh.visible);
+    out.target = r.mark.alive;
+    // the ring on the line takes him along into the race, and him only if he is there
+    S.lineUp();
+    out.many = [R.many];
+    won(false);
+    game.goSand(false, false, true);
+    go(5);
+    out.lost = look();
+    S.gorge.jump(-1290);
+    S.gorge.place(-1290, 34, 30, game.skiff.pos);
+    S.was = -1290;
+    go(5);
+    out.camp = look();
+    S.lineUp();
+    out.many.push(R.many);
+    // out of the den: straight from the win, and what is kept of it
+    for (const up of [true, false]) {
+      R.woken = up;
+      S.freed();
+      S.through();
+      out[up ? 'saved' : 'gone'] = { kept: game.progress.racer, came: look().there };
+      let bad = 0;
+      if (up)
+        go(60 * 13, () => {
+          const p = r.mark.pos;
+          bad += +S.gorge.solid(p.x, p.y - 4, p.z);
+          return false;
+        });
+      out[up ? 'saved' : 'gone'].bad = bad;
+    }
+    out.disk = JSON.parse(localStorage.getItem('skyhenge-levels')).racer;
+    return out;
+  });
+  check(racer.old.there && racer.old.fire && racer.gold && !racer.target && !racer.rock && racer.low > 12 && racer.speed > 25, `the racer who overslept flies over the oasis, clear of everything ${JSON.stringify(racer)}`);
+  check(!racer.lost.there && !racer.lost.fire && !racer.camp.bed && !racer.camp.there, 'if nobody woke him there is only a cold camp');
+  check(racer.many.join() === '4,3', 'and he races again only if he is there');
+  check(racer.saved.kept && racer.saved.came && !racer.saved.bad && !racer.gone.kept && !racer.gone.came && racer.disk === false, 'beating the scorpion keeps in the save which of the two it is');
   check(!errors.length, `no errors (${errors.slice(0, 2)})`);
   await page.close();
 };
