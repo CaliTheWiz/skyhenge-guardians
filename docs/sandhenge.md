@@ -70,7 +70,9 @@
   sun on the other, whose mirror flashes for a second every few seconds while a ship flies toward it. An upright beam of light stood there first and read
   as a marker, not as part of the desert, so whatever draws the eye here has to be something the place itself would do. A raider
   sleeps in at his camp; wake him by coming close or shooting (`hear` is for shots that aren't bolts), and he is late for every race after that, a fifth racer who catches up and
-  throws it away again. The hull of the first racer lies half in a dune, and flying through it turns the trail gold (`gild`). Both last
+  throws it away again. He doesn't hang about the ship: he goes straight to the line (`dash` in `src/raiders.ts`) and waits there. His way leads through the hull of the first
+  racer, which lies half in a dune, and he comes out of it with a gold trail, slowly enough on the way in to be watched. That shows what the hull does without a word, and the ship still has to
+  fly through it for a gold trail of its own (`gild`). All of it lasts
   until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
 - **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
   scorpion come up. There is no ring back to the line: the level goes on forward from there. They come after the race and not in it, so that the race stays a

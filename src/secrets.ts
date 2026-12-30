@@ -495,14 +495,21 @@ export class Secrets {
     this.noise = false;
     this.shine(dt, game);
     this.pose(dt, game);
-    // through the old ship
-    const h = g.hulk,
-      dx = k.pos.x - h.x,
+    // through the old ship, first him and then whoever saw it
+    const h = g.hulk;
+    if (R.woken && !R.gilt && R.late.s > h.s) {
+      const { pos: p, vel: v } = R.late.mark;
+      R.gilt = true;
+      if (!this.gilt) this.litT = 0;
+      this.shower(p, v);
+      this.audio.fanfare(this.audio.place(p.x, p.z));
+    }
+    const dx = k.pos.x - h.x,
       dz = k.pos.z - h.z,
       u = dx * Math.sin(h.yaw) + dz * Math.cos(h.yaw),
       v = dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw),
       inside = Math.abs(u) < h.half && Math.hypot(v, k.pos.y - h.y) < h.r(u);
-    if (inside && this.was * u < 0 && this.litT < 0) this.bless(game);
+    if (inside && this.was * u < 0 && !this.gilt) this.bless(game);
     this.was = inside ? u : 0;
     if (this.litT >= 0) this.litT += dt;
     if (this.near) this.glow();
@@ -525,10 +532,14 @@ export class Secrets {
     this.audio.fanfare();
     game.rig.punch(6);
     k.kick(1);
+    this.shower(p, k.vel);
+  }
+  /** What comes down off the ribs on whoever goes through. */
+  private shower(p: THREE.Vector3, v: THREE.Vector3) {
     this.fx.shock(p.x, p.y, p.z, 18, 0.5, 3, 1.9, 0.5, false);
     for (let i = 0; i < 70; i++) {
       const a = rand(TAU);
-      this.fx.spark(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 8, p.z, k.vel.x * 0.9 + Math.cos(a) * -9, k.vel.y + Math.sin(a) * -9, k.vel.z * 0.9, rand(0.6, 1.5), rand(0.1, 0.28), 3.4, 2, 0.5, 0, 0.6);
+      this.fx.spark(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 8, p.z, v.x * 0.9 + Math.cos(a) * -9, v.y + Math.sin(a) * -9, v.z * 0.9, rand(0.6, 1.5), rand(0.1, 0.28), 3.4, 2, 0.5, 0, 0.6);
     }
   }
 }
