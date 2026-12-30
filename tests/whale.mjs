@@ -159,17 +159,70 @@ export default async ({ browser, url }) => {
     const L = land();
     L.hunt.begun = true;
     pass(0.2);
-    const start = now(),
-      some = L.reached();
-    for (const m of L.hunt.marks) {
-      m.alive = true;
-      L.struck(m, 999, 'shot');
-    }
-    const secs = pass(80, () => L.stage === 'belly');
-    return { start, some, secs, end: now(), kept: L.reached() };
+    return { start: now(), some: L.reached() };
   });
   check(r.start.stage === 'hunt' && r.start.world && !r.start.isles && !r.start.piece && !r.some, 'the hunt has both worlds, no islands and no piece of the mirror, and keeps no place ' + say(r.start));
-  check(r.secs > 10 && r.end.stage === 'belly', `when the last crystal has gone it eats a world and comes for the ship, in ${r.secs.toFixed(0)} s`);
+  // the swallowing, from between the two worlds, from round the back of the great one, and from down on the world that it eats: the whale swims all of it, a step a frame, and
+  // whatever draws the ship has been seen to
+  for (const where of ['on', 'behind', 'between']) {
+    r = await page.evaluate(where => {
+      game.go('starhenge');
+      pass(2);
+      const L = land(),
+        { feast, whale, orbit } = L.deep,
+        { skiff: s, camera } = game,
+        [G, C] = orbit.orbs,
+        V = s.pos.constructor;
+      L.hunt.begun = true;
+      const home = feast.home.clone(),
+        out = home.clone().sub(G.at).normalize(),
+        side = new V(0, 1, 0).cross(out).normalize(),
+        at = where === 'on' ? home.clone().addScaledVector(side, C.R + 40) : G.at.clone().addScaledVector(out, where === 'behind' ? -G.R - 200 : G.R + 500);
+      L.place(at, where === 'on' ? new V(0, 1, 0) : home.clone().sub(at), 1);
+      pass(6); // down to the height a ship hangs at
+      for (const m of L.hunt.marks) {
+        m.alive = true;
+        L.struck(m, 999, 'shot');
+      }
+      const was = new V(),
+        ship = new V(),
+        vel = new V(),
+        p = new V(),
+        o = { step: 0, unseen: 0, blocked: false, with: false, deep: 1e9 };
+      o.secs = pass(80, () => {
+        if (L.stage === 'belly') return true;
+        if (L.stage === 'gulp' && was.lengthSq()) {
+          o.step = Math.max(o.step, whale.at.distanceTo(was));
+          // what moved it besides its own speed
+          const own = p.copy(s.pos).sub(ship).multiplyScalar(60).sub(vel).length();
+          if (L.at > 0.5 && feast.torn < 0 && !feast.eaten) o.unseen = Math.max(o.unseen, own);
+          if (feast.pull && !o.pulled) {
+            o.pulled = true;
+            o.with = feast.taken && !feast.coming;
+            whale.throat(p);
+            const ray = p.clone().sub(s.pos),
+              k = Math.max(0, Math.min(1, G.at.clone().sub(s.pos).dot(ray) / ray.lengthSq()));
+            o.blocked = ray.multiplyScalar(k).add(s.pos).distanceTo(G.at) < G.R;
+            p.project(camera);
+            o.inView = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+            o.gape = whale.body.gape;
+            o.dust = feast.dust.visible && feast.stones.visible;
+          }
+          if (!feast.pull) for (let b = 6; b < 20; b++) o.deep = Math.min(o.deep, whale.body.bones[b].distanceTo(G.at) - G.R);
+        }
+        was.copy(whale.at);
+        ship.copy(s.pos);
+        vel.copy(s.vel);
+        return false;
+      });
+      return { ...o, end: now(), kept: L.reached() };
+    }, where);
+    const { end, kept, ...rest } = r;
+    check(r.secs > 10 && r.secs < 60 && end.stage === 'belly', `${where}: when the last crystal has gone it eats a world and comes for the ship ` + say(rest));
+    check(r.step < 25 && r.deep > 250, `${where}: it swims all the way, and not through the great world`);
+    check(r.unseen < 25, `${where}: nothing moves the ship while there is nothing to see`);
+    check(where === 'on' ? r.with : !r.with && !r.blocked && r.inView && r.gape > 0.5 && r.dust, where === 'on' ? 'whoever is down on that world goes with it' : `${where}: it draws the ship in with its mouth open and in full view, and dust and stones too`);
+  }
   check(r.kept?.at === 'belly', 'whoever has been swallowed has a place kept');
   await run(page, 20);
   await shot(page, 'whale-inside');

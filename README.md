@@ -183,7 +183,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/starhenge.ts`, `src/deep.ts` | Starhenge from end to end, and the part of space it is in |
 | `src/orbit.ts`, `src/stream.ts`, `src/pikes.ts` | Flying round worlds, the rivers of stars, and what hunts in them |
 | `src/orbs.ts`, `src/air.ts`, `src/wake.ts`, `src/icering.ts`, `src/henges.ts`, `src/sunrock.ts` | Worlds and the night behind them, their air and clouds, the ring of ice, what was built out there, and the rock in the sun |
-| `src/leviathan.ts`, `src/whale.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, and the hunt |
+| `src/leviathan.ts`, `src/whale.ts`, `src/swim.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, how it finds its way somewhere, and the hunt |
 | `src/crowned.ts` | The void's crystals in their crowns, the same in every world |
 | `src/feast.ts`, `src/sunder.ts`, `src/belly.ts`, `src/spout.ts`, `src/collapse.ts`, `src/wreck.ts` | How it eats a world and the ship, the inside of it, the way out, the black hole, and what is left where the world stood |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |

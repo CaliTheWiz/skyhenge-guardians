@@ -3,6 +3,7 @@
    What it looks like is in leviathan.ts. */
 import * as THREE from 'three';
 import { clamp, damp } from './config';
+import type { Rail } from './swim';
 import { BIG, BONES, CHIN, Leviathan, S, TAIL, finned, reach } from './leviathan';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -40,6 +41,12 @@ export class Whale {
   /** Where its head has been, the newest first, and which way its back was turned there. */
   private readonly been = Array.from({ length: KEPT }, () => ({ p: V(), up: V(0, 1, 0) }));
   private gone = 0;
+  /** A way it is on, which it keeps to exactly. Without one it swims for `to`. */
+  rail: Rail | null = null;
+  /** How far it still has to go on that. */
+  get left() {
+    return this.rail ? (this.rail.p.length - 1) * this.rail.step - this.rail.s : 0;
+  }
   /** The moment it makes up its mind. */
   onCall: (p: THREE.Vector3) => void = () => {};
 
@@ -55,6 +62,7 @@ export class Whale {
   }
   /** Puts it out in space, headed that way, as if it had come from there. */
   float(at: THREE.Vector3, way: THREE.Vector3, back: THREE.Vector3) {
+    this.rail = null;
     this.at.copy(at);
     this.way.copy(way).normalize();
     this.back.copy(back).addScaledVector(this.way, -back.dot(this.way)).normalize();
@@ -93,21 +101,41 @@ export class Whale {
   }
   /** Swims for `to`, bending no faster than it can, with its back coming round to where it should be. */
   private roam(dt: number) {
-    const { way, up, at } = this;
+    const { way, up, at, rail } = this;
+    this.speed = damp(this.speed, this.pace, 0.9, dt);
+    const step = this.speed * dt;
     _a.subVectors(this.to, at).normalize();
-    const off = way.angleTo(_a);
-    if (off > 1e-3) {
-      _b.crossVectors(way, _a).normalize();
-      _q.setFromAxisAngle(_b, Math.min(off * 0.8, this.nimble) * dt);
-      way.applyQuaternion(_q).normalize();
-      up.applyQuaternion(_q);
+    if (rail) {
+      const n = rail.p.length - 1,
+        on = (s: number, to: THREE.Vector3) => {
+          const u = Math.min(n - 1e-3, s / rail.step),
+            i = Math.floor(u);
+          return to.lerpVectors(rail.p[i], rail.p[i + 1], u - i);
+        };
+      rail.s += step;
+      // it looks where it will be in a moment, and not from one place on it to the next, or it would jerk
+      _a.subVectors(on(rail.s + 60, _a), on(Math.max(0, rail.s - 60), _b));
+      if (_a.lengthSq() > 1) {
+        _a.normalize().lerp(way, Math.exp(-12 * dt)).normalize();
+        _q.setFromUnitVectors(way, _a);
+        way.copy(_a);
+        up.applyQuaternion(_q);
+      }
+      on(rail.s, at);
+      if (rail.s >= (n - 1) * rail.step) this.rail = null;
+    } else {
+      const off = way.angleTo(_a);
+      if (off > 1e-3) {
+        _b.crossVectors(way, _a).normalize();
+        _q.setFromAxisAngle(_b, Math.min(off * 0.8, this.nimble) * dt);
+        way.applyQuaternion(_q).normalize();
+        up.applyQuaternion(_q);
+      }
+      at.addScaledVector(way, step);
     }
     _b.copy(this.back).addScaledVector(way, -this.back.dot(way));
     if (_b.lengthSq() > 0.02) up.lerp(_b.normalize(), 1 - Math.exp(-this.wring * dt));
     up.addScaledVector(way, -up.dot(way)).normalize();
-    this.speed = damp(this.speed, this.pace, 0.9, dt);
-    const step = this.speed * dt;
-    at.addScaledVector(way, step);
     this.gone += step;
     while (this.gone > STRIDE) {
       this.gone -= STRIDE;

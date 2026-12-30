@@ -230,6 +230,9 @@ export class Airs {
   readonly volume: Volume;
   /** Each world as it was painted for whoever sees it from space. */
   readonly faces: THREE.Texture[] = [];
+  /** How much of its air each world still has, and how brightly what is under the cloud breaks through, both 0 to 1. */
+  readonly left: number[];
+  stir = 0;
   private readonly glow = { uHeat: { value: 0 }, uTime: TIME, uFolds: { value: null as THREE.Texture | null } };
   private readonly shell: THREE.Mesh;
   private was = Infinity;
@@ -248,6 +251,7 @@ export class Airs {
     this.chart = new Chart(gl, heaps);
     this.at = weathers[0];
     this.near = weathers.map(() => 0);
+    this.left = weathers.map(() => 1);
     const cloth = (this.glow.uFolds.value = folds());
     this.volume = new Volume(heaps, cloth);
     this.root.add(this.volume.root);
@@ -328,8 +332,8 @@ export class Airs {
     let best = Infinity;
     this.weathers.forEach((w, i) => {
       const high = lens.distanceTo(w.orb.at) - w.orb.R;
-      this.near[i] = smooth(900, 330, high);
-      if (high / w.top < best) {
+      this.near[i] = smooth(900, 330, high) * this.left[i];
+      if (this.left[i] && high / w.top < best) {
         best = high / w.top;
         this.at = w;
       }
@@ -337,12 +341,13 @@ export class Airs {
     const w = this.at,
       s = _a.subVectors(lens, w.orb.at).normalize().dot(SUN),
       day = smooth(-0.25, 0.25, s);
-    this.deep = smooth(1, 0.12, best);
     const i = this.weathers.indexOf(w);
+    this.deep = smooth(1, 0.12, best) * this.left[i];
     AIR.uAt.value.set(w.orb.at.x, w.orb.at.y, w.orb.at.z, w.orb.R);
     AIR.uThick.value = this.near[i];
     this.volume.update(w, this.near[i], best * w.top, i * 2, this.faces[i]);
     for (const [k, v] of [['uLit', w.lit], ['uShade', w.shade], ['uNight', w.night], ['uAir', w.air], ['uDusk', w.dusk], ['uUnder', w.under ?? [0, 0, 0]]] as const) AIR[k].value.set(...v);
+    AIR.uUnder.value.multiplyScalar(1 + 9 * this.stir * (0.8 + 0.2 * Math.sin(this.stir * 70)));
     const low = smooth(0.4, 0, Math.abs(s)) * 0.7;
     this.veil.value.set(0, 0, 0, this.deep * (0.38 + 0.32 * day));
     [w.air, w.dusk].forEach((c, i) => {

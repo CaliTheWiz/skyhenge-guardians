@@ -31,8 +31,15 @@ its size.
   three passes or more. Now one good pass breaks it.
 - **Its crystals are Skyhenge's, many times as large** (`src/crowned.ts`): the same crown, which opens and loses its plates as the crystal is hurt, or nobody can tell a hit from a miss at that speed.
 - **Its mouth stays all but shut until it eats.** The throat is black: no light, so that it looks as deep as it is.
-- **What it eats is seen.** The ship is carried round the great world if that is in the way, and pushed off to where all of it fits in the picture. The view turns there slowly, and any touch of it
-  takes it back (`watch`). The feast waits for that for about 20 seconds at most (`watched`).
+- **It is never put anywhere.** `swim` in `src/swim.ts` finds a way from where the whale is, and how it is headed, to any one of a few places it could be, round both worlds and the ship, and it swims
+  that way at its own pace. To eat the world it may come up from any side, as long as that is across the view. A chase that steers at a point missed it by a kilometre or more, and had to jump.
+- **Nothing draws a ship that cannot see what does it.** When the world has gone, the whale comes round to a place in front of the ship, with nothing between, over the great world's air, and best of
+  all where the view is headed. It opens its mouth there, dust and stones go in, and a second after that the ship does (`turn` in `src/feast.ts`).
+- **Behind the great world** the whale waits a few seconds for you to come and see, and then eats without you. The light and the sound of that get there, and after that it comes round to where you are.
+  Hide again before it has hold of you, and it comes round again.
+- **Down on the world that it eats** there is nothing to see of it, so the ground shakes and lights up under the cloud. Then the world breaks up round the ship, and the ship goes down with the pieces
+  (`taken`). So does whoever hangs in front of its mouth. The air of a broken world thins out over three seconds (`left` in `src/air.ts`).
+- **The view turns slowly to what goes on**, and any touch of it takes it back (`watch`).
 - **The world breaks by one number** (`src/sunder.ts`), the seconds since it began. The debris that stays is that number stopped late, so it costs nothing to come back to.
 - **`CRACKED.at` moves.** When the world is gone its middle is put far away, so nothing pulls or stops a ship there. `feast.home` keeps where it was.
 - **Out of the blowhole the pull waits a few seconds** (`begin(thrown)` in `src/collapse.ts`), or it took the climb away.
