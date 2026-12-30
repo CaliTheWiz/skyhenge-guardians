@@ -92,6 +92,21 @@ const pluck = ({ ring, bright, at, pair = 0, bend = 0 }: Pluck) => (f: number) =
   return level(out);
 };
 
+/** The same string, driven until it growls, with the fizz taken off again. */
+const driven = (p: Pluck, drive: number, dull: number) => (f: number) => {
+  const out = pluck(p)(f),
+    k = 1 - Math.exp((-TAU * dull) / RATE);
+  let top = 1e-6,
+    a = 0,
+    b = 0;
+  for (const v of out) top = Math.max(top, Math.abs(v));
+  for (let i = 0; i < out.length; i++) {
+    a += (Math.tanh((out[i] / top) * drive + 0.2) - 0.197 - a) * k;
+    out[i] = b += (a - b) * k;
+  }
+  return level(out);
+};
+
 /* ---- things that are struck ---- */
 /** Notes that ring at once and each die in their own time: [times the pitch, loudness, seconds]. `knock` is the beater. */
 const struck = (parts: readonly (readonly [number, number, number])[], knock = 0, sec = 0) => (f: number) => {
@@ -224,8 +239,9 @@ const AH = [[640, 160, 1], [1080, 190, 0.5], [2500, 320, 0.12]] as const,
     (0.06 / n + shape.reduce((s, [c, w, v]) => s + v * Math.exp(-(((hz - c) / w) ** 2)), 0)) / n ** 0.35;
 
 /* ---- one player holding a note ---- */
-/** A single wind or bowed instrument. The tone opens as the note settles, and then it sways a little. The sway fits into the loop. */
-const solo = (tone: (n: number, hz: number) => number, sway: number, breath: number, sec = 2.4) => (f: number) => {
+/** A single wind or bowed instrument. The tone opens as the note settles, and then it sways a little. The sway fits into the loop.
+    `slide` is how far under its note it starts, as a share of it, in how many seconds it gets there, and how long it all takes before the loop. */
+const solo = (tone: (n: number, hz: number) => number, sway: number, breath: number, sec = 2.4, [under, rise, settled] = [0.012, 0.03, 0.4], pace = 5.1) => (f: number) => {
   const N = 1024,
     soft = new Float32Array(N + 1),
     full = new Float32Array(N + 1);
@@ -236,17 +252,17 @@ const solo = (tone: (n: number, hz: number) => number, sway: number, breath: num
       soft[i] += s / n;
     }
   const out = take(sec),
-    from = RATE * 0.4,
+    from = RATE * settled,
     round = out.length - from, // the loop: whole waves and whole sways
     step = Math.round((f * round) / RATE) / round,
-    sways = Math.round((5.1 * round) / RATE);
+    sways = Math.round((pace * round) / RATE);
   let ph = 0,
     low = 0;
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE,
       in_ = Math.min(1, t / 0.4),
       a = (TAU * sways * (i - from)) / round;
-    ph += step * (1 + sway * in_ * in_ * Math.sin(a) - 0.012 * Math.exp(-t / 0.03));
+    ph += step * (1 + sway * in_ * in_ * Math.sin(a) - under * Math.exp(-t / rise));
     ph -= Math.floor(ph);
     const at = ph * N,
       k = at | 0,
@@ -265,6 +281,7 @@ const solo = (tone: (n: number, hz: number) => number, sway: number, breath: num
   return level(out, 0.2, false);
 };
 const HELD: [number, number] = [0.4, 2.4],
+  SUNG: [number, number] = [1.6, 4],
   ROUND: [number, number] = [0, MANY / RATE];
 
 export const INSTRUMENTS = {
@@ -273,10 +290,12 @@ export const INSTRUMENTS = {
   oud: { make: pluck({ ring: 1.7, bright: 0.5, at: 0.16, pair: 0.0035 }) },
   koto: { make: pluck({ ring: 2.4, bright: 0.66, at: 0.1, bend: 0.012 }) },
   bass: { make: pluck({ ring: 1.5, bright: 0.42, at: 0.22, pair: 0.002 }) },
+  iron: { make: driven({ ring: 1.6, bright: 0.5, at: 0.14, pair: 0.004 }, 5, 2300) },
   /* struck. The bars are stone, which has the overtones of a xylophone and hardly rings */
   stone: { make: struck([[1, 1, 0.75], [2.76, 0.3, 0.3], [5.4, 0.12, 0.12]], 0.5) },
   bell: { make: struck([[0.5, 0.35, 4], [1, 1, 3.4], [1.19, 0.24, 2.4], [2, 0.42, 2], [2.74, 0.2, 1.2], [3.76, 0.09, 0.7]], 0.05, 3.6) },
   gong: { make: struck([[1, 1, 6], [1.41, 0.7, 5], [1.98, 0.6, 4], [2.71, 0.5, 2.6], [3.62, 0.4, 1.8], [4.9, 0.24, 1.1]], 0.3, 4) },
+  glass: { make: struck([[1, 1, 2.4], [2.01, 0.2, 1.4], [3.98, 0.26, 0.8], [6.7, 0.05, 0.3]], 0.04, 2.6) },
   /* held by many */
   strings: { make: crowd(19, (n, hz) => 1 / n / (1 + (hz / 2600) ** 2)), loop: ROUND, swell: 0.35, fade: 0.28 },
   bows: { make: crowd(18, (n, hz) => 1 / n ** 0.8 / (1 + (hz / 2200) ** 2)), loop: ROUND, swell: 0.012, fade: 0.05 },
@@ -290,6 +309,8 @@ export const INSTRUMENTS = {
   reed: { make: solo((n, hz) => [0.7, 1, 0.5, 0.34, 0.16, 0.08][n - 1] / (1 + (hz / 2400) ** 2) || 0, 0.009, 0.1), loop: HELD, swell: 0.07, fade: 0.11 },
   viol: { make: solo((n, hz) => (1 / n) * (1 + Math.exp(-(((hz - 900) / 400) ** 2))) / (1 + (hz / 2400) ** 2), 0.007, 0.012), loop: HELD, swell: 0.08, fade: 0.1 },
   horn: { make: solo((n, hz) => (1 / n ** 0.6) / (1 + (hz / 1000) ** 3), 0.002, 0.01), loop: HELD, swell: 0.06, fade: 0.12 },
+  /* a whale: every note is reached from far below, and it sways slowly */
+  whale: { make: solo((n, hz) => [1, 0.62, 0.36, 0.2, 0.1, 0.05][n - 1] / (1 + (hz / 1500) ** 2) || 0, 0.011, 0.02, 4, [0.17, 0.14, 1.6], 2.5), loop: SUNG, swell: 0.3, fade: 0.5 },
   /* beaten */
   kick: { make: skin(52, 2.4, 0.3, 0.8, 0.3, 0.01), drum: true },
   snare: { make: skin(178, 0.3, 0.12, 1.3, 0.62, 0.055), drum: true },

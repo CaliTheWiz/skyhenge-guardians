@@ -8,9 +8,10 @@ which one belongs where you are.
 
   | Tune | Where | Time | Scale | What leads |
   | --- | --- | --- | --- | --- |
-  | `title` | The menus | 4, slow | D major | Bell over a harp |
+  | `title` | The menus | 4 | B minor | Horns, the theme low down over a driven riff and a stomp |
   | `home` | Home, and the end of every win | 3 | D major | Flute, then a viol |
-  | `tunnel` | The way out of the volcano | 4, slow | B minor | Bars of stone |
+  | `tunnel` | The way out of the volcano, from the waking on | 4 | B minor, with a C in it | Bars of stone, over a heartbeat |
+  | `warren` | The tunnels under home | 4, slow | B minor | Bars of stone |
   | `canyon` | Skyhenge under the clouds | 4 | D major | Horn, over the running notes of the game's first tune |
   | `dragon` | The Sky Dragon | 12, in threes | D minor | Choir over drums: a lament, because it is a prisoner |
   | `islands` | Skyhenge over the clouds | 4 | D major | Horns, the theme in full |
@@ -18,11 +19,21 @@ which one belongs where you are.
   | `desert` | Before the race, and the crystals after it | 4, slow | D hijaz | Lute, with a reed that answers |
   | `race` | The race | 4, fast | D hijaz | Lute over hand drums |
   | `scorpion` | The chase and the den | 7 | D hijaz | Low strings, and a rattle |
+  | `hunt` | Starhenge, until the whale swallows you | 10, as 3 3 2 2 | D with a raised fourth | The whale, then horns |
+  | `belly` | Inside the whale | 3 | D minor, leaning on E flat | Organ, and a heart for a drum |
+  | `collapse` | The race from the black hole | 4, the fastest | From B minor upward, a step in every bar | Horn, and the whale under it |
+  | `deep` | Starhenge with the whale free | 12, slow | D with a raised fourth | The whale, and another that answers |
   | `wood` | The fox's wood | 5, slow | E, five notes and a few more | Plucked strings and silence |
   | `fox` | The Ninetail | 4, fast | The same | The wood's tune at a run, and a flute |
 
-- **One theme holds Skyhenge together** (`THEME`): A D E F#. It is slow on the menu, in the canyon only its first notes, whole over the islands, in the minor for the Titan and a waltz
+- **One theme holds Skyhenge together** (`THEME`): A D E F#. It is low and steady on the menu, in the canyon only its first notes, whole over the islands, in the minor for the Titan and a waltz
   at home. The void's other places and the wood don't have it.
+- **The menu is the first thing anybody hears**, so it starts at full strength and says what kind of game this is: low horns, a riff and a stomp, nothing high and nothing fast. One
+  section in four lets go of the drums, because people sit in a menu for a while.
+- **The way out of the volcano is an escape**, so its low string and its heartbeat play from the first bar and wait for nothing, even while the ship hardly moves. The tunnels under home
+  are for looking round in, and have the same tune at rest.
+- **The whale has a voice of its own** (`whale`), which slides up into every note from far below. Its call is a fifth up and then half a tone back: only that during the hunt, the whole song
+  once it is free.
 - **It follows how you fly.** `heat` comes from speed and Flow, and a part comes in at its `at`. The boss fights, the race and the crystals have a least (`tune`), so the drums never drop out there.
 - **Skyhenge's tunes stay in D**, because the speed rings, Flow and the fanfare chime in D.
 - **Notes are recordings the game makes itself**: a string is a burst of noise going round a loop, a choir is a smear round each overtone turned into sound at once. Playing one back
