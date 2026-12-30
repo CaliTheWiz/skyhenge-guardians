@@ -342,6 +342,8 @@ export interface Island {
   readonly rim: Float32Array;
   /** What has come through the ring that stands on it, if anything has. */
   readonly seep: Seep | null;
+  /** Its top, if that is built and not grown: metres over the rim, `out` being 0 in the middle and 1 at the rim. */
+  readonly shape?: (x: number, z: number, out: number) => number;
 }
 /** A column of rising air. */
 export interface Draft {

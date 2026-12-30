@@ -28,8 +28,8 @@ const CUFFS = [42, 138, 207, 333].map(a => (a * Math.PI) / 180);
 const LOCK = 4.6;
 export interface Seal {
   readonly spot: THREE.Object3D;
-  /** What holds it shut, or null for one that is never sealed. */
-  readonly bonds: { readonly all: THREE.Object3D; readonly irons: Prop; readonly crystals: Prop; readonly taint: Prop } | null;
+  /** What holds it shut. */
+  readonly bonds: { readonly all: THREE.Object3D; readonly irons: Prop; readonly crystals: Prop; readonly taint: Prop };
   readonly glow: Prop;
   readonly light: readonly [r: number, g: number, b: number];
   /** How far the light is up. */
@@ -352,17 +352,16 @@ export class Seals {
       { order: 3, data: { aLight: 4 } },
     );
   }
-  /** `bare`: a ring that is never sealed, so it needs nothing to hold it. */
-  hang(spot: THREE.Object3D, light: Seal['light'], bare = false): Seal {
+  hang(spot: THREE.Object3D, light: Seal['light']): Seal {
     const all = new THREE.Object3D();
-    if (!bare) spot.add(all);
+    spot.add(all);
     const s: Seal = {
       spot,
-      bonds: bare ? null : { all, irons: this.irons.add(all), crystals: this.crystals.add(all), taint: this.taints.add(spot) },
+      bonds: { all, irons: this.irons.add(all), crystals: this.crystals.add(all), taint: this.taints.add(spot) },
       glow: this.glows.add(spot),
       light,
       k: 0,
-      open: bare,
+      open: false,
       wait: 0,
       gone: FLY,
       fed: 0,
@@ -392,19 +391,17 @@ export class Seals {
   }
   private show(s: Seal) {
     const b = s.bonds;
-    if (b) {
-      b.irons.visible = s.open ? s.gone < FLY : s.held > 0;
-      // they close on it the way they burst off it, the other way round
-      b.irons.data.aGone[0] = s.open ? s.gone : (1 - s.held) * FLY * 0.45;
-      b.crystals.visible = !s.open && s.held > 0;
-      b.crystals.scale.setScalar(Math.max(0.01, s.held * (1 + 0.7 * s.held * (1 - s.held))));
-      const k = 0.8 + 0.2 * Math.sin(TIME.value * 1.7 + s.spot.position.x) + s.fed * 1.6 + this.strain(s) * 2;
-      b.crystals.tint.setRGB(0.42 * k, 0.24 * k, 1.35 * k);
-      const left = s.open ? clamp(1 - s.gone / 1.1, 0, 1) : s.soak;
-      b.taint.visible = left > 0;
-      b.taint.data.aTaint[0] = left;
-      b.taint.data.aTaint[1] = Math.min(s.fed + this.strain(s) * 0.6, 1);
-    }
+    b.irons.visible = s.open ? s.gone < FLY : s.held > 0;
+    // they close on it the way they burst off it, the other way round
+    b.irons.data.aGone[0] = s.open ? s.gone : (1 - s.held) * FLY * 0.45;
+    b.crystals.visible = !s.open && s.held > 0;
+    b.crystals.scale.setScalar(Math.max(0.01, s.held * (1 + 0.7 * s.held * (1 - s.held))));
+    const k = 0.8 + 0.2 * Math.sin(TIME.value * 1.7 + s.spot.position.x) + s.fed * 1.6 + this.strain(s) * 2;
+    b.crystals.tint.setRGB(0.42 * k, 0.24 * k, 1.35 * k);
+    const left = s.open ? clamp(1 - s.gone / 1.1, 0, 1) : s.soak;
+    b.taint.visible = left > 0;
+    b.taint.data.aTaint[0] = left;
+    b.taint.data.aTaint[1] = Math.min(s.fed + this.strain(s) * 0.6, 1);
     s.glow.visible = s.k > 0.01;
     s.glow.data.aLight.set([...s.light, s.k]);
   }
@@ -426,12 +423,10 @@ export class Seals {
         if (was > STRAIN && s.wait <= STRAIN) this.audio.splinter(s.spot.position.x, s.spot.position.z);
         if (!s.wait) this.burst(s);
       }
-      if (s.bonds) {
-        const k = this.strain(s) + s.fed * 0.7,
-          { all } = s.bonds;
-        all.position.set(rand(-1, 1) * k * 0.35, rand(-1, 1) * k * 0.35, 0);
-        all.scale.setScalar(1 + 0.05 * k);
-      }
+      const k = this.strain(s) + s.fed * 0.7,
+        { all } = s.bonds;
+      all.position.set(rand(-1, 1) * k * 0.35, rand(-1, 1) * k * 0.35, 0);
+      all.scale.setScalar(1 + 0.05 * k);
       s.k = damp(s.k, s.open ? 1 : 0, 1.8, dt);
       this.show(s);
     }

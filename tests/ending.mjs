@@ -50,6 +50,7 @@ const HELP = () => {
       rocks: w.airways.loose.seen.map(m => [m.visible, Math.round(m.instanceMatrix.array.reduce((a, b) => a + b, 0))]),
       ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
       place: [seen(h.forge.spot), h.forge.spot.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
+      shard: [seen(h.encore.spot), h.encore.spot.position.y.toFixed(2), w.gateway.visible],
       doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
       ground: h.growth.list.map(p => [p.edge, p.crystals.filter(c => c.parts[0].visible).length, p.own.map(c => c.parts[0].data.aLife[0])]),
       left: [p.barrels.map(b => b.alive && b.cage.visible), p.shells.map(s => s.body.visible), p.charges.map(c => c.root.visible)],
@@ -105,7 +106,7 @@ export default async ({ browser, url }) => {
       game.start();
       fly(1);
       const a = all(),
-        hit = game.home.doors.slice(1).map(d => {
+        hit = game.home.doors.map(d => {
           const s = game.skiff;
           s.safe = 9;
           s.pos.set(d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size);
@@ -118,10 +119,10 @@ export default async ({ browser, url }) => {
           }
           return '';
         });
-      return { doors: a.doors, ships: a.ships.some(s => s[2]), place: a.place, stage: game.stage, through: hit.join('') };
+      return { doors: a.doors, shard: a.shard, ships: a.ships.some(s => s[2]), place: a.place, stage: game.stage, through: hit.join('') };
     });
-    check(sealed.doors.slice(1).every(d => d[3] && d[4] && !d[2] && d[5] === '0.0') && !sealed.doors[0][3], 'in a run every ring but the Sun Gate stands sealed ' + JSON.stringify(sealed.doors));
-    check(!sealed.ships && !sealed.place[0] && !sealed.place[2], 'and nothing else of home is there yet');
+    check(sealed.doors.length === 6 && sealed.doors.every(d => d[3] && d[4] && !d[2] && d[5] === '0.0'), 'in a run every portal stands sealed ' + JSON.stringify(sealed.doors));
+    check(!sealed.ships && !sealed.place[0] && !sealed.place[2] && !sealed.shard[0] && sealed.shard[2], 'and nothing else of home is there yet');
     check(!sealed.through && sealed.stage === 'canyon', 'and none of them lets you through ' + sealed.through);
 
     const first = await page.evaluate(() => {
@@ -133,7 +134,7 @@ export default async ({ browser, url }) => {
         d.take = (p, hard) => (take(p, hard), fed[i]++);
       });
       fell();
-      const same = [game.state, game.stage, game.home.doors[1].sheet.open],
+      const same = [game.state, game.stage, game.home.doors[0].sheet.open],
         pos = game.skiff.pos.clone();
       fly(0.5);
       const step = game.skiff.pos.distanceTo(pos);
@@ -144,7 +145,7 @@ export default async ({ browser, url }) => {
       game.resume();
       held.push(game.state, game.stage);
       let burst = 0;
-      for (let i = 0; i < 60 * 12 && !burst; i++) (game.tick(1 / 60), (burst = game.home.doors[1].sheet.open ? i / 60 + 1.5 : 0));
+      for (let i = 0; i < 60 * 12 && !burst; i++) (game.tick(1 / 60), (burst = game.home.doors[0].sheet.open ? i / 60 + 1.5 : 0));
       const fled = [fed, w.fleeing, w.robe.visible, w.head.visible && w.root.visible];
       fly(16);
       const here = all();
@@ -158,34 +159,32 @@ export default async ({ browser, url }) => {
     check(first.fled[0].every(n => n > 20) && !first.fled.slice(1).some(Boolean), 'and by then all of the Titan has gone into the sealed ones, some into each ' + JSON.stringify(first.fled));
     const odd = (a, b) => Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => `${k}: ${JSON.stringify(a[k])} is not ${JSON.stringify(b[k])}`);
     check(!odd(first.here, first.home).length, 'what it has turned into is home, just as you find it when you come back ' + odd(first.here, first.home));
-    check(first.home.doors.filter(d => d[2]).map(d => d[0]).join() === 'skyhenge,sandhenge', 'with the next world open, and the others still shut');
+    check(first.home.doors.filter(d => d[2]).map(d => d[0]).join() === 'sandhenge' && first.home.shard[0] && !first.home.shard[2], 'with the next world open, and the others still shut');
 
-    // again, by the Sun Gate, with more won: every portal starts sealed, and they burst one after another
+    // again, with more won: every portal starts sealed, and they burst one after another
     const again = await page.evaluate(() => {
       for (const l of ['sandhenge']) game.progress.beat(l);
       game.goHome();
       titan();
-      const shut = all().doors.slice(1).every(d => !d[2] && d[4]);
+      const shut = all().doors.every(d => !d[2] && d[4]);
       fell();
       const at = {};
       for (let i = 0; i < 60 * 16; i++) {
         game.tick(1 / 60);
-        for (const d of game.home.doors.slice(1)) if (d.sheet.open) at[d.id] ??= i / 60;
+        for (const d of game.home.doors) if (d.sheet.open) at[d.id] ??= i / 60;
       }
-      return { shut, at: Object.values(at), due: game.home.doors.filter(d => d.open).length - 1, stage: game.stage };
+      return { shut, at: Object.values(at), due: game.home.doors.filter(d => d.open).length, stage: game.stage };
     });
     check(again.shut && again.due > 0 && again.at.length === again.due && again.at.every((t, i) => !i || t > again.at[i - 1] + 0.5) && again.stage === 'home', 'on a later run the open portals are sealed too, and burst open again one by one ' + JSON.stringify(again));
 
-    // straight back through the Sun Gate as it falls, and leaving half way
+    // straight to where the shard comes up as the Titan falls, and leaving half way
     const odds = await page.evaluate(() => {
       titan();
       fell();
       fly(1);
-      const g = game.home.doors[0],
-        s = game.skiff;
-      s.pos.set(g.at.x + g.nx * 20, g.at.y, g.at.z + g.nz * 20);
-      s.vel.set(-g.nx * 70, 0, -g.nz * 70);
-      game.inp.yaw = game.rig.yaw = Math.atan2(g.nx, g.nz);
+      const s = game.skiff;
+      s.pos.copy(game.home.encore.at);
+      s.vel.set(0, 0, 0);
       fly(0.7);
       const gate = [game.stage, game.state, !!game.going];
       game.goHome();
@@ -196,9 +195,9 @@ export default async ({ browser, url }) => {
       fly(2);
       game.start();
       const w = game.world;
-      return { gate, left, run: [w.rings.every(r => r.gate || (r.stone.visible && r.stone.scale.x > 0.5)), w.airways.loose.seen.every(m => m.visible), !w.calmed, game.crystals.left === 4, game.scale === 1, !game.skiff.whole], shut: all().doors.slice(1).every(d => !d[2]) };
+      return { gate, left, run: [w.rings.every(r => r.gate || (r.stone.visible && r.stone.scale.x > 0.5)), w.airways.loose.seen.every(m => m.visible), !w.calmed, game.crystals.left === 4, game.scale === 1, !game.skiff.whole], shut: all().doors.every(d => !d[2]) };
     });
-    check(odds.gate.join() === 'home,PLAYING,false', 'nobody is taken back into a run by the Sun Gate while it changes ' + odds.gate);
+    check(odds.gate.join() === 'home,PLAYING,false', 'nobody is taken back into a run by the shard before it is there ' + odds.gate);
     const { doors: _, ...rest } = odds.left,
       { doors: __, ...was } = first.home;
     check(!odd({ ...rest, ships: 0 }, { ...was, ships: 0 }).length, 'leaving half way and coming back is home too ' + odd({ ...rest, ships: 0 }, { ...was, ships: 0 }));
