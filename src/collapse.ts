@@ -17,7 +17,8 @@ const GROW = { from: 215, rate: 7.5, pull: 14, more: 1.75 } as const,
   EDGE = 13,
   /** Stars: how far apart round it, in radians, how near a ship has to come, and how much faster each makes it. */
   STAR = { apart: 0.15, near: 22, gives: 0.26 } as const,
-  PACE = { least: 2.1, most: 4.4, fade: 0.09 } as const;
+  /** How fast a ship may go as a multiple of its own speed, and between which of those it is held less and less: slower than that, no climbing gets it out. */
+  PACE = { least: 2.1, most: 4.4, fade: 0.09, held: 2.6, loose: 3.9 } as const;
 interface Rock {
   readonly at: THREE.Vector3;
   a: number;
@@ -52,7 +53,8 @@ export class Collapse {
   private readonly glow: THREE.Mesh;
   private readonly rocks: Rock[] = [];
   private readonly stones: THREE.InstancedMesh;
-  private readonly stars: { readonly at: THREE.Vector3; out: number }[] = [];
+  /** Each at its place round it, and so far over its edge, wherever that is by now. */
+  private readonly stars: { readonly at: THREE.Vector3; readonly a: number; readonly high: number; readonly side: number; out: number }[] = [];
   private readonly starAt: THREE.InstancedBufferAttribute;
   onHurt: (way: THREE.Vector3, much: number) => void = () => {};
   onStar: (at: THREE.Vector3) => void = () => {};
@@ -92,7 +94,7 @@ export class Collapse {
           float w = r * .35, s = texture2D(uFolds, vec2(a * 2. - go + w, r * .9)).g * .5 + texture2D(uFolds, vec2(a * 4. - go * 2. + w * 2., r * 2.3)).b * .3 + texture2D(uFolds, vec2(a * 9. - go * 3., r * 7.)).a * .2;
           vec3 V = normalize(vW - cameraPosition), q = normalize(vQ); float comes = 1. - .75 * dot(q, V);
           float k = smoothstep(1.32, 1.5, r) * pow(smoothstep(4.2, 1.6, r), 1.6) * smoothstep(.22, .72, s) * smoothstep(25., 160., distance(cameraPosition, vW));
-          gl_FragColor = vec4(mix(vec3(.55, .16, 1.5), mix(vec3(2.6, .8, .5), vec3(4.2, 2.8, 1.5), smoothstep(1.9, 1.35, r)), smoothstep(3.4, 1.7, r)) * k * comes * uK, 1.); }`,
+          gl_FragColor = vec4(mix(vec3(.55, .16, 1.5), mix(vec3(2.6, .8, .5), vec3(4.2, 2.8, 1.5), smoothstep(1.9, 1.35, r)), smoothstep(3.4, 1.7, r)) * k * comes * uK * .6, 1.); }`,
       }),
     );
     this.disc.quaternion.setFromUnitVectors(V(0, 0, 1), V().addScaledVector(Z, 0.75).addScaledVector(Y, 0.55).addScaledVector(X, 0.36).normalize());
@@ -109,7 +111,7 @@ export class Collapse {
         vertexShader: vertex,
         fragmentShader: `${head} void main(){ vec3 d = normalize(vW - cameraPosition), c = uAt - cameraPosition; float l = dot(c, d); vec3 o = c - d * max(l, 0.); float b = length(o) / uR; if (b < 1.) discard;
           float e = b - 1., s = texture2D(uFolds, vec2(e * 1.1, uTime * .05) + o.xz / uR * .23).g; vec3 k = vec3(4., 2.6, 1.3) * exp(-e * e * 9000.) * 1.4 + mix(vec3(2.6, 1.2, .5), vec3(.8, .25, 1.6), smoothstep(.05, .5, e)) * (exp(-e * 7.) * (.25 + .9 * s) + exp(-pow((e - .24) * 13., 2.)) * .55 * smoothstep(.2, .7, s));
-          gl_FragColor = vec4(k * smoothstep(-.4 * uR, .3 * uR, l) * mix(.3, 1., smoothstep(1.05, 2., length(c) / uR)) * uK, 1.); }`,
+          gl_FragColor = vec4(k * smoothstep(-.4 * uR, .3 * uR, l) * mix(.22, 1., smoothstep(1.05, 2., length(c) / uR)) * .75 * uK, 1.); }`,
       }),
     );
     this.glow.renderOrder = 3;
@@ -141,8 +143,9 @@ export class Collapse {
     let t = 2,
       a = 0.85;
     while (t < 41) {
-      const R = GROW.from + GROW.rate * t + 62 + 26 * Math.sin(t * 0.7) + 860 * smooth(20, 41, t) ** 1.4;
-      this.stars.push({ at: this.spot(a, R, 40 * Math.sin(t * 0.45), V()), out: 0 });
+      const high = 62 + 26 * Math.sin(t * 0.7) + 860 * smooth(20, 41, t) ** 1.4,
+        R = GROW.from + GROW.rate * t + high;
+      this.stars.push({ at: V(), a, high, side: 40 * Math.sin(t * 0.45), out: 0 });
       a += (STAR.apart * 380) / R;
       t += (STAR.apart * 380) / (150 + 1.9 * t);
     }
@@ -202,7 +205,7 @@ export class Collapse {
 
   /** Where a ship comes in, and which way it goes from there. */
   enter() {
-    const at = this.spot(0, GROW.from + 780, 40, V());
+    const at = this.spot(0, GROW.from + 600, 40, V());
     return { at, way: this.spot(0.8, GROW.from + 125, 0, V()).sub(at).normalize() };
   }
   begin() {
@@ -251,6 +254,7 @@ export class Collapse {
     if (this.away >= 0) this.away += dt;
     else orb.R = GROW.from + GROW.rate * t;
     this.lay();
+    for (const q of this.stars) this.spot(q.a, orb.R + q.high, q.side, q.at);
     this.stars.forEach((q, i) => this.starAt.setXYZW(i, q.at.x, q.at.y, q.at.z, 8 * (q.out || this.away >= 0 ? 0 : smooth(this.next + 14, this.next + 11, i))));
     this.starAt.needsUpdate = true;
     _u.subVectors(s.pos, orb.at);
@@ -292,7 +296,8 @@ export class Collapse {
       this.onStar(star.at);
     }
     // it pulls, and harder the nearer
-    s.pos.addScaledVector(_u, (-(GROW.pull + GROW.more * t) * dt) / (1 + Math.max(0, high) / 330));
+    const climb = Math.max(0, s.vel.dot(_u)) * smooth(PACE.loose, PACE.held, this.shut.pace) * smooth(60, 260, high);
+    s.pos.addScaledVector(_u, -(climb + (GROW.pull + GROW.more * t) / (1 + Math.max(0, high) / 330)) * dt);
     this.hurtT -= dt;
     if (high < EDGE && this.hurtT < 0) {
       this.hurtT = 0.7;

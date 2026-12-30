@@ -388,7 +388,7 @@ export class Leviathan {
           float girth = max(length(vO.xy), 30.), round = atan(abs(vO.x), vO.y); vec2 u = abs(vHow.z) > .5 ? vO.xz : vec2(vO.z, round * mix(${(54 * BIG).toFixed(1)}, girth, .2) * sign(vO.x));
           vec4 a = texture2D(uFolds, u * .0041), b = texture2D(uFolds, u.yx * .031 + .37), c = texture2D(uFolds, u * .13);
           float h = a.g * .5 + a.b * .3 + b.b * .2, fine = b.a * .6 + c.b * .4;
-          vec3 T = normalize(dFdx(vW)), B = cross(n, T); float hh = h * 7. + fine * 1.1; vec2 lean = clamp(vec2(dFdx(hh), dFdy(hh)) / max(vec2(length(dFdx(vW)), length(dFdy(vW))), 1e-3), -.7, .7);
+          vec3 T = normalize(dFdx(vW)), B = cross(n, T); float hh = b.b * 3. + b.g * 2. + fine * 1.1; vec2 lean = clamp(vec2(dFdx(hh), dFdy(hh)) / max(vec2(length(dFdx(vW)), length(dFdy(vW))), 1e-3), -.7, .7);
           vec3 o; float L, rim;
           vec2 free = freed(vO, a.a * .6 + b.g * .4); if (kind > .5) free = vec2(1., 0.);
           if (kind > 2.5) { // its eyes
@@ -422,7 +422,7 @@ export class Leviathan {
               float l = max(dot(k, uSun), 0.) * smoothstep(-.1, .3, dot(n, uSun)), r = pow(1. - max(dot(k, V), 0.), 4.);
               vec3 g = mix(vec3(.022, .016, .04), vec3(.05, .036, .085), p.w) * (${LIGHT} * l + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, k), uSun), 0.), 40.) * .5 + vec3(.34, .2, .95) * r * (.12 + .5 * p.w * p.w);
               // close to, it is glass that has flaked: rippled, with a sharp light along every flake
-              if (close > 0.) { vec4 e = texture2D(uFolds, u * .47), f = texture2D(uFolds, u * 1.9); float rip = sin(e.g * 7. + p2.x * 20. + length(u - floor(u * .1 + .5) * 10.) * 1.5) * .5 + .5; g *= mix(1., .45 + .9 * rip * (.5 + f.b), close); g += (vec3(.16, .1, .34) + ${LIGHT} * l * .12) * smoothstep(.8, 1., rip) * f.g * close * .22 + vec3(.2, .13, .42) * smoothstep(.05, .0, p2.z) * close * .35; }
+              if (close > 0.) { mat2 on = mat2(.8, .6, -.6, .8); vec4 e = texture2D(uFolds, on * u * .21), f = texture2D(uFolds, on * u * .9); float rip = sin(p2.z * 34. + e.g * 5. + p2.w * 9.) * .5 + .5; g *= mix(1., .45 + .9 * rip * (.5 + f.b), close); g += (vec3(.16, .1, .34) + ${LIGHT} * l * .12) * smoothstep(.75, 1., rip) * f.g * close * .16 + vec3(.2, .13, .42) * smoothstep(.05, .0, p2.z) * close * .35; }
               float away = smoothstep(700., 2000., far), beat = .55 + .45 * sin(uTime * 1.7 - vO.z * .03 + p.w * 2.), wide = fwidth(p.z) * 1.3, crack = smoothstep(.016 + wide, .004, p.z) + pow(smoothstep(.12, .0, p.z), 2.) * .22 + smoothstep(.03, .008, p2.z) * .1 * near;
               g = mix(g, vec3(.006, .003, .012), smoothstep(.2, .06, p.z)); g += mix(vec3(.7, .14, 1.5), vec3(2.6, .3, 1.1), beat * p.w) * crack * (.3 + .7 * beat) * smoothstep(.42 + .1 * away, .7, a.b + .12 * beat) * (1. - .55 * away);
               g += vec3(2.2, 1.25, .42) * pow(vHow.x, 1.7) * (.35 + flow * 1.6) * (1.15 + uSong * 2.);

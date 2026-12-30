@@ -514,7 +514,10 @@ export class Starhenge implements Land {
       into = -s.vel.dot(n.off);
     s.pos.addScaledVector(n.off, n.deep + 2.5);
     if (into <= 0) return;
-    s.vel.addScaledVector(n.off, into + 0.9).setLength(speed * 0.995);
+    s.vel.addScaledVector(n.off, into + 0.9);
+    // and whoever meets it head on goes up its side and over its back
+    if (into > speed * 0.35) s.vel.addScaledVector(_c.subVectors(s.pos, whale.orb.at).normalize(), into * 0.6);
+    s.vel.setLength(speed * 0.995);
     if (into > 6) s.onScrape(n.off.x, n.off.z, clamp(speed / 160, 0.2, 0.8), clamp(into / 60, 0.1, 0.7));
   }
   /** What the ship does to the place as it goes through it: cloud, ice, and the sun it flies into. */

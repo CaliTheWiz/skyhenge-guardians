@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { AIR, GL_AIR } from './air';
 import { TAU, clamp, damp, rand, smooth, wrapAngle } from './config';
-import { BIG, BONES, BURNT, CHIN, HOLDS, TAIL, on } from './leviathan';
+import { BIG, BURNT, CHIN, HOLDS, TAIL, on } from './leviathan';
 import { folds } from './stream';
 import { TIME } from './textures';
 import { gem, gemMaterial } from './titan';
@@ -22,7 +22,7 @@ import type { Prop } from './world';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HP = 24,
   /** How far behind a crystal a ship is meant to come up. */
-  BACK = 108,
+  BACK = 86,
   /** How hard each of the things it does hits. */
   HURTS = { song: 15, wave: 18, fin: 14 } as const,
   /** Sound: how far out from its spine a wall of it begins and ends, how fast it runs down the body, and how wide the way through is, in radians to either side. */
@@ -66,6 +66,9 @@ export class Hunt {
   private sung = 0;
   /** Seconds the ship has been too far behind to see it. */
   private lost = 0;
+  /** Where along the body the ship was, and how fast it comes along it. */
+  private wasZ = 0;
+  private gains = 0;
   /** Which side it leapt from last. */
   private side = 1;
   /** Which way it turned over last, and seconds until a fin can touch the ship again. */
@@ -186,14 +189,17 @@ export class Hunt {
       whale.course ??= { pole: this.pole, sense, off: 0.72 };
       if (far > 570) whale.course.sense = sense;
       // as fast as whoever flies beside it, and a little more or less, so that they come up behind the next crystal; and it waits for whoever is behind
-      const along = s.vel.dot(_a.set(0, 0, 1).applyQuaternion(body.ways[clamp(n.bone, 0, BONES - 1)]));
+      const rate = dt > 0 ? clamp((n.z - this.wasZ) / dt, -200, 200) : 0;
+      this.wasZ = n.z;
+      this.gains = damp(this.gains, rate, 5, dt);
       let next = 0,
         best = Infinity;
       marks.forEach((m, i) => {
         const d = Math.abs(_on[i].p.z - BACK - n.z);
         if (m.hp > 0 && d < best) [best, next] = [d, _on[i].p.z - BACK];
       });
-      whale.pace = damp(whale.pace, n.deep > -190 ? clamp(along + clamp((n.z - next) * 0.5, -80, 70), 62, 270) : far > 380 ? 74 : 92, 2, dt);
+      if (n.deep > -190) whale.pace = clamp(whale.pace + (this.gains - clamp((next - n.z) * 0.6, -80, 80)) * 1.6 * dt, 62, 320);
+      else whale.pace = damp(whale.pace, far > 380 ? 74 : 92, 2, dt);
       this.lost = here && far > 830 && whale.doing === 'swim' ? this.lost + dt : 0;
       if (this.lost > 5 && !this.move) this.leap(s);
       if (this.left && here && whale.doing === 'swim' && whale.high > -130 && !this.move && far < 460 && (this.rest -= dt) < 0) this.start(n.z < TAIL + 110 * BIG);
