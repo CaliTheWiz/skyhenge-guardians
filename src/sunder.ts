@@ -32,7 +32,7 @@ const GO = /* glsl */ `
     return vec4(to, e);
   }
 `;
-const LIT = /* glsl */ `
+export const LIT = /* glsl */ `
   varying vec3 vW; uniform vec3 uSun, uGlow; uniform float uR;
   float h31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);

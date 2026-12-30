@@ -2,7 +2,7 @@
    The part of space you fly in: a great world of weather, a cracked one, a moon, and two rivers of stars that cross between them. Leave
    either world with a river and it hands you to the other. */
 import * as THREE from 'three';
-import { AIR, Airs, GL_AIR } from './air';
+import { AIR, Airs, GL_AIR, lowered } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { Feast } from './feast';
 import { Whale } from './whale';
@@ -116,7 +116,7 @@ export class Deep {
           orb: GIANT, top: 190, sunk: 215, lit: [1.5, 1.02, 0.68], shade: [0.2, 0.17, 0.42], night: [0.035, 0.07, 0.16], air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28],
         },
         {
-          orb: CRACKED, top: 130, sunk: 165, lit: [1.1, 0.72, 0.62], shade: [0.24, 0.16, 0.42], night: [0.17, 0.12, 0.4], air: [0.3, 0.24, 0.66], under: [0.075, 0.045, 0.2], dusk: [1.2, 0.4, 0.3],
+          orb: { ...CRACKED, at: CRACKED.at.clone() }, top: 130, sunk: 165, lit: [1.1, 0.72, 0.62], shade: [0.24, 0.16, 0.42], night: [0.17, 0.12, 0.4], air: [0.3, 0.24, 0.66], under: [0.075, 0.045, 0.2], dusk: [1.2, 0.4, 0.3],
         },
       ],
       gl,
@@ -130,6 +130,7 @@ export class Deep {
     const world = (o: Look, size: number) => {
       const w = look(gl, o, size, TIME, this.airs.veil);
       this.worlds.push(w);
+      this.airs.faces.push(w.skin);
       return w.root;
     };
     this.root.add(night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near));
@@ -176,7 +177,7 @@ export class Deep {
     yield;
     this.specks();
     yield;
-    this.feast = new Feast(this.root, this.whale, this.worlds[1], V(0.62, 0.55, 1.9), V(0.24, 0.21, 0.62), CRACKED);
+    this.feast = new Feast(this.root, this.whale, this.worlds[1], V(0.62, 0.55, 1.9), V(0.24, 0.21, 0.62), CRACKED, GIANT);
     yield;
     this.wreck = new Wreck(this.feast.home, E1, E2, POLE);
     this.root.add(this.wreck.root);
@@ -517,9 +518,12 @@ export class Deep {
     this.speck.uCam.value.copy(lens);
     this.speck.uVel.value.copy(vel);
     this.speck.uShow.value = clamp(vel.length() / 160, 0, 1) * (0.5 + this.airs.heat);
+    // the air of a world that has broken goes off into the dark, and is not gone all at once
+    this.airs.left[1] = this.feast.torn >= 0 ? smooth(3, 0.3, this.feast.torn) : +!this.feast.gone;
+    this.airs.stir = this.feast.quake;
     const met = this.airs.update(dt, lens, ship, vel, this.orbit.up),
       pierced = this.ice.update(dt, lens, ship, vel);
-    this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
+    this.airs.near.forEach((k, i) => this.worlds[i].sink(lowered(k)));
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
     if (this.eaten) this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);

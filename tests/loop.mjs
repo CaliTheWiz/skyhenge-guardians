@@ -73,12 +73,13 @@ const sum = (log, k) => log.reduce((n, q) => n + q[k], 0),
   most = (log, k) => Math.max(...log.map(q => Math.abs(q[k])));
 
 /** `hands`: go() sets off, pull(way) turns up or down for as long as it is held, drag is how far a mouse moves every frame meanwhile, rest() stops
-    turning, off() lets go of everything. */
+    turning, off() lets go of everything. A dive begins at the very top of the sky: from any lower a ship that turns wide scrapes the rocks on its way
+    round, and that shakes the view. */
 const trial = async (page, how, ship, helm, hands) => {
   const said = [];
   let ok = true;
   for (const way of [1, -1]) {
-    await stage(page, ship, helm, { y: way > 0 ? 80 : 150 });
+    await stage(page, ship, helm, { y: way > 0 ? 80 : 195 });
     await page.waitForTimeout(20);
     await page.evaluate(() => game.state === 'PAUSED' && game.resume());
     await hands.go();
@@ -102,7 +103,7 @@ const trial = async (page, how, ship, helm, hands) => {
     said.push(`${way > 0 ? 'backward' : 'forward'} all round in ${(loop.length / 60).toFixed(1)} s, at most ${most(loop, 'eye').toFixed(1)}° a frame, hull ${most(loop, 'hull').toFixed(1)}° and ${most(loop, 'off').toFixed(0)}° off the view, ship out to ${(most(loop, 'out') * 100).toFixed(0)}% of the picture`);
     // half way, and let go
     await hands.off();
-    await stage(page, ship, helm, { y: way > 0 ? 80 : 150 });
+    await stage(page, ship, helm, { y: way > 0 ? 80 : 195 });
     await page.waitForTimeout(20);
     await page.evaluate(() => game.state === 'PAUSED' && game.resume());
     await hands.go();

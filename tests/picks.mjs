@@ -29,8 +29,9 @@ export const TESTS = {
   captive: { s: 90, of: 'wells hollows captive joining pools sand gorge progress skins glasswing' },
   mirror: { s: 150, of: 'mirror robbed ripple stray progress gorge ruins wastes' },
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
-  star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes henges icering sunrock joining wake lands leviathan whale hunt belly feast sunder spout wreck' },
-  whale: { s: 60, of: 'starhenge deep whale leviathan hunt belly feast sunder spout wreck henges mirror saves progress' },
+  star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes henges icering sunrock joining wake lands leviathan whale swim hunt mends belly gut heart shaft spindles feast sunder spout wreck crowned' },
+  whale: { s: 60, of: 'starhenge deep whale swim leviathan hunt belly shaft feast sunder spout wreck crowned henges mirror saves progress' },
+  belly: { s: 60, of: 'starhenge hunt mends belly gut heart shaft spindles crowned henges orbit saves' },
   passage: { s: 170, sharp: true, of: 'passage making carver chisel voxels readying lands sand strata wastes vistas portals' },
   flight: { s: 150, of: 'entities helm upgrades ways' },
   nose: { s: 95, of: 'entities helm starscale redtail glasswing follow' },
@@ -55,7 +56,7 @@ export const TESTS = {
   loop: { s: 200, of: 'loop entities helm touch' },
   music: { s: 65, of: 'score tracks instruments audio lands' },
   pausing: { s: 90, of: 'audio state engines' },
-  play: { s: 420, parts: 3, of: 'warden titan hurl keeper foes entities layout helm upgrades crags course' },
+  play: { s: 420, parts: 3, of: 'crowned warden titan hurl keeper foes entities layout helm upgrades crags course' },
 };
 
 /** Files that everything goes through, and the tests that between them play every part of the game: menus, flying, a full run, home and the desert. */
