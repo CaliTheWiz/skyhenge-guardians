@@ -16,18 +16,18 @@ import type { HullMaterials, HullMotion } from './types';
 
 const WHITE = 0xffffff,
   IVORY = 0xf4e6cb,
-  RED = 0xc9281f,
-  WINE = 0x6e1620,
+  RED = 0xc9281f, // trim only: the stone and the gold are most of it
+  SLATE = 0x3a3444,
   STONE = 0xd8ccbd,
   STONE2 = 0xb9aa9a,
-  DARK = 0x33161a,
+  DARK = 0x262130,
   SOLID = ['paint', 'gold'] as const,
   V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 type Batches = Record<keyof HullMaterials, GeoBatch>;
 type Line = readonly (readonly [x: number, z: number])[];
 
 /** A thick plate with bevelled edges, cut to an outline seen from above. `k` mirrors it. */
-function slab(b: GeoBatch, line: Line, k: number, y: number, h: number, hex: number, inset = 0.2, grow = 1) {
+export function slab(b: GeoBatch, line: Line, k: number, y: number, h: number, hex: number, inset = 0.2, grow = 1) {
   const n = line.length,
     cx = line.reduce((s, p) => s + p[0], 0) / n,
     cz = line.reduce((s, p) => s + p[1], 0) / n,
@@ -88,7 +88,7 @@ const nose: Build = (y, _k, way) => {
         { z: -2.6, w: 0.56, h: 0.38, y: 0.07, p: 2.6 },
       ],
       12,
-      (c, i, j) => c.setHex(i === 0 ? RED : j > 6 && j < 11 ? WINE : IVORY),
+      (c, i, j) => c.setHex(i === 0 ? RED : j > 6 && j < 11 ? SLATE : IVORY),
     );
     b.gold.add(box(0.07, 0.07, 4.2), M(0, 0.28, -4.9, 0.045), WHITE);
     // bands of gold where the needle is joined
@@ -140,8 +140,8 @@ const DAGGER: readonly Chord[] = [
       const g = y.hinge(k * 0.1, up * 0.08, 0.6),
         lid = y.hinge(0, 0.15, 0.3, g);
       y.piece(g, b => {
-        const under = up > 0 ? WINE : DARK;
-        [IVORY, up > 0 ? RED : WINE, IVORY].forEach((hex, i) => panel(b.paint, k, DAGGER[i], DAGGER[i + 1], hex, under));
+        const under = up > 0 ? SLATE : DARK;
+        [IVORY, up > 0 ? IVORY : SLATE, up > 0 ? RED : IVORY].forEach((hex, i) => panel(b.paint, k, DAGGER[i], DAGGER[i + 1], hex, under));
         edge(b.gold, k, DAGGER, 0.11);
         // what shows once the lid is up
         for (let i = 0; i < 3; i++) b.glow.add(box(0.9, 0.05, 0.12), M(k * 0.92, 0.2, 0.95 + i * 0.38, 0, k * -0.2), WHITE);
@@ -227,12 +227,12 @@ const engine: Build = (y, _k, way) => {
         { z: 3.0, w: 0.2, h: 0.2, y: 0.12 },
       ],
       12,
-      (c, _i, j) => c.setHex(j > 6 && j < 11 ? WINE : IVORY),
+      (c, _i, j) => c.setHex(j > 6 && j < 11 ? SLATE : IVORY),
     );
     for (let i = 0; i < 4; i++) {
       const a = Math.PI / 4 + (i * Math.PI) / 2,
         put = (r: number, z: number) => M(Math.cos(a) * r, 0.12 + Math.sin(a) * r, z, 0, 0, a - Math.PI / 2),
-        hex = i < 2 ? RED : WINE;
+        hex = i < 2 ? RED : SLATE;
       b.gold.add(box(0.13, 0.8, 0.4), put(0.62, 2.75), WHITE);
       if (skim) {
         blade(b.paint, 4.6, 0.3, 0.14, hex, put(1.24, 1.5), 0.1, 0.5);
