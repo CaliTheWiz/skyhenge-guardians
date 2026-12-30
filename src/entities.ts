@@ -81,8 +81,10 @@ import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, r
 import { carveGeometry } from './bake';
 import { soften } from './smooth';
 import { RELICS } from './relics';
+import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
+import type { PowerId, WayId } from './upgrades';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
 /** Which way a dodge goes. */
@@ -288,6 +290,8 @@ export class PlayerSkiff {
     this.bubble = new EnergyShield(shields, [0.22, 1.05, 0.95], 4.3, 3.0);
     this.mesh();
     this.trails = [new Ribbon(scene, 46, 0.42, ...this.hues), new Ribbon(scene, 46, 0.42, ...this.hues)];
+    this.strand = new Ribbon(scene, 60, 0.2, new THREE.Color(0xffd05a), new THREE.Color(0xb8600c));
+    this.fittings = new Fittings(this.mats);
     this.reset(0, 180, 0);
   }
   /** Barrel-roll shield, shared with the other small shields. */
@@ -475,6 +479,19 @@ export class PlayerSkiff {
     this.lamp.position.set(0, -0.5, 4.6);
     this.root.add(this.lamp);
     this.setChassis('interceptor');
+  }
+  private readonly fittings: Fittings;
+  /** A third ribbon, of gold, that winds round the way it came once all three of its parts are open. */
+  private readonly strand: Ribbon;
+  private readonly strandAt = new THREE.Vector3();
+  private crowned = false;
+  private power: PowerId | null = null;
+  /** Puts on what the forge has given this ship. */
+  fit(ways: readonly (WayId | null)[], power: PowerId | null) {
+    const on = ways.filter(w => w !== null);
+    this.crowned = on.length === ways.length;
+    this.power = power;
+    this.fittings.wear(this.body, `${this.kind}-${this.skin}`, on, power);
   }
   /** Drapes the projector grid over the ground under the hull. */
   project() {
@@ -669,6 +686,7 @@ export class PlayerSkiff {
     this.reveal(true);
     this.pose(0);
     for (let i = 0; i < 2; i++) this.trails[i].reset(this.vent[i]);
+    this.strand.reset(this.strandAt.copy(this.vent[0]).lerp(this.vent[1], 0.5));
     this.bubble.hide();
   }
   damage(n: number, nx: number, nz: number) {
@@ -1524,6 +1542,12 @@ export class PlayerSkiff {
       solid = this.dead ? 0 : Math.min(0.92, smooth(6, 44, this.speed) * (0.5 + rich * 0.4) + this.boostVis * 0.4 + this.driftVis * 0.25),
       bright = 1.12 + rich * 0.16 + clamp((this.flow - 1) / 7, 0, 1) * 0.6 + this.boostVis * 0.15;
     for (let i = 0; i < 2; i++) this.trails[i].update(dt, this.vent[i], solid, bright, 1 + rich * 0.9 + this.boostVis * 0.5, cam);
+    const a = TIME.value * 5.5;
+    this.strandAt.set(Math.cos(a) * 1.5, 0.5 + Math.sin(a) * 1.1, 3.4).applyMatrix4(this.root.matrixWorld);
+    this.strand.update(dt, this.strandAt, this.crowned ? solid : 0, bright, 1, cam);
+    if (this.power === 'fire' && !this.dead && Math.random() < dt * 14)
+      // cinders off the Dragon's gift
+      this.fx.spark(this.pos.x + rand(-1, 1), this.pos.y + rand(0, 0.8), this.pos.z + rand(-1, 1), this.vel.x * 0.4 + rand(-3, 3), rand(0, 4), this.vel.z * 0.4 + rand(-3, 3), rand(0.4, 0.8), rand(0.07, 0.13), 3.4, 1.2, 0.2, -2, 1);
   }
   /** Damage you can see: smoke from the vents below 30%, with sparks jumping off the hull. */
   distress(dt: number) {
@@ -2508,7 +2532,7 @@ export class SentinelSquad {
       else if (o.near < 6.5 && !o.passed) {
         o.passed = true;
         if (o.near < 2.4 && skiff.apart > 0.3) game.slipped(o); // it went between the pieces
-        game.closeCall();
+        game.closeCall(o);
       }
       const miss =
           close > 1

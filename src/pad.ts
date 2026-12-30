@@ -280,7 +280,7 @@ export class PadController {
   /** The button a menu opens on: the one that carries on. */
   private first() {
     const all = this.choices(),
-      lead = this.game.forge.up ? all.find(e => e.matches('.up.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
+      lead = this.game.forge.up ? all.find(e => e.matches('.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
     return all.find(e => e === lead) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
   }
   private current() {

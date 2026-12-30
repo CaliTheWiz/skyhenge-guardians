@@ -32,7 +32,8 @@ One ship is not won on the way through the worlds. Something at home knows where
 ## Runes and upgrades
 
 Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
-the Upgrades button after a run or on the ship page. Every ship has three upgrades that only it has, with three steps each.
+the Upgrades button after a run or on the ship page. The Arrow's gun, bomb and move each open up two ways to work, and you can change between them
+for nothing. The other ships have three upgrades each, with three steps. A freed Sky Dragon lends its fire, which any ship can carry in place of its bomb.
 
 ## Play with a controller
 
@@ -153,6 +154,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
+| `src/ways.ts`, `src/fittings.ts` | What the Arrow's choices and the Dragon's fire do in flight, and how they show on the hull |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |

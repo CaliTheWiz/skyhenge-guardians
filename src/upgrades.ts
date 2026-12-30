@@ -1,6 +1,9 @@
 /* SKYHENGE GUARDIANS / upgrades.ts
-   Runes, and what they pay for: three upgrades to each ship, all of them to what only that ship has. The numbers are here;
-   what each one does with its number is in GameManager, beside the thing it changes. */
+   Runes, and what they pay for: three upgrades to each ship, all of them to what only that ship has.
+   The Arrow's are choices (`CHOICES`): opening one gives two ways for that part of the ship to work, to be swapped freely. What
+   each way does is in ways.ts. The other ships still have the older kind (`UPGRADES`), whose numbers are here; what each one
+   does with its number is in GameManager, beside the thing it changes.
+   Bosses that were freed lend a power (`POWERS`) that any ship can carry in place of its bomb, one at a time. */
 import { CFG, CHASSIS_IDS } from './config';
 import { keyOf, load, save } from './saves';
 import type { ChassisId, RankMedal, SaveSlot, Target } from './types';
@@ -16,11 +19,6 @@ type Steps = readonly [plain: number, one: number, two: number, three: number];
 const counted = (at: Steps, say: (n: number) => string): Pick<Upgrade, 'at' | 'says'> => ({ at, says: [say(at[0]), say(at[1]), say(at[2]), say(at[3])] });
 
 export const UPGRADES = {
-  interceptor: {
-    twin: { name: 'Twin bolts', line: 'The pulse cannon fires a second bolt every few shots', at: [0, 6, 4, 3], says: ['No second bolt', 'Every 6th shot', 'Every 4th shot', 'Every 3rd shot'] },
-    flock: { name: 'Bigger Swarm', line: 'The Swarm bomb opens into more missiles', ...counted([CFG.missiles, 10, 12, 14], n => `${n} missiles`) },
-    boom: { name: 'Sonic boom', line: 'Starting a Dive bursts the shots around you', at: [0, 13, 17, 22], says: ['No boom', 'Small boom', 'Wide boom', 'Huge boom'] },
-  },
   vanguard: {
     pellets: { name: 'Packed shells', line: 'The scatter cannon throws more pellets', ...counted([7, 8, 9, 10], n => `${n} pellets`) },
     shock: { name: 'Aftershock', line: 'The Siege bomb goes off a second time', at: [0, 0.5, 0.65, 0.8], says: ['One blast', 'Half the size', 'Two thirds the size', 'Nearly the same size'] },
@@ -51,18 +49,62 @@ export const UPGRADES = {
     gap: { name: 'Taller split', line: 'The Split bomb reaches further above and below its line', ...counted([CFG.splitTall, 12, 15, 19], n => `${n} meters`) },
     slam: { name: 'Harder snap', line: 'Snapping shut hits enemies further away', at: [1, 1.2, 1.4, 1.7], says: ['Plain snap', '20% further', '40% further', '70% further'] },
   },
-} as const satisfies Record<ChassisId, Record<string, Upgrade>>;
-export type UpgradeId = { [K in ChassisId]: keyof (typeof UPGRADES)[K] & string }[ChassisId];
+} as const satisfies Partial<Record<ChassisId, Record<string, Upgrade>>>;
+export type UpgradeId = { [K in keyof typeof UPGRADES]: keyof (typeof UPGRADES)[K] & string }[keyof typeof UPGRADES];
+const OLD: Partial<Record<ChassisId, Record<string, Upgrade>>> = UPGRADES;
+/** A ship's three, or none if its upgrades are choices. */
+export const upgradesOf = (k: ChassisId) => Object.entries(OLD[k] ?? {}) as [UpgradeId, Upgrade][];
 /** Every upgrade by name, whichever ship it belongs to. */
-const ALL = new Map<UpgradeId, Upgrade>(CHASSIS_IDS.flatMap(k => Object.entries(UPGRADES[k]) as [UpgradeId, Upgrade][]));
-/** A ship's three. */
-export const upgradesOf = (k: ChassisId) => Object.entries(UPGRADES[k]) as [UpgradeId, Upgrade][];
+const ALL = new Map<UpgradeId, Upgrade>(CHASSIS_IDS.flatMap(k => upgradesOf(k)));
 /** An upgrade's number before any step, and after all of them. */
 export const plain = (id: UpgradeId) => ALL.get(id)!.at[0];
 export const most = (id: UpgradeId) => ALL.get(id)!.at[3];
 
 /** Runes for each step of an upgrade. A clear pays about 200, so a ship takes three or so to finish. */
 export const PRICE = [25, 60, 110] as const;
+
+/** One way for a part of a ship to work, and one line on what it does. */
+interface Way {
+  readonly name: string;
+  readonly line: string;
+  /** What the bomb button says while it is in use. */
+  readonly tap?: string;
+}
+export type Part = 'gun' | 'bomb' | 'move';
+export const PARTS: readonly Part[] = ['gun', 'bomb', 'move'];
+/** Two ways for each of a ship's three parts. No way may only raise a number: each has to be flown or aimed differently. */
+export const CHOICES = {
+  interceptor: {
+    gun: {
+      skip: { name: 'Skipping bolts', line: 'Bolts bounce on to the next enemy' },
+      race: { name: 'Racing bolts', line: 'The faster you fly, the harder they hit' },
+    },
+    bomb: {
+      wing: { name: 'Wingmen', line: 'Darts fly with you, stop shots and strike', tap: 'Wings' },
+      great: { name: 'Great arrow', line: 'One big dart that turns and comes back', tap: 'Arrow' },
+    },
+    move: {
+      through: { name: 'Break through', line: 'Dive through enemies to refill your boost' },
+      shave: { name: 'Close shave', line: 'Time slows when a shot just misses' },
+    },
+  },
+} as const satisfies Partial<Record<ChassisId, Record<Part, Record<string, Way>>>>;
+type Chosen = (typeof CHOICES)['interceptor'];
+export type WayId = { [P in Part]: keyof Chosen[P] & string }[Part];
+const NEW: Partial<Record<ChassisId, Record<Part, Record<string, Way>>>> = CHOICES;
+/** The two ways of one part of a ship, or null for a ship that still has the older upgrades. */
+export const waysOf = (k: ChassisId, p: Part) => (NEW[k] ? (Object.entries(NEW[k][p]) as [WayId, Way][]) : null);
+/** Runes for the first part opened on a ship, the second and the third, whichever they are. Together about what the older three cost. */
+export const OPENS = [100, 185, 300] as const;
+
+/** What a freed boss lends. */
+export const POWERS = {
+  fire: { name: "Dragon's fire", line: 'Hold the bomb button to breathe fire', tap: 'Flame' },
+} as const satisfies Record<string, Way & { tap: string }>;
+export type PowerId = keyof typeof POWERS;
+export const POWER_IDS = Object.keys(POWERS) as PowerId[];
+/** Upgrades there used to be. What a save spent on them comes back as runes. */
+const GONE = ['twin', 'flock', 'boom'];
 /** What beating things pays. */
 export const PAY = {
   drone: 2,
@@ -87,11 +129,16 @@ export const MEDAL_PAY: Readonly<Record<RankMedal, number>> = { BRONZE: 10, SILV
 export class Workshop {
   runes = 0;
   private readonly steps = new Map<UpgradeId, number>();
+  /** The way in use for each part that has been opened, by ship. */
+  private readonly ways = new Map<ChassisId, Partial<Record<Part, WayId>>>();
+  private readonly had = new Set<PowerId>();
+  /** The power carried in place of the bomb, whatever the ship. */
+  power: PowerId | null = null;
   private readonly key: string;
 
   constructor(slot: SaveSlot) {
     this.key = keyOf('runes', slot);
-    const d = load(this.key, null) as { runes?: unknown; steps?: unknown } | null;
+    const d = load(this.key, null) as { runes?: unknown; steps?: unknown; ways?: unknown; powers?: unknown; power?: unknown } | null;
     if (typeof d !== 'object' || d === null) return;
     if (typeof d.runes === 'number' && d.runes > 0 && Number.isFinite(d.runes)) this.runes = Math.floor(d.runes);
     const s = (typeof d.steps === 'object' && d.steps !== null ? d.steps : {}) as Record<string, unknown>;
@@ -99,6 +146,25 @@ export class Workshop {
       const n = s[id];
       if (n === 1 || n === 2 || n === 3) this.steps.set(id, n);
     }
+    let back = 0;
+    for (const id of GONE) {
+      const n = s[id];
+      if (n === 1 || n === 2 || n === 3) for (let i = 0; i < n; i++) back += PRICE[i];
+    }
+    const w = (typeof d.ways === 'object' && d.ways !== null ? d.ways : {}) as Record<string, unknown>;
+    for (const k of CHASSIS_IDS) {
+      const kept = w[k] as Record<string, unknown> | null | undefined;
+      if (typeof kept !== 'object' || kept === null) continue;
+      const mine: Partial<Record<Part, WayId>> = {};
+      for (const p of PARTS) {
+        const way = waysOf(k, p)?.find(([id]) => id === kept[p]);
+        if (way) mine[p] = way[0];
+      }
+      this.ways.set(k, mine);
+    }
+    if (Array.isArray(d.powers)) for (const id of POWER_IDS) if (d.powers.includes(id)) this.had.add(id);
+    this.power = POWER_IDS.find(id => id === d.power && this.had.has(id)) ?? null;
+    if (back) this.gain(back); // and they are gone from what is kept, so it comes back once
   }
   /** How many steps of an upgrade are done, 0 to 3. */
   step(id: UpgradeId) {
@@ -112,8 +178,50 @@ export class Workshop {
   price(id: UpgradeId): number | null {
     return PRICE[this.step(id)] ?? null;
   }
+  /** The way a part of a ship works, or null while it has not been opened. */
+  way(k: ChassisId, p: Part): WayId | null {
+    return this.ways.get(k)?.[p] ?? null;
+  }
+  /** What opening one more part of a ship costs, or null when all three are open. */
+  opens(k: ChassisId): number | null {
+    return OPENS[PARTS.filter(p => this.way(k, p)).length] ?? null;
+  }
+  /** Changes a part over to one of its ways. The first time it has to be paid for, and after that it is free. */
+  choose(k: ChassisId, p: Part, id: WayId) {
+    if (!waysOf(k, p)?.some(([w]) => w === id)) return false;
+    if (!this.way(k, p)) {
+      const cost = this.opens(k);
+      if (cost === null || cost > this.runes) return false;
+      this.runes -= cost;
+    }
+    this.ways.set(k, { ...this.ways.get(k), [p]: id });
+    if (p === 'bomb') this.power = null; // the bomb is what a power stands in for
+    this.keep();
+    return true;
+  }
+  /** What the bomb button throws, where it is not the ship's own bomb. */
+  tap(k: ChassisId): string | null {
+    if (this.power) return POWERS[this.power].tap;
+    const way = this.way(k, 'bomb');
+    return waysOf(k, 'bomb')?.find(([id]) => id === way)?.[1].tap ?? null;
+  }
+  /** The powers this save has been lent. */
+  get powers(): readonly PowerId[] {
+    return POWER_IDS.filter(id => this.had.has(id));
+  }
+  lend(id: PowerId) {
+    if (this.had.has(id)) return;
+    this.had.add(id);
+    this.keep();
+  }
+  /** Carries a power, or with null the ship's own bomb again. */
+  carry(id: PowerId | null) {
+    this.power = id && this.had.has(id) ? id : null;
+    this.keep();
+  }
   /** Something for this ship can be paid for now. */
   can(k: ChassisId) {
+    if (waysOf(k, 'gun')) return (this.opens(k) ?? Infinity) <= this.runes;
     return upgradesOf(k).some(([id]) => (this.price(id) ?? Infinity) <= this.runes);
   }
   buy(id: UpgradeId) {
@@ -129,6 +237,6 @@ export class Workshop {
     this.keep();
   }
   private keep() {
-    save(this.key, { runes: this.runes, steps: Object.fromEntries(this.steps) });
+    save(this.key, { runes: this.runes, steps: Object.fromEntries(this.steps), ways: Object.fromEntries(this.ways), powers: [...this.had], power: this.power });
   }
 }

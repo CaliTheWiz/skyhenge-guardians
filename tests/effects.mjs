@@ -151,6 +151,37 @@ export default async ({ browser, url }) => {
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }
+  // what the forge makes of the Arrow's, and the Dragon's fire on another ship, as they are met in play
+  for (const [id, wait] of [['skip', 14], ['race', 14], ['wing', 40], ['great', 16], ['shave', 25], ['fire', 40]]) {
+    await fresh(id === 'fire' ? 'vanguard' : 'interceptor');
+    await page.evaluate(id => {
+      const g = game,
+        F = g.rig.sight().clone();
+      g.shop.runes = 9999;
+      for (const p of ['gun', 'bomb', 'move']) g.shop.choose('interceptor', p, id);
+      if (id === 'fire') g.shop.lend('fire'), g.shop.carry('fire');
+      g.drones.list.slice(0, 3).forEach((d, i) => {
+        if (!d.alive) d.reset(g.crystals.list[i]);
+        d.sh = 0;
+        d.hp = 200;
+        d.pos.copy(g.skiff.pos).addScaledVector(F, 40 + i * 5);
+        d.pos.x += (i - 1) * 13;
+        d.pos.y += 6;
+      });
+      if (id === 'race') g.skiff.vel.copy(F).multiplyScalar(88);
+      if (id === 'skip' || id === 'race') g.mouse = true;
+      if (id === 'wing' || id === 'great') g.bombBuffer = 1;
+      if (id === 'fire') g.holdBomb();
+      if (id === 'shave') g.ways.missed({ p: g.skiff.pos.clone().addScaledVector(F, 4) });
+    }, id);
+    await run(page, wait);
+    await shot(page, `effects-way-${id}`);
+    await page.evaluate(() => {
+      game.mouse = false;
+      game.shop.ways.clear();
+      game.shop.carry(null);
+    });
+  }
   // the lava: its heat from 8 m up, then a burn and what it leaves on the hull. Every run starts over the river
   await fresh('vanguard');
   const over = up => page.evaluate(up => ((game.skiff.pos.y = -128 + up), game.skiff.vel.set(0, 0, 0)), up);

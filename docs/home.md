@@ -180,16 +180,26 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's choices and the powers do in flight; `src/fittings.ts` how those
+show on the hull. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
 - **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
-- **Each ship has three upgrades of its own, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
+- **An upgrade should change how you fly, not only how strong you are.** The Arrow is the first ship done that way (`CHOICES`): each of its three parts, gun, bomb and move, is
+  opened once with runes and then works in one of two ways, changed over for nothing, so nobody is punished for trying one. The two of a pair ask for different flying: bolts that
+  bounce want a crowd, bolts that go by speed want a straight run. A way that only raised a number would be the old kind again.
+- **A freed boss lends a power** (`POWERS`), which any ship can carry, one at a time. It takes the place of the bomb, so phones need no new button, and it uses the bomb's cooldown and
+  charges. Choosing a bomb at the forge puts the power down. It is never switched on by itself: the forge offers it. A save that had already won Skyhenge has the fire too (`owed`).
+- **What is fitted shows on the ship**, where the camera behind it can see: prongs or barrels on the wings, darts or feathers, plates or fins, horns for the Dragon's fire on any ship, and
+  a strand of gold in the trail once all three parts are open. A skin whose wings flap wears only the horns and the strand.
+- Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
+- Everything here is off in the tutorial, which teaches the plain ship.
+- **The other six ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
   is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
-  A new ship needs three more, in `UPGRADES`; the game does not compile without them. Read each number through `up`, never from `CFG`.
+  A new ship needs either three of these in `UPGRADES` or three pairs in `CHOICES`. Read each number through `up`, never from `CFG`.
 - **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
@@ -201,4 +211,6 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   a controller works it with nothing added to `src/pad.ts` but B to leave.
 - The count of runes shows beside the score only as they come in. The flight screen stays clear.
 - Runes and upgrades belong to the save (`runes`), and a new save starts with none.
-- `npm test -- forge` measures all twenty-one, plain and finished. Their sounds have not been heard by anyone yet.
+- A plain breath of fire must stay short of breaking one of the Dragon's shackles, and burns only the shackle nearest its middle; on the Titan's core it stops at `CFG.bombMost`. The great
+  arrow is spent when it breaks a shackle.
+- `npm test -- forge` measures the eighteen older ones, plain and finished, and flies every way and the fire on every ship. Their sounds have not been heard by anyone yet.

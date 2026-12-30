@@ -137,7 +137,7 @@ function arrowCraft(mats: HullMaterials): Hull {
       });
       return { k, g };
     });
-  return y.done([0.44, -0.04, -3.6], m => {
+  const hull = y.done([0.44, -0.04, -3.6], m => {
     drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (1.4 + m.boost * 5)));
     for (const w of wings) {
       const lean = m.steer * w.k;
@@ -145,6 +145,7 @@ function arrowCraft(mats: HullMaterials): Hull {
       w.g.rotation.z = w.k * (0.07 + lean * 0.1 - m.rise * 0.05 + Math.sin(m.t * 1.7) * 0.012);
     }
   });
+  return { ...hull, wings: wings.map(w => w.g) };
 }
 
 /* ---------- Shadow ---------- */

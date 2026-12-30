@@ -60,8 +60,9 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
+import { MEDAL_PAY, PARTS, PAY, Workshop, plain, upgradesOf, waysOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
+import { HOW, Ways } from './ways';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
 import { VoidTitan } from './warden';
@@ -625,10 +626,10 @@ export class GameManager {
   private flewIn = false;
   /** Runes on their way to the ship, and how many this run has brought in. */
   runes!: Runes;
+  /** What the choices at the forge, and what bosses lend, do in flight. */
+  ways!: Ways;
   runesRun = 0;
   private runeN = 0;
-  /** Shots since the Arrow last fired two at once. */
-  private twinN = 0;
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
@@ -845,7 +846,6 @@ export class GameManager {
         if (st.drive === 'afterburner') {
           // a cone of fire straight out the back
           this.rig.punch(7);
-          this.sonicBoom(d.clone());
           for (let i = 0; i < 40; i++) {
             const out = rand(16, 60),
               c = lit[i % 2];
@@ -964,6 +964,7 @@ export class GameManager {
     this.keys = new Set();
     this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, over: 0, slip: 0, boost: false, fire: false, analog: false, plane: false };
     this.helm = new Helm(this);
+    this.bay.ways = this.ways = new Ways(this.scene, this);
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -987,12 +988,14 @@ export class GameManager {
     this.pad = new PadController(this);
     this.board = new LeaderboardService();
     this.progress = new Progress(saveSlot());
+    this.owed();
     this.locker = new SkinLocker(this.progress.all, wasOne ? this.board.all.filter(r => r.time !== null).map(r => r.ship) : []);
     useSlot(saveSlot()); // from here on, what the board says about skins has been counted
-    this.forge = new ForgeScreen({ screen: getEl('forge'), name: getEl('forgeName'), runes: getEl('forgeRunes'), list: getEl('forgeList') }, () => this.shop, (_, done) => {
+    this.forge = new ForgeScreen({ screen: getEl('forge'), name: getEl('forgeName'), runes: getEl('forgeRunes'), list: getEl('forgeList') }, () => this.shop, done => {
       if (!done) return this.audio.empty();
       this.audio.forged();
       this.fit();
+      this.hud.arm();
       this.home.carve(this.steps());
     });
     this.menu = new Menu(this);
@@ -1175,6 +1178,7 @@ export class GameManager {
       uniforms: {
         tDiffuse: { value: null },
         uFast: { value: 0 },
+        uSlow: { value: 0 },
         uEcl: { value: 0 },
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
@@ -1198,7 +1202,7 @@ export class GameManager {
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader: `
         uniform sampler2D tDiffuse;
-        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
+        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot,uSlow;
         uniform vec4 uRip,uLens,uHaze,uFlaw,uPale;
         uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts,uMist;
         ${GL_NOISE}
@@ -1300,6 +1304,10 @@ export class GameManager {
           c=mix(c*vec3(.97,.98,1.06), c*vec3(1.03,1.0,.96), smoothstep(.15,.75,l));
           c=mix(c,c*c*(3.-2.*c),.38); // a gentle film curve: deeper shade, cleaner light
           c=mix(c, clamp((c-.40)*1.22+.385, 0., 1.)*vec3(1.02,.97,1.05), uEcl); // eclipse: deeper blacks, hotter highlights
+          if(uSlow>.01){ // time is slowed: the colour drains out toward the edges, and what is left there is old gold
+            float g=dot(c,vec3(.3,.59,.11));
+            c=mix(c,vec3(g*1.12,g*1.,g*.78),uSlow*smoothstep(.0,.16,r)*.85);
+          }
           c*=1.-smoothstep(.16,.62,r)*.42;
           c=mix(c,vec3(.85,.08,.22),smoothstep(.10,.5,r)*uHurt*.6);
           if(uHeat.x>.004){ // and its glow comes up from below in tongues, where a hit closes in from every side
@@ -1808,6 +1816,7 @@ export class GameManager {
     this.skinOn = skin;
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
+    this.fit();
     this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
     if (k === 'shard' && skin === 'relic') this.ahead(this.skiff.root); // its echoes show only in a boost
     this.skiff.boost = this.skiff.st.cell;
@@ -1817,10 +1826,9 @@ export class GameManager {
   pick(k: ChassisId, quiet?: boolean) {
     this.ship = k;
     this.dress(this.locker.of(k), true);
-    this.fit();
     const st = CHASSIS_CONFIGS[k];
     document.documentElement.style.setProperty('--tint', this.phase === STATE.TITLE && this.menu?.hides(k) ? 'var(--soft)' : st.hue); // everything about the ship takes its colour
-    getEl('bombName').textContent = getEl('bombTap').textContent = st.bombName;
+    this.hud?.arm();
     getEl('trickName').textContent = getEl('trickTap').textContent = st.trickName;
     getEl('trick')
       .querySelectorAll('i')
@@ -1942,6 +1950,7 @@ export class GameManager {
     this.best = new BestRun();
     this.progress = new Progress(n);
     this.shop = new Workshop(n);
+    this.owed();
     this.locker = new SkinLocker(this.progress.all);
     this.pick(saveCard(n).ship ?? 'interceptor', true);
     if (this.phase === STATE.TITLE) this.dwell();
@@ -2021,6 +2030,7 @@ export class GameManager {
     this.skiff.reset(0, 180, 0);
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
+    this.ways?.reset();
     this.cuts.clear();
     this.sky.t = 9;
     this.bombT = this.bombGap = this.bombBuffer = 0;
@@ -2965,6 +2975,7 @@ export class GameManager {
   }
   /** The freed Dragon is gone up through the cloud layer: the clouds tear open, and the second half begins. */
   keeperDown() {
+    this.shop.lend('fire');
     const h = this.keeper.pos,
       s = this.skiff;
     this.stage = 'islands';
@@ -3864,36 +3875,8 @@ export class GameManager {
     }
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
   }
-  /** Upgraded, the Arrow breaks the sound barrier as its Dive starts: a disc of cloud snaps open just ahead of the nose, square
-      to the way it is going, and shots near the ship burst. Ahead, because round the hull it would sweep through the view. */
-  private sonicBoom(d: THREE.Vector3) {
-    const R = this.up('boom'),
-      { pos: p, vel: v } = this.skiff;
-    if (!R) return;
-    this.audio.sonicBoom();
-    this.rig.shake(0.2);
-    const u = _v2.set(d.z, 0, -d.x).normalize(),
-      w = _nose.crossVectors(d, u);
-    for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * TAU,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        x = u.x * c + w.x * s,
-        y = u.y * c + w.y * s,
-        z = u.z * c + w.z * s,
-        out = R * rand(3, 3.6);
-      this.fx.puff(p.x + d.x * 9 + x * 3, p.y + d.y * 9 + y * 3, p.z + d.z * 9 + z * 3, x * out + v.x + d.x * 40, y * out + v.y + d.y * 40, z * out + v.z + d.z * 40, rand(0.2, 0.34), rand(0.35, 0.6), 0.95, 1, 1.05);
-      if (i % 2) this.fx.spark(p.x + d.x * 10 + x * 4, p.y + d.y * 10 + y * 4, p.z + d.z * 10 + z * 4, x * out * 1.3 + v.x + d.x * 40, y * out * 1.3 + v.y + d.y * 40, z * out * 1.3 + v.z + d.z * 40, 0.26, 0.08, 1.6, 2.6, 2.7, 0, 2);
-    }
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
-    for (const c of this.targets) {
-      if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.pos.distanceTo(p) > R) continue;
-      this.shotDir.copy(c.pos).sub(p).normalize();
-      if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(this.shotDir, 34);
-      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, 2);
-    }
-  }
-  closeCall() {
+  closeCall(o: PlasmaOrb) {
+    this.ways.missed(o);
     this.addFlow(0.5, '+CLOSE CALL');
     this.earn(50);
   }
@@ -4001,8 +3984,9 @@ export class GameManager {
   up(id: UpgradeId) {
     return this.shop.of(id);
   }
-  /** How many steps of each of this ship's three upgrades are done. */
+  /** How many steps of each of this ship's three upgrades are done. A part that is a choice is done once it is open. */
   private steps() {
+    if (waysOf(this.ship, 'gun')) return PARTS.map(p => (this.shop.way(this.ship, p) ? 3 : 0));
     return upgradesOf(this.ship).map(([id]) => this.shop.step(id));
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
@@ -4052,8 +4036,13 @@ export class GameManager {
     if (screen) getEl(screen).classList.add('on');
     getEl(screen === 'summary' ? 'upgrade' : 'toForge').focus({ preventScroll: true });
   }
+  /** A save that freed the Dragon before it lent anything has its fire as well. */
+  private owed() {
+    if (this.progress.done('skyhenge')) this.shop.lend('fire');
+  }
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {
+    this.skiff.fit(PARTS.map(p => this.shop.way(this.ship, p)), this.shop.power);
     this.skiff.plateBig = this.up('ram');
     this.skiff.lineMore = this.up('line') - CFG.slingLine;
   }
@@ -4063,13 +4052,12 @@ export class GameManager {
     if (s.fireT > 0) return;
     const stitch = st.gun === 'stitch';
     if (stitch && s.fireT < -0.2) s.run = 0; // a fresh press starts a fresh run
-    s.fireT = this.over ? st.overGap : st.fireGap;
+    s.fireT = (this.over ? st.overGap : st.fireGap) * this.ways.pace;
     const row = this.up('run');
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
-      twin = st.gun === 'pulse' ? this.up('twin') : 0,
       t = st.tint;
-    for (let k = 0, n = scatter ? this.up('pellets') : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
+    for (let k = 0, n = scatter ? this.up('pellets') : 1; k < n; k++) {
       const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
       if (stitch) {
         // the Needle fires in runs, one needle after another along its wings and the next run back the other way. They
@@ -4083,7 +4071,7 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
+      this.ways.loaded(this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over));
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -4113,7 +4101,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else this.audio.pew(1);
+    else this.audio.pew(1 + this.ways.racing * 0.45);
   }
   /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -4458,7 +4446,7 @@ export class GameManager {
         q.on = false;
       };
     if (this.bombBuffer > 0) return; // about to be thrown
-    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return drop();
+    if (!this.bombHeld || this.ways.fire || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return drop();
     const F = this.rig.sight(),
       from = this.rig.eye,
       off = (c: Target) => {
@@ -4496,7 +4484,7 @@ export class GameManager {
   bomb() {
     if (this.bombBuffer <= 0 || this.bombGap > 0) return;
     this.bombBuffer = 0;
-    if (!this.tunnel.may('bomb')) return;
+    if (!this.tunnel.may('bomb') || this.ways.fire || this.ways.sendAll()) return;
     const s = this.skiff;
     if (this.bombT > 0 && !this.charges) {
       this.audio.empty();
@@ -4514,7 +4502,7 @@ export class GameManager {
     if (s.st.bomb === 'split') {
       if (q.on && q.t) _aim.copy(q.t.pos).sub(_nose).normalize();
       this.splitSky(_aim, n);
-    } else this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
+    } else if (!this.ways.throw(_nose, _aim, q.on ? q.t : this.lock, n)) this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
     q.t = null;
     q.k = 0;
     q.on = false;
@@ -4662,7 +4650,7 @@ export class GameManager {
         .sort((p, q) => p.pos.distanceTo(b.p) - q.pos.distanceTo(b.p));
     if (b.home && b.t?.alive) prey.splice(0, prey.length, b.t); // locked on, they all go for the one
     else if (this.lock?.alive) prey.unshift(this.lock);
-    const row = this.up('flock'),
+    const row = CFG.missiles,
       all = row + CFG.missilesMore * b.n,
       apart = Math.min(prey.length, 5 + b.n * 2);
     for (let i = 0; i < all; i++) {
@@ -4687,6 +4675,10 @@ export class GameManager {
     for (const m of this.bay.missiles.items) {
       if (m.life <= 0) continue;
       m.life -= dt;
+      if (m.wing >= 0) {
+        this.ways.escort(m, dt);
+        continue;
+      }
       // a big swarm has more seekers than there are enemies: those whose target is gone go after the next one
       if (m.body.scale.x > 1.3 && m.t && !m.t.alive) m.t = this.nextPrey(m.p);
       const t = m.t?.alive ? m.t : null;
@@ -4710,14 +4702,24 @@ export class GameManager {
     }
   }
   /** The enemy nearest to a spot, if there is one within reach of a seeker. */
-  nextPrey(p: THREE.Vector3) {
+  nextPrey(p: THREE.Vector3, but: Target | null = null) {
     let best: Target | null = null,
       d = 90 * 90;
     for (const c of this.targets) {
-      const q = c.alive ? c.pos.distanceToSquared(p) : d;
+      const q = c.alive && c !== but ? c.pos.distanceToSquared(p) : d;
       if (q < d) ((d = q), (best = c));
     }
     return best;
+  }
+  /** Whatever this hits, it hits as a bomb does. */
+  asBomb(go: () => void) {
+    this.bombing = true;
+    go();
+    this.bombing = false;
+  }
+  /** How far out a target can be hit, squared. */
+  reachOf(c: Target) {
+    return reachOf(c);
   }
   popMissile(m: Missile) {
     const p = m.p;
@@ -4726,11 +4728,11 @@ export class GameManager {
     this.bay.salvo.split(p, m.v);
     this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();
-    this.bombing = true;
-    for (const c of this.targets)
-      if (c.alive && c.pos.distanceTo(p) < Math.sqrt(reachOf(c)) + 3.5)
-        this.smite(c, p.x, p.y, p.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 6 : 4);
-    this.bombing = false;
+    this.asBomb(() => {
+      for (const c of this.targets)
+        if (c.alive && c.pos.distanceTo(p) < Math.sqrt(reachOf(c)) + 3.5)
+          this.smite(c, p.x, p.y, p.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 6 : 4);
+    });
     for (const b of this.bay.barrels) if (b.alive && b.p.distanceTo(p) < 5) this.bay.light(b, 0.05);
     for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < 6) this.chip(h, 3);
   }
@@ -5047,8 +5049,9 @@ export class GameManager {
         uy = b.v.y / L,
         uz = b.v.z / L,
         seg = L * dt;
+      let hit = false;
       for (const c of this.targets) {
-        if (!c.alive) continue;
+        if (!c.alive || c === b.on) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
           dx = ax + ux * t - c.pos.x,
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
@@ -5059,10 +5062,12 @@ export class GameManager {
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
+          else if (b.skips) this.ways.bounce(b, _far.set(ax + ux * t, ay + uy * t, az + uz * t), c);
+          hit = true;
           break;
         }
       }
-      if (b.life <= 0) continue;
+      if (hit || b.life <= 0) continue;
       for (const q of this.bay.barrels)
         if (q.alive && q.p.distanceToSquared(b.p) < 4.5) {
           this.bay.light(q, 0.03);
@@ -5078,6 +5083,7 @@ export class GameManager {
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z)) {
         b.life = 0;
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
+        this.ways.bounce(b, _far.set(ax, ay, az), null);
         continue;
       }
       for (const c of this.world.colliders) {
@@ -5088,6 +5094,7 @@ export class GameManager {
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
           b.life = 0;
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
+          this.ways.bounce(b, _far.set(ax, ay, az), null);
           break;
         }
       }
@@ -5096,7 +5103,8 @@ export class GameManager {
   contacts() {
     const s = this.skiff,
       p = s.pos,
-      wide = s.plated && s.speed > CFG.ramSpeed ? 3.2 * (s.plateBig - 1) : 0; // how much further out than the hull the plate hits
+      through = this.ways.through && s.speed > CFG.hitSpeed,
+      wide = through ? HOW.throughWide : s.plated && s.speed > CFG.ramSpeed ? 3.2 * (s.plateBig - 1) : 0; // how much further out than the hull it hits
     for (const c of this.crystals.list) {
       if (!c.alive) continue;
       const dx = p.x - c.pos.x,
@@ -5106,6 +5114,17 @@ export class GameManager {
       if (d < 3.7 + wide && d > 0) {
         const free = s.plated;
         if (s.phased) continue;
+        if (through) {
+          // the first pass takes the shield off, and the one after that the crystal
+          this.shotDir.copy(s.vel).normalize();
+          if (c.sh > 0) {
+            if (c.hit > 0.15) continue; // still the same pass
+            this.blastHit(c, false, c.pos, 0);
+            c.hit = 1;
+          } else this.shatter(c, true);
+          this.ways.broke(c.pos);
+          continue;
+        }
         if (free ? s.speed > CFG.ramSpeed : s.speed > CFG.hitSpeed) {
           this.shotDir.copy(s.vel).normalize();
           if (free || c.sh <= 0) {
@@ -5140,9 +5159,10 @@ export class GameManager {
         D = _aim.copy(p).sub(d.pos).length();
       if (D > r || D < 0.01) continue;
       _aim.multiplyScalar(1 / D);
-      const free = s.plated;
+      const free = s.plated || through;
       if (free ? s.speed > CFG.ramSpeed : s.speed > CFG.hitSpeed && d.kind !== 'brute') {
         this.wreck(d);
+        if (through) this.ways.broke(d.pos);
         if (!free) s.damage(8, _aim.x, _aim.z);
       } else this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.4);
     }
@@ -5165,7 +5185,7 @@ export class GameManager {
       _aim.multiplyScalar(1 / D);
       if (s.plated || s.speed > CFG.hitSpeed) {
         this.chip(h, 99);
-        if (!s.plated) s.damage(6, _aim.x, _aim.z);
+        if (!s.plated && !through) s.damage(6, _aim.x, _aim.z);
       } else this.shove(_aim.x, _aim.y, _aim.z, 4.6 - D, 0.3);
     }
     if (this.warden.active)
@@ -5300,7 +5320,7 @@ export class GameManager {
       }
     }
     // the Halo's boost: everything but the skiff and its own shots runs slow
-    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : 1, 9, dt);
+    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : this.ways.tempo, 9, dt);
     const h = STEP,
       them = dt * this.tempo;
     this.acc = s.dead ? 0 : this.acc + dt;
@@ -5326,6 +5346,7 @@ export class GameManager {
       this.stepBolts(h);
       this.stepBombs(h);
       this.stepMissiles(h);
+      this.ways.step(h);
       this.stepBarrels(h);
       if (s.dead) break;
     }
@@ -5428,6 +5449,7 @@ export class GameManager {
       else if (this.inp.fire) this.shoot();
       this.bomb();
     } else this.bay.salvo.beam.on = false;
+    this.ways.update(dt, playing);
     this.liveWake(dt);
     if (alive && !s.dead) {
       this.wake(dt);
@@ -5573,6 +5595,7 @@ export class GameManager {
       Math.max(0, s.fwd),
       sdt,
     );
+    f.uSlow.value = this.ways.slowed;
     this.hurtFx = damp(this.hurtFx, 0, 4.5, rdt);
     f.uHurt.value = Math.max(this.hurtFx, this.flying && s.hull < s.st.hull * 0.3 ? 0.16 + Math.sin(this.clock * 5) * 0.07 : 0);
     this.heatVis = damp(this.heatVis, this.flying ? this.lavaHeat : 0, this.heatVis > 1 ? 2.2 : 5, rdt);
@@ -5636,7 +5659,7 @@ export class GameManager {
           e.style.setProperty('--n', String(v / CFG.chargeMax));
           e.classList.toggle('max', v >= CFG.chargeMax);
         }
-        getEl('bombName').textContent = getEl('bombTap').textContent = v >= CFG.chargeMax ? 'MAX' : self.skiff.st.bombName;
+        self.hud.arm();
       },
       tc: (v: number) => getEl('trick').style.setProperty('--v', String(v / 60)),
       tn: (v: number) => {
@@ -5773,6 +5796,10 @@ export class GameManager {
         getEl('gems').replaceChildren(...gems);
       },
       /** Bomb key pressed with nothing to fire. */
+      /** What the bomb button says. */
+      arm() {
+        getEl('bombName').textContent = getEl('bombTap').textContent = self.charges >= CFG.chargeMax ? 'MAX' : (self.shop.tap(self.ship) ?? self.skiff.st.bombName);
+      },
       dry() {
         for (const e of bombs)
           e.animate(
@@ -5966,11 +5993,12 @@ export class GameManager {
           set('bn', w.nodesLeft);
           set('bs', w.stagger > 0);
         }
-        set('bc', Math.round((1 - self.bombT / s.st.bombCool) * 60));
+        const { breath, waiting } = self.ways;
+        set('bc', Math.round((breath ?? (waiting ? 1 : 1 - self.bombT / s.st.bombCool)) * 60));
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.refit) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
-        const ready = self.bombT <= 0 || self.charges > 0;
+        const ready = self.bombT <= 0 || self.charges > 0 || waiting || breath !== null;
         set('br', ready);
         set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
         set('fl', self.flow);

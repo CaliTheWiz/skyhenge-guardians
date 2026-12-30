@@ -957,6 +957,91 @@ export class AudioEngine {
     this.tone('sine', 540 * k, 130, 0.09, 0.3 * vol, { attack: 0.002, pan });
     this.hiss('bandpass', 1900 * k, 700, 0.1, 0.34 * vol, 1.2, wet, pan);
   }
+  /** A bolt bouncing on: a bright ping off stone, a step higher each time. */
+  skip(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 1320 * 2 ** ((n * 5) / 12) * rand(0.98, 1.02);
+    this.tone('triangle', f, f * 1.5, 0.12, 0.13 * vol, { attack: 0.001, wet: wet + 0.2, pan });
+    this.hiss('highpass', 4200, 6000, 0.03, 0.12 * vol, 2, 0, pan);
+  }
+  /** The darts taking their places beside the ship: eight small clicks, from the inside out, over one soft open fifth. */
+  formUp() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 8; i++) this.tone('triangle', 520 + i * 40, 780 + i * 60, 0.05, 0.07, { at: i * 0.045, wet: 0.25, pan: ((i % 2 ? 1 : -1) * (i + 2)) / 14 });
+    this.tone('sine', 262, 262, 0.7, 0.1, { attack: 0.12, wet: 0.4 });
+    this.tone('sine', 392, 392, 0.7, 0.07, { attack: 0.2, wet: 0.4 });
+  }
+  /** One of them leaving. */
+  dartOff() {
+    if (!this.ctx) return;
+    const k = rand(0.94, 1.06);
+    this.tone('triangle', 620 * k, 1250 * k, 0.09, 0.08, { attack: 0.004, wet: 0.2 });
+    this.hiss('bandpass', 1500, 4200, 0.12, 0.13, 1.5, 0.2);
+  }
+  /** The great arrow let fly: a heavy string, and the air torn along after it. */
+  greatArrow() {
+    if (!this.ctx) return;
+    this.tone('triangle', 196, 82, 0.34, 0.42, { attack: 0.001, wet: 0.25 });
+    this.tone('square', 392, 160, 0.07, 0.07, { attack: 0.001 });
+    this.hiss('bandpass', 700, 3400, 0.5, 0.34, 1.6, 0.35, 0, 0.03);
+  }
+  /** It goes through something: a thump and a ring of metal that falls as it has fewer left. */
+  pierced(x: number, z: number, left: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 660 * 2 ** (Math.min(left, 6) / 12);
+    this.tone('sine', 180, 48, 0.16, 0.5 * vol, { attack: 0.001, pan });
+    this.tone('triangle', f, f * 0.98, 0.42, 0.13 * vol, { attack: 0.001, wet: wet + 0.3, pan });
+    this.tone('sine', f * 2.76, f * 2.7, 0.24, 0.06 * vol, { attack: 0.001, wet: wet + 0.3, pan });
+    this.hiss('bandpass', 2600, 900, 0.12, 0.3 * vol, 1, wet, pan);
+  }
+  /** Time slows as a shot goes by: a breath drawn in, and two slow heartbeats under everything else. */
+  shaved(D: number) {
+    if (!this.ctx) return;
+    this.swell('bandpass', 2600, 420, 0.22, 0.3, { q: 1.2, wet: 0.3, peak: 0.7 });
+    for (let at = 0.16; at < D; at += 0.62) {
+      this.tone('sine', 66, 44, 0.2, 0.55, { at, attack: 0.008 });
+      this.tone('sine', 58, 40, 0.18, 0.34, { at: at + 0.17, attack: 0.008 });
+    }
+    this.slow(true);
+  }
+  /** The Dragon's breath from the ship: it catches with a cough, then roars until the function this returns is called. */
+  flame(): () => void {
+    if (!this.ctx) return () => {};
+    const c = this.live,
+      t = this.now,
+      s = c.createBufferSource(),
+      low = c.createBiquadFilter(),
+      high = c.createBiquadFilter(),
+      thin = this.gain(0.3),
+      g = this.gain(0);
+    this.tone('sine', 150, 46, 0.24, 0.5, { attack: 0.003 });
+    this.hiss('bandpass', 420, 1600, 0.2, 0.4, 0.8, 0.2);
+    s.buffer = this.noise;
+    s.loop = true;
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(260, t);
+    low.frequency.exponentialRampToValueAtTime(760, t + 0.3);
+    high.type = 'bandpass';
+    high.frequency.value = 2300;
+    high.Q.value = 0.7;
+    g.gain.setTargetAtTime(0.55, t, 0.05);
+    s.connect(low).connect(g);
+    s.connect(high).connect(thin).connect(g);
+    g.connect(this.master);
+    g.connect(this.wet);
+    s.start(t, Math.random());
+    this.track(s, g, low, high, thin);
+    return () => {
+      if (!this.ctx || !this.voices.has(s)) return;
+      const n = this.now;
+      g.gain.cancelScheduledValues(n);
+      g.gain.setTargetAtTime(0, n, 0.09);
+      low.frequency.setTargetAtTime(160, n, 0.12);
+      s.stop(n + 0.6);
+    };
+  }
   /** The Halo's little sun while it hangs: a steady burning chord, where the Shadow's vortex climbs. */
   sunHum(x: number, z: number, dur: number) {
     if (!this.ctx) return;

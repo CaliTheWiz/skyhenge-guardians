@@ -3810,6 +3810,8 @@ export class BoltPool {
       l: 1,
       gun: 'pulse',
       roll: 0,
+      skips: 0,
+      on: null,
     }));
     for (const k of Object.keys(BOLT_SHAPES) as Gun[]) {
       const m = (this.ms[k] = new THREE.InstancedMesh(
@@ -3845,6 +3847,8 @@ export class BoltPool {
     b.l = st.bolt[1];
     b.gun = this.ms[st.gun] ? st.gun : 'pulse';
     b.roll = rand(TAU);
+    b.skips = 0;
+    b.on = null;
     const c = this.ms[b.gun]!.instanceColor!.array,
       t = hot ? HOT : st.tint;
     c[i * 3] = t[0];
@@ -3852,6 +3856,12 @@ export class BoltPool {
     c[i * 3 + 2] = t[2];
     this.ms[b.gun]!.instanceColor!.needsUpdate = true;
     return b;
+  }
+  /** A bolt that has bounced turns gold, and more so each time. */
+  warm(b: Bolt, n: number) {
+    const m = this.ms[b.gun]!.instanceColor!;
+    m.setXYZ(this.pool.items.indexOf(b), 3.4 + n * 0.5, 2.4, 0.6);
+    m.needsUpdate = true;
   }
   clear() {
     this.pool.clear();

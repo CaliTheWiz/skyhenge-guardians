@@ -229,6 +229,9 @@ export interface Bolt extends PoolableEntity {
   gun: ChassisConfig['gun'];
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
+  /** Times it may still go on to another enemy after a hit, and what it hit last. */
+  skips: number;
+  on: Target | null;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
@@ -297,6 +300,9 @@ export interface Missile extends PoolableEntity {
   /** Where it has been, newest first, and how many of those points are real: the ribbon it draws. */
   readonly trail: Float32Array;
   n: number;
+  /** Its place in the lines beside the ship while it waits there, or -1 in flight, and where that is as seen from the ship. */
+  wing: number;
+  readonly at: THREE.Vector3;
 }
 /** A canister of raw ether. Anything that hits it sets it off, and it sets off its neighbours. */
 export interface Barrel {
@@ -732,6 +738,8 @@ export type Hull = {
   readonly gun: RGB;
   /** For a hull whose gun moves about: shots leave from here instead of from `gun`. */
   readonly mouth?: THREE.Object3D;
+  /** Left and right, for a hull whose upgrades show on its wings (fittings.ts). */
+  readonly wings?: readonly THREE.Object3D[];
   readonly flex: (m: HullMotion) => void;
   /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */
   readonly dress: () => void;

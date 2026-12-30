@@ -36,7 +36,8 @@ export class Jet {
   private pace = 100;
   private reach = 90;
 
-  constructor(scene: THREE.Scene) {
+  /** `clear` is how close to the lens it begins to show, and where it is all there. */
+  constructor(scene: THREE.Scene, clear: readonly [number, number] = [9, 30]) {
     const g = new THREE.CylinderGeometry(1, 1, 1, 14, NODES * 2, true),
       p = g.attributes.position,
       // two skins: a ragged outer one and a hot core
@@ -61,10 +62,12 @@ export class Jet {
         uDir: { value: this.dirs },
         uSpan: { value: new THREE.Vector4() }, // tail, front, full reach, how fast it widens
         uSky: { value: 0 },
+        uClear: { value: new THREE.Vector2(9, 30) }, // metres from the lens over which it comes in: it never hides the ship or the way out
       },
       vertexShader: `
         attribute vec4 aAt; // round it, along it, and which skin
         uniform float uTime,uSky;
+        uniform vec2 uClear;
         uniform vec3 uMouth,uDir[${NODES}];
         uniform vec4 uSpan;
         varying vec4 vAt;
@@ -85,7 +88,7 @@ export class Jet {
           vAt=vec4(aAt.xy,d,aAt.w);
           vN=(viewMatrix*vec4(n,0.)).xyz;
           vP=mv.xyz;
-          vNear=smoothstep(9.,30.,length(mv.xyz)); // it never hides the ship or the way out
+          vNear=smoothstep(uClear.x,uClear.y,length(mv.xyz));
           gl_Position=projectionMatrix*mv;
         }`,
       fragmentShader: `
@@ -116,6 +119,7 @@ export class Jet {
           gl_FragColor=vec4(mix(fire,sky,uSky)*a,a*mix(.8,.6,uSky));
         }`,
     });
+    this.mat.uniforms.uClear.value.fromArray(clear);
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
