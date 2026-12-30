@@ -44,7 +44,7 @@ export const TESTS = {
   graphics: { s: 115, sharp: true, of: 'sight post bake seep patina grain textures edges leaves flora' },
   edges: { s: 30, sharp: true, of: 'edges mist' },
   effects: { s: 240, sharp: true, of: 'shots salvo embers fumes dragonfire dragonskin surge foxfire cuts ordnance foes titan hurl tethers heavens squall sting warden keeper exodus seals' },
-  sounds: { s: 30, of: 'audio engines dragonday' },
+  sounds: { s: 48, of: 'audio engines dragonday' },
   loop: { s: 200, of: 'loop entities helm touch' },
   music: { s: 65, of: 'score tracks instruments audio lands' },
   pausing: { s: 60, of: 'audio state' },
