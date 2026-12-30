@@ -115,26 +115,34 @@ export default async ({ browser, url }) => {
     check(one[0] >= 8 && one[2] > one[1] && one[3][1] > 0 && one[3][2] === 0, `they hit one spot one after another (${one[0]} blows), each harder, and the last one reaches what stands right beside it (${one[3]})`);
     const on2 = await on(strike(1), [[50, 0, 0], [65, 20, 0]], 6, () => (toss(40), fly(260), row.filter(d => d.alive).length));
     check(on2 === 0, 'those that are left when it is beaten go on to the next');
-    const drop = (level, look) => on(strike(level), [[55, 0, 0]], 500, look => {
+    // the bigger ones are the same rope and more, and nobody waits for them
+    const [land1, land2, land3] = await [1, 2, 3].reduce(async (all, l) => [...(await all), await on(strike(l), [[70, 0, 0]], 500, () => {
       toss(40);
-      let took = 0,
-        hard = 0;
-      const real = game.detonate;
-      game.detonate = function (p, d, R, core, much, n) {
-        hard = Math.round(much);
-        return real.call(this, p, d, R, core, much, n);
-      };
-      fly(260, i => {
-        if (!look && i === 25) game.inp.yaw = game.rig.yaw += 1;
-        if (!took && !row[0].alive) took = i;
-      });
-      delete game.detonate;
-      return [took, hard];
-    }, look);
+      let first = 0;
+      fly(150, i => (first ||= row[0].hp < 500 ? i : 0));
+      return first;
+    })], []);
+    check(land2 > 0 && land3 > 0 && land2 <= land1 && land3 <= land2, `two ropes, and two with the great hawk, are there no later than one (${land1}, ${land2} and ${land3} steps)`);
     for (const l of [2, 3]) {
-      const [kept, away] = [await drop(l, true), await drop(l, false)];
-      check(away[1] > 0 && kept[1] > away[1] * 1.3 && kept[0] > away[0] + 40, `${l === 2 ? 'the spear' : 'the great hawk'} falls harder if its target is kept in sight (${kept[1]} harm after ${kept[0]} steps, else ${away[1]} after ${away[0]})`);
+      const [near, far, shot, ends] = await on(strike(l), [[60, 0, 0], [60, 17, 0], [60, 60, 0]], 500, () => {
+        toss(40);
+        free = true;
+        for (const d of row) ((d.orbit = { R: 0, h: 0 }), (d.post = { pos: d.pin.clone() }));
+        const gap = i => row[i].pos.distanceTo(row[0].pos);
+        let near = 99,
+          far = 99,
+          shot = 0;
+        fly(150, () => {
+          if (row[1].alive) near = Math.min(near, gap(1));
+          if (row[2].alive && row[0].alive) far = Math.min(far, gap(2));
+          if (game.ways.swoop.strikes[0]?.tied > 0 && game.ways.swoop.strikes[0].done < 0 && row[0].alive) shot = Math.max(shot, row[0].pos.distanceTo(game.ways.swoop.strikes[0].at));
+        });
+        return [near, far, shot, [row[0].alive, row[1].alive, row[2].alive]];
+      });
+      check(near < 8 && far > 50 && shot < 1 && !ends[0] && !ends[1] && ends[2], `${l === 2 ? 'two ropes' : 'and with the hawk they'} tie their target down (it moves ${shot.toFixed(1)} m) and drag in who stands near (to ${near.toFixed(1)} m), but not who is far off`);
     }
+    const bare = await on(strike(2), [], 500, () => (toss(2), fly(20), game.ways.swoop.strikes.length * 10 + (fly(130), game.ways.swoop.strikes.length)));
+    check(bare === 10, 'with nobody there they strike the place aimed at, and are gone');
     const back = await on(strike(3), [[55, 0, 0], [55, 24, 0]], 500, () => {
       toss(40);
       free = true;

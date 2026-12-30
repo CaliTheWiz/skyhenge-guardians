@@ -3,7 +3,7 @@
    as the blasts themselves in main.ts: change one and the other has to follow. */
 import * as THREE from 'three';
 import { CFG, LOCK, wider } from './config';
-import { marks, reach } from './swoop';
+import { drawn, light, marks, reach } from './swoop';
 import type { GameManager } from './main';
 import type { Target } from './types';
 
@@ -56,8 +56,12 @@ export function caught(g: GameManager, t: Target, n: number, out: Target[]) {
   const talon = g.ways.swoop.on;
   if (kind === 'swarm' && talon?.way === 'strike') {
     // it goes for the one, and everything this close to that is hit with it
-    const R = reach(talon.level, n);
-    add(c => c.pos.distanceTo(t.pos) - rad(c) <= R);
+    const R = reach(talon.level, n),
+      pull = drawn(talon.level, n);
+    add(c => {
+      const D = c.pos.distanceTo(t.pos);
+      return D - rad(c) <= R || (D < pull && light(c) && g.world.sight(t.pos, c.pos));
+    });
   } else if (kind === 'swarm')
     add(c => _to.subVectors(c.pos, from).length() < 120 && _to.normalize().dot(aim) > 0.7 && g.world.sight(from, c.pos), talon ? marks(talon, n) : shared(n, CFG.missiles + CFG.missilesMore * n));
   else if (kind === 'siege') add(within(blastOf(kind, n)));

@@ -170,7 +170,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | What the Arrow's upgrades and the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
 | `src/quills.ts` | The Arrow's gun as it is upgraded: bolts that swing wide, blades that come back, a ring of feathers, spears, and the talons that rake |
-| `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, a spear from above, and the great hawk |
+| `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, two ropes that tie down and drag in, and the great hawk between them |
 | `src/kindling.ts` | The fire, sparks and loose feathers that gun and bomb share, in one set of draws |
 | `src/featherwork.ts` | What gun and bomb are made of: barbed vanes, hammered gold, horn and split stone, the bands of fire behind them, and the air torn open by the rake |
 | `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts`, `src/sparkworks.ts`, `src/stormwing.ts`, `src/nightworks.ts`, `src/abysswing.ts` | How upgrades show on a ship, and what the Arrow, the Spark and the Shadow wear, each with its skin's |

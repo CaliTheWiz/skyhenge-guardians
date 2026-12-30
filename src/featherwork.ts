@@ -11,7 +11,7 @@ import { TAU, clamp, lerp } from './config';
 import { FUME, FUMES, brew } from './fumes';
 import { TIME } from './textures';
 
-export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'ring' | 'hawk';
+export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'hawk';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const LAID = {
@@ -247,27 +247,6 @@ export const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
       });
       c.rod(HOT, 9, 5, u => front(0.05 + u * 0.93), u => 0.05 * (1 - u * 0.8));
       c.sheet(GOLD, 6, 2, (u, v) => V(s * (0.05 + 0.42 * u * u + 0.1 * (v + 1) * (1 - u)), 0.03, -0.75 - 1.25 * u));
-    }
-    return c.done();
-  },
-  // a hoop of gold with twelve rays, one unit out from its middle
-  ring: () => {
-    const c = new Cast();
-    c.sheet(GOLD, 48, 6, (u, v) => {
-      const a = u * TAU,
-        t = v * Math.PI,
-        R = 1 + Math.cos(t) * 0.12;
-      return V(Math.cos(a) * R, Math.sin(a) * R, Math.sin(t) * 0.09);
-    });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU,
-        long = i % 3 ? 0.2 : 0.42;
-      c.sheet(i % 3 ? GOLD : HOT, 4, 4, (u, v) => {
-        const t = v * Math.PI,
-          w = 0.07 * (1 - u) + 0.002,
-          R = 1.05 + u * long;
-        return V(Math.cos(a) * R - Math.sin(a) * Math.cos(t) * w, Math.sin(a) * R + Math.cos(a) * Math.cos(t) * w, Math.sin(t) * w);
-      });
     }
     return c.done();
   },

@@ -39,8 +39,8 @@
   | Bomb: swallows | Those that are left spread wings of beaten gold and circle low round the ship | A gold ring and filings | `perched` as each takes its place, `stooped` as it dives |
   | Bomb: hawks | Small hawks with beating wings that fold them to dive, strike and swing up again, a thread of fire off each wing tip | Feathers fly at each strike, and after the third it climbs away and burns out | `unleashed` with a cry, `raked` |
   | Bomb: one spot | A rope of three braided cords of fire, thrown out in a high bow with the seekers riding on it | Small blows on one spot, each harder, and the last sets it all off | `hammered`, a step higher each |
-  | Bomb: from above | The seekers wind into one spear that climbs, hanging gold rings in the air under it | It drops through the rings, which break one after another, and a column of fire goes up the way it came | `soared`, `ringed` at each, `landed` |
-  | Bomb: great hawk | A hawk of fire as wide as a house, that hovers over its prey, folds its wings and drops | It strikes with its feet, opens its wings, throws back everything round it, beats them twice and is gone | `soared`, `fell` with a deep cry, `landed` |
+  | Bomb: two ropes | The same rope twice, one round each side like a pair of claws. They pull tight in two loops round what they hit, with a strand out to everybody they drag in | Blows from both sides, then petals and a ring, and fire thrown out along both ropes | `unleashed` past each ear, `tied`, `hammered`, `landed` |
+  | Bomb: great hawk | Both ropes, and a hawk of fire that goes over the top between them, folds its wings and gets there when they do | It stands on its prey with open wings while they strike, throws back everything round it, beats them twice and is gone | As two ropes, with a deep cry |
   | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
   | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
   | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
@@ -251,9 +251,11 @@
 
 - **The Arrow's bomb can be upgraded two ways** (`src/swoop.ts`), and every level needs its own shape at the nose while it is held (`hold`) and its own reach in
   `caught.ts` (`marks`, `reach`). The flock is for many enemies and the strike is for a single one. Without holding, none of them breaks a shackle, and a full one does no more
-  than `bombMost`: hawks strike three times, so a boss feels a share of each. `swoop` checks both, and that what was marked is hit.
-- **Whatever goes straight away from the ship is seen as a dot.** So the rope leaves in a bow, the V rises above the line of the shot, and the spear and the great
-  hawk come down across the view. What circles the ship keeps low, as wide as the screen shows, so that the crosshair is always clear.
+  than `bombMost`: hawks strike three times and ropes come in twos, so a boss feels a share of each. `swoop` checks both, and that what was marked is hit.
+- **Each level of the strike is the one before and more**: one rope, two, two and the hawk. An earlier second level climbed over its target and waited there, which had
+  nothing to do with the rope and took over two seconds to land. A bigger bomb must not land later than a smaller one, and `swoop` times all three.
+- **Whatever goes straight away from the ship is seen as a dot.** So a rope leaves in a bow, the V rises above the line of the shot, and the great hawk comes
+  down across the view. What circles the ship keeps low, as wide as the screen shows, so that the crosshair is always clear.
 - **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
   a full bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels its size: a blast that wide
   would reach all four, and each is a chapter of the fight. `bombs` checks both.

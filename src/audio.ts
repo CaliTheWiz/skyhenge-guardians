@@ -1036,13 +1036,13 @@ export class AudioEngine {
   /** The Arrow's upgraded bomb opening. A flock: a rush of feathers, and for hawks a cry in it. A strike: a rope hauled tight, or eight notes that close into one. */
   unleashed(way: 'flock' | 'strike', level: number, count: number) {
     if (!this.ctx) return;
-    if (way === 'strike' && level > 1) {
-      for (let i = 0; i < 8; i++) this.tone('triangle', 330 + (i % 2 ? 1 : -1) * (8 - i) * 22, 660, 0.24, 0.06, { at: i * 0.012, wet: 0.35, pan: (i % 2 ? 1 : -1) * 0.5 });
-      return;
-    }
     if (way === 'strike') {
-      this.tone('sawtooth', 90, 210, 0.4, 0.12, { attack: 0.03 });
-      this.hiss('bandpass', 700, 2600, 0.42, 0.3, 2.2, 0.25);
+      // one rope, or one past each ear
+      for (const pan of level === 1 ? [0] : [-0.7, 0.7]) {
+        this.tone('sawtooth', 90, 210, 0.4, level === 1 ? 0.12 : 0.09, { attack: 0.03, pan });
+        this.hiss('bandpass', 700, 2600, 0.42, level === 1 ? 0.3 : 0.24, 2.2, 0.25, pan);
+      }
+      if (level === 3) this.screech(0.3, 0, 0.45, 0.62);
       return;
     }
     for (let i = 0; i < Math.min(12, count); i++) this.hiss('bandpass', 1500 + i * 130, 3300 + i * 170, 0.05, 0.15, 2.5, 0.25, (i % 2 ? 1 : -1) * (0.15 + i * 0.05), i * 0.03);
@@ -1080,30 +1080,15 @@ export class AudioEngine {
     this.tone('triangle', 262 * 2 ** (k / 12), 196 * 2 ** (k / 12), 0.1, (0.16 + 0.016 * k) * vol, { attack: 0.001, wet, pan });
     this.hiss('bandpass', 1500 + k * 170, 600, 0.06, (0.2 + 0.02 * k) * vol, 1.2, wet, pan);
   }
-  /** They are one, and it climbs: a note that goes on rising, or slow heavy wings. */
-  soared(hawk: boolean, long: number) {
-    if (!this.ctx) return;
-    this.tone('triangle', 660, 990, 0.3, 0.16, { attack: 0.004, wet: 0.5 });
-    if (!hawk) return this.tone('sine', 220, 740, long, 0.09, { attack: 0.2, wet: 0.5 });
-    for (let i = 0; i < 5; i++) this.hiss('lowpass', 420, 130, 0.22, 0.5, 0.8, 0.3, 0, 0.1 + i * 0.4);
-  }
-  /** And down it comes. */
-  fell(x: number, z: number, hawk: boolean, k: number) {
+  /** Two ropes pulled tight round something: they creak, a step for everybody they have hold of, and snap shut. */
+  tied(x: number, z: number, count: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
-    this.hiss('bandpass', 700, 5200, 0.3 + 0.1 * k, (0.3 + 0.2 * k) * vol, 1.6, wet, pan);
-    if (hawk) this.screech(0.42 * vol, pan, wet + 0.35, 0.62);
-    else this.tone('sine', 1760, 440, 0.32 + 0.1 * k, 0.14 * vol, { wet: wet + 0.2, pan });
+    for (let i = 0; i < 3 + Math.min(6, count); i++) this.tone('sawtooth', 110 + i * 24, 150 + i * 30, 0.05, 0.12 * vol, { at: i * 0.028, attack: 0.004, wet, pan });
+    this.hiss('bandpass', 2600, 500, 0.2, 0.36 * vol, 2, wet, pan);
+    this.tone('sine', 150, 52, 0.22, 0.5 * vol, { at: 0.03, attack: 0.002, pan });
   }
-  /** Through one of the rings: a bell for each, lower as it nears the ground. */
-  ringed(x: number, z: number, i: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z),
-      f = 523 * 2 ** ([0, 4, 7, 12, 16, 19, 24, 28, 31][Math.min(8, i)] / 12);
-    this.tone('triangle', f, f * 0.995, 0.5, 0.12 * vol, { attack: 0.001, wet: wet + 0.4, pan });
-    this.tone('sine', f * 2.76, f * 2.74, 0.2, 0.05 * vol, { attack: 0.001, wet: wet + 0.3, pan });
-  }
-  /** It strikes: the spear a deep blow with metal ringing on after it, the great hawk a blow and then the clap of its wings. */
+  /** The last of them strikes: a deep blow with metal ringing on after it, or a blow and then the clap of the great hawk's wings. */
   landed(x: number, z: number, hawk: boolean, n: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z),
@@ -1116,7 +1101,7 @@ export class AudioEngine {
     }
     v.hiss('lowpass', 900, 70, 0.7, 0.95 * vol, 0.7, wet + 0.2, pan, 0.1);
     v.tone('sine', 84, 34, 0.5, 0.6 * vol, { at: 0.1, attack: 0.01, pan: pan * 0.3 });
-    for (const at of [0.5, 0.95]) v.hiss('lowpass', 520, 120, 0.26, 0.45 * vol, 0.8, wet + 0.2, pan, at);
+    for (const at of [0.16, 0.6]) v.hiss('lowpass', 520, 120, 0.26, 0.45 * vol, 0.8, wet + 0.2, pan, at);
   }
   /** One seeker going off: a short flat pop. */
   seeker(x: number, z: number) {
