@@ -62,6 +62,8 @@ export interface Won {
   readonly race?: number;
   /** The fox at home has been followed to the end, and the sky is broken where it went. */
   readonly crack?: boolean;
+  /** Which of the wells on the way to the scorpion's den are open. `wells` was another five, long ago, and counts for nothing. */
+  readonly springs?: readonly number[];
   /** Whether the racer who overslept was awake when the storm came, and lives in the free desert. Saves that freed it before that was counted have him. */
   readonly racer?: boolean;
 }
@@ -82,6 +84,7 @@ const read = (n: SaveSlot): Won | null => {
   return {
     all: d.all === true,
     crack: d.crack === true,
+    springs: ((v: unknown) => (Array.isArray(v) ? v.filter((i): i is number => Number.isInteger(i)) : []))((d as { springs?: unknown }).springs),
     racer: ((v: unknown) => (typeof v === 'boolean' ? v : undefined))((d as { racer?: unknown }).racer),
     first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
     had: Array.isArray(had) ? CHASSIS_IDS.filter(k => had.includes(k)) : early(beaten), // without a list it was last kept by a game with one world
@@ -160,6 +163,15 @@ export class Progress {
   }
   breakSky() {
     this.won = { ...this.won, crack: true };
+    keep(this.slot, this.won);
+  }
+  /** The wells that are open, by where they come in HOLLOWS (hollows.ts). */
+  get springs() {
+    return this.won.springs ?? [];
+  }
+  openWell(i: number) {
+    if (this.springs.includes(i)) return;
+    this.won = { ...this.won, springs: [...this.springs, i] };
     keep(this.slot, this.won);
   }
   /** Whether the racer who overslept is out there in the free desert. */

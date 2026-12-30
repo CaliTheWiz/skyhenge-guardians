@@ -75,6 +75,7 @@ export class Sandhenge implements Land {
   hold!: Hold;
   boss!: Scorpion;
   oasis!: Oasis;
+  wells!: Wells;
   /** Out of the den, once there is nothing left to fight in it. */
   way!: WayOut;
   readonly furrows = new Furrows();
@@ -187,6 +188,12 @@ export class Sandhenge implements Land {
     yield;
     this.oasis = new Oasis(g, this.strata, fx);
     yield;
+    this.wells = new Wells(g, this.strata, fx, audio, (x, z) => g.base(x, z));
+    this.wells.onOpen = (i, at) => {
+      game.progress.openWell(i);
+      game.pay(PAY.well, at);
+    };
+    yield* this.wells.raise();
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     yield;
@@ -230,7 +237,7 @@ export class Sandhenge implements Land {
   }
   private readonly fell: Drop[] = [];
   get marks() {
-    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks];
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks, ...this.wells.marks];
   }
   /** The race is over, whatever has come after it. */
   get over() {
@@ -279,7 +286,7 @@ export class Sandhenge implements Land {
     document.body.classList.toggle('home', free); // nothing to count there
     this.world.seal(false, true);
     if (!this.mirage) this.imagine();
-    this.begin(game.skiff, again, late, free);
+    this.begin(game.skiff, again, late, free, game.progress.springs);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = free;
     return -0.02; // level, so that a thumb on the left stick alone stays off the sand
@@ -335,7 +342,7 @@ export class Sandhenge implements Land {
 
   /* ---------- coming and going ---------- */
   /** Out over the desert, on the way to the line, or on it when `again`. `late` is straight to the scorpion, and `free` is the desert after it. */
-  begin(k: PlayerSkiff, again: boolean, late = false, free = false) {
+  begin(k: PlayerSkiff, again: boolean, late = false, free = false, springs: readonly number[] = []) {
     const g = this.gorge;
     this.on = g.root.visible = true;
     this.state = free ? 'free' : again ? 'grid' : 'roam';
@@ -525,6 +532,7 @@ export class Sandhenge implements Land {
       gem = this.strata.gems[i];
     if (c.role === 'rose' || c.role === 'guard') return this.hold.strike(c, dmg, game);
     if (c.role === 'boss') return this.boss.strike(c, dmg, game);
+    if (c.role === 'well') return this.wells.strike(c, dmg, game);
     if (!gem) return this.raiders.strike(c, dmg, game);
     c.hit = gem.hit = 1;
     c.hp -= dmg;
