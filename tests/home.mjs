@@ -165,7 +165,7 @@ const arriving = async ({ browser, url }) => {
     check((await page.textContent('#goOnSay')) === 'Save 1, at home in Skyhenge', 'Continue on the main menu goes home');
     await hangar(page);
     s = await now(page);
-    check(!(await locks()).length && !(await page.isVisible('#ships [data-k="shard"]')) && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one, which it does not name');
+    check(!(await locks()).length && !(await page.isVisible('#ships [data-k="shard"]')) && s.launch === 'Fly home' && !s.other, 'the menu then offers home and no other button, and every ship but that one, which it does not name');
     await reopen(page);
     await hangar(page);
     await run(page, 2);
