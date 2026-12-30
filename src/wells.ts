@@ -1,20 +1,22 @@
 /* SKYHENGE GUARDIANS / wells.ts
-   Five old wells out in the free desert, each shut in its own way: pinned by a crystal, under a drift, screwed down, capped, and in the great
-   hall under a hanging stone. What opens one is always something a ship does anyway: shooting, flying low and fast, circling, a bomb.
+   Five old wells out in the free desert, each shut in its own way: pinned by a crystal, under a drift, under two slabs that lean together, capped, and in the great
+   hall under a hanging stone. What opens one is always something a ship does anyway: shooting, flying low and fast, going through a gap, a bomb.
    White birds go round over the ones under the sky, because they can smell the water. An open well stays open for good. Water stands up out of
    it, a patch of green grows round it, and one more jet plays in the lake of the oasis, so that is where one sees how many are left. */
 import * as THREE from 'three';
-import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
+import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
 import { GREEN } from './desert';
 import { datePalm, palmMaterials } from './flora';
 import { LAKE } from './gorge';
 import { bird, blades, bloom, grassMaterial, growing } from './oasis';
 import { CONES, spot } from './pools';
+import { WELLS } from './progress';
 import { fill } from './raiders';
 import { SUN, TIME } from './textures';
 import { carving, gem, gemMaterial } from './titan';
 import { SWASH } from './water';
+import { Wisp } from './wisp';
 import { GeoBatch, M, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
@@ -28,18 +30,22 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const SHUT = [
   { how: 'pin', s: -700, a: -43 },
   { how: 'drift', s: -1020, a: 40 },
-  { how: 'wheel', s: 1530, a: -24 },
+  { how: 'lean', s: 1530, a: -24 },
   { how: 'cap', s: 3290, a: 28 },
   { how: 'stone', s: 4984, a: -52 },
-] as const;
+] as const satisfies { readonly length: typeof WELLS };
+/** When each of the slabs is down, in seconds after the well opens, and how long it falls. */
+const FALLS = [1.85, 2.15],
+  FALLING = 1.8;
 type How = (typeof SHUT)[number]['how'];
 const R = 8.4, // the mouth
   RISE = 3, // how high its rim stands
   LIT = 46, // how far out it goes green
-  TURNS = 1.6 * TAU, // how far round the wheel has to be flown
+  LEAN = { foot: 12.7, top: 33, deep: 8, thick: 4.4 }, // the two slabs: how far from the middle their inner faces stand, how high they meet, half of how wide they are
+  TILT = Math.atan(LEAN.foot / LEAN.top),
+  LONG = Math.hypot(LEAN.foot, LEAN.top),
   HANG = 40, // how high the stone in the hall hangs
   JET = 15; // how high the water stands
-export const WELLS = SHUT.length;
 const gold = { gold: 1, jitter: 0.1 };
 
 interface Well {
@@ -57,13 +63,16 @@ interface Well {
   readonly green: THREE.Object3D[];
   readonly reach: { value: THREE.Vector3 };
   readonly mark: SandMark | null;
-  /** 0 shut, 1 as good as open. The drift goes and the wheel comes up by this. */
+  /** 0 shut, 1 as good as open. The drift goes by this. */
   k: number;
   open: boolean;
   /** Seconds since it opened, and since the stone over it was let go or it was flown through. */
   t: number;
   fell: number;
   wet: number;
+  /** On which side of the slabs the ship is, and how flat each of them comes to lie on the sand. */
+  side: number;
+  readonly rest: readonly [number, number];
 }
 
 /** A column of water that opens out at the top and comes down round itself. */
@@ -105,6 +114,8 @@ export class Wells {
   private readonly flap = { value: 0 };
   private readonly bow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private round = 0;
+  /** What comes out of the last one with the water, if there is a skin to win by it. */
+  private readonly wisp: Wisp;
 
   /** Which one has just been opened, where, and whether it was the last. */
   onOpen: (i: number, at: THREE.Vector3, all: boolean) => void = () => {};
@@ -156,7 +167,8 @@ export class Wells {
     this.bow.quaternion.setFromUnitVectors(V(0, 0, 1), SUN);
     this.bow.scale.setScalar(520);
     this.bow.visible = false;
-    g.root.add(this.birds, this.bow);
+    this.wisp = new Wisp(fx);
+    g.root.add(this.birds, this.bow, this.wisp.root);
     this.set(false, []);
   }
 
@@ -197,7 +209,7 @@ export class Wells {
     root.add(solid(rim));
     // the lid, in two halves that lie back against the rim when it opens
     const halves = new THREE.Group();
-    if (how === 'pin' || how === 'drift')
+    if (how === 'pin' || how === 'drift' || how === 'lean')
       for (const k of [-1, 1]) {
         const b = carving(1350 + i * 2 + k),
           half = new THREE.Group();
@@ -238,7 +250,7 @@ export class Wells {
             w = Math.sin(t) * r,
             o = g.place(s + w, a + u, 0, V()),
             k = lerp(size[0], size[1], q());
-          if (Math.abs(a + u) > c.w + 8) continue;
+          if (Math.abs(a + u) > c.w + 8 || (how === 'lean' && Math.abs(u) > 11 && Math.abs(w) < 12)) continue; // the slabs come down there
           out.push(new THREE.Matrix4().compose(V(o.x, floor(o.x, o.z, s + w, a + u) + y, o.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((q() - 0.5) * 0.2, q() * TAU, (q() - 0.5) * 0.2)), V(k, k, k)));
         }
         return out;
@@ -266,10 +278,19 @@ export class Wells {
     const outer = new THREE.Group();
     outer.add(hold);
     st.add(outer, s);
-    const hit = { pin: [30, 8.5], cap: [60, 4], stone: [70, HANG + 9], drift: null, wheel: null }[how],
+    const hit = { pin: [30, 8.5], cap: [60, 4], stone: [70, HANG + 9], drift: null, lean: null }[how],
       mark: SandMark | null = hit && { kind: 'sand', role: 'well', pos: V(at.x, at.y + hit[1], at.z), vel: V(), r2: hit[0], alive: false, sh: 0, hp: 1, hit: 0 };
     if (mark) this.marks.push(mark);
-    return { i, how, s, at, root: hold, halves, lock, pool, jet, green, reach, mark, k: 0, open: false, t: 99, fell: -1, wet: 0 };
+    // each slab falls outward until it meets the sand, wherever that is
+    const rest = [-1, 1].map(k => {
+      let up = 0;
+      for (let d = 6; d < LONG; d += 3) {
+        const o = g.place(s, a + k * (LEAN.foot + LEAN.thick + d), 0, V());
+        up = Math.max(up, Math.atan2(floor(o.x, o.z, s, a + k * (LEAN.foot + LEAN.thick + d)) - at.y - 1.2, d));
+      }
+      return Math.PI / 2 - up;
+    }) as [number, number];
+    return { i, how, s, at, side: 0, rest, root: hold, halves, lock, pool, jet, green, reach, mark, k: 0, open: false, t: 99, fell: -1, wet: 0 };
   }
   /** What keeps one shut. */
   private lock(how: How, i: number, solid: (b: GeoBatch, edge?: number) => THREE.Mesh) {
@@ -308,19 +329,37 @@ export class Wells {
       const m = new THREE.Mesh(this.st.plain(dune), this.st.rock);
       m.receiveShadow = true;
       o.add(m);
-    } else if (how === 'wheel') {
-      // eight sails of stone on a hub, like a mill lying on its back
-      b.add(cyl(R - 0.3, R - 0.3, 1.2, 24), M(0, 0, 0), 0xc9a572, { rough: 0.2 });
-      b.add(new THREE.TorusGeometry(R - 0.5, 0.5, 6, 36).rotateX(Math.PI / 2), M(0, 0.9), 0xffffff, gold);
-      b.add(cyl(1.5, 2.2, 4.4, 10), M(0, 2.4), 0xffffff, gold);
-      for (let j = 0; j < 8; j++) {
-        const t = (j / 8) * TAU;
-        b.add(box(6, 0.5, 3.2), M(Math.cos(t) * 4.7, 2.6, Math.sin(t) * 4.7, 0, -t).multiply(M(0, 0, 0, 0.62)), j % 2 ? 0x1d6f77 : 0xdcc294, { rough: 0.16, jitter: 0.08 });
-        b.add(box(6, 0.4, 0.5), M(Math.cos(t) * 4.7, 3.5, Math.sin(t) * 4.7, 0, -t).multiply(M(0, 0, -1.25)), 0xffffff, gold);
+    } else if (how === 'lean') {
+      // two great slabs, each in three lengths, whose inner faces meet over the middle. Each turns about the outer edge of its foot
+      for (const k of [-1, 1]) {
+        const slab = new THREE.Group(),
+          long = LONG + (k > 0 ? 2.6 : 0); // one lies on the other
+        for (let j = 0; j < 3; j++) {
+          const c = carving(1370 + j * 2 + (k + 1) / 2),
+            y0 = j ? (long * j) / 3 : -4,
+            y1 = (long * (j + 1)) / 3,
+            piece = new THREE.Group(),
+            rough = { rough: 0.35, jitter: 0.12 };
+          c.round = 0;
+          const wide = 2 * LEAN.deep - j * 1.6,
+            tall = y1 - y0 - 0.14;
+          for (const [z, w] of [[-0.29, 0.42], [0.21, 0.58]] as const) c.add(box(LEAN.thick - 0.3 * j, tall, wide * w - 0.14), M((-k * LEAN.thick) / 2, tall / 2, wide * z), (j + (z > 0 ? 1 : 0)) % 2 ? 0xcfae7c : 0xbd9a6c, rough);
+          c.add(box(LEAN.thick + 0.5, 1.1, wide + 0.5), M((-k * LEAN.thick) / 2, tall - 1.4), 0xffffff, gold);
+          // half a dragonfly on both faces of the middle one, as on the lids
+          if (j === 1)
+            for (const x of [0.12, -LEAN.thick - 0.12]) {
+              c.add(box(0.5, 9.5, 0.9), M(k * x, tall / 2 - 0.6), 0xffffff, gold);
+              for (const [y, turn, far] of [[8.6, 0.3, 6], [6.2, -0.24, 5]] as const) for (const d of [-1, 1]) c.add(new THREE.OctahedronGeometry(1, 0), M(k * x, y, d * far * 0.55, -d * turn, 0, 0, 0.3, 0.95, far * 0.5), 0xffffff, gold);
+            }
+          piece.add(solid(c, 0.4));
+          piece.position.y = y0;
+          piece.userData.y = y0;
+          slab.add(piece);
+        }
+        slab.position.x = k * (LEAN.foot + LEAN.thick);
+        slab.userData.k = k;
+        o.add(slab);
       }
-      // the thread it goes up by
-      for (let j = 0; j < 7; j++) b.add(cyl(2.1, 2.1, 0.5, 12), M(0, -1.2 - j * 1.1), j % 2 ? 0xffffff : 0xb8966a, j % 2 ? gold : { rough: 0.2 });
-      o.add(solid(b));
     } else {
       // one thick slab, split across. Where it is split it glows a little, as anything here does that only a bomb will break
       const rng = seeded(1366 + i);
@@ -379,16 +418,23 @@ export class Wells {
   }
 
   /* ---------- coming and going ---------- */
+  /** A light in the shape of the Glasswing comes up out of the water at `at` and flies to the ship. `then` is when it gets there. */
+  send(at: THREE.Vector3, then: () => void) {
+    this.wisp.begin(at, then);
+  }
   /** `open` is which of them have been opened before. */
   set(on: boolean, open: readonly number[]) {
     this.on = on;
+    this.wisp.end();
     for (const w of this.list) {
       w.open = on && open.includes(w.i);
       w.k = +w.open;
       w.t = w.open ? 99 : -1;
       w.fell = -1;
       w.wet = 0;
+      w.side = 0;
       w.root.visible = on;
+      if (w.how === 'lean') this.g.tent = on && !w.open ? { ...LEAN, s: w.s, a: SHUT[w.i].a, at: w.at } : null;
       if (w.mark) {
         w.mark.alive = false;
         w.mark.hp = w.how === 'pin' ? 7 : 1;
@@ -421,12 +467,23 @@ export class Wells {
       lock.visible = w.k < 0.995;
       lock.scale.set(1, Math.max(0.01, 1 - w.k), 1);
       lock.position.y = -1.2 * w.k;
-    } else if (w.how === 'wheel') {
-      // up off its thread, and when it is free over the side
-      const off = w.open ? smooth(0, 1.3, w.t) : 0;
-      lock.position.set(off * (R + 7.5), RISE + 0.5 + w.k * 7.5 - off * 8, 0);
-      lock.rotation.set(0, lock.rotation.y, 0);
-      lock.rotation.z = -off * 1.15;
+    } else if (w.how === 'lean') {
+      // the water throws them apart: slowly at first, and then they come down
+      lock.children.forEach((o, i) => {
+        const late = w.open ? w.t - FALLS[i] : 0,
+          u = clamp(1 + late / FALLING, 0, 1),
+          k = o.userData.k as number,
+          hit = Math.max(0, late),
+          loose = w.open ? smooth(0, 0.35, hit) : 0;
+        o.rotation.z = -k * (lerp(-TILT, w.rest[i], w.open ? u ** 2.4 : 0) - (hit > 0 ? 0.05 * Math.exp(-hit * 5) * Math.abs(Math.sin(hit * 11)) : 0));
+        // and break where they were joined
+        o.children.forEach((p, j) => {
+          p.position.y = (p.userData.y as number) + loose * j * 0.9;
+          p.position.x = -k * loose * [0.5, -0.4, 0.8][j];
+          p.rotation.x = loose * [0.02, -0.05, 0.07][j];
+          p.rotation.z = k * loose * [0, 0.035, 0.06][j];
+        });
+      });
     } else if (w.how === 'pin') lock.visible = !w.open;
     else {
       lock.position.y = w.how === 'cap' ? RISE - 0.6 : 0;
@@ -513,6 +570,7 @@ export class Wells {
       if (w.fell >= 0 && !w.open) this.drop(w, dt, game);
       if (w.open) {
         w.t += dt;
+        if (w.how === 'lean') FALLS.forEach((at, i) => w.t >= at && w.t - dt < at && this.crash(w, i, game));
         this.shower(w, dt, game, flying && flat < 5.6 && high < JET + 4, d);
       }
       this.pose(w);
@@ -525,6 +583,7 @@ export class Wells {
       this.play(j);
     });
     this.fly(dt, eye);
+    this.wisp.update(dt, k, flying);
     this.shine(dt, eye, n);
   }
   /** The two that are opened by how one flies. */
@@ -542,22 +601,32 @@ export class Wells {
       if (w.k >= 1) this.free(w, game);
       return;
     }
-    if (w.how !== 'wheel') return;
-    const t = Math.atan2(k.pos.z - w.at.z, k.pos.x - w.at.x),
-      was = w.lock.userData.was as number | undefined;
-    const off = flat < 6 || flat > 74 || high > 60;
-    w.lock.userData.was = off ? undefined : t;
-    if (off) w.k = Math.max(0, w.k - dt * 0.04); // it settles back, slowly
-    if (off || was === undefined) return;
-    const by = wrapAngle(t - was),
-      left = Math.floor(w.k * 8);
-    w.lock.rotation.y -= by;
-    w.k = Math.min(1, w.k + Math.abs(by) / TURNS);
-    if (Math.floor(w.k * 8) > left) {
-      this.audio.gong(w.at.x, w.at.z, 1.5 - w.k * 0.9, 1);
-      for (let i = 0; i < 10; i++) this.fx.puff(w.at.x + rand(-8, 8), w.at.y + 3, w.at.z + rand(-8, 8), rand(-8, 8), rand(1, 6), rand(-8, 8), rand(0.5, 1), rand(0.8, 1.8), 0.9, 0.68, 0.42);
+    if (w.how !== 'lean') return;
+    // water finds its way out under the lid, and drifts up between the slabs
+    if (flat < 300 && Math.random() < dt * 9) this.fx.puff(w.at.x + rand(-3, 3), w.at.y + 4, w.at.z + rand(-3, 3), rand(-1.5, 1.5), rand(5, 12), rand(-1.5, 1.5), rand(1, 1.9), rand(0.8, 2), 0.9, 0.97, 1);
+    const side = this.g.between(k.pos),
+      was = w.side;
+    w.side = side;
+    if (!side || !was || Math.sign(side) === Math.sign(was)) return;
+    this.g.tent = null;
+    this.free(w, game);
+    // the water takes the ship along
+    fill(k, 1);
+    k.kick(0.9);
+    game.rig.punch(5);
+  }
+  /** One of the slabs has come down on the sand. */
+  private crash(w: Well, i: number, game: GameManager) {
+    const o = w.lock.children[i],
+      far = game.skiff.pos.distanceTo(w.at);
+    this.audio.slam(w.at.x, w.at.z);
+    if (i) this.audio.crumble();
+    game.rig.shake(clamp(0.8 - far / 220, 0, 0.6));
+    o.updateWorldMatrix(true, false);
+    for (let j = 0; j < 34; j++) {
+      _p.set(rand(-1, 1), rand(2, LONG), rand(-1.2, 1.2) * LEAN.deep).applyMatrix4(o.matrixWorld);
+      this.fx.puff(_p.x, _p.y + 1, _p.z, rand(-12, 12), rand(3, 13), rand(-12, 12), rand(0.9, 2), rand(2, 5), 0.93, 0.7, 0.42);
     }
-    if (w.k >= 1) this.free(w, game);
   }
   private drop(w: Well, dt: number, game: GameManager) {
     w.fell += dt;

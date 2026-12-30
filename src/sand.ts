@@ -18,6 +18,7 @@ import { lay, level, shore } from './pools';
 import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
+import { WELLS } from './progress';
 import { lookFrom } from './sight';
 import { STATE } from './state';
 import { Sting } from './sting';
@@ -52,6 +53,8 @@ const PATCH = 3,
 const WAIT = 2.5;
 /** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
 const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
+/** The ship whose skin the wells win. */
+const WELL_SHIP = 'dragonfly';
 const LATE = 9330; // where you are put for the scorpion alone
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
@@ -270,6 +273,8 @@ export class Sandhenge implements Land {
     this.begin(game.skiff, again, late, free, game.progress.wells);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = free;
+    // the skin that may be won out here is made now, or the picture would stop while it is
+    if (game.ship === WELL_SHIP && game.skinOn === 'craft' && game.progress.wells.length < WELLS && game.skiff.build(WELL_SHIP, 'relic')) game.ahead(game.skiff.root);
     return -0.02; // level, so that a thumb on the left stick alone stays off the sand
   }
   /** By key, whoever is still looking round starts looking round again. */
@@ -325,7 +330,13 @@ export class Sandhenge implements Land {
     const { game } = this;
     game.progress.openWell(i);
     game.pay(all ? PAY.wells : PAY.well, at);
-    if (all) this.audio.fanfare();
+    if (!all) return;
+    this.audio.fanfare();
+    if (!game.locker.earn(WELL_SHIP, 'wells')) return;
+    this.wells.send(at, () => {
+      if (game.ship === WELL_SHIP && game.skinOn !== 'relic') game.hatch();
+      else game.audio.boardShip(); // it goes along in there, and circles its own ship at home
+    });
   }
 
   /* ---------- coming and going ---------- */
@@ -860,7 +871,7 @@ export class Sandhenge implements Land {
       k = game.skiff,
       near = q ? q.w.s - q.w.deep / 2 - g.along : 0;
     // it goes out as you get there: what there is to look at then is the ship
-    this.lit = damp(this.lit, q ? (g.thread ? 0.55 : 0.32) * smooth(6, 26, near) : 0, near < 26 ? 14 : 9, dt);
+    this.lit = damp(this.lit, q && !g.slotted(q) ? (g.thread ? 0.55 : 0.32) * smooth(6, 26, near) : 0, near < 26 ? 14 : 9, dt);
     for (const o of this.frame) {
       o.visible = this.lit > 0.02;
       o.material.color.setRGB(2.4 * this.lit, 1.5 * this.lit, 0.45 * this.lit);
