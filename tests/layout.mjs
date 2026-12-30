@@ -357,6 +357,7 @@ const tour = async (browser, url, sizes) => {
       game.progress.won = { ...game.progress.won, race: 1000 };
       game.sand.arrive(game);
       game.tick(1 / 60);
+      for (let i = 0; i < 780 && game.sand.rest >= 0; i++) game.tick(1 / 60); // it is said once the others are in
     });
     await look('race-won');
     if (!(await page.evaluate(() => /^1st in 3:0\d.*, your best/.test(document.getElementById('goal').textContent)))) found[sizes[0][0]].push('race-won: the time it was won in never showed');

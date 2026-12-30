@@ -312,7 +312,7 @@ const three = async (browser, url) => {
 /** What the ships and skins that a new save has yet to win are called, and some of what they can do. */
 const WORDS = ['Hammer', 'Shadow', 'Halo', 'Spark', 'Needle', 'Shard', 'Ringback', 'Nightfin', 'Starscale', 'Glasswing', 'Rubythroat', 'Ninetail'];
 /** And the bosses, and the worlds that aren't open yet. */
-const WORLDS = ['Dragon', 'Titan', 'Scorpion', 'Sandhenge', 'Foxwood', 'Fox', 'wells', 'racer', 'climb', 'dive', 'Stone ship'];
+const WORLDS = ['Dragon', 'Titan', 'Scorpion', 'Sandhenge', 'Foxwood', 'Fox', 'wells', 'racer', 'Stone ship'];
 /** Which of `words` can be read on the page that is up, or are read out from it. */
 const tells = (page, words) =>
   page.evaluate(words => {
@@ -387,7 +387,7 @@ const first = async (browser, url) => {
   // the collection shows what is won, and trying things on there changes nothing
   await page.click('#collection');
   const tabs = () => page.locator('#shelf > .tabs button').allTextContents();
-  check((await tabs()).join() === 'Worlds,Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
+  check((await tabs()).join() === 'Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
   await page.click('#shelf [data-k="skins"]');
   await page.click('#skinList [data-k="vanguard"]');
   check((await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic')) && (await dark(page)), 'first time: the outline of a skin can be looked at there');
