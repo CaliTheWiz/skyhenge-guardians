@@ -2064,6 +2064,7 @@ export class GameManager {
       this.score = kept.score;
       this.flowPeak = kept.flow;
       this.checkpoint = kept;
+      keepRun(kept); // it is what was flown last now
     } else this.checkpoint = null;
     if (kept?.at === 'islands' || kept?.at === 'warden') {
       this.stage = 'islands';

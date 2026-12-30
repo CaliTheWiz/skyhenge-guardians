@@ -63,9 +63,9 @@ const LATE = 9330, // where you are put for the scorpion alone
   PAST = GATE + 30; // and for the crystals
 /** What the pause screen says of each place that is kept. */
 const BACK: Readonly<Record<LandStage, string>> = {
-  crystals: 'to the void crystals, with the ones you broke still gone',
+  crystals: 'to the void crystals',
   chase: 'to the start of the chase',
-  den: 'to the Void Scorpion, and what you broke stays broken',
+  den: 'to the Void Scorpion',
 };
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 /** The ship whose skin the wells win. */
