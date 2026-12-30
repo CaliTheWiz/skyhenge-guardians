@@ -259,8 +259,8 @@ export default async ({ browser, url }) => {
       ['smallest', 320, 568, true],
     ].map(async ([name, w, h, phone]) => {
       const { page, context, errors } = await openGame(browser, url, { w, h, phone, tunnel: true }),
-        // whether the clock shows, and whether the ship is in the tunnel
-        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below])).join(),
+        // whether the score shows, and whether the ship is in the tunnel
+        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('score')).visibility !== 'hidden', game.below])).join(),
         IN = 'false,true',
         OUT = 'true,false',
         launch = (n = WOKEN) =>
@@ -273,7 +273,7 @@ export default async ({ browser, url }) => {
       const free = () => page.evaluate(() => { document.exitPointerLock(); HTMLCanvasElement.prototype.requestPointerLock = null; });
       await free();
       await launch();
-      check((await shown()) === IN, `${name}: a save's first run starts in the tunnel, with no clock`);
+      check((await shown()) === IN, `${name}: a save's first run starts in the tunnel, with no score`);
       await page.evaluate(() => {
         game.touch.sync();
         game.draw();

@@ -1865,7 +1865,8 @@ body.skips.flying #past {
 @media (max-width: 768px) and (orientation: portrait) {
   #past {
     left: auto;
-    right: 14px; /* the hull's bar comes nearly to the middle */
+    right: 14px;
+    top: calc(42px + var(--t)); /* under the hull's bar */
     translate: none;
   }
 }
@@ -2849,6 +2850,7 @@ body.ready #fail.on {
     display: none;
   }
   #board ul {
+    grid-template-columns: repeat(3, auto); /* as wide as its longest word needs, so none sticks out */
     gap: 2px 6px;
     margin: 0 0 4px;
   }
@@ -3243,6 +3245,13 @@ body.ready #fail.on {
   }
   #clock {
     font-size: 30px;
+  }
+  /* the score stands beside it, so a long line goes on two. A boss's own line is further down and has the width to itself */
+  body:not(.home) #hud:not(:has(#boss.on)) #goal {
+    width: max-content;
+    max-width: 214px;
+    white-space: pre-line;
+    text-wrap: balance;
   }
   #score {
     right: calc(16px + var(--r));

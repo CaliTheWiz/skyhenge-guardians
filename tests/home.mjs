@@ -185,7 +185,7 @@ const living = async ({ browser, url }) => {
   await run(page, 60);
   let s = await now(page);
   check(s.stage === 'home' && !s.clock, 'no clock runs at home');
-  check(await page.evaluate(() => ['top', 'score'].every(i => document.getElementById(i).offsetHeight === 0)), 'and none is shown');
+  check(await page.evaluate(() => ['clock', 'score'].every(i => document.getElementById(i).offsetHeight === 0)), 'and none is shown');
   const hurt = await page.evaluate(() => {
     const k = game.skiff;
     k.damage(9999, 1, 0);
