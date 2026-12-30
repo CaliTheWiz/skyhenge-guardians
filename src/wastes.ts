@@ -251,17 +251,19 @@ export class Wastes {
       const b = quarry(r.s),
         q = seeded(r.s + 1),
         ground = (x: number, z: number) => g.ground(x, z, r.s),
-        big = (i: number) => 1 - Math.abs(i - r.n * 0.4) * 0.05,
+        // the back runs well over whoever flies through, higher than what stops a ship at its sides
+        tall = r.tall * 1.32,
+        big = (i: number) => 1 - Math.abs(i - r.n * 0.4) * 0.028,
         p = V(),
         /** Where the back is, `u` ribs along it. */
-        back = (u: number) => g.place(r.s + u * RIB_GAP - 4.4, 0, r.tall * big(clamp(u, 0, r.n - 1)) - 0.7, V()),
+        back = (u: number) => g.place(r.s + u * RIB_GAP - 4.4, 0, tall * big(clamp(u, 0, r.n - 1)) - 0.7, V()),
         /** One that has come down, at a place on the sand. */
         fallen = (s: number, a: number, size: number) => {
           g.place(s, a, 0, p);
           vertebra(b, laid(p.x, p.z, q() * TAU, 3, 3, ground).multiply(M(0, size * 0.7, 0, 0, 0, 0.9 + q() * 0.7)), 5 * size, 1.9 * size, 3.4 * size, q);
         };
       if (r.s > SEAM) for (let i = 0; i < r.n; i++) for (const k of [-1, 1]) g.rock({ ...((o = g.place(r.s + i * RIB_GAP, k * r.half, 0, V())) => ({ x: o.x, z: o.z, top: o.y + r.tall * 0.55 }))(), r: 1.5 }, 'free');
-      for (let i = 0; i < r.n; i++) ribs(b, this.st.frame(r.s + i * RIB_GAP), r.half, r.tall * big(i), i === 2 ? 0.52 : 0, q);
+      for (let i = 0; i < r.n; i++) ribs(b, this.st.frame(r.s + i * RIB_GAP), r.half, tall * big(i), i === 2 ? 0.52 : 0, q);
       const each = 1 / 3;
       for (let u = -2 / 3; u < r.n - 0.3; u += each) {
         const [o, to] = [back(u), back(u + each)],
@@ -395,11 +397,11 @@ export class Wastes {
           tall = 26 + rng() * 60 + far * 0.12;
         g.place(s, k * far, 0, p);
         if (!g.clear(p.x, p.z, r * 1.6 + 8) || g.taken(p.x, p.z, r * 1.5) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
-        if (this.sited(p.x, p.z, r * 1.5)) {
-          rng(); // what it would have been shaped by, so that all the others stay as they are
+        done.push([p.x, p.z, r]);
+        if (this.sited(p.x, p.z, r * 1.35)) {
+          rng(); // what it would have been shaped by, and its place stays empty, so that all the others are where they were
           continue;
         }
-        done.push([p.x, p.z, r]);
         make(p.x, p.z, r, tall, s);
         g.rock({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall });
         g.rock({ x: p.x, z: p.z, r: r * 1.3, top: g.land(p.x, p.z) + tall * 0.2 });
@@ -423,6 +425,7 @@ export class Wastes {
     };
     for (const [s, a, size] of GIANTS) keep(s, a, 17 * size);
     for (const r of RIBS) keep(r.s - 46, r.half + 13, 17, 'both');
+    for (const r of RIBS) for (let i = -1; i <= r.n; i++) keep(r.s + i * RIB_GAP, 0, r.half + 2, 'both'); // nothing lies in the way through
     for (const [s, a, r] of LEFT) keep(s, a, r, 'free');
     for (const [from, to] of STANDS) for (let s = from; s < to; s += 32) for (const k of [-1, 1]) for (const d of [8, 26, 40]) keep(s, k * (g.at(s).w + d), 19);
     for (let s = -180; s < 0; s += 60) for (const k of [-1, 1]) keep(s, k * Math.min(g.at(s).w * 0.72, 62), 5);

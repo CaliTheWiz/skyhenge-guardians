@@ -69,6 +69,7 @@
   shrunken picture looks hazy.
 - `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
   anything that adds scenery or effects.
+- `node tests/sights.mjs` photographs everything large in the desert from near by and from several sides, race and free desert alike. `SIGHTS=wreck,pyramid` takes only some of it.
 - `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, and speed rings, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions

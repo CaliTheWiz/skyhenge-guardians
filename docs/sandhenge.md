@@ -2,7 +2,7 @@
 
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
-  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
+  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there (see [its scenery](desert-scenery.md)), `src/flora.ts`
   what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that follows you from the line to the den, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.

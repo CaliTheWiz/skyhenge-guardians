@@ -152,7 +152,7 @@ export function vertebra(b: GeoBatch, at: THREE.Matrix4, l: number, r: number, f
 export function ribs(b: GeoBatch, at: THREE.Matrix4, half: number, tall: number, snapped: number, q: Random) {
   for (const k of [-1, 1]) {
     const end = k > 0 ? snapped : 0,
-      p = (t: number) => V(k * half * Math.cos(t * 1.54) ** 0.6 * (t < 0.2 ? 0.9 + t * 0.5 : 1), tall * Math.sin(t * 1.5) - 2.6, t * 5),
+      p = (t: number) => V(k * half * Math.cos(t * 1.54) ** 0.5 * (t < 0.2 ? 0.9 + t * 0.5 : 1 - 0.7 * smooth(0.8, 1, t)), tall * Math.sin(t * 1.5) - 2.6, t * 5),
       pts = Array.from({ length: 8 }, (_, i) => p(lerp(1, end, i / 7))),
       wear = 0.9 + q() * 0.2;
     // flat like a rib, thickest at the back, with a head where it met the spine

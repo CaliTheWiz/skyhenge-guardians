@@ -9,21 +9,24 @@ const won = () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":
       game.going = id;
       game.tick(1 / 60);
     }, id),
-  /** What a world is made of, in short: every mesh with its corners, added up. */
-  made = page =>
+  /** Gives the page `tally`, which says what the desert is made of, in short: every mesh with its corners, added up. It has to be asked before the desert is drawn, as the
+      game keeps no copy of most of it after that (`dress` in src/bake.ts). */
+  count = page =>
     page.evaluate(() => {
-      const out = [];
-      game.sand.gorge.root.traverse(o => {
-        const g = o.geometry;
-        if (!g) return;
-        const sums = Object.entries(g.attributes).sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, a]) => {
-          let q = 0;
-          for (let i = 0; i < a.array.length; i += 7) q = (q * 31 + Math.round(a.array[i] * 100)) % 1e9;
-          return n + a.count + ':' + q;
+      window.tally = () => {
+        const out = [];
+        game.sand.gorge.root.traverse(o => {
+          const g = o.geometry;
+          if (!g) return;
+          const sums = Object.entries(g.attributes).sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, a]) => {
+            let q = 0;
+            for (let i = 0; i < a.array.length; i += 7) q = (q * 31 + Math.round(a.array[i] * 100)) % 1e9;
+            return n + a.count + ':' + q;
+          });
+          out.push(o.type + (o.count ?? '') + sums.join());
         });
-        out.push(o.type + (o.count ?? '') + sums.join());
-      });
-      return out;
+        return out;
+      };
     });
 
 export default async ({ browser, url }) => {
@@ -33,6 +36,7 @@ export default async ({ browser, url }) => {
       await page.evaluate(() => game.goHome());
       await run(page, 30);
       await enter(page, 'sandhenge');
+      await count(page);
       const way = await page.evaluate(async () => {
         const p = game.passage,
           out = { on: p.on, stage: game.stage, hud: document.body.classList.contains('passing'), ticks: 0, half: 0, blank: 0, unseen: 0 };
@@ -41,6 +45,7 @@ export default async ({ browser, url }) => {
           game.tick(1 / 60);
           out.ticks++;
           if (game.works.sandhenge) out.half++; // begun, and not done
+          else if (game.sand) window.first ??= tally();
           if (out.ticks % 20 === 0) await new Promise(r => setTimeout(r));
         }
         game.scene.traverse(o => (out.unseen += (o.isMesh || o.isPoints) && !game.readying.known.has(o) ? 1 : 0));
@@ -54,8 +59,8 @@ export default async ({ browser, url }) => {
       const other = await openGame(browser, url, { w: 480, h: 270, before: won });
       await other.page.evaluate(() => (game.goHome(), game.fetch('sandhenge')));
       await run(other.page, 30);
-      await other.page.evaluate(() => game.goSand());
-      const [a, b] = [await made(page), await made(other.page)],
+      await count(other.page);
+      const [a, b] = [await page.evaluate(() => first), await other.page.evaluate(() => (game.goSand(), tally()))],
         odd = a.findIndex((q, i) => q !== b[i]);
       check(a.length > 200 && a.length === b.length && odd < 0, `piece by piece it is the same desert as in one go: ${a.length} meshes` + (odd < 0 ? '' : ` ${a[odd]} / ${b[odd]}`));
       await other.context.close();
