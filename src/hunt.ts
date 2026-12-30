@@ -33,8 +33,8 @@ const HP = 14,
   PLAN = [['wave', 'song'], ['song', 'wave', 'wave'], ['song', 'song', 'wave']] as const,
   /** Seconds without a crystal broken after which the ones that are left begin to flare, and how long it takes them. */
   LOST = [50, 40] as const;
-/** Where on its body the rings stand that mend a ship, told as its crystals are: between those, down its back and along both sides. */
-const RINGS = [[12, 0.5, 21], [6, 0.2, 31], [6, 0.8, 31], [-3, 0.5, 22], [-14, 0.24, 37], [-14, 0.76, 37], [-26, 0.31, 32], [-26, 0.69, 32]].map(([z, a, off]) => on(z * SCALE, a * Math.PI, off));
+/** Where over its body the rings hang that mend a ship, told as its crystals are, and how far off its skin at rest: between those, down its back and along both sides. */
+const RINGS = [[12, 0.5, 63], [6, 0.2, 75], [6, 0.8, 75], [-3, 0.5, 64], [-14, 0.24, 82], [-14, 0.76, 82], [-26, 0.31, 78], [-26, 0.69, 78]].map(([z, a, off]) => on(z * SCALE, a * Math.PI, off));
 type Kind = 'song' | 'wave';
 interface Wall {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;

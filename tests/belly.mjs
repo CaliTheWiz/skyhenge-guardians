@@ -252,7 +252,7 @@ export default async ({ browser, url }) => {
     out.hull.push(through(S.st.hull * 0.3));
     return out;
   });
-  check(r.n >= 8 && r.high.every(h => h > 5 && h < 45), 'rings that mend stand in its hide, all along it, where a ship flies ' + say(r.high));
+  check(r.n >= 8 && r.high.every(h => h > 50 && h < 85), 'rings that mend hang clear of its hide, all along it, where a ship flies ' + say(r.high));
   check(r.hull.join() === '100,60,30,60', 'each mends whoever needs it, and has its light back after a while ' + r.hull.join());
   await shot(page, 'whale-mend');
   check(!errors.length, 'no errors ' + errors.join());

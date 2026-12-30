@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / mends.ts
-   Rings that mend a ship: arches of pale stone with a gold lip and a skin of green light in each. They stand in the hide of the Void Whale, all along it, where a ship on its way
+   Rings that mend a ship: arches of pale stone with a gold lip and a skin of green light in each. They hang just over the hide of the Void Whale, all along it, where a ship on its way
    from one crystal to the next goes through them, and a few hang in the room with its heart. The light of one goes into the ship that needs it, and grows back after a while. */
 import * as THREE from 'three';
 import { AIR, GL_AIR } from './air';

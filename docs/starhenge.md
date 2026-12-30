@@ -44,7 +44,7 @@ its size.
 - **`CRACKED.at` moves.** When the world is gone its middle is put far away, so nothing pulls or stops a ship there. `feast.home` keeps where it was.
 - **Nothing chases the ship once it is out.** There was a black hole where the world had stood, to be outrun by flying through a line of stars. Whoever lost the line was pulled in again and again
   with no way to tell what to do about it, and it stood where the islands should be seen.
-- **Rings that mend stand in its hide** (`src/mends.ts`), between its crystals, where the way from one to the next goes through them. One keeps its light if the ship is whole, and otherwise has it back after
+- **Rings that mend hang over its hide** (`src/mends.ts`), between its crystals, where the way from one to the next goes through them. The whole of each is clear of the skin and its thorns however the whale bends. One keeps its light if the ship is whole, and otherwise has it back after
   14 seconds, so that going round again is worth it.
 - **A save keeps one place here, inside the whale** (`belly` in `src/saves.ts`), with which crystals of the hall are gone. It is kept when you are swallowed and each time a gate opens, and lasts until the win.
 - **Flying into its open mouth later starts it all again.** The world is back for as long as that takes, because the whale has to have something to eat.
