@@ -1094,6 +1094,7 @@ export class GameManager {
     if (view.screen) this.freeMouse();
     document.body.classList.toggle('flying', view.controls);
     if (!view.controls) getEl('lockHint').classList.remove('on');
+    if (now === STATE.PAUSED) this.audio.rest(); // the game stands still, so nothing else would tell the ship to go quiet
     if (view.screen) return;
     blurActive();
     this.canvas.focus({ preventScroll: true });
@@ -5955,7 +5956,8 @@ export class GameManager {
     this.listen();
     this.audio.play(...this.tune);
     this.audio.still(this.asleep);
-    this.audio.engine(
+    // flying into a menu pauses half way through this very frame, and the ship must not be started up again after that
+    if (!this.fsm.is(STATE.PAUSED)) this.audio.engine(
       s.kind,
       {
         go: clamp(s.speed / s.st.boost, 0, 1.2),

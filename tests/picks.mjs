@@ -50,7 +50,7 @@ export const TESTS = {
   sounds: { s: 48, of: 'audio engines dragonday' },
   loop: { s: 200, of: 'loop entities helm touch' },
   music: { s: 65, of: 'score tracks instruments audio lands' },
-  pausing: { s: 60, of: 'audio state' },
+  pausing: { s: 90, of: 'audio state engines' },
   play: { s: 420, parts: 3, of: 'warden titan hurl keeper foes entities layout helm upgrades crags course' },
 };
 

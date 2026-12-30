@@ -344,6 +344,12 @@ export class AudioEngine {
     this.windG.gain.setTargetAtTime(alive * this.engines.wind(ship) * (speed01 * speed01 * 0.07 + boost * 0.07 + drift * 0.05), t, 0.1);
     this.score.update(live ? heatOf(speed01, fl, this.least) : 0.04);
   }
+  /** The ship and the wind around it go silent until the next `engine`. Everything else plays on, so a menu keeps its own sounds. */
+  rest() {
+    if (!this.ctx) return;
+    this.engines.rest();
+    this.windG.gain.setTargetAtTime(0, this.now, 0.05);
+  }
   /** Unplugs a one-shot voice the moment it ends, and remembers it until then so a restart can cut it short. */
   track(src: AudioScheduledSourceNode, out: GainNode, ...chain: AudioNode[]) {
     this.voices.set(src, out.gain);
