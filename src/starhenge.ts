@@ -199,7 +199,12 @@ export class Starhenge implements Land {
     return GIANT.at;
   }
   get bar(): Land['bar'] {
-    return this.stage === 'belly' ? [this.belly.health, 1, false] : [this.hunt.health, 3 - this.hunt.act, false];
+    const { belly, hunt } = this;
+    return this.stage === 'belly' ? [belly.health, belly.left, false, belly.marks.length] : [hunt.health, hunt.left, false, hunt.marks.length];
+  }
+  /** Past a crystal at 200 m/s, a gun that reaches as far as anywhere else has half a second. */
+  get sight() {
+    return this.stage === 'belly' ? 1.4 : 2.4;
   }
   get tune(): Land['tune'] {
     return ['race', this.stage === 'hunt' && !this.hunt.begun ? 0.5 : this.stage === 'free' ? 0.3 : 1];

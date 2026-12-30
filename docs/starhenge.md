@@ -23,6 +23,9 @@ its size.
 | After that | `src/wreck.ts` | It lives there. The world does not come back: there is broken crust, and islands |
 
 - **Its hide is not round.** `within` and `finned` in `src/leviathan.ts` say how far a point is from it, with the ridge and the fin. An ellipse let ships fly under the skin.
+- **Guns reach further out here** (`sight` in `src/starhenge.ts`). A ship passes a crystal at about 200 m/s, and with the reach they have elsewhere that was half a second in range: a crystal took
+  three passes or more. Now one good pass breaks it.
+- **Its crystals are Skyhenge's, many times as large** (`src/crowned.ts`): the same crown, which opens and loses its plates as the crystal is hurt, or nobody can tell a hit from a miss at that speed.
 - **Its mouth stays all but shut until it eats.** The throat is black: no light, so that it looks as deep as it is.
 - **What it eats is seen.** The ship is carried round the great world if that is in the way, and pushed off to where all of it fits in the picture. The view turns there slowly, and any touch of it
   takes it back (`watch`). The feast waits for that for about 20 seconds at most (`watched`).

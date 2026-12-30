@@ -317,6 +317,10 @@ export class Sandhenge implements Land {
   get bar() {
     return [this.boss.health, this.boss.parts, this.boss.bare] as const;
   }
+  get shards(): readonly [number, number] {
+    const all = this.state === 'done' && this.live ? this.hold : this.state === 'chase' ? this.boss : null;
+    return all?.left ? [all.left, all.many] : [0, 0];
+  }
   get tune(): Land['tune'] {
     const s = this.state;
     return s === 'grid' || s === 'race' || s === 'lost' ? ['race', 0.5] : s === 'chase' || s === 'fight' ? ['scorpion', 0.74] : ['desert', s === 'done' ? 0.45 : 0];

@@ -419,6 +419,9 @@ export class Scorpion {
   get left() {
     return this.shards.filter(o => o.mark.hp > 0).length;
   }
+  get many() {
+    return this.shards.length;
+  }
   /** How many of them it has laid bare. */
   get ripe() {
     return this.shards.filter(o => o.mark.alive).length;

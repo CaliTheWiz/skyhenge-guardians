@@ -52,7 +52,47 @@ export default async ({ browser, url }) => {
   check(ways.titan === 'false,false' && ways.desert === 'true,false', 'its portal at home opens once the desert is free, and the Shadow is still to be won ' + say(ways));
   check(ways.old === 'true,true', 'a save that had the Shadow keeps it');
 
+  // the crystals: one light for each, all of them lit to begin with, and one good pass at the pace a ship has out here breaks one
   let r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(2);
+    const { hunt, deep } = land(),
+      s = game.skiff,
+      V = s.pos.constructor,
+      lights = () => ['.live', '.pip'].map(q => document.querySelectorAll(`#bossPips ${q}`).length).join(),
+      merge = game.touch.merge.bind(game.touch);
+    hunt.begun = true;
+    hunt.onStart();
+    pass(0.1);
+    const out = { before: lights(), left: [] };
+    game.touch.merge = (i, dt) => (merge(i, dt), Object.assign(i, { fire: true, throttle: 1 }));
+    // three that hang in space, and one that the whale carries
+    for (const [m, up] of [[1, hunt.lairs[0].up], [5, hunt.lairs[3].up], [8, hunt.lairs[5].up], [3, null]]) {
+      const c = hunt.marks[m],
+        off = (up ?? c.pos.clone().sub(deep.whale.at)).clone().normalize(),
+        side = new V(0.3, 0.5, 0.8).cross(off).normalize();
+      s.pos.copy(c.pos).addScaledVector(off, 220).addScaledVector(side, 520);
+      s.vel.set(0, 0, 0);
+      deep.orbit.tilt.identity();
+      deep.orbit.back.identity();
+      const a = game.rig.angles(c.pos.clone());
+      game.rig.yaw = game.inp.yaw = a.yaw;
+      game.rig.pitch = game.inp.pitch = a.pitch;
+      game.rig.snap = true;
+      pass(9, () => (toward(c.pos), c.hp <= 0));
+      out.left.push(c.hp);
+    }
+    pass(0.1);
+    out.after = lights();
+    game.keys.clear();
+    game.touch.merge = merge;
+    game.goHome();
+    return out;
+  });
+  check(r.before === '9,9' && r.after === '5,9', 'nine crystals are nine lights, and each one broken puts one out ' + say(r));
+  check(r.left.every(hp => hp <= 0), 'one pass at full speed is enough to break one');
+
+  r = await page.evaluate(() => {
     game.go('starhenge');
     pass(2);
     const L = land();

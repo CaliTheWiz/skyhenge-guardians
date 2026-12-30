@@ -39,7 +39,8 @@
   bigger than its touch area, so it takes no more of the view, and it doesn't take the ship's tint.
 - **The crystals left are shown as small shards, right over the words that say how many** (`#gems` in `#task`). They are drawn like the
   crystals in the world, tall and faceted, so nobody has to learn what they stand for. A broken one leaves its outline, from the left.
-  The bars by a boss's name are its shackles and stay bars. Upright there is no room beside each other, so hull, shards and words are one column.
+  Any world with crystals to break has them (`shards` of a `Land`). The bars by a boss's name are its parts and stay bars. There are exactly as many as it has parts (the last number
+  of `bar`), or one looks gone before the fight, and one that goes jumps as it goes out. Upright there is no room beside each other, so hull, shards and words are one column.
 - **What a controller has selected gets a thick gold outline** round the button's own shape. Nothing else on screen is outlined in
   gold, so the eye finds it from a sofa.
 - The button that switches thumb controls on by hand shows only on a machine with both a touchscreen and a mouse. A phone turns them on by

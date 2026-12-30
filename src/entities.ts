@@ -23,7 +23,6 @@ import {
 import { CANYON, PLACED, PORTALS, POSTS, WOOD, facing } from './layout';
 import type { Foe } from './foes';
 import {
-  SURFACE,
   TIME,
   ECL,
   GL_NOISE,
@@ -46,7 +45,6 @@ import {
   _v1,
   _v2,
   _v3,
-  planarUV,
   weld,
   tintsOf,
   ObjectPool,
@@ -78,9 +76,9 @@ import type {
 } from './types';
 import { CRAFTS } from './crafts';
 import { REGAL, patinaGlow, BEATEN, LACQUER, patinaMaterial } from './patina';
-import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
+import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
-import { soften } from './smooth';
+import { crownOf } from './crowned';
 import { RELICS } from './relics';
 import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
@@ -1789,54 +1787,9 @@ export class CrystalField {
   constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool, shields: PropBatch) {
     this.world = world;
     this.list = [];
-    // shell: a crown of horns round a cut crystal, with the wheel's broken arcs about it
-    const g = setting();
-    planarUV(g, SURFACE.obsidian.scale);
-    g.setAttribute('normal', new THREE.BufferAttribute(soften(g.attributes.position.array), 3));
-    carveGeometry(g, 0.12, 44);
-    const core = gem(1.9);
-    core.scale(1.72, 1.72, 1.72);
+    const { crown: g, crownM: shellM, stone: core, blade: sat, bladeM: satM } = crownOf();
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
     beamG.translate(0, 35, 0);
-    // the blades that circle it: a spearhead of the same stone, gold at the point
-    const spear = carving(78);
-    for (const y of [0, Math.PI])
-      plate(spear, [[0, -1.5], [0.5, -0.5], [0.42, 0.5], [0, 1.7], [-0.42, 0.5], [-0.5, -0.5]], M(0, 0, 0, 0, y), { deep: 0.34, rim: 0.17, colour: REGALIA.plate });
-    const sat = carveGeometry(spear.build(), 0.08);
-    const satM = patinaMaterial(
-      'obsidian',
-      { envMapIntensity: 2 },
-      REGAL,
-      null,
-      'prop',
-    );
-    // cracked shells lose plates and splay open; every crystal carries its own open / crack / hit values
-    const shellM = patinaMaterial(
-      'obsidian',
-      { envMapIntensity: 2 },
-      REGAL,
-      s => {
-        s.vertexShader =
-          'attribute vec3 aDir, aState; varying float vIn, vHit;\n' +
-          s.vertexShader.replace(
-            '#include <begin_vertex>',
-            `
-              float plate = fract(sin(dot(aDir, vec3(12.99,78.23,37.72)))*43758.5);
-              float gone = step(plate, aState.y*.42);
-              vec3 transformed = position*(1.-gone) + aDir*(aState.x + aState.y*(.35+plate*1.5));
-              vIn = max(0., -dot(normal, normalize(vec3(position.x, .001, position.z)))) * smoothstep(3.4, 1.4, length(position - vec3(0.,.3,0.)))*smoothstep(2.9,2.2,length(position.xz));
-              vHit = aState.z;
-            `,
-          );
-        s.fragmentShader =
-          'varying float vIn, vHit;\n' +
-          s.fragmentShader.replace(
-            '#include <emissivemap_fragment>',
-            'totalEmissiveRadiance += vec3(2.3,.28,.95)*vIn*.55 + vec3(1.6,.8,1.)*vHit*.6;',
-          );
-      },
-      'crystal',
-    );
     const beamM = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
