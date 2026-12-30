@@ -13,7 +13,7 @@ import { apart, print, wav } from './sounds.mjs';
 
 const RATE = 32000,
   // how lively each is when nothing much goes on there, and at its height
-  HEAT = { title: [0.04], home: [0.1, 0.4], wood: [0.1, 0.4], tunnel: [0.1, 0.45], canyon: [0.2, 0.9], islands: [0.2, 0.9], dragon: [0.74, 1], titan: [0.74, 1], desert: [0.1, 0.5], race: [0.5, 0.95], scorpion: [0.74, 1], fox: [0.74, 1] };
+  HEAT = { title: [0.04], home: [0.1, 0.4], wood: [0.1, 0.4], tunnel: [0.1, 0.45], warren: [0.1, 0.45], hunt: [0.1, 0.9], belly: [0.74, 1], collapse: [0.74, 1], deep: [0.1, 0.5], canyon: [0.2, 0.9], islands: [0.2, 0.9], dragon: [0.74, 1], titan: [0.74, 1], desert: [0.1, 0.5], race: [0.5, 0.95], scorpion: [0.74, 1], fox: [0.74, 1] };
 
 /** Runs in the page. */
 const record = async ([id, heat, sec, rate]) => {
@@ -88,7 +88,8 @@ const listen = async (browser, url, ids, all, errors) => {
 /** Goes from place to place and asks what is played there. */
 const places = async (browser, url, errors) => {
   const { page, context, errors: e } = await openGame(browser, url, { w: 844, h: 390, seed: 5, tap: true, desert: true, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}') }),
-    at = await page.evaluate(() => {
+    at = await page.evaluate(async () => {
+      await game.fetch('starhenge');
       const heard = {},
         a = game.audio,
         go = (name, f) => {
@@ -111,10 +112,25 @@ const places = async (browser, url, errors) => {
       for (const s of ['race', 'done', 'chase', 'fight']) go(s, () => (game.sand.state = s));
       go('wood', () => (game.toTitle(), game.goHome(), game.intoWood()));
       go('fox', () => game.intoWood(1));
+      go('under home', () => {
+        game.toTitle();
+        game.goHome();
+        Object.defineProperty(game.world.warren, 'dark', { get: () => true, configurable: true });
+      });
+      delete game.world.warren.dark;
+      go('stars', () => game.go('starhenge'));
+      const star = game.lands.starhenge,
+        its = stage => {
+          star.stage = stage;
+          return star.tune[0];
+        };
+      for (const s of ['hunt', 'gulp', 'belly', 'free']) heard[s] = its(s);
+      heard.away = its('race');
+      star.stage = 'hunt';
       go('menu again', () => game.toTitle());
       return heard;
     }),
-    want = { menu: 'title', canyon: 'canyon', dragon: 'dragon', islands: 'islands', titan: 'titan', won: 'home', lost: 'canyon', tunnel: 'tunnel', home: 'home', desert: 'desert', line: 'race', race: 'race', done: 'desert', chase: 'scorpion', fight: 'scorpion', wood: 'wood', fox: 'fox', 'menu again': 'title' },
+    want = { menu: 'title', canyon: 'canyon', dragon: 'dragon', islands: 'islands', titan: 'titan', won: 'home', lost: 'canyon', tunnel: 'tunnel', home: 'home', desert: 'desert', line: 'race', race: 'race', done: 'desert', chase: 'scorpion', fight: 'scorpion', wood: 'wood', fox: 'fox', 'under home': 'warren', stars: 'hunt', hunt: 'hunt', gulp: 'belly', belly: 'belly', away: 'collapse', free: 'deep', 'menu again': 'title' },
     wrong = Object.keys(want).filter(k => at[k] !== want[k]);
   check(!wrong.length, `every place asks for its own tune (${wrong.length ? wrong.map(k => `${k} plays ${at[k]}`).join(', ') : Object.keys(want).join(', ')})`);
   // from tune to tune, for real: the last one must be the one that is heard, and nothing of the others may stay plugged in

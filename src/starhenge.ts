@@ -230,7 +230,16 @@ export class Starhenge implements Land {
     return this.stage === 'belly' ? (this.belly.deep ? 3 : 2) : 2.4;
   }
   get tune(): Land['tune'] {
-    return ['race', this.stage === 'hunt' && !this.hunt.begun ? 0.5 : this.stage === 'free' ? 0.3 : 1];
+    switch (this.stage) {
+      case 'hunt':
+        return ['hunt', !this.hunt.begun ? 0 : this.hunt.ridden ? 0.8 : 0.5];
+      case 'race':
+        return ['collapse', 0.74];
+      case 'free':
+        return ['deep'];
+      default:
+        return ['belly', 0.74];
+    }
   }
   /** Down the river toward the great world, with all of it ahead. */
   enter({ from: kept }: Entry) {

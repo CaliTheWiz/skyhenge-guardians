@@ -6114,7 +6114,7 @@ export class GameManager {
     if (phase === STATE.TITLE) return ['title'];
     if (phase === STATE.FINALE || this.triumph) return ['home'];
     if (this.land) return this.land.tune;
-    if (stage === 'home') return [this.world.warren!.dark ? 'tunnel' : 'home'];
+    if (stage === 'home') return [this.world.warren!.dark ? 'warren' : 'home'];
     if (stage === 'warden') return ['titan', 0.74];
     if (stage === 'keeper') return ['dragon', 0.74];
     return stage === 'islands' ? ['islands'] : [this.below ? 'tunnel' : 'canyon'];
