@@ -2167,12 +2167,12 @@ body.skips.flying #past {
 :is(#btnBomb, #btnPower):not(.ready) b {
   opacity: 0.6;
 }
-/* what a freed boss lent: over FIRE, once there is one. The faint stick that waits there makes room, since whoever has come this far knows it */
+/* what a freed boss lent. The stick, or in Plane the speed lever, keeps its place over FIRE. Upright this goes over the stick, at the edge and off the middle of the view; the lever is too tall for that, so there it goes over the bomb. Sideways it goes past the bomb */
 #btnPower {
-  right: calc(var(--near) + 20px);
-  bottom: calc(var(--low) + 120px);
-  width: 72px;
-  height: 72px;
+  right: calc(var(--near) + 13px);
+  bottom: calc(var(--low) + 218px);
+  width: 64px;
+  height: 64px;
 }
 #btnPower b {
   font-size: 13px;
@@ -2180,27 +2180,25 @@ body.skips.flying #past {
 }
 body:not(.lent) :is(#btnPower, #power, .boon),
 body.lent .plain:has(+ .boon),
-body.below :is(#btnPower, #power),
-body.lent:not(.below) #aim:not(.on) {
+body.below :is(#btnPower, #power) {
   display: none;
 }
-/* the speed lever is over FIRE there, so it goes over the bomb instead */
 body.plane #btnPower {
   right: calc(var(--near) + 92px);
   bottom: calc(var(--low) + 190px);
-  width: 64px;
-  height: 64px;
 }
 @media (orientation: landscape) {
+  #btnPower,
   body.plane #btnPower {
     right: calc(var(--near) + 194px);
     bottom: calc(var(--low) + 82px);
   }
 }
-/* the smallest phones: clear of the crosshair, over the stick when upright */
+/* the smallest phones: clear of the crosshair and the messages, over the left stick when upright */
 @media (orientation: portrait) and (max-height: 620px) {
+  #btnPower,
   body.plane #btnPower {
-    right: calc(var(--near) + 180px);
+    right: calc(var(--near) + 186px);
     bottom: calc(var(--low) + 117px);
     width: 60px;
     height: 60px;
@@ -2208,10 +2206,6 @@ body.plane #btnPower {
 }
 @media (orientation: landscape) and (max-width: 700px) {
   #btnPower {
-    width: 66px;
-    height: 66px;
-  }
-  body.plane #btnPower {
     width: 56px;
     height: 56px;
   }
