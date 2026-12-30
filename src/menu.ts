@@ -433,7 +433,7 @@ export class Menu {
       b.setAttribute('aria-label', `${has ? CHASSIS_CONFIGS[c].relic : 'Locked skin'}, ${whose.toLowerCase()}`);
     }
     const some = (what: string, list: readonly ChassisId[]) => `${what} ${list.length} of ${there.length}`;
-    for (const t of all('#shelf > .tabs button + button'))
+    for (const t of all('#shelf > .tabs button'))
       t.textContent = t.dataset.k === 'ships' ? some('Ships', CHASSIS_IDS.filter(c => this.owns(c))) : some('Skins', there.filter(c => g.locker.has(c)));
     el('toForge').hidden = this.fresh || !mine;
     // the one big button always says what it does

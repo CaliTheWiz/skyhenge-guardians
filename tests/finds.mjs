@@ -31,6 +31,7 @@ export default async ({ browser, url }) => {
   const before = await words(page);
   check(Object.values(before).every(t => t.length > 10) && !/secret|found|crater|climb|well|sleep|\bbest\b/i.test(Object.values(before).join(' ')), 'no page of the menu says that there is something to find ' + JSON.stringify(before.main));
   await shot(page, 'finds-menu');
+  check((await page.evaluate(() => [...document.querySelectorAll('#shelf > .tabs button')].map(t => t.textContent).join(' | '))) === 'Ships 1 of 6 | Skins 0 of 6', 'the collection has a tab for ships and one for skins');
 
   // the climb: only the whole of it, one ring after another
   const climbed = await page.evaluate(() => {
