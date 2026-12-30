@@ -341,7 +341,10 @@ export default async ({ browser, url }) => {
   const whip = await page.evaluate(() => {
     const k = game.keeper,
       s = game.skiff,
-      top = { rise: 0, leap: 0, mired: 0 };
+      top = { rise: 0, leap: 0, mired: 0 },
+      seen = [],
+      turned = q => q.toArray().map(v => +v.toFixed(2));
+    let fast = null;
     for (const plan of ['spit', 'leap']) {
       game.toTitle();
       game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'keeper' };
@@ -361,13 +364,17 @@ export default async ({ browser, url }) => {
         s.vel.set(0, 0, 0);
         game.tick(1 / 60);
         const head = k.mouth.clone().sub(k.pos);
-        if (last?.mode === k.mode && k.mode in top) top[k.mode] = Math.max(top[k.mode], Math.round(head.distanceTo(last.head) * 60));
+        const v = last?.mode === k.mode && k.mode in top ? Math.round(head.distanceTo(last.head) * 60) : 0;
+        if (v) top[k.mode] = Math.max(top[k.mode], v);
         last = { mode: k.mode, head };
+        // it has been seen to happen once and not again, so the frames around the first time are kept to tell why
+        seen.push([plan, i, k.mode, v, 'at', ...turned(k.pos), 'head', ...turned(head), 'looks', ...turned(k.gaze), 'chest', ...turned(k.k.turn), 'skull', ...turned(k.body.skullTurn)].join(' '));
+        if (v >= 130) fast ??= seen.length;
       }
     }
-    return top;
+    return { top, frames: fast ? seen.slice(Math.max(0, fast - 6), fast + 3) : [] };
   });
-  check(Object.values(whip).every(v => v > 5 && v < 130), 'the Dragon\'s head never whips round, rising, leaping or stuck, in m/s: ' + JSON.stringify(whip));
+  check(Object.values(whip.top).every(v => v > 5 && v < 130), 'the Dragon\'s head never whips round, rising, leaping or stuck, in m/s: ' + [JSON.stringify(whip.top), ...whip.frames].join('\n    '));
   check(!errors.length, 'effects: every shot, bomb, Space move, boost and Dragon attack, and the lava, was set off with no errors ' + errors.join(' | '));
   await context.close();
 };
