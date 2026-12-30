@@ -43,7 +43,7 @@ import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWNS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -1982,7 +1982,7 @@ export class WorldBuilder {
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
   private inLair(x: number, z: number, r: number) {
-    return [...LAIRS, LAWN].some(([X, Z, yaw]) => {
+    return [...LAIRS, ...LAWNS].some(([X, Z, yaw]) => {
       const dx = x - X,
         dz = z - Z,
         along = dx * Math.sin(yaw) + dz * Math.cos(yaw),
@@ -2608,7 +2608,7 @@ export class WorldBuilder {
         ...BARRELS.map(([x, z]) => [x, z, 3] as const),
         ...SHELLS.map(([x, z]) => [x, z, 3.2] as const),
         ...CRYSTALS.map(([x, z]) => [x, z, 6] as const),
-        ...LAIRS.map(([x, z]) => [x, z, 9] as const),
+        ...[...LAIRS, ...LAWNS.slice(1)].map(([x, z]) => [x, z, 9] as const),
       ];
     let best = [0, 0, 1.5];
     for (let k = 0.5; k < 0.84; k += 0.02) {

@@ -269,8 +269,32 @@ const living = async ({ browser, url }) => {
       return g.alive ? 0 : n;
     });
     if (!broke) guns.push(ship);
+    // and wake the stone fliers, whichever of them it goes for
+    const slept = await page.evaluate(() => {
+      const { flock } = game.home,
+        k = game.skiff,
+        out = [];
+      for (const { mark: g } of flock.sleepers) {
+        const a = Math.atan2(g.pos.x - flock.at.x, g.pos.z - flock.at.z);
+        flock.wake();
+        let n = 0;
+        game.mouse = true;
+        while (flock.state === 'asleep' && n++ < 300) {
+          k.pos.set(g.pos.x + Math.sin(a) * 34, g.pos.y, g.pos.z + Math.cos(a) * 34);
+          k.vel.set(0, 0, 0);
+          game.rig.yaw = game.inp.yaw = a;
+          game.rig.pitch = game.inp.pitch = 0;
+          game.tick(1 / 60);
+        }
+        game.mouse = false;
+        if (flock.state === 'asleep') out.push(g.pos.y | 0);
+      }
+      flock.wake();
+      return out;
+    });
+    if (slept.length) guns.push(`${ship} at the stone fliers ${slept}`);
   }
-  check(!guns.length, 'every ship can break a gong with its gun ' + guns);
+  check(!guns.length, 'every ship can break a gong and wake the stone fliers with its gun ' + guns);
   const bombed = await page.evaluate(() => {
     const g = game.home.gongs.at(-1);
     for (const q of game.home.gongs) game.home.hang(q);
@@ -282,7 +306,7 @@ const living = async ({ browser, url }) => {
     return { once, gone, back: g.alive && g.hp === g.full };
   });
   check(bombed.once && bombed.gone && bombed.back, 'the great gong takes bombs, and grows back ' + JSON.stringify(bombed));
-  await place(page, 0, 14, 150, 0);
+  await place(page, 200, 60, -178, Math.PI / 2);
   await run(page, 20);
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
@@ -633,7 +657,7 @@ const living = async ({ browser, url }) => {
     check(hail.near > 0 && hail.deep < 2.3 && hail.rock > 8 && hail.close > 40, 'its feet on the ground, its wings clear of the stones and the rim, and not into you ' + JSON.stringify(hail));
   }
   await page.setViewportSize(wall);
-  // it comes down on its feet, lies like an animal, and gets up again: on each island it uses, and on a rock in the lava
+  // it comes down on its feet, lies like an animal, and gets up again: in the crater, and on a rock in the lava
   const lain = await page.evaluate(() => {
     const k = game.keeper,
       s = game.skiff,
@@ -651,7 +675,7 @@ const living = async ({ browser, url }) => {
         }
         return false;
       };
-    for (const e of [0, 1, 'sleep']) {
+    for (const e of [0, 'sleep']) {
       if (e === 'sleep') {
         at.y = -60;
         k.settle();
@@ -670,7 +694,6 @@ const living = async ({ browser, url }) => {
         k.to('cross');
         k.lay(-130, 90, 150, 1, 0, 0.3);
         k.speed = 30;
-        k.day.rested = 1 - e;
         k.set('rest');
         k.day.now = 'rest';
       }
@@ -725,7 +748,7 @@ const living = async ({ browser, url }) => {
     for (const [i, top] of k.day.ledges.entries()) {
       k.settle();
       k.waits = false;
-      const [, , yaw, curl] = [[8, 25, -0.5, -0.7], [103.3, -172.7, 2.62, 0.6]][i];
+      const [, , yaw, curl] = [[8, 25, -0.5, -0.7]][i];
       k.top = top;
       k.mid.set(top.c.x, top.c.top, top.c.z);
       k.stance = yaw;
@@ -756,7 +779,7 @@ const living = async ({ browser, url }) => {
     game.goHome();
     return out;
   });
-  check(shy.apart > 30 && [0, 1].every(i => shy[i].swings < 2 && shy[i].wide < 1.9), 'the Dragon never lands where you arrive, and does not swing its head about with you behind it ' + JSON.stringify(shy));
+  check(shy.apart > 30 && [0].every(i => shy[i].swings < 2 && shy[i].wide < 1.9), 'the Dragon never lands where you arrive, and does not swing its head about with you behind it ' + JSON.stringify(shy));
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {

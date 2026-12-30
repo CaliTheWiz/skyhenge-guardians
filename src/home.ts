@@ -659,6 +659,7 @@ export class Home {
     this.stray.sleep();
     for (const s of this.stands) this.clear(s);
     for (const g of this.gongs) g.alive = false;
+    this.flock.still();
   }
   /** The Sun Gate's own sheet of light, which its portal takes the place of. */
   private light(on: boolean) {
@@ -879,8 +880,9 @@ export class Home {
     }
     return rang;
   }
-  /** A gong takes a hit from the way `d` points. Returns true when that breaks it. */
+  /** A gong takes a hit from the way `d` points, or one of the stone fliers does. Returns true when that breaks it. */
   strike(c: Gong, dmg: number, d: THREE.Vector3) {
+    if (this.flock.has(c)) return this.flock.strike(c, dmg);
     const g = this.gongs.find(q => q === c);
     if (!g?.alive) return false;
     g.hp -= dmg;

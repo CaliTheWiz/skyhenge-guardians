@@ -48,7 +48,6 @@ export class DragonDay {
   now: Errand = 'soar';
   private hour = 0;
   private last: Errand | null = null;
-  private rested = -1;
   private tall: Collider[] = [];
   readonly ledges: Top[];
 
@@ -63,7 +62,6 @@ export class DragonDay {
   }
   /** Morning. */
   begin() {
-    this.rested = 0; // where it got up from
     this.hour = 0;
     this.now = DAY[0]!;
     this.last = null;
@@ -147,7 +145,7 @@ export class DragonDay {
       way = V();
     if (e === 'rest') {
       this.ledges.forEach((top, i) => {
-        if (i === this.rested || Math.hypot(top.c.x - you.x, top.c.z - you.z) < 75) return; // it doesn't come down on top of you
+        if (Math.hypot(top.c.x - you.x, top.c.z - you.z) < 75) return; // it doesn't come down on top of you
         for (let k = 0; k < 8; k++) {
           const line: THREE.Vector3[] = [],
             a = LAIRS[i][2] + rand(-0.05, 0.05); // between the stones there is room for it one way round only
@@ -251,7 +249,6 @@ export class DragonDay {
       idea = to;
     }
     if (!idea) return null;
-    if (idea.tail.end.kind === 'top') this.rested = this.ledges.indexOf(idea.tail.end.top);
     return { end: idea.tail.end, line, cost: best };
   }
 }

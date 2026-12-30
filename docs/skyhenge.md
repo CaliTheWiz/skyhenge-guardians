@@ -146,8 +146,8 @@
     ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
     them, elbows by the ribs, front paws laid out, neck and tail curled round, chin on the ground. At home it brakes on its wings and sets its back feet down
     first, and it is up on its feet before it springs off. In a fight it still drops, all at once.
-  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): the crater, where its day begins, and one island at the back, each with the
-    one way round that fits between the stones. No tree is planted there. It never comes down on the island you arrive over (its grass, `LAWN`, stays
+  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): over the clouds that is the crater, where its day begins, with the one way round that fits between the
+    stones. The island of the stone fliers was a second place until they got the middle of it. No tree is planted there. It never comes down on the island you arrive over (its grass, the first of `LAWNS`, stays
     open): it would fill the view and be in the way. Into the crater it comes steeply over the rim, and leaves it by the break every time (`outward`).
     The islands are not level, so each end of it, and each foot, goes by the ground under it.
   - **It looks back over one shoulder, not through itself.** With you behind it, the shorter way round changes sides with every step you take, and its

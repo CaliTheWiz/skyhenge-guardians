@@ -829,7 +829,7 @@ export class GameManager {
     this.warden.dens = this.home.dens;
     this.passage = new Passage(this.scene, this.home.portals.page);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
-    this.targets.push(...this.home.gongs);
+    this.targets.push(...this.home.gongs, ...this.home.flock.sleepers.map(s => s.mark));
     this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
@@ -2447,7 +2447,7 @@ export class GameManager {
     this.turning(dt);
     this.home.update(dt, s.pos);
     const { flock, stray } = this.home;
-    flock.update(dt, s.pos, this.foes, this.drones.list.find(q => q.home === SPAR)!, this.fsm.inControl && !s.dead);
+    flock.update(dt, s.pos, this.foes, this.drones.list.find(q => q.home === SPAR)!);
     if (stray.leading) for (const q of flock.flying) if (q.state === 'patrol' || q.state === 'roam') q.cool = Math.max(q.cool, 2); // they let you follow the fox in peace
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
@@ -3491,7 +3491,7 @@ export class GameManager {
     if (c.kind === 'node') this.nodeDown(c);
     else this.shatter(c);
   }
-  /** A practice gong is hit. */
+  /** A practice gong is hit, or one of the stone fliers. */
   private ring(c: Gong, x: number, y: number, z: number, nx: number, nz: number, dmg: number) {
     const broke = this.home.strike(c, dmg, this.shotDir);
     this.hud.mark(broke ? 'kill' : '');
