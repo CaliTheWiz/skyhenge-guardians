@@ -60,7 +60,7 @@ export default async ({ browser, url }) => {
       await other.page.evaluate(() => (game.goHome(), game.fetch('sandhenge')));
       await run(other.page, 30);
       await count(other.page);
-      const [a, b] = [await page.evaluate(() => first), await other.page.evaluate(() => (game.goSand(), tally()))],
+      const [a, b] = [await page.evaluate(() => first), await other.page.evaluate(() => (game.build('sandhenge', Infinity), tally()))],
         odd = a.findIndex((q, i) => q !== b[i]);
       check(a.length > 200 && a.length === b.length && odd < 0, `piece by piece it is the same desert as in one go: ${a.length} meshes` + (odd < 0 ? '' : ` ${a[odd]} / ${b[odd]}`));
       await other.context.close();
