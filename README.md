@@ -35,9 +35,9 @@ Nothing is timed but the desert race, which keeps your best time.
 ## Runes and upgrades
 
 Enemies, crystals, bosses and secrets give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
-the Upgrades button after a run or on the ship page. The Arrow's all come out of its Dive: hold it long enough and it breaks the sound barrier.
-There are six of them in three pairs. You buy each one, use one of each pair, and change between those you own for nothing. The other ships have three
-upgrades each, with three steps. As it is upgraded the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still.
+the Upgrades button after a run or on the ship page. The Arrow has two paths for its gun, two for its bomb and two for its boost, with three levels on each, eighteen in all.
+You buy them level by level, fly one path of each kind, and change between those you own for nothing. The Spark and the Shadow have six upgrades in three pairs, and the
+other ships three each, with three steps. With each kind you upgrade the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still.
 A freed Sky Dragon lends its fire to any ship, on a button of its own.
 
 ## Play with a controller
@@ -168,8 +168,9 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
-| `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | What the Arrow's upgrades and the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
+| `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | The Arrow's held Dive and its boom, what the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
 | `src/quills.ts` | The Arrow's gun as it is upgraded: bolts that swing wide, blades that come back, a ring of feathers, spears, and the talons that rake |
+| `src/stoop.ts` | The Arrow's boost as it is upgraded: a cone of burning air, toothed rings, wings of fire, feathers off the wind, hoops that hang behind, and the cry that sweeps them forward |
 | `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, two ropes that tie down and drag in, and the great hawk between them |
 | `src/kindling.ts` | The fire, sparks and loose feathers that gun and bomb share, in one set of draws |
 | `src/featherwork.ts` | What gun and bomb are made of: barbed vanes, hammered gold, horn and split stone, the bands of fire behind them, and the air torn open by the rake |
