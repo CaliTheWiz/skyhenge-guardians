@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { TAU, lerp, seeded, smooth } from './config';
 import { ALONG } from './fabric';
 import { GOLD, STONES, V, hewn, limb, turned } from './ruins';
-import { carved } from './runes';
+import { inscribe } from './runes';
 import { GeoBatch, M } from './world';
 import type { Random } from './types';
 
@@ -95,9 +95,8 @@ export function giant(b: GeoBatch, at: THREE.Matrix4, seed: number, broken = fal
   for (let i = 0; i < 4; i++) put(hewn(17.6 - i * 0.5, 3.9, 3.8, 0.28, seed + 40 + i), M(0, 14.9 + i * 3.92, -11.2));
   put(hewn(17, 0.9, 4.5, 0.2, seed + 60), M(0, 29.9, -11.2), 0xffffff, GOLD);
   for (const k of [-1, 1]) {
-    // a panel in each side of the seat, with a rune cut in gold
+    // a panel in each side of the seat, for a word
     put(hewn(0.5, 7, 10.6, 0.15, seed + 70 + k), M(k * 9.3, 7.7, -4));
-    carved(b, seed + (k > 0 ? 1 : 0), at.clone().multiply(M(k * 9.62, 7.7, -4, 0, (k * TAU) / 4, 0, 1.7)), 0xffffff, 0.16, GOLD);
     // legs, feet with their toes, and hands that lie on the knees
     flesh([V(k * 3.5, 14.2, -6), V(k * 4.1, 14.6, 1), V(k * 4.35, 14, 8)], along([[2.9, 2.6], [2.75, 2.5], [2.3, 2.3]]), { rows: 9 });
     flesh([V(k * 4.35, 14.9, 7.4), V(k * 4.4, 11.4, 9.3), V(k * 4.4, 7.4, 8.8), V(k * 4.4, 3.6, 8)], along([[2.1, 1.9], [2.25, 2.2], [1.95, 2.1], [1.3, 1.5]]), { rows: 11, up: V(0, 0, 1) });
@@ -134,6 +133,14 @@ export function giant(b: GeoBatch, at: THREE.Matrix4, seed: number, broken = fal
   for (const k of [-1, 1]) fan(b, at, k, V(k * 5, 26.4, -8.6), V(k * 12, 32.4, -10.2), 0.3, 2.35, 19, broken && k < 0 ? 0.75 : 0.05, q);
   flesh([V(0, 30, -5.6), V(0, 33.4, -5.2), V(0, broken ? 34.4 : 36, -5)], along([[2.9, 2.7], [2.5, 2.4], [broken ? 1.6 : 2.6, broken ? 1.8 : 2.4]]), { rows: 6, up: V(0, 0, 1) });
   if (!broken) mask(b, at.clone().multiply(M(0, 37.4, -4.4)));
+}
+
+/** What is cut in gold on the throne of one that sits at `at`, which is no part of the model they share: a word on each side of its seat, or one across its
+    back, for those that sit so deep in the sand that their seats are gone. */
+export function titled(b: GeoBatch, at: THREE.Matrix4, words: string | readonly [string, string]) {
+  if (typeof words === 'string') return inscribe(b, words, at.clone().multiply(M(0, 22.6, -13.12, 0, Math.PI)), { size: 1.9, room: 15.6, deep: 0.3, extra: GOLD });
+  for (const k of [-1, 1]) inscribe(b, words[k > 0 ? 1 : 0], at.clone().multiply(M(k * 9.57, 7.7, -4, 0, (k * TAU) / 4)), { size: 1.7, room: 9.8, deep: 0.27, extra: GOLD });
+  return b;
 }
 
 /* ---------- bones ---------- */

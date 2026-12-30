@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { TAU, clamp, fbm, lerp, smooth } from './config';
 import { GOLD, STONES, V, hewn, limb, rough, turned } from './ruins';
+import { carved, over } from './runes';
 import { hawk, vane } from './statues';
+import { APPROACH, FINISH, LINTELS, POSTS, RUNNERS, SLIT, WAYSTONES } from './carvings';
 import { M, box } from './world';
 import type { Barrier } from './gorge';
 import type { GeoBatch } from './world';
@@ -50,18 +52,11 @@ function bent(g: THREE.BufferGeometry, r: number, a: number) {
   return g;
 }
 
-/** Signs of the racers, each a few strokes on a square of 1: where, how wide and tall, and how far it is turned. */
-const SIGNS: readonly (readonly (readonly [x: number, y: number, w: number, h: number, turn?: number])[])[] = [
-  [[0, 0, 0.12, 0.9], [-0.25, 0.2, 0.46, 0.1, 0.5], [0.25, 0.2, 0.46, 0.1, -0.5], [-0.22, -0.08, 0.38, 0.1, 0.35], [0.22, -0.08, 0.38, 0.1, -0.35]], // the dragonfly
-  [[0, 0.32, 0.8, 0.11], [0, -0.32, 0.8, 0.11], [-0.34, 0, 0.11, 0.6], [0.34, 0, 0.11, 0.6], [0, 0, 0.24, 0.24, 0.785]], // the door
-  [[0, -0.3, 0.86, 0.1], [0, -0.1, 0.62, 0.1], [0, 0.22, 0.34, 0.34, 0.785]], // the sun over the dunes
-  [[-0.2, 0.05, 0.62, 0.1, 0.9], [0.2, 0.05, 0.62, 0.1, -0.9], [0, -0.3, 0.5, 0.1]], // the pyramid
-  [[-0.26, 0.24, 0.42, 0.1, 0.6], [0.1, 0.24, 0.42, 0.1, -0.6], [-0.26, -0.12, 0.42, 0.1, 0.6], [0.1, -0.12, 0.42, 0.1, -0.6], [0.36, 0, 0.1, 0.7]], // wind
-];
-/** One of them in gold, on a face that `m` lies in, looking out along z. */
-export function sign(b: GeoBatch, m: THREE.Matrix4, size: number, n: number) {
-  if (rough.on) return void b.add(box(size * 0.5, size * 0.5, size * 0.12), m.clone().multiply(M(0, 0, 0, 0, 0, TAU / 8)), 0xffffff, GOLD);
-  for (const [x, y, w, h, turn = 0] of SIGNS[n % SIGNS.length]) b.add(box(w * size, h * size, size * 0.12), m.clone().multiply(M(x * size, y * size, 0, 0, 0, turn)), 0xffffff, GOLD);
+/** One rune in gold, `size` high, on a face that `m` lies in, looking out along z. From far off it is a stud. */
+export function sign(b: GeoBatch, m: THREE.Matrix4, size: number, rune = ' ', deep = size * 0.12) {
+  if (rune === ' ') return;
+  if (rough.on) b.add(box(size * 0.5, size * 0.5, size * 0.12), m.clone().multiply(M(0, 0, 0, 0, 0, TAU / 8)), 0xffffff, GOLD);
+  else carved(b, rune, m.clone().multiply(M(0, 0, 0, 0, 0, 0, size / 2.8, size / 2.8, 1)), 0xffffff, deep, GOLD);
 }
 /** A sun with wings, `span` from its middle to their tips. */
 export function sun(b: GeoBatch, m: THREE.Matrix4, r: number, span: number) {
@@ -128,8 +123,9 @@ export function column(b: GeoBatch, at: THREE.Matrix4, r: number, tall: number, 
   put(post([[top * 1.3, tall - cap * 0.2], [top * 1.36, tall - cap * 0.16], [top * 1.36, tall]], 0.12 * r), M());
 }
 
-/** A tall stone that shows the way: three blocks on two steps, signs down its sides, and a point of gold. */
-export function obelisk(b: GeoBatch, at: THREE.Matrix4, tall: number, q: Random) {
+/** A tall stone that shows the way: three blocks on two steps, a word down each of its sides, and a point of gold.
+    One that has sunk is `bare` from that part of its height up. */
+export function obelisk(b: GeoBatch, at: THREE.Matrix4, tall: number, q: Random, bare = 0) {
   const w = tall * 0.082,
     y0 = tall * 0.12,
     y1 = tall * 0.88,
@@ -142,11 +138,16 @@ export function obelisk(b: GeoBatch, at: THREE.Matrix4, tall: number, q: Random)
   for (let i = 0; i < 3; i++) put(post([[wide(cuts[i]) - 0.07, cuts[i] + 0.02], [wide(cuts[i]), cuts[i] + 0.12], [wide(cuts[i + 1]), cuts[i + 1] - 0.12], [wide(cuts[i + 1]) - 0.07, cuts[i + 1] - 0.02]], 0.16));
   put(post([[w * 0.7, y1 - 0.1], [w * 0.74, y1 + 0.1], [w * 0.74, y1 + 0.5], [w * 0.64, y1 + 0.6]], 0.1), 0xffffff, GOLD);
   put(post([[w * 0.62, y1 + 0.6], [0.05, tall + w * 0.5]], 0.1), 0xffffff, GOLD);
-  for (let f = 0; f < 4; f++)
-    for (let y = y0 + w * 1.1, i = (q() * 5) | 0; y < y1 - w * 0.6; y += wide(y) * 1.36, i += 1 + ((q() * 3) | 0)) {
-      if (q() < 0.12) continue; // worn away
-      sign(b, at.clone().multiply(M(0, 0, 0, 0, (f * TAU) / 4)).multiply(M(0, y, wide(y) + 0.02, -lean)), wide(y) * 1.02, i);
-    }
+  // a word down each side, no lower than what the sand has left bare of it
+  const foot = Math.max(y0 + w * 0.4, tall * bare),
+    head = y1 - w * 0.2;
+  WAYSTONES[(q() * WAYSTONES.length) | 0].split(' ').forEach((word, f) => {
+    const step = Math.min((head - foot) / word.length, w * 1.5);
+    [...word].forEach((c, i) => {
+      const y = head - (i + 0.5) * step;
+      sign(b, at.clone().multiply(M(0, 0, 0, 0, (f * TAU) / 4)).multiply(M(0, y, wide(y) + 0.02, -lean)), Math.min(step * 0.88, wide(y) * 1.5), c);
+    });
+  });
 }
 
 /** A lamp of the race: a bowl of gold on three legs, on a stone. Its fire is 9.6 up. */
@@ -166,8 +167,8 @@ export function drum(b: GeoBatch, at: THREE.Matrix4, r: number, long: number, q:
   b.add(turned([[r * 0.94, -long / 2], [r, -long / 2 + 0.16], [r, long / 2 - 0.16], [r * 0.94, long / 2]], 24, 0.07).rotateX(TAU / 4), at, tone(q), plain);
 }
 /** An arch over the race: posts of hewn blocks and a beam across them, with the sun on both faces of it. With one side `down`, the beam
-    has slid off there and taken the top of the post with it. */
-export function arch(b: GeoBatch, at: THREE.Matrix4, half: number, deep: number, under: number, beam: number, q: Random, down = 0) {
+    has slid off there and taken the top of the post with it. `posts` are the words down them, left and right, on the near face and on the far one. */
+export function arch(b: GeoBatch, at: THREE.Matrix4, half: number, deep: number, under: number, beam: number, q: Random, down = 0, posts: readonly (readonly [string, string])[] = POSTS.whole) {
   const x = half + 3,
     put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o),
     D = deep + 1.4;
@@ -179,7 +180,7 @@ export function arch(b: GeoBatch, at: THREE.Matrix4, half: number, deep: number,
       if (k === down && i > 3) continue;
       // one long block, then two short ones
       for (const j of i % 2 ? [-1, 1] : [0]) put(hewn(j ? w / 2 - 0.05 : w, h - 0.07, D - i * 0.12, 0.2, i * 5 + k + j), M(k * x + (j * w) / 4 + (q() - 0.5) * 0.1, 2 + (i + 0.5) * h, 0, 0, (q() - 0.5) * 0.03));
-      for (const z of [-1, 1]) if (i % 2 === 0) sign(b, at.clone().multiply(M(k * x, 2 + (i + 0.5) * h, z * (D / 2 - i * 0.06 + 0.03), 0, z > 0 ? 0 : Math.PI)), 2.7, i + k + 3 + z);
+      for (const z of [-1, 1]) if (i % 2 === 0) sign(b, at.clone().multiply(M(k * x, 2 + (i + 0.5) * h, z * (D / 2 - i * 0.06 + 0.03), 0, z > 0 ? 0 : Math.PI)), 3, posts[z > 0 ? 0 : 1]?.[k * z > 0 ? 1 : 0][2 - i / 2]);
     }
     if (k === down) continue;
     put(hewn(6.6, 1, D + 0.6, 0.12, k), M(k * x, under - 1.5, 0), 0xffffff, GOLD);
@@ -247,7 +248,7 @@ export function wall(b: GeoBatch, at: THREE.Matrix4, w: Barrier, X: number, top:
       for (const z of [-1, 1])
         for (const x of [h.a0 - 3, h.a1 + 3])
           for (let i = 0; i < 4; i++)
-            if (Math.abs(x) < X - 2 && !w.holes.some(o => x > o.a0 - 1.6 && x < o.a1 + 1.6)) sign(b, at.clone().multiply(M(x, lo + 5 + i * 5, z * (w.deep / 2 + 0.24), 0, z > 0 ? 0 : Math.PI)), 2.3, i + 1);
+            if (Math.abs(x) < X - 2 && !w.holes.some(o => x > o.a0 - 1.6 && x < o.a1 + 1.6)) sign(b, at.clone().multiply(M(x, lo + 5 + i * 5, z * (w.deep / 2 + 0.2), 0, z > 0 ? 0 : Math.PI)), 2.7, SLIT[(x > h.a0 ? 1 : -1) * z > 0 ? 1 : 0][3 - i], 1); // clear of the courses that stand out
   }
 }
 
@@ -278,9 +279,10 @@ export function stand(b: GeoBatch, at: THREE.Matrix4, k: number, x: number, long
   for (let j = 0; j < 4; j++) put(hewn(9, 1.2, long / 4 - 0.08, 0.2, j + 60), M(k * out, floor, ((j + 0.5) / 4 - 0.5) * long));
   for (const z of [-0.38, 0, 0.38]) column(b, at.clone().multiply(M(k * out, floor + 0.6, z * long)), 1.7, 22, q);
   for (let j = 0; j < 4; j++) put(hewn(5.4, 3, long / 4 - 0.08, 0.2, j + 70), M(k * out, floor + 24.1, ((j + 0.5) / 4 - 0.5) * long));
+  const line = LINTELS[(q() * LINTELS.length) | 0];
   for (const side of [-1, 1]) {
     put(box(0.3, 0.5, long - 0.4), M(k * out + side * 2.75, floor + 24.9, 0), 0xffffff, GOLD);
-    for (let j = 0; j < 7; j++) sign(b, at.clone().multiply(M(k * out + side * 2.74, floor + 23.8, ((j + 0.5) / 7 - 0.5) * long, 0, (side * TAU) / 4)), 1.7, j * 2 + side + 1);
+    for (let j = 0; j < 7; j++) sign(b, at.clone().multiply(M(k * out + side * 2.74, floor + 23.8, -side * ((j + 0.5) / 7 - 0.5) * long, 0, (side * TAU) / 4)), 1.9, over(line, 7)[j]);
   }
   for (let j = 0; j < 5; j++) put(hewn(7.4, 1.1, long / 5 - 0.08, 0.2, j + 80), M(k * out, floor + 26.2, ((j + 0.5) / 5 - 0.5) * long));
 }
@@ -291,12 +293,12 @@ export function hoop(b: GeoBatch, at: THREE.Matrix4, r: number, w: number) {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU;
     b.add(bent(hewn(w * (i % 2 ? 1 : 1.15), (TAU * r) / n - 0.1, w * (i % 2 ? 1 : 1.15), 0.24, i, 0.4), r, a), at, i % 2 ? STONES[2] : 0xffffff, i % 2 ? plain : GOLD);
-    if (i % 2) for (const z of [-1, 1]) sign(b, at.clone().multiply(M(Math.cos(a) * r, Math.sin(a) * r, z * (w / 2 + 0.02), 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), w * 0.6, i >> 1);
+    if (i % 2) for (const z of [-1, 1]) sign(b, at.clone().multiply(M(Math.cos(a) * r, Math.sin(a) * r, z * (w / 2 + 0.02), 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), w * 0.72, RUNNERS[z > 0 ? ((23 - i) % 16) >> 1 : i >> 1]);
   }
   for (const z of [-1, 1]) b.add(new THREE.TorusGeometry(r - w * 0.46, w * 0.09, 8, 56), at.clone().multiply(M(0, 0, z * w * 0.42)), 0xffffff, GOLD);
 }
 /** A tower beside the gate: courses that lean in a little, a band of gold and a cornice that stands out, unless that has come down. */
-export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, low: number, q: Random, bare = false) {
+export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, low: number, q: Random, words: readonly [string, string], bare = false) {
   const rows = Math.round((tall - low) / 4.6),
     h = (tall - low) / rows,
     wide = (y: number) => w * (1 - 0.13 * ((y - low) / (tall - low)));
@@ -310,7 +312,8 @@ export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, l
   if (!bare) b.add(post([[t, tall + 1], [t + 0.25, tall + 1.8], [t + 1.2, tall + 3], [t + 1.3, tall + 3.8], [t + 0.8, tall + 3.9]], 0.3), at, STONES[2], plain);
   for (let f = 0; f < 4; f++) {
     const turn = at.clone().multiply(M(0, 0, 0, 0, (f * TAU) / 4));
-    for (let y = tall - 5, i = f; y > 6; y -= 6.2, i += 2) sign(b, turn.clone().multiply(M(0, y, wide(y) / 2 + 0.05, -0.06)), w * 0.36, i);
+    // the same word to either side of the front one, and its own at the back
+    [...words[f === 2 ? 1 : 0]].forEach((c, i) => sign(b, turn.clone().multiply(M(0, tall - 5 - i * 6.2, wide(tall - 5 - i * 6.2) / 2 + 0.05, -0.06)), w * 0.42, c));
   }
 }
 
@@ -318,20 +321,22 @@ export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, l
     `ruin` has lost the top of its ring on one side and of a tower. */
 export function gateway(b: GeoBatch, at: THREE.Matrix4, r: number, up: number, low: number, q: Random, ruin = false) {
   const n = 22,
-    mid = at.clone().multiply(M(0, up, 0));
+    mid = at.clone().multiply(M(0, up, 0)),
+    ring = FINISH[ruin ? 'ruin' : 'whole'],
+    line = APPROACH[ruin ? 'ruin' : 'whole'];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU,
       big = i % 2 ? 1 : 1.18;
     if (ruin && i > 2 && i < 6) continue;
     b.add(bent(hewn(6.4 * big, (TAU * r) / n - 0.14, 6.8 * big, 0.34, i, 0.4), r, a), mid, i % 2 ? STONES[1] : STONES[2], plain);
-    if (!(i % 2)) for (const z of [-1, 1]) sign(b, mid.clone().multiply(M(Math.cos(a) * (r + 0.6), Math.sin(a) * (r + 0.6), z * 4.04, 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), 3.1, i / 2);
+    if (!(i % 2)) for (const z of [-1, 1]) sign(b, mid.clone().multiply(M(Math.cos(a) * (r + 0.6), Math.sin(a) * (r + 0.6), z * 4.04, 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), 3.4, z > 0 ? ring[0][(18 - i / 2) % 11] : ring[1][(i / 2 + 1) % 11]);
     // the sun's rays, as far down as they are clear of the towers
     if (Math.sin(a) > 0.3) b.add(new THREE.ConeGeometry(i % 2 ? 0.8 : 1.3, i % 2 ? 4 : 7.5, 4).translate(0, i % 2 ? 1.6 : 3, 0), mid.clone().multiply(M(Math.cos(a) * (r + 3.4), Math.sin(a) * (r + 3.4), 0, 0, 0, a - TAU / 4)), 0xffffff, GOLD);
   }
   for (const z of [-3.6, 3.6]) {
-    const ring = (R: number, w: number, n: number) => (ruin ? new THREE.TorusGeometry(R, w, n, 66, TAU * 0.77).rotateZ(TAU * 0.29) : new THREE.TorusGeometry(R, w, n, 88));
-    b.add(ring(r - 2.9, 0.62, 10), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
-    b.add(ring(r + 2.7, 0.34, 8), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
+    const band = (R: number, w: number, n: number) => (ruin ? new THREE.TorusGeometry(R, w, n, 66, TAU * 0.77).rotateZ(TAU * 0.29) : new THREE.TorusGeometry(R, w, n, 88));
+    b.add(band(r - 2.9, 0.62, 10), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
+    b.add(band(r + 2.7, 0.34, 8), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
   }
   if (!ruin) for (const z of [-1, 1]) sun(b, mid.clone().multiply(M(0, r + 1.4, z * 4.5, 0, z > 0 ? 0 : Math.PI)), 3, 17);
   for (const k of [-1, 1])
@@ -339,7 +344,7 @@ export function gateway(b: GeoBatch, at: THREE.Matrix4, r: number, up: number, l
       const T = at.clone().multiply(M(k * (33 + i * 9.6), 0, i * -2)),
         short = ruin && k > 0 && !i,
         tall = 53 - i * 13 - (short ? 17 : 0);
-      tower(b, T, 9.4, tall, low, q, short);
+      tower(b, T, 9.4, tall, low, q, [line[0][k > 0 ? 3 + i : 2 - i], line[1][k < 0 ? 3 + i : 2 - i]], short);
       if (i === 1 && !(ruin && k > 0)) hawk(b, T.clone().multiply(M(0, tall + 6.6, 0, 0, k * -0.25, 0, 1.25)), STONES[2]);
     }
 }

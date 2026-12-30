@@ -14,7 +14,8 @@ import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, MURK, STORM, TIME } from './textures';
 import { grain } from './grain';
 import { GOLD, STONES, bilges, drift, dyed, heap, hewn, keel, laid, lee, limb, pyramid, quarry, rope, rubble, sailcloth, settle, turned, weave, wreck } from './ruins';
-import { ribs, skull, vertebra } from './statues';
+import { THRONES } from './carvings';
+import { ribs, skull, titled, vertebra } from './statues';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import { LEFT } from './remnants';
@@ -185,6 +186,7 @@ export class Wastes {
       at.elements[13] -= settle([[-12, -13], [12, -13], [-12, 15], [12, 15]].map(([x, z]) => V(x, -1.2, z)), at, ground, 0.3);
       const cave = s > ROOF.s0 && s < ROOF.s1;
       this.st.guardian(broken ? 'broken' : 'whole', at, s, cave);
+      this.st.own(g.main, s + 0.3, b => titled(b, at, THRONES.sides));
       if (!broken) continue;
       // its head rolled a little way and came to rest on one cheek
       const k = a > 0 ? -1 : 1;

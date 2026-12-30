@@ -12,6 +12,8 @@ import { fabric } from './fabric';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, gem, gemMaterial } from './titan';
+import { HALL, SHOPS } from './carvings';
+import { over } from './runes';
 import { arch, column, gateway, hoop, mass, sign, sun, wall } from './masonry';
 import { GOLD, hewn, limb, quarry, rough } from './ruins';
 import { giant, mask, vane } from './statues';
@@ -941,6 +943,7 @@ export class Strata {
             const c = { ...L.at(s) },
               x = (y: number) => k * (L.wide(c, y) + 2.4),
               tall = 30 + rng() * 14,
+              name = SHOPS[(s / 10 + (k > 0 ? 1 : 0)) % SHOPS.length],
               put = (g: THREE.BufferGeometry, m: THREE.Matrix4, colour: number = tone(), o: object = { jitter: 0.05 }) => b.add(g, at.clone().multiply(m), colour, o);
             if (k < 0 && s > 1770 && s < 1940) continue; // the door is there
             for (let i = -2; i <= 2; i++) if (i) column(b, at.clone().multiply(M(x(tall / 2), 0, i * 7.4, 0, 0, k * -0.06)), 1.7, tall + 1, rng);
@@ -950,7 +953,7 @@ export class Strata {
               put(hewn(8.4, 1.4, 9.4, 0.24, i + 9), M(x(tall) + k * 1.2, tall + 5.4, (i - 1.5) * 9.5));
               if (i < 3) put(hewn(6, 4.2, 9.6, 0.3, i + 20), M(x(tall + 8) + k * 1.8, tall + 8.2, (i - 1) * 9.7));
             }
-            for (let i = 0; i < 7; i++) sign(b, at.clone().multiply(M(x(tall) - k * 1.96, tall + 2.8, (i - 3) * 5, 0, (-k * TAU) / 4)), 2.5, i + k + 1);
+            for (let i = 0; i < 7; i++) sign(b, at.clone().multiply(M(x(tall) - k * 1.96, tall + 2.8, k * (i - 3) * 5, 0, (-k * TAU) / 4)), 2.9, over(name, 7)[i]);
             // the door, which was walled up, between two posts of gold, and who looks out over it
             for (let i = 0; i < 4; i++) put(hewn(1.6, 3.9, 6.6, 0.2, i + 30), M(x(9) + k * 1.6, 2 + i * 4, 0), 0x8d6a46);
             for (const j of [-1, 1]) for (let i = 0; i < 4; i++) put(hewn(2.2, 3.95, 1.3, 0.14, i + 40), M(x(9) + k * 1.2, 2 + i * 4, j * 3.9), 0xffffff, GOLD);
@@ -985,7 +988,7 @@ export class Strata {
       for (const k of [-1, 1]) {
         for (let i = 0; i < 6; i++) {
           put(hewn(1.4, (H + 1) / 6 - 0.05, 15.6, 0.14, i), M(k * (W + 0.4), ((i + 0.5) * (H + 1)) / 6 - 0.5, 0.4), GOLD, 0xffffff);
-          if (k < 0 || i < 5) sign(b, at.clone().multiply(M(k * (W + 3.6), 2.4 + i * 4.2, 7.1)), 3, i + k + 1);
+          if (k < 0 || i < 5) sign(b, at.clone().multiply(M(k * (W + 3.6), 2.4 + i * 4.2, 7.1)), 3.4, over(HALL.door[k > 0 ? 1 : 0], 6)[5 - i]);
         }
         // and on into the rock, or there is a gap to look in through
         for (let i = 0; i < 4; i++) mass(b, at, k > 0 ? [W + 1.5, W + 8.5] : [-W - 8.5, -W - 1.5], [-2, H + 6], [-14.1 - i * 8, -6 - i * 8], rng, { long: 7 });
@@ -1040,7 +1043,7 @@ export class Strata {
           d = (r: number) => V(Math.cos(t) * r, 11 + Math.sin(t) * r, 2);
         limb(b, [d(6.4), d(8.6), d(i % 2 ? 10 : 12)], vane(0.75, 0.5), 6, 0xffffff, { up: V(0, 0, 1), rows: 6, code: 1, crisp: 30 });
       }
-      for (const y of [2.4, 21.6]) for (let i = 0; i < 3; i++) sign(b, M(k * (W / 3) * (i + 0.5), y, 2.02), 2.9, i + (y > 9 ? 2 : 0));
+      for (const y of [2.4, 21.6]) for (let i = 0; i < 3; i++) sign(b, M(k * (W / 3) * (i + 0.5), y, 2.02), 3.2, HALL.leaves[y > 9 ? 0 : 1][k > 0 ? 3 + i : 2 - i]);
       const m = new THREE.Mesh(carveSmall(b.build(), 0.3), fabric('stone', false, true));
       m.castShadow = m.receiveShadow = true;
       leaf.add(m);
@@ -1052,10 +1055,11 @@ export class Strata {
     // ribs of stone and a line of lamps inside
     const lamps = new GeoBatch(seeded(3), 0);
     lamps.lit = false;
-    for (let s = 162; s < L.long - 110; s += 36) {
+    for (let s = 162, n = 0; s < L.long - 110; s += 36, n++) {
+      const word = HALL.ribs[n % HALL.ribs.length];
       this.own(L, s, (q, at) => {
         for (let i = 0; i < 3; i++) q.add(hewn((W * 2) / 3 - 0.06, 2.6, 3.4, 0.2, i), at.clone().multiply(M(((i - 1) * W * 2) / 3, H - 0.6, 0)), TONES[i], { jitter: 0.05 });
-        for (const k of [-1, 0, 1]) sign(q, at.clone().multiply(M(k * 9, H - 0.6, 1.74)), 1.9, k + 2);
+        for (const k of [-1, 0, 1]) sign(q, at.clone().multiply(M(k * 9, H - 0.6, 1.74)), 2.1, word[k + 1]);
         for (const k of [-1, 1]) q.add(hewn(1.2, 1.2, 3.8, 0.12, k), at.clone().multiply(M(k * 5, H - 2.2, 0)), 0xffffff, GOLD);
       });
       for (const k of [-1, 1]) lamps.add(new THREE.OctahedronGeometry(0.9, 0), this.frame(s, L).multiply(M(k * 12.6, 12, 0, 0, 0, 0, 1, 1.7, 1)), new THREE.Color(3, 1.6, 0.4), { jitter: 0.2 });

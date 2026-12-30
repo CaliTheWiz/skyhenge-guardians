@@ -6,9 +6,10 @@ import { TAU, fbm, seeded, smooth } from './config';
 import { BEAM, GATE, SKYLIGHT, UNDER } from './gorge';
 import { arch, column, drum, gateway, obelisk, stand } from './masonry';
 import { STONES, heap, hewn } from './ruins';
-import { hawk } from './statues';
+import { hawk, titled } from './statues';
 import { boulder } from './stones';
 import { GL_NOISE, TIME } from './textures';
+import { POSTS, THRONES } from './carvings';
 import { GeoBatch, M } from './world';
 import type { Gorge } from './gorge';
 import type { Making } from './making';
@@ -105,7 +106,7 @@ export class Remnants {
       this.wall(...q);
       yield;
     }
-    for (const [s, a, size, sunk, broken] of GIANTS) {
+    for (const [i, [s, a, size, sunk, broken]] of GIANTS.entries()) {
       const { g } = this,
         p = g.place(s, a, 0, V()),
         yaw = g.at(s).yaw,
@@ -113,7 +114,9 @@ export class Remnants {
         at = M(p.x, g.wild(p.x, p.z), p.z, 0, yaw);
       this.far = false;
       this.rng = seeded(s + Math.round(a));
-      this.st.guardian(broken ? 'broken' : 'whole', at.clone().multiply(M(0, -sunk, 0, 0.05, k * 0.45, a > 0 ? 0.09 : -0.07, size)), s, false, 'free', 1100);
+      const seat = at.clone().multiply(M(0, -sunk, 0, 0.05, k * 0.45, a > 0 ? 0.09 : -0.07, size));
+      this.st.guardian(broken ? 'broken' : 'whole', seat, s, false, 'free', 1100);
+      this.st.own(g.main, s + 0.3, b => titled(b, seat, THRONES.backs[i]), 0.45, 0, 'free', 1100);
       this.hard(at, 0, 30 * size - sunk, 0, 11 * size);
       this.bank(at, 0, 4, 24 * size, 28 * size, 3.5, s);
       if (broken) {
@@ -137,7 +140,7 @@ export class Remnants {
         x = half + 3,
         n = Math.max(3, Math.round(half / 6)),
         w = (x * 2 + 8) / n;
-      arch(b, at, half, 4, UNDER, BEAM, rng, down);
+      arch(b, at, half, 4, UNDER, BEAM, rng, down, sunk < 10 ? POSTS.sunk : []);
       for (const k of [-1, 1]) {
         this.hard(at, k * x, UNDER - (k === down ? 6.7 : 0), 0, 4.4);
         this.bank(flat, k * x, 0, 11, 13, 2.6, s);
@@ -215,7 +218,7 @@ export class Remnants {
         const lean = (this.rng() - 0.5) * 0.5,
           stand = at.clone().multiply(M(0, -5 - this.rng() * 5, 0, lean * 0.6, 0.8, lean)),
           top = V(0, 22, 0).applyMatrix4(stand);
-        obelisk(b, stand, 24, this.rng);
+        obelisk(b, stand, 24, this.rng, 0.52);
         this.bank(at, 0, 0, 7, 8, 1.7, s);
         if (!this.far) this.g.rock({ x: (top.x + p.x) / 2, z: (top.z + p.z) / 2, r: 3.4, top: top.y - 2 }, 'free');
       }, 800);
