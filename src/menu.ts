@@ -401,7 +401,8 @@ export class Menu {
     const won = levelOf(k) === 'sandhenge' ? `Beat the ${BOSS.scorpion} to win it.` : 'Its world is not open yet.';
     el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
     el('bookSay').textContent = mine ? `${st.say}.` : won;
-    el('say').textContent = !mine ? '' : relic && !open ? `${skinTask(k)} to win this skin.` : `${st.say}.`;
+    const task = skinTask(k);
+    el('say').textContent = !mine ? '' : !relic || open ? `${st.say}.` : task && `${task} to win this skin.`;
     // what each control does on this ship, by the names its gun, bomb and moves have
     for (const e of all('[data-own]')) {
       const [gun, bomb, trick, drive] = mine ? st.kit.map(([name]) => name) : ['Fire', 'Bomb', 'Special move', 'Boost'],

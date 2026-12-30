@@ -7,7 +7,7 @@
 - **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for. Skyhenge, the first
   one, wins the home and the way on instead.
   Beating any level in a ship wins that ship's skin, but for the ships in `FROM` in `src/progress.ts`, whose skins are something to find out in a world: the Spark's comes from the old wells of the
-  [free desert](free-desert.md). `skinTask` says in words how each is won. Skins won before that rule stay won, and a save that had all the wells open already has the skin.
+  [free desert](free-desert.md). `skinTask` says in words how to win the others. For what is there to be found out it is empty, and no menu, sign or message names or hints at it. Skins won before that rule stay won, and a save that had all the wells open already has the skin.
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
   wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
   it in the list, and its ship can be won.

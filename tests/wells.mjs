@@ -626,7 +626,7 @@ const skin = async ({ browser, url }) => {
 
   for (const [name, wells, skins, want] of [
     ['a save that had all five open before they won anything has the skin', '0,1,2,3,4', '', true],
-    ['one with four of them has not, and is told how to get it', '0,1,2,3', '', false],
+    ['one with four of them has not, and nothing says how to get it', '0,1,2,3', '', false],
     ['nor has a damaged one', '0,1,2,3,9,3', '', false],
     ['a skin that was won by beating a level stays won', '', '{"earned":["dragonfly"],"worn":[]}', true],
   ]) {
@@ -634,9 +634,11 @@ const skin = async ({ browser, url }) => {
       got = await page.evaluate(() => {
         game.dress('relic', true);
         game.menu.sync();
-        return { has: game.locker.has('dragonfly'), say: document.getElementById('say').textContent };
+        // every word of every page of the menu, and what is said at the ship's place at home and when it is flown through
+        const hint = /\bwells?\b/i.exec(document.body.textContent) ?? '';
+        return { has: game.locker.has('dragonfly'), say: document.getElementById('say').textContent, hint: String(hint) + (game.locker.has('dragonfly') ? '' : game.unwon('dragonfly')) };
       });
-    check(got.has === want && (want ? !/to win/.test(got.say) : /^Open the five old wells in Sandhenge to win this skin\.$/.test(got.say)), `${name} (${got.say})`);
+    check(got.has === want && (want ? got.say !== '' : got.say === '') && !got.hint, `${name} (${got.say || 'nothing said'}${got.hint})`);
     await page.close();
   }
 };

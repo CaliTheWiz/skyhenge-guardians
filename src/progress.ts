@@ -24,8 +24,8 @@ export const WELLS = 5;
 export type SkinFrom = 'level' | 'wells';
 const FROM: Partial<Record<ChassisId, SkinFrom>> = { dragonfly: 'wells' };
 export const skinFrom = (k: ChassisId): SkinFrom => FROM[k] ?? 'level';
-/** The same in words, for whoever has the ship and not yet its skin. */
-export const skinTask = (k: ChassisId) => (skinFrom(k) === 'wells' ? 'Open the five old wells in Sandhenge' : `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name}`);
+/** The same in words, for whoever has the ship and not yet its skin. Nothing for what is there to be found out: no menu or sign may hint at that. */
+export const skinTask = (k: ChassisId) => (skinFrom(k) === 'level' ? `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name}` : '');
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 

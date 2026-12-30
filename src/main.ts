@@ -2484,7 +2484,8 @@ export class GameManager {
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
   private unwon(k: ChassisId) {
-    return `${skinTask(k)} to win its skin`;
+    const task = skinTask(k);
+    return task && `${task} to win its skin`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -2512,7 +2513,11 @@ export class GameManager {
   private reskin() {
     const k = this.ship,
       up = this.skinOn !== 'relic';
-    if (!this.locker.has(k)) return this.hud.toast(this.unwon(k));
+    if (!this.locker.has(k)) {
+      const say = this.unwon(k);
+      if (say) this.hud.toast(say);
+      return;
+    }
     this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
     this.flake(up);
   }
