@@ -180,7 +180,13 @@ export default async ({ browser, url }) => {
         d.pos.y += 6;
       });
       if (lent) g.usePower();
-      if (id === 'slip-1') g.ways.missed({ p: g.skiff.pos.clone().addScaledVector(F, 4), v: F.clone().multiplyScalar(-40) });
+      if (id === 'slip-1') {
+        const o = g.drones.orbs.claim();
+        Object.assign(o, { life: 5, t: 0, back: false, passed: false, held: null });
+        o.p.copy(g.skiff.pos).addScaledVector(F, 4);
+        o.v.copy(F).multiplyScalar(-40);
+        g.ways.missed(o);
+      }
     }, [id, lent]);
     if (hold) {
       // a held Dive past the sound barrier, kept from running out or into anything

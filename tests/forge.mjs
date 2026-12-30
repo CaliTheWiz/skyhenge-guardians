@@ -733,7 +733,6 @@ async function runes(browser, url) {
   await press(4);
   check(next === 'bomb' && round === 'boss' && (await open()) === 'boost', 'the bumpers turn from kind to kind, and go round at the end ' + [next, round]);
   await press(13);
-  await press(13);
   await press(0);
   check((await page.evaluate(() => game.shop.runes)) < first, 'A buys');
   await press(1);
