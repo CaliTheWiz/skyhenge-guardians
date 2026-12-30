@@ -157,6 +157,7 @@ export class ThumbStick {
     this.finger = null;
     this.tilt.set(0, 0);
     this.el.classList.remove('on');
+    this.place(); // the stick stays in sight while it waits, so its middle has to go back to the centre too
   }
   private place() {
     this.el.style.transform = `translate(${this.origin.x}px,${this.origin.y}px)`;
