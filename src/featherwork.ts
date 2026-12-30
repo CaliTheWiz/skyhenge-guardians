@@ -3,7 +3,9 @@
      forged    everything that is solid, cast here and drawn with one material: barbed vanes, hammered gold, horn, split stone, white heat. The
                hawk is one of them, with joints that the shader bends
      Streams   wide bands behind them: a feather drawn in the air in fire, the slash of a blade, air pressed hard, a hoop of flame
-     Bells     what opens round a point: the cone a fast bolt pushes ahead of it, the ring it punches, the petals where one strikes
+     Bells     what opens round a point: the cone a fast bolt pushes ahead of it, the ring it punches, the petals where one strikes, and what a ship
+               does to the air as it goes through the sound barrier
+     Scythes   the two wings of fire
      gashes    the three strokes of the rake: air split down to a furnace, with a burnt crust round it that goes on cracking
    All of it is torn out of the one picture in fumes.ts, and lays a dark edge as well as light, or it would vanish against a bright sky. */
 import * as THREE from 'three';
@@ -11,7 +13,7 @@ import { TAU, clamp, lerp } from './config';
 import { FUME, FUMES, brew } from './fumes';
 import { TIME } from './textures';
 
-export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'hawk' | 'pinion' | 'covert' | 'flame' | 'tooth' | 'shaving';
+export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'hawk' | 'pinion' | 'flame' | 'tooth';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const LAID = {
@@ -259,13 +261,7 @@ export const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
     c.rod(IVORY, 10, 5, u => V(Math.sin(u * Math.PI) * 0.14, 0.06 + Math.sin(u * 3) * 0.05, 0.3 - u * 5.6), u => lerp(0.1, 0.02, u));
     return c.done();
   },
-  // the short gold ones that lie over the roots of those
-  covert: () => {
-    const c = new Cast();
-    vane(c, 3, 0.8, 0, undefined, GILT);
-    return c.done();
-  },
-  // and one of fire. It bows, so that a row of them is never flat
+  // and one of nothing but fire. It bows, so that a row of them is never flat
   flame: () => {
     const c = new Cast();
     c.sheet(FLAME, 22, 8, (u, v) => {
@@ -288,17 +284,6 @@ export const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
     for (const s of [1, -1]) c.sheet(GOLD, 12, 4, band(s)).sheet(EDGE, 10, 4, fang(s));
     for (const s of [1, -1]) c.rod(GOLD, 9, 5, u => fang(0)(u, s).add(V(0, 0, 0.02)), u => 0.1 * (1 - u * 0.7));
     c.rod(HOT, 9, 5, u => band(1)(u, 0).add(V(0, 0, 0.02)), u => 0.09 * Math.sin(Math.PI * u) ** 0.5 + 0.005);
-    return c.done();
-  },
-  // a feather as thin as what a plane takes off a plank, and curled like it
-  shaving: () => {
-    const c = new Cast();
-    c.sheet(VANE, 20, 4, (u, v) => {
-      const a = 0.25 + u * 2.3,
-        w = 0.36 * Math.sin(Math.PI * (0.06 + u * 0.92)) ** 0.7,
-        R = 2.1 - 0.7 * u;
-      return V(v * w + 0.25 * Math.sin(u * 5), 1.9 - Math.cos(a) * R, 1.2 - Math.sin(a) * R - Math.abs(v) * w * 0.7);
-    });
     return c.done();
   },
 };
@@ -458,7 +443,8 @@ export const PLUME = 0,
   WIND = 2,
   HOOP = 3,
   WAKE = 4,
-  BRAID = 5;
+  BRAID = 5,
+  JET = 6;
 const MOST = 1500;
 /** Wide bands that always turn to face you, rebuilt every frame: `start`, `to` for each point, `end`. */
 export class Streams {
@@ -546,6 +532,13 @@ export class Streams {
               float body=smoothstep(0.,.22,out_), core=smoothstep(.13,.02,abs(e+.12+(n-.5)*.1));
               c=mix(heat(clamp(body*(.72-abs(e)*.55)+hot*.35-m*.2,0.,1.)),vec3(2.2,1.6,.8),core);
               al=max(body*.72,core)*on;
+            } else if(of>5.5){
+              // the flame of an engine past the barrier: shocks stand in it, and the light is squeezed into a row of beads
+              float n=fume(vec2(a*1.4-uTime*9.,vL.x*1.5+own)), g=a*own, w=.3+.62*abs(sin(g));
+              float bead=pow(abs(sin(g)),5.), body=smoothstep(w,w-.35,x+(n-.5)*.3), core=smoothstep(.42,.05,x)*bead;
+              c=mix(vec3(1.25,.16,.1),vec3(2.1,1.15,.5),body*.6+n*.3);
+              c=mix(c,vec3(2.3,2.2,2.3),clamp(core*1.3,0.,1.));
+              al=clamp(body*(.35+.4*bead)+core,0.,1.)*on;
             } else if(of>4.5){
               // a rope of three cords of fire, each going over one and under the next
               float t=a*own, high=-9., lit=0., cord=0., rim=0.;
@@ -630,7 +623,10 @@ export class Streams {
 export const CONE = 0,
   PUNCH = 1,
   PETALS = 2,
-  SHEATH = 3;
+  SHEATH = 3,
+  SHOCK = 4,
+  VAPOUR = 5,
+  WALL = 6;
 const BELLS = 64;
 /** Round things that open out from a point: flat ones and deep ones, all one draw. */
 export class Bells {
@@ -698,6 +694,31 @@ export class Bells {
               float left=smoothstep(t*1.15-.3,t*1.15+.12,n*.7+m*.3+.1);
               c=heat(clamp(front*.62-t*.4+m*.34+tail*.12,0.,1.));
               al=max(front*.95,tail*.5*n*1.4)*left;
+            } else if(of>5.5){
+              // a wall of cloud with a hole torn in it: hard and bright on the inside, and combed out to nothing
+              float n=fume(vec2(w*32.+own,r*1.7-t*1.5)), m=fume(vec2(w*96.-own,r*1.3-t*2.)), q=fume(vec2(w*16.+own*3.,r*4.));
+              float hole=.7+(q-.5)*.045, e=(r-hole)/(1.-hole);
+              float lip=smoothstep(0.,.03,e)*smoothstep(.16,.03,e);
+              float body=smoothstep(0.,.05,e)*smoothstep(0.,.6,1.12-e-(n*.5+m*.65)*(.6+t*.7));
+              float lit=clamp(.3+m*.55+n*.35-e*.45+lip*.5,0.,1.);
+              c=mix(vec3(.24,.19,.44),vec3(.92,.88,1.),lit)+lip*m*.5;
+              al=clamp(body*(.14+.95*n*m+.2*n)+lip*(.15+.6*m),0.,1.)*(1.-smoothstep(.45,1.,t));
+            } else if(of>4.5){
+              // the air's own damp, wrung out of it: a skirt of cloud that stands round the hull and streams off behind
+              float n=fume(vec2(w*16.+own,r*2.6-uTime*3.6)), m=fume(vec2(w*64.-own,r*2.-uTime*6.));
+              vec2 b=billow(vec2(w*32.,r*2.2-uTime*3.));
+              float in_=smoothstep(.40,.47,r+(n-.5)*.05), body=in_*smoothstep(0.,.45,1.02-r-(n*.5+m*.4)*(.72-.35*t));
+              float lit=clamp(.52+b.y*.55-b.x*.3+smoothstep(.62,.45,r)*.4,0.,1.);
+              c=mix(vec3(.26,.20,.46),vec3(.96,.92,1.02),lit);
+              al=clamp(body*(n*1.5-.3),0.,.8);
+            } else if(of>3.5){
+              // the edge of the air that gives way: glass with hard fronts running back along it, and red heat in them when it is fastest
+              float n=fume(vec2(w*48.+own,r*1.2-uTime*5.)), m=fume(vec2(w*128.-own,r*.8-uTime*8.));
+              float line=smoothstep(.56,.86,m*.7+n*.5), z=fract(r*2.4-uTime*2.6+own);
+              float front=smoothstep(.80,.97,z)*smoothstep(1.,.97,z);
+              float skin=smoothstep(.06,.3,r)*smoothstep(1.,.72,r+(n-.5)*.2);
+              c=mix(vec3(.8,.86,1.15),mix(vec3(1.5,.3,.18),vec3(1.7,1.2,.85),line),t);
+              al=clamp(skin*(.05+line*(.3+.35*t)+front*(.3+.3*n)),0.,.9);
             } else if(of>2.5){
               // what a dive pushes ahead of it: a skin of red-hot air, open in the middle, that runs back in ribs and tears at its rim
               float n=fume(vec2(w*32.+own,r*1.3-uTime*4.5)), m=fume(vec2(w*80.-own,r*2.2-uTime*8.));
@@ -743,6 +764,87 @@ export class Bells {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (this.n) this.mesh.instanceMatrix.needsUpdate = this.look.needsUpdate = true;
+  }
+}
+
+/* ---------- the scythes ---------- */
+/** Two long curved blades of fire that stream back from the hull, one to each side, in one draw. They are placed in the hull's own axes. */
+export class Scythes {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  constructor() {
+    brew();
+    const g = new THREE.BufferGeometry(),
+      pos: number[] = [],
+      idx: number[] = [],
+      A = 40,
+      B = 12;
+    for (const side of [-1, 1])
+      for (let i = 0; i <= A; i++)
+        for (let k = 0; k <= B; k++) {
+          const n = pos.length / 3;
+          pos.push(i / A, k / B, side); // how far along the blade, how far back from its edge, and which one
+          if (i < A && k < B) idx.push(n, n + B + 1, n + 1, n + 1, n + B + 1, n + B + 2);
+        }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    this.mesh = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        ...LAID,
+        uniforms: { uFume: FUME, uTime: TIME, uOpen: { value: 0 }, uLift: { value: 0 }, uFlare: { value: 0 }, uBend: { value: 0 } },
+        vertexShader: `
+          uniform float uOpen,uLift,uTime,uBend;
+          varying vec3 vP;
+          varying float vNear;
+          // the front edge: out from the shoulder, and round in one long curve to a point far back
+          vec3 edge(float u,float lift){
+            float o=mix(.3,1.,uOpen);
+            vec2 q=vec2(2.+(9.+4.*(1.-lift))*u*o,3.*sin(u*2.5)*o-u*u*1.2);
+            return vec3(q.x*cos(lift)-q.y*sin(lift),q.x*sin(lift)+q.y*cos(lift),-4.4+u*u*6.5+(1.-o)*3.);
+          }
+          void main(){
+            float u=position.x, v=position.y, s=position.z;
+            float lift=uLift+uBend*s*.22;
+            vec3 p=edge(u,lift);
+            // what burns off it runs back and outward, longest behind the bend
+            float far=(2.2+6.*pow(sin(clamp(u*.86+.1,0.,1.)*3.1416),.8))*uOpen;
+            float way=lift-1.25+u*.75;
+            float wave=sin(uTime*11.-v*5.+u*9.)*.3*v*v;
+            p+=vec3(vec2(cos(way),sin(way))*(far*.74*v+wave),far*.68*v);
+            p.x*=s;
+            vP=vec3(u,v,s);
+            vec4 mv=modelViewMatrix*vec4(p,1.);
+            vNear=smoothstep(2.5,8.,-mv.z);
+            gl_Position=projectionMatrix*mv;
+          }`,
+        fragmentShader: `
+          uniform float uOpen,uFlare,uTime;
+          varying vec3 vP;
+          varying float vNear;
+          ${FUMES}
+          ${HEAT}
+          void main(){
+            float u=vP.x, v=vP.y, id=vP.z*3.+7.;
+            // long tongues lie over each other from the shoulder to the point
+            float w=u*11.+v*1.4, k=floor(w), x=abs(fract(w)-.42)*1.9, one=fract(sin(k*12.9+id)*43.7);
+            float flow=uTime*3.4;
+            float lump=fume(vec2(u*7.+id,v*1.5-flow*.55)), fine=fume(vec2(u*26.-id,v*2.6-flow));
+            float comb=fume(vec2(u*62.+id,v*1.1-flow*.5));
+            float tip=(.62+.38*one)*(.55+.45*smoothstep(0.,.25,u))*(1.06-.25*lump);
+            float t=v/max(tip,.05);
+            float tongue=smoothstep(0.,.16,1.-t-x*(.25+t*.75)*.7-(fine*.5+comb*.35-.3)*(.2+t*.9));
+            float lip=smoothstep(.02+.05*lump*fine,.004,v)*smoothstep(0.,.12,u);
+            float h=clamp(.72-t*.74+(comb-.5)*.75*(.4+t)+(lump-.5)*.45+uFlare*.3-x*.2,0.,1.);
+            vec3 c=mix(heat(h),vec3(2.1,1.5,.75),lip*(.55+.45*fine));
+            float al=max(tongue*mix(.38,.92,h),lip)*smoothstep(1.,.9,u)*smoothstep(0.,.35,uOpen)*vNear;
+            if(al<.01) discard;
+            gl_FragColor=vec4(c*al,al);
+          }`,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    this.mesh.visible = false;
   }
 }
 

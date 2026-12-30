@@ -152,7 +152,7 @@ export default async ({ browser, url }) => {
     await shot(page, `effects-${ship}-7-boost`);
   }
   // what the forge makes of the Arrow's, and what the freed bosses lend on another ship, as they are met in play
-  for (const [id, hold, wait] of [['boom', 82, 8], ['ram-1', 60, 6], ['ram-2', 82, 10], ['ram-3', 110, 10], ['slip-1', 0, 25], ['slip-2', 150, 30], ['slip-3', 100, 14], ['fire', 0, 100], ['sting', 0, 28]]) {
+  for (const [id, hold, wait] of [['boom', 82, 8], ['ram-1', 60, 6], ['ram-2', 82, 10], ['ram-3', 110, 10], ['slip-1', 10, 4], ['slip-2', 60, 6], ['slip-3', 110, 14], ['fire', 0, 100], ['sting', 0, 28]]) {
     const lent = id === 'fire' || id === 'sting';
     await fresh(lent ? 'vanguard' : 'interceptor');
     await page.evaluate(([id, lent]) => {
@@ -180,13 +180,6 @@ export default async ({ browser, url }) => {
         d.pos.y += 6;
       });
       if (lent) g.usePower();
-      if (id === 'slip-1') {
-        const o = g.drones.orbs.claim();
-        Object.assign(o, { life: 5, t: 0, back: false, passed: false, held: null });
-        o.p.copy(g.skiff.pos).addScaledVector(F, 4);
-        o.v.copy(F).multiplyScalar(-40);
-        g.ways.missed(o);
-      }
     }, [id, lent]);
     if (hold) {
       // a held Dive past the sound barrier, kept from running out or into anything
@@ -198,9 +191,7 @@ export default async ({ browser, url }) => {
       await page.evaluate(id => {
         const s = game.skiff,
           F = game.rig.sight().clone();
-        if (id.startsWith('slip')) game.keys.delete('ShiftLeft');
         game.drones.list.slice(0, 3).forEach((d, i) => (d.pos.copy(s.pos).addScaledVector(F, 60 + i * 5), (d.pos.x += (i - 1) * 13)));
-        if (id === 'slip-2') game.rig.yaw += 2.6; // to look back at it
       }, id);
     }
     await run(page, wait);

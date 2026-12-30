@@ -1218,7 +1218,6 @@ export class GameManager {
       uniforms: {
         tDiffuse: { value: null },
         uFast: { value: 0 },
-        uSlow: { value: 0 },
         uEcl: { value: 0 },
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
@@ -1242,7 +1241,7 @@ export class GameManager {
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader: `
         uniform sampler2D tDiffuse;
-        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot,uSlow;
+        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
         uniform vec4 uRip,uLens,uHaze,uFlaw,uPale;
         uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts,uMist;
         ${GL_NOISE}
@@ -1344,10 +1343,6 @@ export class GameManager {
           c=mix(c*vec3(.97,.98,1.06), c*vec3(1.03,1.0,.96), smoothstep(.15,.75,l));
           c=mix(c,c*c*(3.-2.*c),.38); // a gentle film curve: deeper shade, cleaner light
           c=mix(c, clamp((c-.40)*1.22+.385, 0., 1.)*vec3(1.02,.97,1.05), uEcl); // eclipse: deeper blacks, hotter highlights
-          if(uSlow>.01){ // time is slowed: the colour drains out toward the edges, and what is left there is old gold
-            float g=dot(c,vec3(.3,.59,.11));
-            c=mix(c,vec3(g*1.12,g*1.,g*.78),uSlow*smoothstep(.0,.16,r)*.85);
-          }
           c*=1.-smoothstep(.16,.62,r)*.42;
           c=mix(c,vec3(.85,.08,.22),smoothstep(.10,.5,r)*uHurt*.6);
           if(uHeat.x>.004){ // and its glow comes up from below in tongues, where a hit closes in from every side
@@ -3825,7 +3820,6 @@ export class GameManager {
     }
   }
   closeCall(o: PlasmaOrb) {
-    this.ways.missed(o);
     this.addFlow(0.5, '+CLOSE CALL');
     this.earn(50);
   }
@@ -5315,7 +5309,7 @@ export class GameManager {
         this.flowPts = Math.max(0, this.flowPts - CFG.flowDrain * dt * (1 + this.flowPts * 0.12));
     }
     // the Halo's boost: everything but the skiff and its own shots runs slow
-    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : this.ways.tempo, 9, dt);
+    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : 1, 9, dt);
     const h = STEP,
       them = dt * this.tempo;
     this.acc = s.dead ? 0 : this.acc + dt;
@@ -5584,7 +5578,6 @@ export class GameManager {
       Math.max(0, s.fwd),
       sdt,
     );
-    f.uSlow.value = this.ways.slowed;
     this.hurtFx = damp(this.hurtFx, 0, 4.5, rdt);
     f.uHurt.value = Math.max(this.hurtFx, this.flying && s.hull < s.st.hull * 0.3 ? 0.16 + Math.sin(this.clock * 5) * 0.07 : 0);
     this.heatVis = damp(this.heatVis, this.flying ? this.lavaHeat : 0, this.heatVis > 1 ? 2.2 : 5, rdt);

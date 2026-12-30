@@ -223,7 +223,7 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - **Every ship's upgrades grow out of one idea that only it has**, and change how you fly it. No two ships share a list, or the same kinds of upgrade with other
   names. A way that only raised a number would be the old kind again.
 - **The Arrow has two paths for each of its gun, its bomb and its boost, with three levels on each** (`PATHS`), and every ship is meant to get there. Its idea is a hawk: feathers, talons, a flock, a strike,
-  wings and a cry. The held Dive that breaks the sound barrier is in every Arrow for nothing, so the idea is met before anything is bought.
+  wings and a dive faster than sound. The held Dive that breaks the sound barrier is in every Arrow for nothing, so the idea is met before anything is bought.
   - The two paths of a kind ask for different flying: one enemy or a crowd, close by or at speed, to attack or to get away.
   - Every level does and looks like the one before it and more, and never takes longer to hit. A level that is a new thing altogether takes away what was just paid for.
   - One path is in use for each kind. Levels are bought in order for 90, 130 and 200 (`LEVELS`), and any that is owned can be flown, also a lower one.

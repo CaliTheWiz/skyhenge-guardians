@@ -54,14 +54,6 @@ const air = () => {
     };
     window.harm = () => row.map(d => (d.alive ? Math.round((hp - d.hp) * 10) / 10 : 'gone'));
   };
-  /** A shot that will go by `side` metres to the side of the ship, if it flies on. */
-  window.shot = (side, ahead = 60) => {
-    const s = game.skiff,
-      d = game.drones.list.at(-1),
-      o = game.drones.launch(spot(ahead, side, 0, s.pos), spot(0, side, 0, s.pos), d, 1);
-    o.v.copy(F).multiplyScalar(-40);
-    return o;
-  };
 };
 const ram = level => ({ way: 'ram', level }),
   slip = level => ({ way: 'slip', level });
@@ -121,68 +113,63 @@ export default async ({ browser, url }) => {
     check(part > 3 && part < 24, `one pass at a boss's shackle, which takes 40, is felt and does not break it (${part})`);
   };
 
-  const escape = async ({ on }) => {
-    const shaved = arm => on(arm, [], 500, () => {
-      const s = game.skiff;
-      dive(30);
-      s.boost = 0.3;
-      const o = shot(4.5);
-      let slow = 1;
-      dive(50, () => (slow = Math.min(slow, game.ways.tempo)), false);
-      return [slow, s.boost, o.life > 0];
+  const speed = async ({ on }) => {
+    /** For a held Dive: when each boom comes and how far it reaches, how fast it goes at the end, and what a shot at the hull does then. */
+    const flown = (arm, k = 170) => on(arm, [], 500, `() => {
+      const s = game.skiff, booms = [], was = {};
+      let i = 0;
+      for (const [k, f] of [['sonicBoom', () => booms.push(i)], ['gearUp', () => booms.push(i)]]) (was[k] = game.audio[k]), (game.audio[k] = f);
+      dive(${k}, j => (i = j));
+      Object.assign(game.audio, was);
+      const pace = s.speed;
+      s.safe = 0;
+      game.keys.add('KeyW').add('ShiftLeft');
+      for (let j = 0; j < 8; j++) (s.boost = 1), (s.hurt = 0), game.tick(1 / 60);
+      const hit = s.damage(5, 1, 0);
+      game.keys.delete('ShiftLeft');
+      for (let j = 0; j < 30; j++) game.tick(1 / 60);
+      s.hurt = 0;
+      return [booms, Math.round(pace), hit, s.damage(5, 1, 0)];
+    }`);
+    const [p, a, b, c] = [await flown(null), await flown(slip(1)), await flown(slip(2)), await flown(slip(3))];
+    check(p[0].length === 1 && p[0][0] > 60 && a[0].length === 1 && a[0][0] < 15, `level 1: the boom comes at once (after ${a[0]} frames, plain ${p[0]})`);
+    check(b[0].length === 2 && b[0][0] === a[0][0] && b[1] > a[1] * 1.25, `level 2: a second boom and more speed (${b[0]}; ${b[1]} m/s, before ${a[1]})`);
+    check(c[0].length === 3 && c[0][1] === b[0][1] && c[1] > b[1] * 1.2, `level 3: and a third (${c[0]}; ${c[1]} m/s)`);
+    check(p[2] && a[2] && b[2] && !c[2], 'only at Mach 5 does nothing hit the ship');
+    check(c[3], 'and once it has slowed down it can be hit again');
+    // each boom reaches further than the one before
+    const reach = (arm, far, k) => on(arm, [[far, 26, 0]], 500, `() => (dive(${k}), [harm()[0], row[0].scared > 0])`);
+    const near = await on(slip(1), [[22, 12, 0]], 500, () => {
+      const o = game.drones.launch(spot(24, -8, 0), spot(0, -40, 0), game.drones.list.at(-1), 1);
+      dive(20);
+      return [harm()[0], row[0].scared > 0, o.life > 0];
     });
-    const plain = await shaved(null);
-    check(plain[0] === 1 && plain[1] < 0.3, 'a plain Dive takes no notice of a near miss');
-    for (const l of [1, 2, 3]) {
-      const [slow, boost, left] = await shaved(slip(l));
-      check(slow < 0.5 && boost > 0.6 && !left, `level ${l}: a near miss slows time, fills the boost and takes the shot (${slow}, ${boost.toFixed(2)})`);
-    }
-    // somebody who comes along behind, once the ship is past
-    const chased = arm => on(arm, [[60, 60, 40]], 500, () => {
-      const way = [];
-      dive(150, () => way.push(game.skiff.pos.clone()));
-      const d = row[0];
-      d.pin = null;
-      const hurt = [];
-      fly(60, i => {
-        const q = way[Math.min(way.length - 1, 95 + i)];
-        d.post = { pos: q };
-        d.pos.copy(q);
-        if (i === 40) hurt.push(harm()[0]);
-      });
-      return hurt[0];
+    check(near[0] >= 5 && near[1] && !near[2], `the boom hurts who is near, throws them back and breaks shots (${near})`);
+    const [r1, r2] = [await reach(slip(1), 88, 70), await reach(slip(2), 88, 70)];
+    check(!r1[0] && r2[0] >= 5, `level 2: 26 m to the side as well (${r2}, level 1 ${r1})`);
+    const [r3, r4] = [await on(slip(2), [[165, 40, 0]], 500, () => (dive(125), harm()[0])), await on(slip(3), [[165, 40, 0]], 500, () => (dive(125), harm()[0]))];
+    check(!r3 && r4 >= 5, `level 3: and 40 m (${r4}, level 2 ${r3})`);
+    // tapping the boost is no shield
+    const taps = await on(slip(3), [], 500, () => {
+      let n = 0;
+      const { gearUp } = game.audio;
+      game.audio.gearUp = () => n++;
+      for (let i = 0; i < 9; i++) dive(9), fly(8);
+      game.audio.gearUp = gearUp;
+      return n;
     });
-    const [c1, c2] = [await chased(slip(1)), await chased(slip(2))];
-    check(c1 === 0 && c2 >= 6, `level 2: the hoops cut whoever comes after the ship (${c2}, level 1 ${c1})`);
-    // the cry
-    const cried = arm => on(arm, [[205, 10, 3], [215, -12, 0]], 500, () => {
-      dive(118);
-      const o = shot(9, 70);
-      row.forEach(d => (d.pin = null));
-      const was = row.map(d => d.pos.distanceTo(game.skiff.pos)),
-        at = row.map(d => d.pos.clone());
-      let most = 0;
-      fly(75, () => (most = Math.max(most, ...row.map(d => d.scared))));
-      return [most > 0, o.life > 0, Math.round(Math.min(...row.map((d, i) => d.pos.distanceTo(at[i])))), was.map(Math.round), row.map(d => d.state)];
+    check(taps >= 1 && taps <= 2, `tapping the boost for two and a half seconds makes ${taps} booms`);
+    const race = await on(slip(3), [], 500, () => {
+      const { dunes } = game.world;
+      game.world.dunes = { gorge: { racing: true }, has: () => false };
+      try { dive(110); } finally { game.world.dunes = dunes; }
+      return game.skiff.haste;
     });
-    const [k2, k3] = [await cried(slip(2)), await cried(slip(3))];
-    check(!k2[0] && k3[0] && k3[2] > 20, `level 3: letting go sends small enemies off (${k3[2]} m, level 2 ${k2[2]} m)`);
-    check(!k3[1], 'and shots ahead drop out of the air');
-    const short = await on(slip(3), [[90, 8, 0]], 500, () => {
-      dive(40);
-      fly(20);
-      return row[0].scared;
-    });
-    check(!(short > 0), 'a Dive that did not reach the barrier has no cry');
-    const back = await on(slip(3), [[205, 10, 3]], 500, () => {
-      dive(118);
-      row[0].pin = null;
-      fly(300);
-      return [row[0].scared, game.ways.stoop.cry, game.ways.stoop.way.length, game.ways.stoop.curls.length];
-    });
-    check(back[0] <= 0 && !back[1] && !back[2] && !back[3], 'they come to themselves again, and nothing is left hanging');
+    check(race === 1, 'in the race it is no faster than a plain Dive');
+    const left = await on(slip(3), [], 500, () => (dive(118), fly(200), [game.ways.stoop.clouds.length, game.ways.stoop.gear, game.skiff.haste]));
+    check(!left[0] && !left[1] && left[2] === 1, 'nothing is left behind once it is over');
   };
-  await Promise.all([attack(A), escape(B)]);
+  await Promise.all([attack(A), speed(B)]);
 
   const other = await A.page.evaluate(() => {
     fresh({ way: 'ram', level: 3 });

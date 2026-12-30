@@ -170,7 +170,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | The Arrow's held Dive and its boom, what the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
 | `src/quills.ts` | The Arrow's gun as it is upgraded: bolts that swing wide, blades that come back, a ring of feathers, spears, and the talons that rake |
-| `src/stoop.ts` | The Arrow's boost as it is upgraded: a cone of burning air, toothed rings, wings of fire, feathers off the wind, hoops that hang behind, and the cry that sweeps them forward |
+| `src/stoop.ts` | The Arrow's boost as it is upgraded: a cone of burning air, toothed rings and wings of fire, or three sonic booms, each one faster, up to Mach 5 |
 | `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, two ropes that tie down and drag in, and the great hawk between them |
 | `src/kindling.ts` | The fire, sparks and loose feathers that gun and bomb share, in one set of draws |
 | `src/featherwork.ts` | What gun and bomb are made of: barbed vanes, hammered gold, horn and split stone, the bands of fire behind them, and the air torn open by the rake |

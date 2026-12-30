@@ -117,11 +117,11 @@ export const PATHS = {
         ],
       },
       slip: {
-        name: 'Escape',
+        name: 'Speed',
         levels: [
-          { name: 'Close shave', line: 'A shot that just misses slows time and fills your boost' },
-          { name: 'Long wake', line: 'The boom leaves hoops behind that cut who follows you' },
-          { name: 'The cry', line: 'Let go after a boom: shots drop and small enemies flee' },
+          { name: 'Mach 1', line: 'The boom comes at once: shots break, enemies are thrown back' },
+          { name: 'Mach 3', line: 'Hold on for a second, wider boom, and a third more speed' },
+          { name: 'Mach 5', line: 'A third boom, faster still. Nothing can hit you while it lasts' },
         ],
       },
     },

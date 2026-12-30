@@ -1121,16 +1121,6 @@ export class AudioEngine {
     this.tone('sine', f * 2.76, f * 2.7, 0.24, 0.06 * vol, { attack: 0.001, wet: wet + 0.3, pan });
     this.hiss('bandpass', 2600, 900, 0.12, 0.3 * vol, 1, wet, pan);
   }
-  /** Time slows as a shot goes by: a breath drawn in, and two slow heartbeats under everything else. */
-  shaved(D: number) {
-    if (!this.ctx) return;
-    this.swell('bandpass', 2600, 420, 0.22, 0.3, { q: 1.2, wet: 0.3, peak: 0.7 });
-    for (let at = 0.16; at < D; at += 0.62) {
-      this.tone('sine', 66, 44, 0.2, 0.55, { at, attack: 0.008 });
-      this.tone('sine', 58, 40, 0.18, 0.34, { at: at + 0.17, attack: 0.008 });
-    }
-    this.slow(true);
-  }
   /** The Arrow's upgraded Dive. The air in front of it begins to glow: a low roar that swells for as long as it takes to the barrier. */
   heating() {
     if (!this.ctx) return;
@@ -1166,34 +1156,21 @@ export class AudioEngine {
     this.tone('sine', 240, 70, 0.13, 0.42 * vol, { attack: 0.001, pan });
     this.hiss('bandpass', 1700, 4200, 0.3, 0.32 * vol, 1.1, wet, pan);
   }
-  /** The wind off the hull takes a shot in two: a thin blade, and both halves going by. */
-  sliced() {
+  /** One of the Arrow's three gears past the sound barrier, 0 to 2: two cracks close together, deeper and longer each time, and the howl of the air going up
+      a fourth. The last tears the sky open from one side to the other. */
+  gearUp(n: number) {
     if (!this.ctx) return;
-    this.tone('triangle', 1760, 1318, 0.2, 0.08, { attack: 0.001, wet: 0.4 });
-    for (const pan of [-0.7, 0.7]) this.hiss('bandpass', 3400, 900, 0.24, 0.26, 2.4, 0.3, pan, 0.02);
-  }
-  /** One more hoop stands behind the ship: a soft beat of feathers, on a scale of five that comes round again. */
-  hooped(n: number) {
-    if (!this.ctx) return;
-    const f = 196 * 2 ** ([0, 3, 5, 7, 10][n % 5] / 12);
-    this.hiss('bandpass', 900, 2100, 0.09, 0.15, 1.8, 0.35, n % 2 ? 0.35 : -0.35);
-    this.tone('triangle', f, f, 0.14, 0.06, { attack: 0.004, wet: 0.45 });
-  }
-  /** And one of them closes on somebody: scissors. */
-  snick(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    for (let i = 0; i < 2; i++) this.hiss('bandpass', 4400 - i * 900, 2200, 0.04, 0.3 * vol, 3, wet, pan, i * 0.04);
-    this.tone('triangle', 988, 940, 0.12, 0.08 * vol, { attack: 0.001, wet: wet + 0.2, pan });
-  }
-  /** The cry of a great hawk, with an echo off everything round it, and the air going out ahead. */
-  hawkCry() {
-    if (!this.ctx) return;
-    this.screech(0.42, 0, 0.35, 0.74);
-    this.screech(0.13, -0.6, 0.7, 0.72, 0.26);
-    this.screech(0.08, 0.6, 0.8, 0.7, 0.46);
-    this.tone('sine', 118, 38, 0.6, 0.5, { attack: 0.01 });
-    this.hiss('lowpass', 1500, 160, 0.8, 0.4, 0.7, 0.4, 0, 0.04);
+    const k = 1 - n * 0.2,
+      up = 2 ** ((n * 5) / 12);
+    for (const at of [0, 0.075 + n * 0.02]) {
+      this.tone('sine', 170 * k, 32, 0.3 + n * 0.16, 0.56, { at, attack: 0.001, wet: 0.2 });
+      this.hiss('lowpass', 2600, 260 * k, 0.1 + n * 0.05, 0.55, 0.7, 0.2, 0, at);
+    }
+    this.swell('bandpass', 520 * up, 1900 * up, 0.75 + n * 0.25, 0.2 + n * 0.05, { q: 2.4, wet: 0.3, peak: 0.3 });
+    this.tone('sawtooth', 110 * up, 165 * up, 0.6 + n * 0.2, 0.05, { attack: 0.12, wet: 0.35 });
+    if (n < 2) return;
+    this.tone('sine', 62, 24, 1.5, 0.6, { at: 0.05, attack: 0.01, wet: 0.4 });
+    for (let i = 0; i < 7; i++) this.hiss('bandpass', rand(700, 1500), 180, 0.24, 0.32 - i * 0.035, 1, 0.5, (i / 3 - 1) * 0.8, 0.1 + i * 0.075);
   }
   /** The Scorpion's tail comes out of the ship: shell on shell, link after link, quicker and higher as it winds up. */
   tailOut(D: number) {

@@ -9,7 +9,7 @@
              They have a button of their own, and change nothing else about the ship
    GameManager asks this at the places where each of them matters. In the tutorial every ship flies plain. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, damp, rand } from './config';
+import { CFG, TAU, clamp, rand } from './config';
 import { Torrent } from './torrent';
 import { Kindling } from './kindling';
 import { Quills } from './quills';
@@ -20,7 +20,7 @@ import { Chain } from './chain';
 import { BLOW, Tail, VENOM } from './tail';
 import type { GameManager } from './main';
 import type { Tier, WayId } from './upgrades';
-import type { PlasmaOrb, Target } from './types';
+import type { Target } from './types';
 
 export const HOW = {
   // the held Dive and its boom
@@ -35,10 +35,6 @@ export const HOW = {
   ringGap: 1.15,
   // the Dive that goes through
   throughWide: 2.4, // metres further out than the hull that it hits
-  // slow time
-  shaveFor: 1.5,
-  shaveRest: 3.5, // seconds from the end of one to the next
-  shaveSlow: 0.22, // how fast everything else runs
   // what a freed boss lends: one great moment, and then a long wait
   rest: 75, // seconds from the end of one to the next
   // the Dragon's fire
@@ -118,14 +114,11 @@ export class Ways {
   private readonly alight = new Map<Target, number>();
   private readonly mouth = new THREE.Vector3();
   private readonly face = new THREE.Vector3(0, 0, -1);
-  /** Seconds of slowed time left, or below 0 the rest before the next. */
-  private slowT = -9;
-  /** How far the picture has gone over to slowed time, 0 to 1. */
-  slowed = 0;
   /** How near the ship is to the sound barrier, 0 to 1, and whether this Dive has broken it. */
   mach = 0;
   private over = false;
   private beatT = 0;
+  private heldT = 0;
   private readonly rings: Ring[] = [];
   readonly chain: Chain;
   readonly shades: Shades;
@@ -172,8 +165,7 @@ export class Ways {
     this.stoop.clear();
     this.kindling.clear();
     this.jet.clear();
-    this.slowT = -9;
-    this.slowed = this.mach = 0;
+    this.mach = this.heldT = 0;
     this.over = false;
     this.rings.length = this.pyres.length = 0;
     this.alight.clear();
@@ -188,7 +180,8 @@ export class Ways {
       s = g.skiff,
       on = playing && !g.below && s.st.drive === 'afterburner' && s.boosting && s.speed > CFG.hitSpeed;
     if (on) {
-      this.mach = Math.min(1, this.mach + dt / HOW.machIn);
+      this.mach = Math.min(1, this.mach + dt / (this.stoop.quick ?? HOW.machIn));
+      if (this.over) this.heldT += dt;
       this.beatT -= dt;
       const { pos: p, vel: v } = s;
       // the air packs up in front of it: a thin cone of streaks closing in on the nose
@@ -203,15 +196,15 @@ export class Ways {
           z = u.z * Math.cos(a) + w.z * Math.sin(a);
         g.fx.spark(p.x + d.x * 8 + x * r, p.y + d.y * 8 + y * r, p.z + d.z * 8 + z * r, v.x * 0.72 + x * 9, v.y * 0.72 + y * 9, v.z * 0.72 + z * 9, 0.2, 0.05, ...this.own(2.1, 0.45), 0, 0);
       }
-      if (this.mach >= 1 && (!this.over || (this.stoop.has('ram', 2) && this.beatT <= 0))) {
+      if (this.mach >= 1 && (!this.over || (this.stoop.has('ram', 2) && this.beatT <= 0) || this.stoop.due(this.heldT))) {
         this.boom();
         this.over = true;
         this.beatT = HOW.ringGap;
       }
     } else {
       this.mach = Math.max(0, this.mach - dt / HOW.machOut);
-      if (this.over && playing && !s.dead) this.stoop.letGo();
       this.over = false;
+      this.heldT = 0;
     }
     s.brink = this.mach;
     this.stoop.drive(dt, on, this.mach, this.over);
@@ -222,17 +215,20 @@ export class Ways {
     const g = this.game,
       { pos: p, vel: v } = g.skiff,
       wide = this.stoop.has('ram', 2),
-      R = wide ? HOW.ringFar : HOW.boomFar,
+      fast = this.stoop.has('slip'),
+      R = wide ? HOW.ringFar : fast ? this.stoop.shift() : HOW.boomFar,
       d = _a.copy(v).normalize(),
       u = _b.set(d.z, 0, -d.x).normalize(),
       w = _c.crossVectors(d, u),
       ram = this.stoop.has('ram'),
-      n = ram ? 20 : 44;
+      n = ram ? 20 : fast ? 0 : 44;
     if (ram) this.stoop.crown(R);
-    else this.rings.push({ p: p.clone().addScaledVector(d, 12), v: v.clone().multiplyScalar(1.12), u: u.clone(), w: w.clone(), age: 0 });
-    g.audio.sonicBoom(wide);
-    g.rig.shake(wide ? 0.3 : 0.16);
-    g.rig.punch(wide ? 7 : 4);
+    else if (!fast) this.rings.push({ p: p.clone().addScaledVector(d, 12), v: v.clone().multiplyScalar(1.12), u: u.clone(), w: w.clone(), age: 0 });
+    if (!fast) {
+      g.audio.sonicBoom(wide);
+      g.rig.shake(wide ? 0.3 : 0.16);
+      g.rig.punch(wide ? 7 : 4);
+    }
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU,
         c = Math.cos(a),
@@ -251,6 +247,7 @@ export class Ways {
       const boss = c.kind === 'part' || c.kind === 'core';
       g.shotDir.copy(c.pos).sub(p).normalize();
       if (c.kind === 'flanker' || c.kind === 'brute') c.vel.addScaledVector(g.shotDir, c.kind === 'brute' ? 14 : 34);
+      if (fast) this.stoop.thrown(c, g.shotDir);
       g.smite(c, c.pos.x, c.pos.y, c.pos.z, -g.shotDir.x, -g.shotDir.z, (wide ? HOW.ringHit : HOW.boomHit) * (boss ? HOW.bossHit : 1));
     }
     for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && near(o.p)) g.drones.fizz(o);
@@ -285,20 +282,6 @@ export class Ways {
     skiff.boost = skiff.st.cell;
     rig.punch(6);
     this.stoop.broke(at);
-  }
-  /** A shot went by without touching the ship. */
-  missed(o: PlasmaOrb) {
-    const g = this.game;
-    if (!this.stoop.has('slip') || this.slowT > -HOW.shaveRest) return;
-    this.slowT = HOW.shaveFor;
-    if (g.skiff.boosting) this.mach = 1; // it goes through the barrier there and then
-    g.skiff.boost = g.skiff.st.cell;
-    g.audio.shaved(HOW.shaveFor);
-    this.stoop.shaved(o);
-  }
-  /** How fast everything but the ship and its own shots runs. */
-  get tempo() {
-    return this.slowT > 0 ? HOW.shaveSlow : 1;
   }
 
   /* ---------- what a freed boss lends ---------- */
@@ -574,7 +557,7 @@ export class Ways {
   /** In the game's own fixed steps. */
   step(dt: number) {
     this.swoop.step(dt);
-    this.stoop.step(dt);
+    this.stoop.step();
   }
   /** What the Arrow's upgraded gun, bomb and boost look like now. `ahead` is the unspent part of a step. */
   paint(ahead: number) {
@@ -585,7 +568,6 @@ export class Ways {
     });
   }
   update(dt: number, playing: boolean) {
-    const g = this.game;
     this.dive(dt, playing);
     this.chain.update(dt, playing);
     this.shades.update(dt, playing);
@@ -602,19 +584,6 @@ export class Ways {
     this.breathe(dt, playing);
     this.stab(dt, playing);
     this.ail(dt, playing);
-    if (this.slowT > 0) {
-      this.slowT = playing ? this.slowT - dt : 0;
-      if (this.slowT <= 0 && playing) g.audio.slow(false); // when the run has just ended, its own slow motion has the sound
-    } else this.slowT = Math.max(-99, this.slowT - dt);
-    this.slowed = damp(this.slowed, this.slowT > 0 ? 1 : 0, this.slowT > 0 ? 12 : 5, dt);
-    if (this.slowT > 0) {
-      // dust hangs still in the air, and the ship flies through it
-      const { pos: p, vel: v } = g.skiff;
-      for (let i = 0; i < 2; i++) {
-        const k = rand(0.3, 1.1);
-        g.fx.spark(p.x + v.x * k + rand(-16, 16), p.y + v.y * k + rand(-9, 9), p.z + v.z * k + rand(-16, 16), 0, 0, 0, 1, 0.1, 2.4, 2, 1.3, 0, 0);
-      }
-    }
   }
   /** A boom: one hard edge with a soft one running after it. */
   private hoop(q: Ring, r: Parameters<Ways['trails']>[0]) {

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { rand, smooth } from './config';
 import { Blaze } from './dragonfire';
-import { Bells, PETALS, SHAPES, Streams, forged } from './featherwork';
+import { Bells, PETALS, SHAPES, Scythes, Streams, forged } from './featherwork';
 import type { Shape } from './featherwork';
 import type { GameManager } from './main';
 import type { RGB } from './types';
@@ -59,6 +59,7 @@ export class Kindling {
   streams!: Streams;
   bells!: Bells;
   private lit = false;
+  private scythes: Scythes | null = null;
   private readonly ms = new Map<Shape, THREE.InstancedMesh>();
   private readonly n = new Map<Shape, number>();
   private skin: THREE.ShaderMaterial | null = null;
@@ -80,6 +81,15 @@ export class Kindling {
       this.scene.add(mesh);
       this.game.ahead(mesh);
     }
+  }
+  /** The two wings of a Dive, for whoever has them. */
+  wings() {
+    if (!this.scythes) {
+      this.scythes = new Scythes();
+      this.scene.add(this.scythes.mesh);
+      this.game.ahead(this.scythes.mesh);
+    }
+    return this.scythes;
   }
   clear() {
     this.bursts.length = this.downs.length = 0;
@@ -167,6 +177,7 @@ export class Kindling {
     if (!this.lit) return;
     const { bells, streams, n } = this,
       { eye } = this.game.rig;
+    if (this.scythes) this.scythes.mesh.visible = false;
     n.clear();
     bells.begin();
     streams.begin();
