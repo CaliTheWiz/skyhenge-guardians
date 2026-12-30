@@ -663,11 +663,12 @@ export default async ({ browser, url }) => {
       check(hid.gilt, 'flying through the old hull turns the trail to gold');
       check(!hid.said.length, 'neither brings up a message ' + JSON.stringify(hid.said));
       check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
-      check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');
+      check(hid.after[0] === 4 && !hid.after[1] && !hid.after[2], `coming in anew he is still up, and the gold is to be found again ${hid.after}`);
 
       // the one who overslept, once he is up: to the line by himself, whatever the ship does, through the old hull and into nothing else
       const trip = await page.evaluate(() => {
         game.toTitle();
+        delete game.progress.won.racer; // the save knows him by now, and he has to be asleep
         game.goSand();
         const s = game.sand,
           g = s.gorge,
@@ -709,7 +710,7 @@ export default async ({ browser, url }) => {
         out.keeps = R.gilt && R.many === 4;
         game.toTitle();
         game.goSand();
-        out.anew = R.gilt || R.woken;
+        out.anew = !R.woken || !R.gilt || s.secrets.gilt; // up and gold himself, and the ship plain again
         return out;
       });
       check(trip.waits && !trip.back && trip.t > 8 && trip.t < 25, `once awake he goes straight to the line and waits there ${JSON.stringify(trip)}`);

@@ -306,6 +306,7 @@ export class Secrets {
   private near = false;
   private wake(game: GameManager) {
     this.woke = 0;
+    game.progress.spare(true); // for good, so that nobody has to come back here after closing the game
     this.audio.startle(this.heart.x, this.heart.z);
   }
 
@@ -417,8 +418,8 @@ export class Secrets {
   }
 
   /* ---------- every frame ---------- */
-  /** Everything is asleep again, unless the race is only being run again. `saved`: he was up before the storm came, and lives here now that the desert is `free`. If he
-      wasn't, there is a cold camp and nobody in it. */
+  /** Everything is asleep again, unless the race is only being run again. `saved`: he has been woken before, and is up. In the `free` desert, if he
+      never was, there is a cold camp and nobody in it. */
   reset(again: boolean, saved = false, free = false) {
     if (!again || this.cold || this.woke < UP.off) this.woke = -1;
     this.cold = free && !saved;

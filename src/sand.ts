@@ -19,6 +19,7 @@ import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
 import { WELLS } from './progress';
+import { savedPlace } from './saves';
 import { lookFrom } from './sight';
 import { STATE } from './state';
 import { Sting } from './sting';
@@ -37,7 +38,7 @@ import type { Hoop } from './hoops';
 import type { Making } from './making';
 import type { Raider } from './raiders';
 import type { VFXPool, WorldBuilder } from './world';
-import type { SandMark, Target } from './types';
+import type { LandSave, LandStage, SandMark, Target } from './types';
 
 const SOUTH = 900, // everything past this belongs to it, and the far end of the open ground behind the gate comes to within 500 m of it
   COUNT = 3.2, // seconds before the start: a lamp a second
@@ -58,7 +59,14 @@ const WALL = 0.68;
 const SPRING = { at: [[-112, 32, 0], [0, 84, 62]], bomb: [112, 32, 0], back: 12, hull: 0.3 } as const;
 /** Seconds from coming out over the oasis until the sun breaks through. */
 const BREAK = 0.9;
-const LATE = 9330; // where you are put for the scorpion alone
+const LATE = 9330, // where you are put for the scorpion alone
+  PAST = GATE + 30; // and for the crystals
+/** What the pause screen says of each place that is kept. */
+const BACK: Readonly<Record<LandStage, string>> = {
+  crystals: 'to the void crystals, with the ones you broke still gone',
+  chase: 'to the start of the chase',
+  den: 'to the Void Scorpion, and what you broke stays broken',
+};
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 /** The ship whose skin the wells win. */
 const WELL_SHIP = 'dragonfly';
@@ -275,7 +283,7 @@ export class Sandhenge implements Land {
     return s === 'grid' || s === 'race' || s === 'lost' ? ['race', 0.5] : s === 'chase' || s === 'fight' ? ['scorpion', 0.74] : ['desert', s === 'done' ? 0.45 : 0];
   }
   /** Through the portal, once it is won, one comes into the free desert. */
-  enter({ again = false, late = false, free = !again && !late && this.game.progress.done('sandhenge') }: Entry) {
+  enter({ from, again = !!from, late = !!from, free = !again && !late && this.game.progress.done('sandhenge') }: Entry) {
     const { game } = this;
     if (!this.sunlit) this.world.desertLight(game.renderer); // all in one go, so it waits until nothing on the screen is moving
     this.sunlit = true;
@@ -283,7 +291,7 @@ export class Sandhenge implements Land {
     document.body.classList.toggle('home', free); // nothing to count there
     this.world.seal(false, true);
     if (!this.mirage) this.imagine();
-    this.begin(game.skiff, again, late, free, game.progress.wells);
+    this.begin(game.skiff, again, late, free, game.progress.wells, from);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = free;
     // the skin that may be won out here is made now, or the picture would stop while it is
@@ -299,7 +307,15 @@ export class Sandhenge implements Land {
   warning() {
     if (this.state === 'free') return 'Restart takes you back to where you came in.';
     if (this.state === 'won') return 'Restart takes you out into the desert.';
-    return `Restart starts the ${this.hunting ? 'chase' : 'race'} again. If you leave, you start over next time.`;
+    const { place } = this.game;
+    return `Restart starts the ${this.hunting ? 'chase' : 'race'} again. ${place ? `You will come back ${BACK[place.at]}.` : savedPlace() ? 'Your saved run is kept until you win this race.' : 'If you leave, you start over next time.'}`;
+  }
+  /** From the gate on there is a place to come back to: the crystals, then the chase, and then the den. */
+  reached(): Pick<LandSave, 'at' | 'broken'> | null {
+    const { state: s, boss, hold } = this;
+    if (s === 'done' && hold.left) return { at: 'crystals', broken: hold.broken };
+    if (s === 'done' || s === 'chase') return { at: 'chase', broken: [] };
+    return s === 'fight' && boss.mode !== 'freeing' && boss.mode !== 'freed' ? { at: 'den', broken: boss.broken } : null;
   }
   /** Only of a race that was lost: a win has no summary. */
   account(): Account {
@@ -322,6 +338,7 @@ export class Sandhenge implements Land {
     this.game.earn(points);
     if (runes) this.game.pay(runes, c.pos);
     if (c.role === 'rose') this.game.skiff.hull = Math.min(this.game.skiff.st.hull, this.game.skiff.hull + this.game.skiff.st.hull * SPARED);
+    if (c.role === 'rose' || (c.role === 'boss' && this.state === 'fight')) this.game.mark();
     return true;
   }
   /** The void has lost the scorpion, and the desert with it. Nobody is taken anywhere: the time is up for a few seconds, and the way on is in wayout.ts. */
@@ -355,7 +372,7 @@ export class Sandhenge implements Land {
 
   /* ---------- coming and going ---------- */
   /** Out over the desert, on the way to the line, or on it when `again`. `late` is straight to the scorpion, and `free` is the desert after it. */
-  begin(k: PlayerSkiff, again: boolean, late = false, free = false, wells: readonly number[] = []) {
+  begin(k: PlayerSkiff, again: boolean, late = false, free = false, wells: readonly number[] = [], from?: LandSave) {
     const g = this.gorge;
     this.on = g.root.visible = true;
     this.state = free ? 'free' : again ? 'grid' : 'roam';
@@ -414,27 +431,34 @@ export class Sandhenge implements Land {
       for (const r of this.raiders.list) this.wreck(r);
       if (racer) this.raiders.settle(false);
     }
-    if (late) this.after(k);
+    if (late) this.after(k, from);
     this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(...SPRING.bomb, new THREE.Vector3())];
     // nothing of the rest of the world can be seen from here
     if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
     for (const o of this.away) o.visible = false;
     this.world.desert(true);
   }
-  /** Straight on to the scorpion, with everything before it done. */
-  private after(k: PlayerSkiff) {
+  /** Straight on to the scorpion, or to where the ship was `from`, with everything before it done. */
+  private after(k: PlayerSkiff, from?: LandSave) {
     const g = this.gorge,
-      p = g.place(LATE, 0, 16, _p);
+      den = from?.at === 'den',
+      s = from?.at === 'crystals' ? PAST : LATE,
+      p = den ? g.den.put(0, 24, 54 - g.den.r, _p) : g.place(s, 0, 16, _p);
     this.state = 'done';
     this.t = 0;
     g.held = false;
-    g.jump(LATE);
-    this.hold.clear();
+    g.jump(den ? g.long - 1 : s);
+    this.hold.clear(from?.at === 'crystals' ? from.broken : undefined);
     this.raiders.reset(false);
     for (const r of this.raiders.list) if (r.i < 3 || !this.raiders.woken) this.wreck(r);
     if (this.raiders.woken) this.raiders.park();
-    k.reset(p.x, p.z, g.at(LATE).yaw);
+    k.reset(p.x, p.z, den ? g.den.yaw : g.at(s).yaw);
     k.pos.y = k.mark.y = p.y;
+    if (!den) return;
+    // it is under the floor, and comes up by itself
+    this.state = 'chase';
+    g.last = 1e9;
+    this.boss.corner(from.broken);
   }
   private wreck(r: Raider) {
     r.wrecked = true;
@@ -727,6 +751,7 @@ export class Sandhenge implements Land {
     if (this.state === 'chase' && b.fighting) {
       this.state = 'fight';
       game.skiff.whole = false;
+      game.mark();
     }
     if (this.state === 'fight' && (b.mode === 'freeing' || b.mode === 'freed')) {
       game.skiff.whole = true;
@@ -1134,6 +1159,7 @@ export class Sandhenge implements Land {
     game.pay(PAY.race, s.pos);
     this.audio.fanfare();
     game.rig.shake(0.4);
+    game.mark();
     const p = this.gorge.place(GATE, 0, 23, _p);
     for (let i = 0; i < 90; i++) {
       const a = rand(TAU),

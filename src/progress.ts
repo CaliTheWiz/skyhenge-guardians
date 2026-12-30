@@ -2,7 +2,7 @@
    What a save has won: the levels beaten in it and how fast, and the ships and the home that come with them. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
 import { OLD_BEST } from './leaderboard';
-import { SLOTS, canSave, keepName, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
+import { SLOTS, canSave, keepName, keepPlace, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
 import type { ChassisId, LevelId, SaveSlot } from './types';
 
 /** The ship a new save starts with, unless another may be chosen (see `starters`). */
@@ -71,7 +71,8 @@ export interface Won {
   readonly crack?: boolean;
   /** Which of the wells in the free desert have been opened. */
   readonly wells?: readonly number[];
-  /** Whether the racer who overslept was awake when the storm came, and lives in the free desert. Saves that freed it before that was counted have him. */
+  /** Whether the racer who overslept is up. He is from when he is first woken, and if he still slept when the desert came free he is gone. Saves that freed it before
+      that was counted have him. */
   readonly racer?: boolean;
 }
 // a browser that blocks storage still counts what is won until the page closes
@@ -142,6 +143,7 @@ export const opensAll = (n: SaveSlot) => complete(n) && !SLOTS.some(m => m !== n
 /** Empties a save. If it was the one in use, another that has been played takes its place. */
 export const dropSave = (n: SaveSlot) => {
   keepRun(null, n);
+  keepPlace(null, n);
   keepTunnel(false, n);
   keepStory(false, n);
   keepName('', n);
@@ -159,6 +161,7 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
   const first = starters().includes(ship) ? ship : FIRST;
   useSlot(n);
   keepRun(null);
+  keepPlace(null);
   keepTunnel(false, n); // its first run flies the tunnel
   keepStory(false, n); // after the story of how it came to that
   keepName('', n);
@@ -204,11 +207,11 @@ export class Progress {
     this.won = { ...this.won, wells: [...this.wells, i] };
     keep(this.slot, this.won);
   }
-  /** Whether the racer who overslept is out there in the free desert. */
+  /** Whether the racer who overslept is up: one more in the race, and out there in the free desert. */
   get racer() {
-    return this.done('sandhenge') && this.won.racer !== false;
+    return this.won.racer ?? this.done('sandhenge');
   }
-  /** The desert is about to be free, with him or without. */
+  /** He has been woken, or the desert is about to be free, with him or without. */
   spare(racer: boolean) {
     this.won = { ...this.won, racer };
     keep(this.slot, this.won);

@@ -7,7 +7,7 @@ import type { GameManager } from './main';
 import type { TrackId } from './tracks';
 import type { Making } from './making';
 import type { Ribbons } from './salvo';
-import type { LegTimes, LevelId, PlasmaOrb, Target } from './types';
+import type { LandSave, LegTimes, LevelId, PlasmaOrb, Target } from './types';
 
 /** How a ship comes in. Which of these mean anything is up to the world. */
 export interface Entry {
@@ -19,6 +19,8 @@ export interface Entry {
   readonly act?: number;
   /** The world as it is once it has been won, with nobody left to fight. A world that has none ignores it. */
   readonly free?: boolean;
+  /** On from the place that was kept, with what was broken there still broken. */
+  readonly from?: LandSave;
 }
 /** What the summary says of a world. */
 export interface Account {
@@ -67,6 +69,8 @@ export interface Land {
       a bomb (`dmg` as for a shot) or an enemy's own shot sent back. True if that was the end of it. */
   struck(c: Target, dmg: number, by: Blow): boolean;
 
+  /** The last place in it that is worth keeping, for `mark` in main.ts, or null while there is none. */
+  reached?(): Pick<LandSave, 'at' | 'broken'> | null;
   /** The hull is gone. Without this, the run is over. */
   down?(): void;
   /** A roll that this place has a use for. True if it took it. */
