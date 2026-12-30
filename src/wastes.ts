@@ -6,7 +6,7 @@
    which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
 import { TAU, clamp, fbm, hash2, lerp, seeded, smooth } from './config';
-import { dressGeometry } from './bake';
+import { edgeSmall } from './bake';
 import { ALONG, fabric } from './fabric';
 import { lamp, obelisk, post, stand } from './masonry';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, SKYLIGHT, WRECKS } from './gorge';
@@ -14,14 +14,14 @@ import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
 import { GOLD, STONES, bilges, drift, dyed, heap, hewn, keel, laid, lee, limb, pyramid, quarry, rope, rubble, sailcloth, settle, turned, weave, wreck } from './ruins';
-import { giant, ribs, skull, vertebra } from './statues';
+import { ribs, skull, vertebra } from './statues';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import { LEFT } from './remnants';
 import type { Gorge, When } from './gorge';
 import type { Making } from './making';
 import type { Pyramid as Tomb } from './ruins';
-import type { Strata } from './strata';
+import type { Cut, Strata } from './strata';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Tornadoes on the course: where, and how far to each side of the middle they wander. */
@@ -68,7 +68,6 @@ export class Wastes {
   private twisters!: THREE.InstancedMesh;
   /** The ones out in the storm, which nobody gets to. */
   private readonly far: { x: number; y: number; z: number; size: number }[] = [];
-  private readonly rng = seeded(2024);
   /** Where a banner hangs, and how big it is. */
   private readonly flags: { m: THREE.Matrix4; c: number; gone?: boolean }[] = [];
   /** All of them, those first that are left once the course is buried, and how many that is. */
@@ -121,9 +120,6 @@ export class Wastes {
         if (this.g.clear(p.x, p.z, 190)) this.far.push({ x: p.x, y: this.g.land(p.x, p.z) - 20, z: p.z, size: 1.3 + q() * 0.9 });
       }
   }
-  private tone() {
-    return STONES[(this.rng() * 4) | 0];
-  }
   private flag(s: number, a: number, b: number, size: number, c: number) {
     this.flags.push({ m: this.st.frame(s).multiply(M(a, b, 0, 0, a > 0 ? -0.5 : 0.5, 0, size)), c, gone: s > SEAM });
   }
@@ -131,27 +127,39 @@ export class Wastes {
   /** Steps full of people, once, either side of the grid and of the gate. */
   private *stands(from: number, to: number): Making<void> {
     const g = this.g,
-      rng = this.rng;
-    for (let s = from, n = 0; s < to; s += 32, n++) {
+      long = 31.6,
+      all = Array.from({ length: Math.ceil((to - from) / 32) }, (_, n) => from + n * 32),
+      // they all go down as far as the lowest ground under any of them
+      low = Math.min(...all.flatMap(s => [-1, 1].flatMap(k => [-1, 0, 1].flatMap(i => [3, 23, 47].map(d => this.st.foot(this.st.frame(s), s)(k * (g.at(s).w + d), (i * long) / 2)))))) - 1.2,
+      made = new Map<number, Cut>();
+    for (const [n, s] of all.entries()) {
       yield;
-      const wood = quarry(s);
-      this.st.own(g.main, s + 0.3, (b, at) => {
-        const low = this.st.foot(at, s),
-          w = g.at(s).w;
-        for (const k of [-1, 1]) {
-          stand(b, at, k, w + 3, 31.6, low, rng);
-          this.pole(wood, at, k * (w + 6), 3, -8, 21);
-          this.flag(s + 8, k * (w + 6), 22.6, 1.25, n % 3);
-          if (n % 2) this.brazier(b, at, s, k * (w - 4), 8 + rng() * 4, low);
-          // cloth that keeps the sun off the upper seats, from the beam behind them to two poles
-          const [x0, x1] = [k * (w + 37), k * (w + 17)];
-          for (const z of [-1, 1]) this.pole(wood, at, x1, 6, z * 14.6, 23.4);
-          const q = dyed(18, 10, (u, v) => V(lerp(x0, x1, v), lerp(42.4, 28.6, v) - 3.4 * Math.sin(v * Math.PI) * (0.75 + 0.25 * Math.cos(u * TAU)) - 1.5 * Math.sin(u * Math.PI) * v, (u - 0.5) * 29.2), (u, v) => (v > 0.92 ? 0xc98a24 : Math.floor(u * 9) % 2 ? 0xe6d4ab : n % 2 ? 0x14646a : 0x8c1f1c), (u, v) => Math.sin(v * Math.PI) * 1.6 + Math.sin(u * Math.PI) * v, 12),
-            o = new THREE.Mesh(q.applyMatrix4(at), weave());
-          o.castShadow = o.receiveShadow = true;
-          this.st.add(o, s);
-        }
-      });
+      // one block of steps, turned about for the other side, and two more for the ends of the row
+      for (const k of [-1, 1]) {
+        const end = k * (n ? (n + 1 < all.length ? 0 : -1) : 1);
+        let cut = made.get(end);
+        if (!cut) made.set(end, (cut = this.st.cut(from + end, b => stand(b, M(), 1, 0, long, low, seeded(from + 9), end ? [end] : []), 0.4)));
+        this.st.put(cut, this.st.frame(s).multiply(M(k * (g.at(s).w + 3), 0, 0, 0, k > 0 ? 0 : Math.PI)), 'stone', s);
+      }
+      const wood = quarry(s),
+        at = this.st.frame(s),
+        w = g.at(s).w;
+      if (n % 2)
+        this.st.own(g.main, s + 0.3, (b, at, far) => {
+          const rng = seeded(s + 9);
+          for (const k of [-1, 1]) this.brazier(b, at, s, k * (w - 4), 8 + rng() * 4, this.st.foot(at, s), far);
+        });
+      for (const k of [-1, 1]) {
+        this.pole(wood, at, k * (w + 6), 3, -8, 21);
+        this.flag(s + 8, k * (w + 6), 22.6, 1.25, n % 3);
+        // cloth that keeps the sun off the upper seats, from the beam behind them to two poles
+        const [x0, x1] = [k * (w + 37), k * (w + 17)];
+        for (const z of [-1, 1]) this.pole(wood, at, x1, 6, z * 14.6, 23.4);
+        const q = dyed(18, 10, (u, v) => V(lerp(x0, x1, v), lerp(42.4, 28.6, v) - 3.4 * Math.sin(v * Math.PI) * (0.75 + 0.25 * Math.cos(u * TAU)) - 1.5 * Math.sin(u * Math.PI) * v, (u - 0.5) * 29.2), (u, v) => (v > 0.92 ? 0xc98a24 : Math.floor(u * 9) % 2 ? 0xe6d4ab : n % 2 ? 0x14646a : 0x8c1f1c), (u, v) => Math.sin(v * Math.PI) * 1.6 + Math.sin(u * Math.PI) * v, 12),
+          o = new THREE.Mesh(q.applyMatrix4(at), weave());
+        o.castShadow = o.receiveShadow = true;
+        this.st.add(o, s);
+      }
       this.st.wear(wood.build(), 'wood', 0.12, s);
     }
   }
@@ -161,30 +169,27 @@ export class Wastes {
     b.add(turned([[0.2, -0.5], [0.42, -0.35], [0.3, 0], [0.62, 0.5], [0.5, 1.1], [0.06, 2.4]], 10), at.clone().multiply(M(a, y + tall, z)), 0xffffff, GOLD);
     for (const h of [0.3, 0.62]) b.add(turned([[0.36, -0.25], [0.46, -0.15], [0.46, 0.15], [0.36, 0.25]], 10), at.clone().multiply(M(a, y + tall * h, z)), 0xffffff, GOLD);
   }
-  private brazier(b: GeoBatch, at: THREE.Matrix4, s: number, a: number, z: number, low: (x: number, z: number) => number) {
+  private brazier(b: GeoBatch, at: THREE.Matrix4, s: number, a: number, z: number, low: (x: number, z: number) => number, far: boolean) {
     const y = low(a, z);
-    lamp(b, at.clone().multiply(M(a, y, z)), this.rng);
-    this.fires.push(this.st.frame(s).multiply(M(a, y + 9.6, z)));
+    lamp(b, at.clone().multiply(M(a, y, z)), seeded(s));
+    if (!far) this.fires.push(this.st.frame(s).multiply(M(a, y + 9.6, z)));
   }
   private giants() {
     const g = this.g,
       p = V();
     for (const [s, a, size, broken] of GIANTS) {
-      const b = quarry(Math.round(s + a)),
-        ground = (x: number, z: number) => g.ground(x, z, s),
+      const ground = (x: number, z: number) => g.ground(x, z, s),
         at = this.st.frame(s).multiply(M(a, 0, 0, 0, (a > 0 ? -1 : 1) * 0.45, 0, size));
       // its step goes down until all four corners of it are in the ground
       at.elements[13] = 0;
       at.elements[13] -= settle([[-12, -13], [12, -13], [-12, 15], [12, 15]].map(([x, z]) => V(x, -1.2, z)), at, ground, 0.3);
-      const head = giant(b, at, Math.round(Math.abs(s + a)), !!broken);
-      if (broken) {
-        // it rolled a little way and came to rest on one cheek
-        const k = a > 0 ? -1 : 1;
-        p.set(k * 15, 0, 20).applyMatrix4(at);
-        const y = (ground(p.x, p.z) - at.elements[13]) / size;
-        head(M(k * 15, y + 2.2, 20, -0.25, k * 0.9, k * 1.15));
-      }
-      this.st.wear(b.build(), 'stone', 0.4, s, s, s > ROOF.s0 && s < ROOF.s1);
+      const cave = s > ROOF.s0 && s < ROOF.s1;
+      this.st.guardian(broken ? 'broken' : 'whole', at, s, cave);
+      if (!broken) continue;
+      // its head rolled a little way and came to rest on one cheek
+      const k = a > 0 ? -1 : 1;
+      p.set(k * 15, 0, 20).applyMatrix4(at);
+      this.st.guardian('head', at.clone().multiply(M(k * 15, (ground(p.x, p.z) - at.elements[13]) / size + 2.2, 20, -0.25, k * 0.9, k * 1.15)), s, cave);
     }
   }
   /** Where the tall stones stand, and on which side. */
@@ -203,12 +208,12 @@ export class Wastes {
       const c = { ...g.at(s) },
         a = k * (c.w + 9);
       const wood = quarry(s);
-      this.st.own(g.main, s + 0.7, (b, at) => {
+      this.st.own(g.main, s + 0.7, (b, at, far) => {
         const low = this.st.foot(at, s),
           rng = seeded(s);
         // the wind has pushed every one of them a little
         obelisk(b, at.clone().multiply(M(a, Math.min(...[-3, 3].flatMap(x => [-3, 3].map(z => low(a + x, z)))) + 0.4, 0, (rng() - 0.5) * 0.07, rng() * 0.5, (rng() - 0.5) * 0.09)), 24, rng);
-        for (const j of [-1, 0, 1]) {
+        if (!far) for (const j of [-1, 0, 1]) {
           const q = -k * (c.w + 5 + j * 1.2),
             y = low(q, j * 22);
           this.pole(wood, at, q, y, j * 22, 15);
@@ -224,12 +229,13 @@ export class Wastes {
       const c = { ...this.g.at(s) },
         wide = Math.min(c.w * 0.72, 62);
       const wood = quarry(s + 7);
-      this.st.own(this.g.main, s + 0.4, (b, at) => {
+      this.st.own(this.g.main, s + 0.4, (b, at, far) => {
         const low = this.st.foot(at, s);
         for (const k of [-1, 1]) {
           const y = low(k * wide, 0);
-          b.add(post([[2.4, -2], [2.4, 0.7], [1.9, 0.9], [1.9, 1.7], [1.3, 2.4]], 0.2), at.clone().multiply(M(k * wide, y, 0, 0, 0.4)), this.tone(), { jitter: 0.05 });
+          b.add(post([[2.4, -2], [2.4, 0.7], [1.9, 0.9], [1.9, 1.7], [1.3, 2.4]], 0.2), at.clone().multiply(M(k * wide, y, 0, 0, 0.4)), STONES[n % 4], { jitter: 0.05 });
           b.add(post([[1.35, 2.35], [1.45, 2.5], [1.45, 2.8], [1.2, 2.95]], 0.15), at.clone().multiply(M(k * wide, y, 0, 0, 0.4)), 0xffffff, GOLD);
+          if (far) continue;
           this.pole(wood, at, k * wide, y + 2, 0, 21);
           this.flag(s, k * wide, y + 22, 1.5, n % 3);
         }
@@ -477,7 +483,7 @@ export class Wastes {
       yield;
       const geo = b.build();
       yield;
-      dressGeometry(geo, { edge: 0.55, gold: geo.userData.gold as number[] });
+      edgeSmall(geo, 0.55);
       const m = new THREE.Mesh(geo, fabric('stone'));
       m.receiveShadow = true;
       this.st.add(m, o.s - 200, o.s + 100, undefined, 'both');
@@ -626,7 +632,8 @@ export class Wastes {
   private palms() {
     const q = seeded(9),
       mats = palmMaterials(),
-      geos = datePalm(q, true),
+      geos = datePalm(q),
+      fine = datePalm(seeded(9), true),
       m = new THREE.Matrix4(),
       p = V();
     for (const [s, k, n] of [
@@ -658,6 +665,7 @@ export class Wastes {
         o.computeBoundingSphere();
         o.castShadow = o.receiveShadow = true;
         this.st.add(o, s);
+        this.sets.push({ o, near: fine[i], far: g });
       });
     }
   }
@@ -755,10 +763,10 @@ export class Wastes {
   }
   /** What the hidden way hides. */
   private hoard() {
-    const L = this.g.ways[1],
-      rng = this.rng;
+    const L = this.g.ways[1];
     for (let s = 170; s < L.long - 130; s += 58)
       this.st.own(L, s, (b, at) => {
+        const rng = seeded(s);
         for (const k of [-1, 1]) {
           // coins in drifts, with cups and jars and bars of gold half under them
           for (let i = 0; i < 3; i++) {
@@ -771,7 +779,7 @@ export class Wastes {
             }
             b.add(hewn(1.7, 0.5, 0.7, 0.12, i), at.clone().multiply(M(x + rng() - 0.5, r * 0.5, z, rng() * 0.6, rng() * 3, 0.3)), 0xffffff, GOLD);
           }
-          b.add(turned([[0.3, -0.2], [0.7, 0], [1.2, 1.1], [1.1, 1.9], [0.5, 2.5], [0.5, 3], [0.75, 3.2], [0.6, 3.25]], 14), at.clone().multiply(M(k * 10, 0.1, 9, 0.1, 0, k * 0.2)), this.tone(), { jitter: 0.05 });
+          b.add(turned([[0.3, -0.2], [0.7, 0], [1.2, 1.1], [1.1, 1.9], [0.5, 2.5], [0.5, 3], [0.75, 3.2], [0.6, 3.25]], 14), at.clone().multiply(M(k * 10, 0.1, 9, 0.1, 0, k * 0.2)), STONES[1], { jitter: 0.05 });
           b.add(turned([[0.5, 0], [0.5, 0.15], [0.14, 0.35], [0.14, 1], [0.7, 1.6], [0.8, 2.3], [0.7, 2.3]], 12), at.clone().multiply(M(k * 9.2, 0.1, 6.4)), 0xffffff, GOLD);
           obelisk(b, at.clone().multiply(M(k * 13, 0, -9, 0, 0, k * 0.08)), 11, rng);
         }

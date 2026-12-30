@@ -4,7 +4,7 @@
    z back the way a racer comes. gorge.ts knows how wide they are, and nothing here may stand out into an opening. */
 import * as THREE from 'three';
 import { TAU, clamp, fbm, lerp, smooth } from './config';
-import { GOLD, STONES, V, hewn, limb, turned } from './ruins';
+import { GOLD, STONES, V, hewn, limb, rough, turned } from './ruins';
 import { hawk, vane } from './statues';
 import { M, box } from './world';
 import type { Barrier } from './gorge';
@@ -60,6 +60,7 @@ const SIGNS: readonly (readonly (readonly [x: number, y: number, w: number, h: n
 ];
 /** One of them in gold, on a face that `m` lies in, looking out along z. */
 export function sign(b: GeoBatch, m: THREE.Matrix4, size: number, n: number) {
+  if (rough.on) return void b.add(box(size * 0.5, size * 0.5, size * 0.12), m.clone().multiply(M(0, 0, 0, 0, 0, TAU / 8)), 0xffffff, GOLD);
   for (const [x, y, w, h, turn = 0] of SIGNS[n % SIGNS.length]) b.add(box(w * size, h * size, size * 0.12), m.clone().multiply(M(x * size, y * size, 0, 0, 0, turn)), 0xffffff, GOLD);
 }
 /** A sun with wings, `span` from its middle to their tips. */
@@ -97,10 +98,10 @@ export function column(b: GeoBatch, at: THREE.Matrix4, r: number, tall: number, 
     big = r > 2,
     cap = r * 1.5,
     foot = r * 0.62,
-    n = big ? 24 : 14,
+    n = big ? 20 : 12,
     y1 = tall - cap,
     hue = tone(q),
-    drums = Math.max(2, Math.round((y1 - foot) / (r * 1.5))),
+    drums = Math.max(2, Math.round((y1 - foot) / (r * (big ? 1.9 : 3.4)))),
     h = (y1 - foot) / drums,
     slim = (y: number) => 1 - 0.14 * ((y - foot) / (y1 - foot)) ** 1.6;
   put(post([[r * 1.42, -1.2], [r * 1.42, foot * 0.5]], r * 0.12), M());
@@ -119,10 +120,10 @@ export function column(b: GeoBatch, at: THREE.Matrix4, r: number, tall: number, 
   const top = r * slim(y1);
   for (const [y, l] of big ? [[foot + h, 0.5], [y1 - h, 0.5], [y1 - 0.4, 0.8]] : [[y1 - 0.2, 0.5]]) put(turned([[r * slim(y), y - l], [r * slim(y) + 0.3, y - l * 0.8], [r * slim(y) + 0.3, y + l * 0.8], [r * slim(y), y + l]], n), M(), 0xffffff, GOLD);
   put(turned([[top * 0.9, y1], [top * 0.98, y1 + cap * 0.12], [top * 1.08, y1 + cap * 0.4], [top * 1.36, y1 + cap * 0.68], [top * 1.66, y1 + cap * 0.78], [top * 1.6, y1 + cap * 0.82]], n), M());
-  for (let i = 0, m = big ? 12 : 8; i < m; i++) {
+  for (let i = 0, m = big ? 12 : 6; i < m; i++) {
     const t = (i / m) * TAU,
       d = (o: number, y: number) => V(Math.cos(t) * top * o, y1 + cap * y, Math.sin(t) * top * o);
-    limb(b, [d(1.02, 0.02), d(1.14, 0.4), d(1.44, 0.68), d(1.76, 0.74)], vane((top * 2.1) / m, top * 0.07), 6, i % 2 ? STONES[2] : 0xffffff, { at, up: V(Math.cos(t), 0.2, Math.sin(t)), rows: 6, code: i % 2 ? 0 : 1, crisp: 30 });
+    limb(b, [d(1.02, 0.02), d(1.14, 0.4), d(1.44, 0.68), d(1.76, 0.74)], vane((top * 2.1) / m, top * 0.07), big ? 6 : 4, i % 2 ? STONES[2] : 0xffffff, { at, up: V(Math.cos(t), 0.2, Math.sin(t)), rows: big ? 6 : 4, code: i % 2 ? 0 : 1, crisp: 30 });
   }
   put(post([[top * 1.3, tall - cap * 0.2], [top * 1.36, tall - cap * 0.16], [top * 1.36, tall]], 0.12 * r), M());
 }
@@ -251,10 +252,9 @@ export function wall(b: GeoBatch, at: THREE.Matrix4, w: Barrier, X: number, top:
 }
 
 /** Steps for a crowd along one side of the race, whose lowest is at `x`, on side `k`, with a colonnade behind the last of them. They are
-    `long` metres from end to end, and `y0(x, z)` is how high the ground is under them. */
-export function stand(b: GeoBatch, at: THREE.Matrix4, k: number, x: number, long: number, y0: (x: number, z: number) => number, q: Random) {
+    `long` metres from end to end and go down to `low`, in the ground. `ends` are those that no other block stands against. */
+export function stand(b: GeoBatch, at: THREE.Matrix4, k: number, x: number, long: number, low: number, q: Random, ends: readonly number[] = [-1, 1]) {
   const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o),
-    low = Math.min(...[-1, 0, 1].flatMap(i => [0, 20, 44].map(d => y0(k * (x + d), (i * long) / 2)))) - 1.2,
     H = (i: number) => 2.4 + i * 3.1;
   for (let i = 0; i < 6; i++) {
     const [a, y] = [x + i * 6, H(i)];
@@ -266,8 +266,8 @@ export function stand(b: GeoBatch, at: THREE.Matrix4, k: number, x: number, long
     }
     // a seat with a lip to it, and steps up through the middle
     put(hewn(2.4, 0.55, long - 0.3, 0.14, i), M(k * (a + 1.7), y + 0.2, 0), STONES[2]);
-    if (i < 5) for (let j = 0; j < 3; j++) put(hewn(1.6, 0.8 * (j + 1), 4, 0.1, i + j), M(k * (a + 0.2 + j * 1.1), y + 0.4 * (j + 1) - 0.1, 0), STONES[1]);
-    for (const z of [-1, 1]) mass(b, at.clone().multiply(M(k * a, 0, z * (long / 2 - 0.5))), [-3.1, 3.1], [low, y - 2.95], [-0.5, 0.5], q, { course: 3.1, long: 3.1 });
+    if (i < 5) for (let j = 0; j < 2; j++) put(hewn(1.6, 0.9 * (j + 1) + 0.6, 4, 0.1, i + j), M(k * (a + 0.6 + j * 1.4), y + 0.45 * (j + 1) - 0.1, 0), STONES[1]);
+    for (const z of ends) mass(b, at.clone().multiply(M(k * a, 0, z * (long / 2 - 0.5))), [-3.1, 3.1], [low, y - 2.95], [-0.5, 0.5], q, { course: 3.1, long: 3.1 });
   }
   // the edge of the race: a low wall with a rail of gold
   mass(b, at, k > 0 ? [x - 3.3, x - 2] : [-x + 2, -x + 3.3], [low, 3.2], [-long / 2, long / 2], q, { course: 2.6, long: 7.5, along: 'z' });

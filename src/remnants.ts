@@ -6,7 +6,7 @@ import { TAU, fbm, seeded, smooth } from './config';
 import { BEAM, GATE, SKYLIGHT, UNDER } from './gorge';
 import { arch, column, drum, gateway, obelisk, stand } from './masonry';
 import { STONES, heap, hewn } from './ruins';
-import { giant, hawk } from './statues';
+import { hawk } from './statues';
 import { boulder } from './stones';
 import { GL_NOISE, TIME } from './textures';
 import { GeoBatch, M } from './world';
@@ -52,7 +52,9 @@ export const LEFT: readonly (readonly [s: number, a: number, r: number])[] = [
 ];
 
 export class Remnants {
-  private readonly rng = seeded(4141);
+  private rng = seeded(4141);
+  /** Whether it is the shape for far off that is being made, which has nothing to say about where one can fly. */
+  private far = false;
   constructor(
     private readonly g: Gorge,
     private readonly st: Strata,
@@ -66,7 +68,9 @@ export class Remnants {
     this.st.own(
       g.main,
       s,
-      b => {
+      (b, _, far) => {
+        this.far = far;
+        this.rng = seeded(s + Math.round(a));
         const p = g.place(s, a, 0, V());
         make(b, M(p.x, g.wild(p.x, p.z), p.z, 0, g.at(s).yaw));
       },
@@ -78,11 +82,13 @@ export class Remnants {
   }
   /** Nobody flies through that: round, `r` wide, up to `top` and, if it hangs, down to `foot`. */
   private hard(at: THREE.Matrix4, x: number, y: number, z: number, r: number, foot?: number) {
+    if (this.far) return;
     const p = V(x, y, z).applyMatrix4(at);
     this.g.rock({ x: p.x, z: p.z, r, top: p.y, foot: foot === undefined ? undefined : p.y - foot }, 'free');
   }
   /** Sand that lies against what stands there, on the side away from the wind most of all. */
   private bank(at: THREE.Matrix4, x: number, z: number, wide: number, long: number, tall: number, s: number) {
+    if (this.far) return;
     const p = V(x, 0, z).applyMatrix4(at);
     this.st.sand(heap(M(p.x, 0, p.z, 0, this.g.at(s).yaw), wide, long, tall, (x, z) => this.g.wild(x, z), 20), s, s, 'free');
   }
@@ -100,18 +106,22 @@ export class Remnants {
       yield;
     }
     for (const [s, a, size, sunk, broken] of GIANTS) {
-      this.build(s, a, (b, at) => {
-        const k = a > 0 ? -1 : 1,
-          stand = at.clone().multiply(M(0, -sunk, 0, 0.05, k * 0.45, a > 0 ? 0.09 : -0.07, size)),
-          head = giant(b, stand, Math.round(s + Math.abs(a)), broken);
-        this.hard(at, 0, 30 * size - sunk, 0, 11 * size);
-        this.bank(at, 0, 4, 24 * size, 28 * size, 3.5, s);
-        if (!broken) return;
+      const { g } = this,
+        p = g.place(s, a, 0, V()),
+        yaw = g.at(s).yaw,
+        k = a > 0 ? -1 : 1,
+        at = M(p.x, g.wild(p.x, p.z), p.z, 0, yaw);
+      this.far = false;
+      this.rng = seeded(s + Math.round(a));
+      this.st.guardian(broken ? 'broken' : 'whole', at.clone().multiply(M(0, -sunk, 0, 0.05, k * 0.45, a > 0 ? 0.09 : -0.07, size)), s, false, 'free', 1100);
+      this.hard(at, 0, 30 * size - sunk, 0, 11 * size);
+      this.bank(at, 0, 4, 24 * size, 28 * size, 3.5, s);
+      if (broken) {
         // what it looked with lies before it, up to the cheek
-        const p = V(k * 20, 0, 26).applyMatrix4(at);
-        head(stand.clone().invert().multiply(M(p.x, this.g.wild(p.x, p.z) + 2.4, p.z, -0.3, this.g.at(s).yaw + k * 0.7, k * 0.9, size)));
+        p.set(k * 20, 0, 26).applyMatrix4(at);
+        this.st.guardian('head', M(p.x, g.wild(p.x, p.z) + 2.4, p.z, -0.3, yaw + k * 0.7, k * 0.9, size), s, false, 'free', 1100);
         this.bank(at, k * 20, 26, 10, 11, 1.4, s);
-      });
+      }
       yield;
     }
     this.stones();
@@ -207,7 +217,7 @@ export class Remnants {
           top = V(0, 22, 0).applyMatrix4(stand);
         obelisk(b, stand, 24, this.rng);
         this.bank(at, 0, 0, 7, 8, 1.7, s);
-        this.g.rock({ x: (top.x + p.x) / 2, z: (top.z + p.z) / 2, r: 3.4, top: top.y - 2 }, 'free');
+        if (!this.far) this.g.rock({ x: (top.x + p.x) / 2, z: (top.z + p.z) / 2, r: 3.4, top: top.y - 2 }, 'free');
       }, 800);
     }
   }
@@ -228,7 +238,7 @@ export class Remnants {
         const a = (i / n) * TAU,
           p = V(Math.cos(a) * R, up + Math.sin(a) * R, 0).applyMatrix4(at);
         if (i > 2 && i < 6) continue;
-        this.g.rock({ x: p.x, z: p.z, r: 4.4, top: p.y + 4, foot: p.y - 4 }, 'free');
+        if (!this.far) this.g.rock({ x: p.x, z: p.z, r: 4.4, top: p.y + 4, foot: p.y - 4 }, 'free');
       }
       for (const k of [-1, 1])
         for (let i = 0; i < 3; i++) {
@@ -246,7 +256,7 @@ export class Remnants {
       hawk(b, flat.clone().multiply(M(48, low(48, 24) + 2.6, 24, -0.25, 0.5, 0.8, 1.25)), STONES[2]);
       this.bank(flat, 48, 24, 8, 9, 1.2, GATE);
       // one block of the steps the crowd sat on
-      stand(b, flat.clone().multiply(M(0, low(-80, 60) - 7, 60, 0.04, 0, 0.05)), -1, 62, 31, () => -5, rng);
+      stand(b, flat.clone().multiply(M(0, low(-80, 60) - 7, 60, 0.04, 0, 0.05)), -1, 62, 31, -6.2, rng);
       for (let j = -1; j < 2; j++) this.hard(flat, -84, low(-80, 60) + 9, 60 + j * 11, 11);
       this.bank(flat, -78, 60, 30, 24, 3, GATE);
     }, 1500);

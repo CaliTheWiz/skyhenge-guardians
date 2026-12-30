@@ -16,6 +16,8 @@ export const GOLD = { gold: 1, jitter: 0.06 } as const;
 /** How high the ground is somewhere. */
 export type Ground = (x: number, z: number) => number;
 
+/** While `on`, all that is made here has fewer corners: the shape that stands in for a thing while it is far off (strata.ts, `twice`). */
+export const rough = { on: false };
 /** A batch for what fabric.ts draws. */
 export function quarry(seed: number) {
   const b = new GeoBatch(seeded(seed), 0);
@@ -31,7 +33,8 @@ export function quad(b: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, d: THREE.V
 }
 
 /** A block with its edges taken off, `v` wide, and more of it gone at some corners. Its middle is at the middle. */
-export function hewn(w: number, h: number, d: number, v = Math.min(w, h, d) * 0.07, seed = 0, chips = 0.35) {
+export function hewn(w: number, h: number, d: number, v = Math.min(w, h, d) * 0.07, seed = 0, chips = 0.35): THREE.BufferGeometry {
+  if (rough.on) return box(w, h, d).toNonIndexed();
   const pos: number[] = [],
     half = [w / 2, h / 2, d / 2],
     // each corner is cut to its own depth
@@ -77,6 +80,7 @@ const _a = V(),
 
 /** Something round that is turned: rings of (radius, height), with `n` corners, and fluted that many deep if `flute` says so. */
 export function turned(rows: readonly (readonly [r: number, y: number])[], n: number, flute = 0) {
+  if (rough.on) (n = Math.max(6, Math.ceil(n * 0.5))), (flute = 0);
   const pos: number[] = [],
     ring = ([r, y]: readonly [number, number]) => Array.from({ length: n }, (_, j) => V(Math.cos((j / n) * TAU) * r * (j % 2 ? 1 - flute : 1), y, Math.sin((j / n) * TAU) * r * (j % 2 ? 1 - flute : 1))),
     put = (...q: THREE.Vector3[]) => q.forEach(p => pos.push(p.x, p.y, p.z)),
@@ -101,6 +105,7 @@ export function turned(rows: readonly (readonly [r: number, y: number])[], n: nu
 /** Something that runs through points and tapers as it goes: a rib, a horn, a spar, a rope. `size` says how thick it is there, across and the
     other way, `n` how many sides it has. The way its fibres run is `code`. */
 export function limb(b: GeoBatch, pts: readonly THREE.Vector3[], size: (t: number) => readonly [number, number], n: number, colour: THREE.ColorRepresentation, { code = 0, rows = pts.length * 3, up = V(0, 1, 0), crisp = 70, at = null as THREE.Matrix4 | null, jitter = 0.05 } = {}) {
+  if (rough.on) (n = Math.max(4, Math.ceil(n * 0.5))), (rows = Math.max(2, Math.ceil(rows * 0.45)));
   const curve = new THREE.CatmullRomCurve3(pts as THREE.Vector3[], false, 'centripetal'),
     was = b.crisp,
     c = new THREE.Color(colour),
@@ -413,7 +418,7 @@ const HULL = { half: 32, beam: 9.6, deep: 12.5 } as const;
 const lines = (u: number) => {
   const f = Math.max(0, u),
     a = Math.max(0, -u);
-  return { w: HULL.beam * (1 - f ** 2.7) ** 0.72 * (1 - 0.42 * a ** 2.6), rail: 5.2 + 6.4 * f ** 2.3 + 4.6 * a ** 2.4, keel: -HULL.deep * 0.58 + 9.6 * f ** 4.2 + 3.4 * a ** 3 };
+  return { w: HULL.beam * Math.max(0, 1 - f ** 2.7) ** 0.72 * (1 - 0.42 * a ** 2.6), rail: 5.2 + 6.4 * f ** 2.3 + 4.6 * a ** 2.4, keel: -HULL.deep * 0.58 + 9.6 * f ** 4.2 + 3.4 * a ** 3 };
 };
 /** The skin of one: `t` from the keel to the rail, and `k` which side. */
 const skin = (u: number, t: number, k: number, off = 0) => {

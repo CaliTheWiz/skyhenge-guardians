@@ -2,7 +2,7 @@
    What the way in to Sandhenge is made of: sand, banded rock, the cavern under it, the walls and gates people built, and the parts
    of all that which come loose. gorge.ts says where everything is, and nothing here decides what a ship can touch. */
 import * as THREE from 'three';
-import { carveGeometry } from './bake';
+import { carveSmall } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
 import { GL_PART, PATH } from './furrows';
@@ -13,8 +13,8 @@ import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, gem, gemMaterial } from './titan';
 import { arch, column, gateway, hoop, mass, sign, sun, wall } from './masonry';
-import { GOLD, hewn, limb, quarry } from './ruins';
-import { vane } from './statues';
+import { GOLD, hewn, limb, quarry, rough } from './ruins';
+import { giant, mask, vane } from './statues';
 import { Geode, cluster, crystalMaterial, drip } from './geodes';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl, weld } from './world';
@@ -52,6 +52,12 @@ const HUES: readonly (readonly [number, number, number])[] = [
   [2.1, 1.05, 0.22],
   [0.5, 0.75, 2.2],
 ];
+
+/** Something with much on it: the shape for close to, and the one for far off. */
+export interface Cut {
+  readonly near: THREE.BufferGeometry;
+  readonly far: THREE.BufferGeometry;
+}
 
 export class Strata {
   readonly rock = this.rockMaterial();
@@ -793,13 +799,55 @@ export class Strata {
   }
 
   /* ---------- what was built ---------- */
-  /** One carved thing, standing at a place on a line. */
-  own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4, reach = 0, when?: When, sight?: number) {
-    const b = quarry(Math.round(s)),
-      [s0, s1] = this.range(L, s),
+  /** One carved thing, standing at a place on a line. `build` is called twice (see `twice`), so whatever chance it needs starts afresh in it, and what it does besides building waits for `far`
+      to be off. */
+  own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4, far: boolean) => void, edge = 0.4, reach = 0, when?: When, sight?: number) {
+    const [s0, s1] = this.range(L, s),
       main = L === this.g.main;
-    build(b, this.frame(s, L));
-    return this.wear(b.build(), 'stone', edge, s0, s1 + reach, when !== 'free' && (main ? s > ROOF.s0 && s < ROOF.s1 : L === this.g.ways[1]), when, sight);
+    return this.twice(Math.round(s), (b, far) => build(b, this.frame(s, L), far), 'stone', edge, s0, s1 + reach, when !== 'free' && (main ? s > ROOF.s0 && s < ROOF.s1 : L === this.g.ways[1]), when, sight);
+  }
+  /** The same for what is large and has much on it: made a second time with fewer corners, for when it is far off. `build` has to make the same both times. */
+  twice(seed: number, build: (b: GeoBatch, far: boolean) => void, kind: Fabric, edge: number, s0: number, s1 = s0, cave = false, when?: When, sight?: number) {
+    return this.put(this.cut(seed, build, edge), null, kind, s0, s1, cave, when, sight);
+  }
+  /** Makes the two shapes, for `put`. What stands in many places is only made once. */
+  cut(seed: number, build: (b: GeoBatch, far: boolean) => void, edge: number): Cut {
+    const [near, far] = [false, true].map(on => {
+      const b = quarry(seed);
+      rough.on = on;
+      build(b, on);
+      rough.on = false;
+      return b.build();
+    });
+    carveSmall(near, edge);
+    carveSmall(far, edge, 26, 1);
+    return { near, far };
+  }
+  /** Stands one of those somewhere. */
+  put({ near, far }: Cut, at: THREE.Matrix4 | null, kind: Fabric, s0: number, s1 = s0, cave = false, when?: When, sight?: number) {
+    const o = new THREE.Mesh(near, fabric(kind, cave)),
+      ball = near.boundingSphere!.clone();
+    far.boundingSphere = near.boundingSphere;
+    if (at) {
+      o.applyMatrix4(at);
+      ball.applyMatrix4(at);
+    }
+    o.castShadow = o.receiveShadow = true;
+    this.add(o, s0, s1, sight, when);
+    this.grand.push({ o, near, far, ball });
+    return o;
+  }
+  private readonly grand: (Cut & { o: THREE.Mesh; ball: THREE.Sphere })[] = [];
+  private readonly seated = new Map<string, Cut>();
+  /** Seats a guardian of stone (statues.ts) somewhere, or lays down the `head` of one that lost it. All are cut from the same three models; the grain of the stone
+      goes by where it is, so no two look alike. */
+  guardian(what: 'whole' | 'broken' | 'head', at: THREE.Matrix4, s: number, cave = false, when?: When, sight?: number) {
+    let cut = this.seated.get(what);
+    if (!cut) {
+      const own = M();
+      this.seated.set(what, (cut = this.cut(208, b => (what === 'head' ? mask(b, own) : giant(b, own, 208, what === 'broken')), 0.4)));
+    }
+    return this.put(cut, at, 'stone', s, s, cave, when, sight);
   }
   /** How high the ground is round what stands at `s` on the main line, in the axes of `at`. */
   foot(at: THREE.Matrix4, s: number) {
@@ -810,7 +858,7 @@ export class Strata {
   }
   /** Adds something made of timber, stone or bone (fabric.ts), with the shade in its corners and the wear on its edges, `edge` metres wide. */
   wear(q: THREE.BufferGeometry, kind: Fabric, edge: number, s0: number, s1 = s0, cave = false, when?: When, sight?: number) {
-    const m = new THREE.Mesh(carveGeometry(q, edge), fabric(kind, cave));
+    const m = new THREE.Mesh(carveSmall(q, edge), fabric(kind, cave));
     m.castShadow = m.receiveShadow = true;
     return this.add(m, s0, s1, sight, when) as THREE.Mesh;
   }
@@ -821,16 +869,14 @@ export class Strata {
     return this.add(m, s0, s1, undefined, when);
   }
   private *masonry(L: Lane): Making<void> {
-    const rng = seeded(808),
-      tone = () => TONES[(rng() * 4) | 0],
-      main = L === this.g.main;
+    const main = L === this.g.main;
     for (const w of L.barriers) {
       if (w.door) continue;
       yield;
       const c = { ...L.at(w.s) };
       this.own(L, w.s, (b, at) => {
-        if (w.arch) return arch(b, at, w.arch, w.deep, UNDER, BEAM, rng);
-        wall(b, at, w, c.run > c.h ? c.w + c.run : L.wide(c, 50) + (main ? 9 : 4), w.tall ?? c.h + (c.cave ? 6 : 2), rng);
+        if (w.arch) return arch(b, at, w.arch, w.deep, UNDER, BEAM, seeded(w.s));
+        wall(b, at, w, c.run > c.h ? c.w + c.run : L.wide(c, 50) + (main ? 9 : 4), w.tall ?? c.h + (c.cave ? 6 : 2), seeded(w.s));
       });
     }
     // standing columns, a few to a mesh, and what the wind has left of the rock
@@ -843,10 +889,11 @@ export class Strata {
       yield;
       const some = built.slice(i, i + 4);
       this.own(L, some[0].s + 0.4, b => {
+        const q = seeded(some[0].s);
         for (const { s, a, r, tall } of some) {
           const at = L.place(s, a, 0, V());
           at.y = main && r < 5 ? L.at(s).y : at.y;
-          column(b, M(at.x, at.y, at.z, 0, L.at(s).yaw), r, tall, rng);
+          column(b, M(at.x, at.y, at.z, 0, L.at(s).yaw), r, tall, q);
         }
       }, 0.4, 170);
     }
@@ -888,6 +935,8 @@ export class Strata {
       for (let s = from; s <= to; s += 60) {
         yield;
         this.own(L, s + 0.8, (b, at) => {
+          const rng = seeded(s),
+            tone = () => TONES[(rng() * 4) | 0];
           for (const k of [-1, 1]) {
             const c = { ...L.at(s) },
               x = (y: number) => k * (L.wide(c, y) + 2.4),
@@ -919,6 +968,8 @@ export class Strata {
       W = 15.6,
       H = 24;
     this.own(L, FALL, (b, at) => {
+      const rng = seeded(515),
+        tone = () => TONES[(rng() * 4) | 0];
       const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, o: object, colour = tone()) => b.add(g, at.clone().multiply(m), colour, o);
       for (let i = 0; i < 5; i++) {
         // steps back and up from the opening
@@ -964,6 +1015,8 @@ export class Strata {
     const door = L.barriers[0];
     // what it is let into fills the hall from side to side, so that there is nothing to see past it
     this.own(L, door.s, (b, at) => {
+      const rng = seeded(516),
+        tone = () => TONES[(rng() * 4) | 0];
       const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, o: object, colour = tone()) => b.add(g, at.clone().multiply(M(x, y, z)), colour, o);
       for (const k of [-1, 1]) {
         mass(b, at, k > 0 ? [W - 1.4, W + 10.6] : [-W - 10.6, 1.4 - W], [-2.6, H + 9.4], [-4.2, 4.2], rng, { course: 4, long: 6 });
@@ -988,7 +1041,7 @@ export class Strata {
         limb(b, [d(6.4), d(8.6), d(i % 2 ? 10 : 12)], vane(0.75, 0.5), 6, 0xffffff, { up: V(0, 0, 1), rows: 6, code: 1, crisp: 30 });
       }
       for (const y of [2.4, 21.6]) for (let i = 0; i < 3; i++) sign(b, M(k * (W / 3) * (i + 0.5), y, 2.02), 2.9, i + (y > 9 ? 2 : 0));
-      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), fabric('stone', false, true));
+      const m = new THREE.Mesh(carveSmall(b.build(), 0.3), fabric('stone', false, true));
       m.castShadow = m.receiveShadow = true;
       leaf.add(m);
       o.add(leaf);
@@ -1001,7 +1054,7 @@ export class Strata {
     lamps.lit = false;
     for (let s = 162; s < L.long - 110; s += 36) {
       this.own(L, s, (q, at) => {
-        for (let i = 0; i < 3; i++) q.add(hewn((W * 2) / 3 - 0.06, 2.6, 3.4, 0.2, i), at.clone().multiply(M(((i - 1) * W * 2) / 3, H - 0.6, 0)), tone(), { jitter: 0.05 });
+        for (let i = 0; i < 3; i++) q.add(hewn((W * 2) / 3 - 0.06, 2.6, 3.4, 0.2, i), at.clone().multiply(M(((i - 1) * W * 2) / 3, H - 0.6, 0)), TONES[i], { jitter: 0.05 });
         for (const k of [-1, 0, 1]) sign(q, at.clone().multiply(M(k * 9, H - 0.6, 1.74)), 1.9, k + 2);
         for (const k of [-1, 1]) q.add(hewn(1.2, 1.2, 3.8, 0.12, k), at.clone().multiply(M(k * 5, H - 2.2, 0)), 0xffffff, GOLD);
       });
@@ -1015,7 +1068,7 @@ export class Strata {
       const b = quarry(l.s),
         root = new THREE.Group();
       column(b, M(), LOG.r, l.long, rng);
-      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), fabric('stone', false, true)),
+      const m = new THREE.Mesh(carveSmall(b.build(), 0.3), fabric('stone', false, true)),
         at = new THREE.Group();
       m.castShadow = m.receiveShadow = true;
       root.add(m);
@@ -1273,7 +1326,7 @@ export class Strata {
     const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4')),
       ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
     ray.position.y = 160;
-    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), fabric('stone', false, true)), lens, ray);
+    q.add(new THREE.Mesh(carveSmall(ring.build(), 0.25), fabric('stone', false, true)), lens, ray);
     q.scale.setScalar(0.86);
     q.rotation.y = this.g.at(START).yaw;
     this.g.root.add(q);
@@ -1314,6 +1367,7 @@ export class Strata {
       thin = clamp((START - s) / 170, 0.12, 1);
     this.spot.children[2].scale.set(thin, 1, thin);
     for (const p of this.parts) p.o.visible = (p.when === 'both' || p.when === now) && p.s1 > s - Math.min(p.reach, SEE.back) && p.s0 < s + Math.min(p.reach, SEE.on);
+    for (const { o, near, far, ball } of this.grand) if (o.visible) o.geometry = ball.center.distanceTo(eye) - ball.radius > (o.geometry === near ? 62 : 55) ? far : near;
     for (const q of this.squares) q.o.visible = (q.when === 'both' || q.when === now) && Math.hypot(q.x - eye.x, q.z - eye.z) < SEE.round;
     if (this.doorT >= 0 && this.doorT < 1) {
       this.doorT += dt;

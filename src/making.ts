@@ -4,12 +4,14 @@
             and has to if it says 'wait'
      Works    does as much of it as there is time for, or all that is left at once */
 import { bench } from './bake';
+import { carver } from './carver';
 
 export type Making<T> = Generator<void | 'wait', T, void>;
 
 export class Works<T> {
   /** What it came to, once it is done. */
   made: T | null = null;
+  private last: { value: T } | null = null;
   constructor(private readonly work: Making<T>) {}
   /** Goes on for about `ms` milliseconds. True once there is nothing left. */
   step(ms: number, force = false) {
@@ -19,18 +21,24 @@ export class Works<T> {
         // carving is the slowest part of anything, so it is put off and done here, a little at a time
         if (bench.jobs[0].next().done) bench.jobs.shift();
       } else {
+        if (this.last) {
+          // what is still being carved elsewhere comes before the end
+          if (!carver.left) this.made = this.last.value;
+          else if (force || carver.lost) carver.back();
+          else break;
+          continue;
+        }
         bench.open = true;
+        bench.aside = !force;
         let at;
         try {
           at = this.work.next();
         } finally {
-          bench.open = false; // what the game itself carves meanwhile doesn't wait
+          bench.open = bench.aside = false; // what the game itself carves meanwhile doesn't wait
         }
-        // what the last piece left to be carved comes before the end
-        if (at.done) {
-          for (const job of bench.jobs.splice(0)) while (!job.next().done);
-          this.made = at.value;
-        } else if (at.value === 'wait' && !force) break;
+        // and so does what the last piece left to be carved here
+        if (at.done) this.last = at;
+        else if (at.value === 'wait' && !force) break;
       }
       if (performance.now() >= end) break;
     }

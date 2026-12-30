@@ -395,14 +395,12 @@ export class Secrets {
         _q.set(x, 0, z).applyMatrix4(at);
         return ground(_q.x, _q.z) - at.elements[13];
       },
-      b = quarry(71),
       // its head came off and lies ahead of it on one cheek, looking at the line it was first to cross
       [hx, hz] = [-33, -h.half - 26],
       head = M(hx, floor(hx, hz) + 7.4, hz, -0.12, Math.PI + 0.35, 0.3, 3.7),
       // and its tail stands where it fell
       tail = M(34, 0, h.half - 2, 0.1, 0.3, -0.13);
-    racer(b, at, h.half, h.r, RINGS, tail, head, floor);
-    this.st.wear(b.build(), 'stone', 0.4, h.s);
+    this.st.twice(71, b => racer(b, at, h.half, h.r, RINGS, tail, head, floor), 'stone', 0.4, h.s);
     // sand against its foot, down both sides and round what lies apart from it
     for (const k of [-1, 1]) {
       const line = Array.from({ length: 24 }, (_, i) => {

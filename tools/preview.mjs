@@ -12,7 +12,7 @@ const root = path.resolve(import.meta.dirname, '..'),
 process.chdir(root);
 await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldownOptions: { output: { codeSplitting: false } } } }); // the desert goes in the same file
 
-const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
+const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.startsWith('index') && f.endsWith(end))), 'utf8'),
   PLACES = [
     ['home', 'Home'],
     ['open', 'Home with every portal open'],

@@ -12,8 +12,8 @@ import type { Random } from './types';
 /** How thick a feather is along its length: narrow where it starts, widest past the middle, and to a point. */
 export const vane = (w: number, thin: number) => (t: number) => [w * (0.3 + 0.7 * smooth(0, 0.35, t)) * Math.sqrt(Math.max(0.002, 1 - t ** 5)), thin * (1 - 0.6 * t)] as const;
 /** A feather of stone, with a shaft of gold let into it if it is `gilt`. `up` is which way its flat looks. */
-export function feather(b: GeoBatch, pts: readonly THREE.Vector3[], w: number, thin: number, up: THREE.Vector3, at: THREE.Matrix4, colour: number, gilt = false, rows = 8) {
-  limb(b, pts, vane(w, thin), 8, colour, { at, up, rows, crisp: 24 });
+export function feather(b: GeoBatch, pts: readonly THREE.Vector3[], w: number, thin: number, up: THREE.Vector3, at: THREE.Matrix4, colour: number, gilt = false, rows = 8, sides = 8) {
+  limb(b, pts, vane(w, thin), sides, colour, { at, up, rows, crisp: 24 });
   if (gilt) limb(b, pts.map(p => p.clone().addScaledVector(up, thin * 0.62)), t => [w * 0.13 * (1 - t * 0.8), thin * 0.55], 5, 0xffffff, { at, up, rows: 6, code: 1 });
 }
 /** The head of a hawk, looking along +z, about 7 across. `at` puts the middle of it in place. */
@@ -60,12 +60,26 @@ function fan(b: GeoBatch, at: THREE.Matrix4, k: number, root: THREE.Vector3, wri
       feather(b, [p(0), p(0.5), p(1)], w * (long / 17), 0.42, up, at, STONES[(i + row) % 4], row === 0 && i % 2 === 0);
     }
 }
+const SKIN = 0xcdb083;
+/** A guardian's head, as it sits on its neck. */
+export function mask(b: GeoBatch, h: THREE.Matrix4) {
+  const skin = SKIN;
+  hawk(b, h, skin, false);
+  // the cloth on it, in folds that come down over the shoulders, and the sun it carries
+  for (const k of [-1, 1])
+    for (let i = 0; i < 6; i++) {
+      const a = 0.1 + i * 0.3;
+      limb(b, [V(k * Math.sin(a) * 3.1, 1 + Math.cos(a) * 3.4, 0.9), V(k * Math.sin(a) * 3.7, 0.9 + Math.cos(a) * 3.8, -2), V(k * (1.4 + i * 0.62), -3.4, -3.8 + i * 0.42), V(k * (1.2 + i * 0.55), -8.6 - (i > 3 ? 1.2 : 0), -2.6 + i * 0.75)], () => [0.62, 0.34], 6, i % 2 ? 0xffffff : 0xb99a68, { at: h, rows: 12, code: i % 2 ? 1 : 0 });
+    }
+  b.add(turned([[0.3, -0.45], [2.4, -0.45], [2.75, -0.1], [2.75, 0.1], [2.4, 0.45], [0.3, 0.45]], 28).rotateX(TAU / 4), h.clone().multiply(M(0, 6.7, -1.2)), 0xffffff, GOLD);
+  for (const k of [-1, 1]) limb(b, [V(k * 0.9, 3.9, -0.8), V(k * 3, 4.9, -1.1), V(k * 3.6, 7.4, -1.2), V(k * 2.7, 9.8, -1.2)], t => [0.55 * (1 - t * 0.8), 0.6 * (1 - t * 0.8)], 8, skin, { at: h, rows: 10 });
+}
 /** A guardian cut from the rock, sitting on its throne with its hands on its knees and its wings half open. It looks along +z, and is about 45
-    high. One that is `broken` has lost its head, which lies by its foot, and part of a wing. */
+    high. One that is `broken` has lost its head (`mask`), and part of a wing. */
 export function giant(b: GeoBatch, at: THREE.Matrix4, seed: number, broken = false) {
   const q = seeded(seed),
     tone = () => STONES[(q() * 4) | 0],
-    skin = 0xcdb083,
+    skin = SKIN,
     put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(), o: object = { jitter: 0.04 }) => b.add(g, at.clone().multiply(m), c, o),
     flesh = (pts: THREE.Vector3[], size: (t: number) => readonly [number, number], opt = {}) => limb(b, pts, size, 14, skin, { at, jitter: 0.02, ...opt }),
     along = (keys: readonly (readonly [number, number])[]) => (t: number) => {
@@ -118,21 +132,8 @@ export function giant(b: GeoBatch, at: THREE.Matrix4, seed: number, broken = fal
   }
   // wings
   for (const k of [-1, 1]) fan(b, at, k, V(k * 5, 26.4, -8.6), V(k * 12, 32.4, -10.2), 0.3, 2.35, 19, broken && k < 0 ? 0.75 : 0.05, q);
-  const head = (m: THREE.Matrix4) => {
-    const h = at.clone().multiply(m);
-    hawk(b, h, skin, false);
-    // the cloth on it, in folds that come down over the shoulders, and the sun it carries
-    for (const k of [-1, 1])
-      for (let i = 0; i < 6; i++) {
-        const a = 0.1 + i * 0.3;
-        limb(b, [V(k * Math.sin(a) * 3.1, 1 + Math.cos(a) * 3.4, 0.9), V(k * Math.sin(a) * 3.7, 0.9 + Math.cos(a) * 3.8, -2), V(k * (1.4 + i * 0.62), -3.4, -3.8 + i * 0.42), V(k * (1.2 + i * 0.55), -8.6 - (i > 3 ? 1.2 : 0), -2.6 + i * 0.75)], () => [0.62, 0.34], 6, i % 2 ? 0xffffff : 0xb99a68, { at: h, rows: 12, code: i % 2 ? 1 : 0 });
-      }
-    b.add(turned([[0.3, -0.45], [2.4, -0.45], [2.75, -0.1], [2.75, 0.1], [2.4, 0.45], [0.3, 0.45]], 28).rotateX(TAU / 4), h.clone().multiply(M(0, 6.7, -1.2)), 0xffffff, GOLD);
-    for (const k of [-1, 1]) limb(b, [V(k * 0.9, 3.9, -0.8), V(k * 3, 4.9, -1.1), V(k * 3.6, 7.4, -1.2), V(k * 2.7, 9.8, -1.2)], t => [0.55 * (1 - t * 0.8), 0.6 * (1 - t * 0.8)], 8, skin, { at: h, rows: 10 });
-  };
   flesh([V(0, 30, -5.6), V(0, 33.4, -5.2), V(0, broken ? 34.4 : 36, -5)], along([[2.9, 2.7], [2.5, 2.4], [broken ? 1.6 : 2.6, broken ? 1.8 : 2.4]]), { rows: 6, up: V(0, 0, 1) });
-  if (!broken) head(M(0, 37.4, -4.4));
-  return head;
+  if (!broken) mask(b, at.clone().multiply(M(0, 37.4, -4.4)));
 }
 
 /* ---------- bones ---------- */
@@ -224,7 +225,7 @@ export function racer(b: GeoBatch, at: THREE.Matrix4, half: number, r: (z: numbe
           o = R + 1.25,
           up = V(Math.cos(a), Math.sin(a), 0),
           p = (dz: number, lift: number) => V(Math.cos(a) * (o + lift), Math.sin(a) * (o + lift), z + (d - 0.75) * step + dz);
-        feather(b, [p(0, 0.05), p(step * 0.55, 0.75), p(step * 1.15, 0.95)], (wide / n) * R * 0.56, 0.34, up, at, tone(), (i + j) % 5 === 0 && d === 0, 5);
+        feather(b, [p(0, 0.05), p(step * 0.55, 0.75), p(step * 1.15, 0.95)], (wide / n) * R * 0.56, 0.34, up, at, tone(), (i + j) % 5 === 0 && d === 0, 4, 6);
       }
     }
     if (i % 2) continue;

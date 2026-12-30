@@ -6,6 +6,7 @@
    The part of a mesh's look that says `gold` says more here. 1 is gold leaf. In timber and bone, 0 and below is the way the fibres run in
    the mesh's own axes: 0 along z, -1 along y, -2 along x. In stone, below 0 is how deep in a joint it is. */
 import * as THREE from 'three';
+import { EDGES, LOOKS } from './voxels';
 import { GL_GRAIN_AT, grain, speck } from './grain';
 
 export type Fabric = 'stone' | 'wood' | 'bone';
@@ -74,7 +75,7 @@ export function fabric(kind: Fabric, cave = false, moves = false) {
       .replace('#include <common>', '#include <common>\nattribute vec3 aEdge, aLook; varying vec3 vAt, vOwn, vUpN, vEdge, vLook;')
       .replace(
         '#include <begin_vertex>',
-        `vec3 transformed = position; vEdge = aEdge; vLook = aLook;
+        `vec3 transformed = position; vEdge = aEdge * ${EDGES}.; vLook = aLook * ${LOOKS}.;
         #ifdef USE_INSTANCING
           mat4 set = modelMatrix * instanceMatrix;
         #else
