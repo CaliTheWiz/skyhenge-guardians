@@ -52,23 +52,188 @@ export default async ({ browser, url }) => {
   check(ways.titan === 'false,false' && ways.desert === 'true,false', 'its portal at home opens once the desert is free, and the Shadow is still to be won ' + say(ways));
   check(ways.old === 'true,true', 'a save that had the Shadow keeps it');
 
+  // the crystals: one light for each, all of them lit to begin with, and one good pass at the pace a ship has out here breaks one
   let r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(2);
+    const { hunt, deep } = land(),
+      s = game.skiff,
+      V = s.pos.constructor,
+      lights = () => ['.live', '.pip'].map(q => document.querySelectorAll(`#bossPips ${q}`).length).join(),
+      merge = game.touch.merge.bind(game.touch);
+    hunt.begun = true;
+    hunt.onStart();
+    pass(0.1);
+    const out = { before: lights(), left: [] };
+    game.touch.merge = (i, dt) => (merge(i, dt), Object.assign(i, { fire: true, throttle: 1 }));
+    // three that hang in space, and one that the whale carries
+    for (const [m, up] of [[1, hunt.lairs[0].up], [5, hunt.lairs[3].up], [8, hunt.lairs[5].up], [3, null]]) {
+      const c = hunt.marks[m],
+        off = (up ?? c.pos.clone().sub(deep.whale.at)).clone().normalize(),
+        side = new V(0.3, 0.5, 0.8).cross(off).normalize();
+      s.pos.copy(c.pos).addScaledVector(off, 220).addScaledVector(side, 520);
+      s.vel.set(0, 0, 0);
+      deep.orbit.tilt.identity();
+      deep.orbit.back.identity();
+      const a = game.rig.angles(c.pos.clone());
+      game.rig.yaw = game.inp.yaw = a.yaw;
+      game.rig.pitch = game.inp.pitch = a.pitch;
+      game.rig.snap = true;
+      pass(9, () => (toward(c.pos), c.hp <= 0));
+      out.left.push(c.hp);
+    }
+    pass(0.1);
+    out.after = lights();
+    game.keys.clear();
+    game.touch.merge = merge;
+    game.goHome();
+    return out;
+  });
+  check(r.before === '9,9' && r.after === '5,9', 'nine crystals are nine lights, and each one broken puts one out ' + say(r));
+  check(r.left.every(hp => hp <= 0), 'one pass at full speed is enough to break one');
+
+  r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(2);
+    const { hunt, deep } = land(),
+      { whale } = deep,
+      { body } = whale,
+      s = game.skiff,
+      V = s.pos.constructor,
+      Q = s.root.quaternion.constructor,
+      n = { off: new V() },
+      at = new V(),
+      { position, pos1, pos2, how } = body.root.children[0].geometry.attributes,
+      out = { bare: 0, deepest: -1e9, lens: -1e9, ways: 0 };
+    // every point of its skin from the navel to the chin, laid out as it is drawn, is on what a ship is stopped by or inside that
+    for (const g of [0.05, 0.14]) {
+      body.gape = g;
+      const k = [(g - 0.5) * (g - 1) * 2, -4 * g * (g - 1), g * (g - 0.5) * 2],
+        of = (i, q) => position.array[i * 3 + q] * k[0] + pos1.array[i * 3 + q] * k[1] + pos2.array[i * 3 + q] * k[2];
+      for (let i = 0; i < how.count; i++) {
+        if (how.getY(i) > 0.5 || Math.abs(how.getZ(i)) > 0.5 || of(i, 2) < -900) continue;
+        body.place(of(i, 2), of(i, 0), of(i, 1), at);
+        out.bare = Math.min(out.bare, whale.near(at, n).deep);
+      }
+    }
+    // and a ship flown at it from ahead, from under its throat and from one side stays out, and so does the lens
+    hunt.begun = true;
+    hunt.onStart();
+    s.damage = () => false;
+    for (const [way, z, y] of [[[0, 0, 1], 2200, 0], [[0, -0.4, 1], 1900, -140], [[0, -1, 0.1], 860, -280], [[0.7, -0.3, 0.6], 1500, -140]]) {
+      const q = new Q(),
+        to = body.place(z, 0, y, new V(), q),
+        d = new V(...way).normalize().applyQuaternion(q);
+      s.pos.copy(to).addScaledVector(d, 900);
+      s.vel.copy(d).multiplyScalar(-200);
+      deep.orbit.begin();
+      const a = game.rig.angles(to);
+      game.rig.yaw = game.inp.yaw = a.yaw;
+      game.rig.pitch = game.inp.pitch = a.pitch;
+      game.rig.snap = true;
+      let touched = false;
+      pass(11, () => {
+        if (!touched) toward(body.place(z, 0, y, at));
+        game.keys.add('KeyW');
+        const { deep: far } = whale.near(s.pos, n);
+        touched ||= far > -6;
+        out.deepest = Math.max(out.deepest, far);
+        out.lens = Math.max(out.lens, whale.near(game.camera.position, n).deep);
+        return false;
+      });
+      out.ways += +touched;
+    }
+    game.keys.clear();
+    const { glare } = deep.sun;
+    out.sun = glare.material.depthTest;
+    game.goHome();
+    return out;
+  });
+  check(r.bare > -40, `what stops a ship reaches as far out as the skin that is drawn, jaw and throat too (${r.bare.toFixed(0)} m)`);
+  check(r.ways === 4 && r.deepest < 1 && r.lens < 1, 'no ship gets inside it, from ahead, from below or from the side ' + say(r));
+  check(r.sun, 'what stands before the sun hides its glare');
+
+  r = await page.evaluate(() => {
     game.go('starhenge');
     pass(2);
     const L = land();
     L.hunt.begun = true;
     pass(0.2);
-    const start = now(),
-      some = L.reached();
-    for (const m of L.hunt.marks) {
-      m.alive = true;
-      L.struck(m, 999, 'shot');
-    }
-    const secs = pass(80, () => L.stage === 'belly');
-    return { start, some, secs, end: now(), kept: L.reached() };
+    return { start: now(), some: L.reached() };
   });
   check(r.start.stage === 'hunt' && r.start.world && !r.start.isles && !r.start.piece && !r.some, 'the hunt has both worlds, no islands and no piece of the mirror, and keeps no place ' + say(r.start));
-  check(r.secs > 10 && r.end.stage === 'belly', `when the last crystal has gone it eats a world and comes for the ship, in ${r.secs.toFixed(0)} s`);
+  // the swallowing, from between the two worlds, from round the back of the great one, and from down on the world that it eats: the whale swims all of it, a step a frame, and
+  // whatever draws the ship has been seen to
+  for (const where of ['on', 'behind', 'between']) {
+    r = await page.evaluate(where => {
+      game.go('starhenge');
+      pass(2);
+      const L = land(),
+        { feast, whale, orbit } = L.deep,
+        { skiff: s, camera } = game,
+        [G, C] = orbit.orbs,
+        V = s.pos.constructor;
+      L.hunt.begun = true;
+      const home = feast.home.clone(),
+        out = home.clone().sub(G.at).normalize(),
+        side = new V(0, 1, 0).cross(out).normalize(),
+        at = where === 'on' ? home.clone().addScaledVector(side, C.R + 40) : G.at.clone().addScaledVector(out, where === 'behind' ? -G.R - 200 : G.R + 500);
+      L.place(at, where === 'on' ? new V(0, 1, 0) : home.clone().sub(at), 1);
+      pass(6); // down to the height a ship hangs at
+      for (const m of L.hunt.marks) {
+        m.alive = true;
+        L.struck(m, 999, 'shot');
+      }
+      const was = new V(),
+        ship = new V(),
+        vel = new V(),
+        p = new V(),
+        o = { step: 0, unseen: 0, blocked: false, with: false, deep: 1e9 };
+      o.secs = pass(80, () => {
+        if (L.stage === 'belly') return true;
+        if (L.stage === 'gulp' && was.lengthSq()) {
+          o.step = Math.max(o.step, whale.at.distanceTo(was));
+          // what moved it besides its own speed
+          const own = p.copy(s.pos).sub(ship).multiplyScalar(60).sub(vel).length();
+          if (L.at > 0.5 && feast.torn < 0 && !feast.eaten) o.unseen = Math.max(o.unseen, own);
+          if (feast.pull && !o.pulled) {
+            o.pulled = true;
+            o.with = feast.taken && !feast.coming;
+            whale.throat(p);
+            const ray = p.clone().sub(s.pos),
+              k = Math.max(0, Math.min(1, G.at.clone().sub(s.pos).dot(ray) / ray.lengthSq()));
+            o.blocked = ray.multiplyScalar(k).add(s.pos).distanceTo(G.at) < G.R;
+            p.project(camera);
+            o.inView = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+            o.gape = whale.body.gape;
+            o.dust = feast.dust.visible && feast.stones.visible;
+          }
+          if (!feast.pull) for (let b = 6; b < 20; b++) o.deep = Math.min(o.deep, whale.body.bones[b].distanceTo(G.at) - G.R);
+        }
+        was.copy(whale.at);
+        ship.copy(s.pos);
+        vel.copy(s.vel);
+        return false;
+      });
+      const end = now(),
+        kept = L.reached();
+      // and in there it has let go
+      pass(0.1);
+      ship.copy(s.pos);
+      pass(1, () => {
+        o.held = Math.max(o.held ?? 0, s.pos.distanceTo(ship) * 60);
+        ship.copy(s.pos);
+        return false;
+      });
+      return { ...o, end, kept };
+    }, where);
+    const { end, kept, ...rest } = r;
+    check(r.secs > 10 && r.secs < 60 && end.stage === 'belly', `${where}: when the last crystal has gone it eats a world and comes for the ship ` + say(rest));
+    check(r.step < 25 && r.deep > 250, `${where}: it swims all the way, and not through the great world`);
+    check(r.held < 130, `${where}: inside it nothing pulls the ship any more (${r.held.toFixed(0)} m/s)`);
+    check(r.unseen < 25, `${where}: nothing moves the ship while there is nothing to see`);
+    check(where === 'on' ? r.with : !r.with && !r.blocked && r.inView && r.gape > 0.5 && r.dust, where === 'on' ? 'whoever is down on that world goes with it' : `${where}: it draws the ship in with its mouth open and in full view, and dust and stones too`);
+  }
   check(r.kept?.at === 'belly', 'whoever has been swallowed has a place kept');
   await run(page, 20);
   await shot(page, 'whale-inside');

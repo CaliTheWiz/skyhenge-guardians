@@ -126,7 +126,6 @@ export class SunRock {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        depthTest: false,
         blending: THREE.CustomBlending,
         blendSrc: THREE.OneFactor,
         blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -233,8 +232,11 @@ export class SunRock {
     const k = left > 0 ? smooth(2700, 1650, this.off) * smooth(420, 1450, this.off) : 0;
     this.glare.visible = k > 0;
     if (this.glare.visible) {
-      this.glare.position.copy(this.heart);
-      this.glare.scale.setScalar(this.heart.distanceTo(lens) * 0.044 * SWELL ** (this.near.value * 1.45));
+      // it is laid before the ring, so that it covers that and nothing nearer: a world or a whale on the way there hides it like the sun itself
+      const far = this.heart.distanceTo(lens),
+        at = Math.max(far * 0.5, far - HIDE.ring * 1.6);
+      this.glare.position.copy(this.heart).sub(lens).setLength(at).add(lens);
+      this.glare.scale.setScalar(at * 0.044 * SWELL ** (this.near.value * 1.45));
       this.glare.lookAt(lens);
       this.glare.material.uniforms.uK.value = k;
     }

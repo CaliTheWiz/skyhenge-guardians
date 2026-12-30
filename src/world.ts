@@ -383,13 +383,13 @@ export class PropBatch {
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
     max: number,
-    { shadow = false, order = 0, tint = false, data = {}, still = holds(mat) }: PropOptions = {},
+    { shadow = false, order = 0, tint = false, data = {}, still = holds(mat), own = false }: PropOptions = {},
   ) {
     this.nodes = [];
     this.sizes = data;
     this.data = [];
     const keys = Object.keys(data),
-      g = keys.length ? geo.clone() : geo;
+      g = keys.length && !own ? geo.clone() : geo;
     for (const k of keys) {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(max * data[k]), data[k]).setUsage(THREE.DynamicDrawUsage);
       g.setAttribute(k, a);

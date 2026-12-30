@@ -2,8 +2,9 @@
    What the Void Whale does. Its head goes where it likes, and the rest of it follows through the same places, so it bends the way anything that long has to.
    What it looks like is in leviathan.ts. */
 import * as THREE from 'three';
-import { clamp, damp, lerp } from './config';
-import { BIG, BONES, CHIN, Leviathan, S, TAIL, finned, girth, within } from './leviathan';
+import { clamp, damp } from './config';
+import type { Rail } from './swim';
+import { BIG, BONES, CHIN, Leviathan, S, TAIL, finned, reach } from './leviathan';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far apart the places are that it remembers having been at, and how many of them it needs. */
@@ -40,6 +41,12 @@ export class Whale {
   /** Where its head has been, the newest first, and which way its back was turned there. */
   private readonly been = Array.from({ length: KEPT }, () => ({ p: V(), up: V(0, 1, 0) }));
   private gone = 0;
+  /** A way it is on, which it keeps to exactly. Without one it swims for `to`. */
+  rail: Rail | null = null;
+  /** How far it still has to go on that. */
+  get left() {
+    return this.rail ? (this.rail.p.length - 1) * this.rail.step - this.rail.s : 0;
+  }
   /** The moment it makes up its mind. */
   onCall: (p: THREE.Vector3) => void = () => {};
 
@@ -55,6 +62,7 @@ export class Whale {
   }
   /** Puts it out in space, headed that way, as if it had come from there. */
   float(at: THREE.Vector3, way: THREE.Vector3, back: THREE.Vector3) {
+    this.rail = null;
     this.at.copy(at);
     this.way.copy(way).normalize();
     this.back.copy(back).addScaledVector(this.way, -back.dot(this.way)).normalize();
@@ -93,21 +101,41 @@ export class Whale {
   }
   /** Swims for `to`, bending no faster than it can, with its back coming round to where it should be. */
   private roam(dt: number) {
-    const { way, up, at } = this;
+    const { way, up, at, rail } = this;
+    this.speed = damp(this.speed, this.pace, 0.9, dt);
+    const step = this.speed * dt;
     _a.subVectors(this.to, at).normalize();
-    const off = way.angleTo(_a);
-    if (off > 1e-3) {
-      _b.crossVectors(way, _a).normalize();
-      _q.setFromAxisAngle(_b, Math.min(off * 0.8, this.nimble) * dt);
-      way.applyQuaternion(_q).normalize();
-      up.applyQuaternion(_q);
+    if (rail) {
+      const n = rail.p.length - 1,
+        on = (s: number, to: THREE.Vector3) => {
+          const u = Math.min(n - 1e-3, s / rail.step),
+            i = Math.floor(u);
+          return to.lerpVectors(rail.p[i], rail.p[i + 1], u - i);
+        };
+      rail.s += step;
+      // it looks where it will be in a moment, and not from one place on it to the next, or it would jerk
+      _a.subVectors(on(rail.s + 60, _a), on(Math.max(0, rail.s - 60), _b));
+      if (_a.lengthSq() > 1) {
+        _a.normalize().lerp(way, Math.exp(-12 * dt)).normalize();
+        _q.setFromUnitVectors(way, _a);
+        way.copy(_a);
+        up.applyQuaternion(_q);
+      }
+      on(rail.s, at);
+      if (rail.s >= (n - 1) * rail.step) this.rail = null;
+    } else {
+      const off = way.angleTo(_a);
+      if (off > 1e-3) {
+        _b.crossVectors(way, _a).normalize();
+        _q.setFromAxisAngle(_b, Math.min(off * 0.8, this.nimble) * dt);
+        way.applyQuaternion(_q).normalize();
+        up.applyQuaternion(_q);
+      }
+      at.addScaledVector(way, step);
     }
     _b.copy(this.back).addScaledVector(way, -this.back.dot(way));
     if (_b.lengthSq() > 0.02) up.lerp(_b.normalize(), 1 - Math.exp(-this.wring * dt));
     up.addScaledVector(way, -up.dot(way)).normalize();
-    this.speed = damp(this.speed, this.pace, 0.9, dt);
-    const step = this.speed * dt;
-    at.addScaledVector(way, step);
     this.gone += step;
     while (this.gone > STRIDE) {
       this.gone -= STRIDE;
@@ -179,21 +207,46 @@ export class Whale {
         d = _b.addScaledVector(_a, -f).lengthSq();
       if (d < best) [best, z, way] = [d, TAIL + ((i + f) / (BONES - 1)) * (CHIN - TAIL), Math.round(i + f)];
     }
-    this.body.place(z, 0, 0, _c, _q);
-    _b.subVectors(p, _c).applyQuaternion(_r.copy(_q).invert());
-    const g = girth(z),
-      h = _b.y > 0 ? g.over : g.under,
-      k = within(z, _b.x, _b.y);
+    // straight out from its spine there, which bends between one place and the next
+    for (let i = 0; i < 4; i++) {
+      this.body.place(z, 0, 0, _c, _q);
+      _b.subVectors(p, _c).applyQuaternion(_r.copy(_q).invert());
+      const on = clamp(z + _b.z * 0.8, TAIL, CHIN);
+      if (i === 3 || Math.abs(on - z) < 0.5) break;
+      z = on;
+    }
+    const { gape } = this.body,
+      { x, y } = _b,
+      far = Math.hypot(x, y) || 1e-3,
+      r = reach(z, x, y, gape),
+      over = z >= CHIN ? Math.max(0, _b.z) : z <= TAIL ? Math.min(0, _b.z) : 0;
     to.z = z;
-    to.x = _b.x;
-    to.y = _b.y;
-    to.off.set(_b.x / g.side ** 2, _b.y / h ** 2, 0).normalize().applyQuaternion(_q);
-    to.deep = (1 - k) * lerp(g.side, h, Math.abs(_b.y) / (Math.hypot(_b.x, _b.y) || 1)) - Math.abs(_b.z);
+    to.x = x;
+    to.y = y;
+    // which way its skin faces, by how that falls away along it and round it
+    const e = 24,
+      a = Math.min(CHIN, z + e),
+      c = Math.max(TAIL, z - e),
+      along = (reach(a, x, y, gape) - reach(c, x, y, gape)) / (a - c),
+      w = 0.05,
+      round = (reach(z, x + y * w, y - x * w, gape) - reach(z, x - y * w, y + x * w, gape)) / (2 * w * Math.max(far, r * 0.5));
+    // (`round` is toward its belly down its right side: that way is (y, -x))
+    if (over) {
+      // past its chin or its tail there is only the way back to the end of it
+      const out = Math.max(0, far - r);
+      to.off.set((x / far) * out, (y / far) * out, over).normalize();
+      to.deep = -Math.hypot(out, over);
+    } else {
+      const lean = Math.hypot(1, along, round);
+      to.off.set((x - y * round) / far, (y + x * round) / far, -along).divideScalar(lean);
+      to.deep = (r - far) / lean;
+    }
+    to.off.applyQuaternion(_q);
     // the fin on its back has sides of its own
-    const fin = finned(z, _b.x, _b.y);
+    const fin = finned(z, x, y);
     if (fin > -12 && fin > to.deep) {
       to.deep = fin;
-      to.off.set(Math.sign(_b.x) || 1, 0, 0).applyQuaternion(_q);
+      to.off.set(Math.sign(x) || 1, 0, 0).applyQuaternion(_q);
     }
     to.bone = way;
     return to;

@@ -691,7 +691,8 @@ export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: 
 /** `sharp` is how steep an edge must be to stay crisp, in degrees, in place of the batch's own limit. */
 export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number; sharp?: number };
 /** `still` promises that the shader leaves the shape where it is, so that props out of sight can be skipped. */
-export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean };
+/** `own` is for a shape that is one batch's alone, so that its `data` needs no copy of it. A copy taken while carving waits its turn (`bench` in bake.ts) would never be carved. */
+export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean; own?: boolean };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
 export type Section = { z: number; w: number; h: number; x?: number; y?: number; p?: number; drop?: number };
 export type ParticlePool = { n: number; head: number; d: Float32Array; k: number };

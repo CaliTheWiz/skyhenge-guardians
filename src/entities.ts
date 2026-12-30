@@ -23,7 +23,6 @@ import {
 import { CANYON, PLACED, PORTALS, POSTS, WOOD, facing } from './layout';
 import type { Foe } from './foes';
 import {
-  SURFACE,
   TIME,
   ECL,
   GL_NOISE,
@@ -46,7 +45,6 @@ import {
   _v1,
   _v2,
   _v3,
-  planarUV,
   weld,
   tintsOf,
   ObjectPool,
@@ -78,9 +76,9 @@ import type {
 } from './types';
 import { CRAFTS } from './crafts';
 import { REGAL, patinaGlow, BEATEN, LACQUER, patinaMaterial } from './patina';
-import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
+import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
-import { soften } from './smooth';
+import { crownOf } from './crowned';
 import { RELICS } from './relics';
 import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
@@ -111,6 +109,11 @@ const SHROUD = (() => {
   map.needsUpdate = true;
   return new THREE.MeshMatcapMaterial({ matcap: map, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
 })();
+
+/** A ship that is thrown about: how fast it rolls and goes round its corkscrew, in radians a second, how wide that is, and how far its nose swings out. */
+const WHIRL = { roll: 8.6, round: 5.2, wide: 3, lean: 0.72 } as const,
+  _tumble = new THREE.Vector3(),
+  _thrown = new THREE.Quaternion();
 
 /* =====================================================================
    PLAYER SKIFF
@@ -313,6 +316,12 @@ export class PlayerSkiff {
     this.fittings = new Fittings(this.mats);
     this.reset(0, 180, 0);
   }
+  /** How much something bigger throws it about, 0 to 1: the hull whirls round the way it goes, on a corkscrew, with its nose swinging in a circle. Only what is seen of it does: where it
+      is, where it goes and the view stay as they are. How much of that there is now, how far it has gone round, and where on the corkscrew it is. */
+  thrown = 0;
+  whirl = 0;
+  spun = 0;
+  private wound = 0;
   /** Barrel-roll shield, shared with the other small shields. */
   readonly bubble: EnergyShield;
   /** Hologram left behind by a blink. */
@@ -693,6 +702,7 @@ export class PlayerSkiff {
     this.yawRate = 0;
     this.steer = 0;
     this.roll = this.pitch = this.nod = this.nodded = this.squat = 0;
+    this.thrown = this.whirl = this.spun = this.wound = 0;
     this.vel.set(0, 0, 0);
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
@@ -1550,6 +1560,7 @@ export class PlayerSkiff {
       this.root.quaternion.setFromEuler(_tip.set(up, way, this.over)).multiply(_set);
     }
     if (this.world.deep?.on) this.root.quaternion.premultiply(this.world.deep.orbit.tilt);
+    if (this.thrown || this.whirl) this.tumble(dt);
     this.rocked = damp(this.rocked, 0, 3, dt);
     if (this.rocked > 0.01) this.root.rotateZ(Math.sin(this.rocked * 15) * 0.42 * this.rocked);
     this.root.scale.setScalar(1 + 0.2 * smooth(0.55, 1, this.rocked));
@@ -1644,6 +1655,30 @@ export class PlayerSkiff {
     this.tg = g;
     this.tb = b;
     this.pw = pw;
+  }
+  /** Thrown about by something bigger. Once that lets go it comes round the right way up, and stays there. */
+  private tumble(dt: number) {
+    this.whirl = damp(this.whirl, this.thrown, this.thrown > this.whirl ? 3.5 : 2.2, dt);
+    const { whirl: k } = this,
+      pace = WHIRL.roll * k;
+    this.wound += WHIRL.round * dt;
+    if (this.thrown) this.spun += pace * dt;
+    else {
+      const end = Math.ceil(this.spun / TAU - 1e-3) * TAU;
+      this.spun = Math.min(end, this.spun + Math.max(pace * 0.6, (end - this.spun) * 3, 0.4) * dt);
+      if (k < 0.004 && end - this.spun < 0.01) {
+        this.whirl = this.spun = 0;
+        return;
+      }
+    }
+    const { quaternion, position } = this.root,
+      c = Math.cos(this.wound),
+      s = Math.sin(this.wound);
+    // round a line a little over the one it flies along, so that the low side of it is in the picture too
+    position.add(_tumble.set(c * WHIRL.wide, (s * 0.8 + 0.85) * WHIRL.wide, 0).multiplyScalar(k).applyQuaternion(quaternion));
+    // the nose leans out of the corkscrew and ahead round it
+    quaternion.multiply(_thrown.setFromAxisAngle(_tumble.set(s * 0.9 + c * 0.45, -c * 0.9 + s * 0.45, 0).normalize(), WHIRL.lean * k));
+    quaternion.multiply(_thrown.setFromAxisAngle(_tumble.set(0, 0, 1), this.spun));
   }
   /** The ribbons behind it, in the colours of the hull. A boost lays them wider and more solid, and Flow makes them brighter. */
   trail(dt: number, cam: THREE.Vector3) {
@@ -1792,54 +1827,9 @@ export class CrystalField {
   constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool, shields: PropBatch) {
     this.world = world;
     this.list = [];
-    // shell: a crown of horns round a cut crystal, with the wheel's broken arcs about it
-    const g = setting();
-    planarUV(g, SURFACE.obsidian.scale);
-    g.setAttribute('normal', new THREE.BufferAttribute(soften(g.attributes.position.array), 3));
-    carveGeometry(g, 0.12, 44);
-    const core = gem(1.9);
-    core.scale(1.72, 1.72, 1.72);
+    const { crown: g, crownM: shellM, stone: core, blade: sat, bladeM: satM } = crownOf();
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
     beamG.translate(0, 35, 0);
-    // the blades that circle it: a spearhead of the same stone, gold at the point
-    const spear = carving(78);
-    for (const y of [0, Math.PI])
-      plate(spear, [[0, -1.5], [0.5, -0.5], [0.42, 0.5], [0, 1.7], [-0.42, 0.5], [-0.5, -0.5]], M(0, 0, 0, 0, y), { deep: 0.34, rim: 0.17, colour: REGALIA.plate });
-    const sat = carveGeometry(spear.build(), 0.08);
-    const satM = patinaMaterial(
-      'obsidian',
-      { envMapIntensity: 2 },
-      REGAL,
-      null,
-      'prop',
-    );
-    // cracked shells lose plates and splay open; every crystal carries its own open / crack / hit values
-    const shellM = patinaMaterial(
-      'obsidian',
-      { envMapIntensity: 2 },
-      REGAL,
-      s => {
-        s.vertexShader =
-          'attribute vec3 aDir, aState; varying float vIn, vHit;\n' +
-          s.vertexShader.replace(
-            '#include <begin_vertex>',
-            `
-              float plate = fract(sin(dot(aDir, vec3(12.99,78.23,37.72)))*43758.5);
-              float gone = step(plate, aState.y*.42);
-              vec3 transformed = position*(1.-gone) + aDir*(aState.x + aState.y*(.35+plate*1.5));
-              vIn = max(0., -dot(normal, normalize(vec3(position.x, .001, position.z)))) * smoothstep(3.4, 1.4, length(position - vec3(0.,.3,0.)))*smoothstep(2.9,2.2,length(position.xz));
-              vHit = aState.z;
-            `,
-          );
-        s.fragmentShader =
-          'varying float vIn, vHit;\n' +
-          s.fragmentShader.replace(
-            '#include <emissivemap_fragment>',
-            'totalEmissiveRadiance += vec3(2.3,.28,.95)*vIn*.55 + vec3(1.6,.8,1.)*vHit*.6;',
-          );
-      },
-      'crystal',
-    );
     const beamM = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,

@@ -166,6 +166,7 @@ const through = async (browser, url) => {
     for (let i = 0; i < 120; i++) game.tick(1 / 60);
   });
   check((await now(page)).left === 2, 'and the rest still stand');
+  check((await page.evaluate(() => ['.live', '.gem'].map(q => document.querySelectorAll(`#gems ${q}`).length).join())) === '2,3', 'two shards of three are lit over the words');
   await shatter(page, 0);
   await shatter(page, 2);
   check((await stored(page, 'place')).at === 'chase', 'with the last of them the chase is kept, at once');

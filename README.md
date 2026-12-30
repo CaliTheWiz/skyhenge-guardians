@@ -189,8 +189,11 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/starhenge.ts`, `src/deep.ts` | Starhenge from end to end, and the part of space it is in |
 | `src/orbit.ts`, `src/stream.ts`, `src/pikes.ts` | Flying round worlds, the rivers of stars, and what hunts in them |
 | `src/orbs.ts`, `src/air.ts`, `src/wake.ts`, `src/icering.ts`, `src/henges.ts`, `src/sunrock.ts` | Worlds and the night behind them, their air and clouds, the ring of ice, what was built out there, and the rock in the sun |
-| `src/leviathan.ts`, `src/whale.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, and the hunt |
-| `src/feast.ts`, `src/sunder.ts`, `src/belly.ts`, `src/spout.ts`, `src/wreck.ts` | How it eats a world and the ship, the inside of it, the way out, and what is left where the world stood |
+| `src/leviathan.ts`, `src/whale.ts`, `src/swim.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, how it finds its way somewhere, and the hunt |
+| `src/crowned.ts` | The void's crystals in their crowns, the same in every world |
+| `src/feast.ts`, `src/sunder.ts`, `src/spout.ts`, `src/wreck.ts` | How it eats a world and the ship, what it blows out of the top of its head, and what is left where the world stood |
+| `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
+| `src/mends.ts` | The rings on its body and round its heart that mend a ship |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
