@@ -1602,6 +1602,8 @@ export class Scorpion {
   /** At the pools, once the desert is free. `under` leaves it in the sand there until it is called `up`. */
   settle(under = false) {
     this.reset();
+    this.shutting = true; // what the storm filled stays filled
+    this.g.den.shut = 1;
     for (const m of this.marks) m.hp = 0;
     this.day.begin(this.pos);
     this.pos.y = this.g.height(this.pos.x, this.pos.z);

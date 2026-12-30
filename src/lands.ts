@@ -77,6 +77,8 @@ export interface Land {
   hear?(at: THREE.Vector3, far?: number): void;
   /** How loud the wind is. */
   wind?(): number;
+  /** And how near a storm is that is after the ship. */
+  storm?(): number;
   /** An enemy's shot meets the ship. */
   met?(o: PlasmaOrb): void;
   trails?(r: Ribbons): void;

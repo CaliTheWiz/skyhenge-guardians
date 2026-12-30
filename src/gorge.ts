@@ -293,6 +293,8 @@ const BOMBS: readonly (readonly [s: number, a: number, b: number, way?: number])
 export interface Dart {
   /** Only there while the scorpion runs. */
   readonly hunt?: boolean;
+  /** Over the open sand of the free desert, `b` metres above that. */
+  readonly free?: boolean;
   readonly lane: Lane;
   readonly s: number;
   readonly a: number;

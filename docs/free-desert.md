@@ -1,10 +1,16 @@
 # The free desert
 
-What Sandhenge is once the scorpion has been freed (`free` in `src/sand.ts`). It is the same place with the storm gone and nothing in it that
-means any harm.
+What Sandhenge is once the scorpion has been freed (`free` in `src/sand.ts`). It is the same place with the storm gone, the course
+under the sand and nothing in it that means any harm.
 
 - **It is for looking round, not for doing next.** There is no clock, no goal and no message saying that it is free: the storm blowing off shows it.
   Nothing says what the ring or a well is for either. Working that out is what there is to do here, so each has to show it by how it looks.
+- **The course is gone, and what is left is open desert as far as the den** (`wild` and `buried` in `src/gorge.ts`, `sands` in `src/strata.ts`). The storm has laid dunes over all of it. Up to `SEAM`, a little past the line,
+  the ground is the same as in the race, so the oasis and the start stay where they were.
+  - Both grounds are built at the start, and `bury` says which one is there. What stands on the course belongs to the race, to the free desert or to both (`When`), in what is drawn and in what a ship runs into alike.
+    Without saying so it belongs to the race.
+  - **Ruins stick out of the sand where the course ran** (`src/remnants.ts`), so that whoever raced here knows the places again: arches, halls of columns, giants up to the chest, the gate. They stand along the way to the den and lead there without a sign. A few sun rings do too.
+  - **The way into the den is a hole in its roof** (`SKYLIGHT`), broken open when the scorpion was freed, with fangs of rock and a faint light over it. The tunnel that led there stays full of sand.
 - **You go there yourself** (`src/wayout.ts`). Once the scorpion is free nothing takes the ship out of anybody's hands: no other picture, no results screen, no loading. The den's roof
   breaks open round the middle, the sun comes in, stones rise out of the sand and close to a ring, and in it stands a mirage of the oasis. It is the brightest thing in there, and nothing says what it is for.
   Whoever wants to stay with the scorpion can, for good: it goes to one side of the den and lies down in the light (`staying`). The storm that shut the den in lets go of it, but the sand stays in the way back up, as there is
@@ -27,7 +33,7 @@ means any harm.
   - The rock is part of the ground (`rise` in `src/gorge.ts`), and a ship slides along its faces (`cling`). The bridge at the back is there to be flown under, so the way to it is kept clear.
   - Before the race is won it is all there, dry: bare rock, beds of split clay and trunks without crowns. What comes back later is seen to have been there.
 - **The race and the scorpion are begun from there by flying**, not from a menu, and they are one thing: the gold ring on the line closes the storm in and lines
-  you up without a break (`lineUp`), and the fight comes at the end of the race as it did. Restart goes back to where one comes in.
+  you up without a break (`lineUp`), and the course is only laid bare once the storm hides it (`veilT`). Then the fight comes at the end of the race as it did. Restart goes back to where one comes in.
 - **The place answers whoever flies through it** (`src/furrows.ts`). Low over sand a ship ploughs a furrow that the wind fills in, over water it leaves a wake, and a sheet of
   either goes up to both sides. One small picture that travels with the ship holds both marks, painted once for each picture of the game. What grows leans away from a ship, and falling sand and falling water are cut
   where it went through and come down again behind it. All of this but the water is there in the race too. None of it pushes the ship.
@@ -56,4 +62,4 @@ means any harm.
   He comes in over the arch as the green spreads. If nobody woke him the storm had him: his camp is there with the fire out and nobody in it. Nothing says so. Which of the two it is stays in the save
   (`racer` in `src/progress.ts`), and he races again from here only if he is here. A save that freed the desert before this was counted has him.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
-- `npm test -- captive` opens the five wells and flies up to what they set free. `npm test -- wells` flies low over sand and water, and scares the birds.
+- `npm test -- storm` flies over the buried course to the den and in through its roof. `npm test -- captive` opens the five wells and flies up to what they set free. `npm test -- wells` flies low over sand and water, and scares the birds.

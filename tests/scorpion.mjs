@@ -64,7 +64,7 @@ export default async ({ browser, url }) => {
           k.vel.set(-Math.sin(k.yaw) * 60, 0, -Math.cos(k.yaw) * 60);
           go(14);
         };
-        const some = s.darts.filter(d => d.d.lane === g.main && d.d.s > 200 && d.d.s < 1300 && !g.main.barriers.some(w => Math.abs(w.s - d.d.s) < 30));
+        const some = s.darts.filter(d => !d.d.free && d.d.lane === g.main && d.d.s > 200 && d.d.s < 1300 && !g.main.barriers.some(w => Math.abs(w.s - d.d.s) < 30));
         some.forEach((d, i) => {
           s.chain = 0;
           by(d.d, i % 2 ? 9 : 17);
