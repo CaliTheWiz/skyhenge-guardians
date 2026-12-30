@@ -52,6 +52,8 @@ const PATCH = 3,
 const WAIT = 2.5;
 /** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
 const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
+/** Seconds from coming out over the oasis until the sun breaks through. */
+const BREAK = 0.9;
 const LATE = 9330; // where you are put for the scorpion alone
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
@@ -80,9 +82,9 @@ export class Sandhenge implements Land {
   /** Looking round before the race, counting down, racing, `lost` if that went wrong, through the gate, after the scorpion, fighting it, or all of it done, in the den with the scorpion free. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
   state: 'roam' | 'grid' | 'race' | 'lost' | 'done' | 'chase' | 'fight' | 'won' | 'free' = 'grid';
-  /** How far the storm has blown over, 0 to 1, and seconds until it lets go, while that is being watched. */
+  /** How far the storm has blown over, 0 to 1, and seconds since the ship came out over the dry hollow, or below 0 if it did not come that way. */
   private fair = 0;
-  private hush = -1;
+  private dawn = -1;
   /** Seconds since the last crystal broke, and since the ship was knocked out. */
   private free = 0;
   private outT = -1;
@@ -335,7 +337,7 @@ export class Sandhenge implements Land {
     this.on = g.root.visible = true;
     this.state = free ? 'free' : again ? 'grid' : 'roam';
     this.fair = +free;
-    this.hush = -1;
+    this.dawn = -1;
     this.t = -COUNT - (again ? 0 : LINE_UP);
     this.clock = 0;
     this.since = 0;
@@ -412,13 +414,13 @@ export class Sandhenge implements Land {
     r.wrecked = true;
     r.root.visible = false;
   }
-  /** Where one comes out of the den: over the crest, in front of the whole of the hollow. */
+  /** Where one comes out of the den: high up in front of the hollow and to the left of it, so that all of the lake is seen from above, the falls from in front and the sun is
+      not in the picture. The flat rock is a little to the left, clear of the ship and of the buttons, and whoever just flies on comes down over the water beside it. */
   private lookout(out: THREE.Vector3) {
-    const at = LAKE.s - 250,
-      c = this.gorge.at(at),
-      { y, yaw } = c;
-    this.gorge.place(at, 26, 0, out).y = y + 34;
-    return { at, yaw };
+    const at = LAKE.s - 245,
+      m = this.oasis.mid;
+    this.gorge.place(at, -72, 0, out).y = this.gorge.at(at).y + 84;
+    return { at, yaw: Math.atan2(out.x - m.x, out.z - m.z) - 0.19, pitch: -0.28 };
   }
   /** What the mirage in the den shows: the oasis as it is when it is green, from a little in front of where one comes out. Taken once, on the way in, when
       nothing of the desert is on the screen yet. Everything there has been drawn once after that, so that coming out does not wait for it. */
@@ -431,10 +433,10 @@ export class Sandhenge implements Land {
       rt = (this.mirage = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: game.composer.renderTarget2.samples, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
     this.begin(game.skiff, false, false, true);
     const { at, yaw } = this.lookout(cam.position);
-    cam.position.x -= Math.sin(yaw) * 60;
-    cam.position.y -= 6;
-    cam.position.z -= Math.cos(yaw) * 60;
-    cam.rotation.set(-0.04, yaw - 0.2, 0, 'YXZ');
+    cam.position.x -= Math.sin(yaw) * 40;
+    cam.position.y -= 34;
+    cam.position.z -= Math.cos(yaw) * 40;
+    cam.rotation.set(-0.08, yaw, 0, 'YXZ');
     cam.updateMatrixWorld();
     g.jump(at);
     this.strata.update(0, cam.position);
@@ -456,28 +458,27 @@ export class Sandhenge implements Land {
     for (const o of off) o.visible = true;
     this.way.view = rt.texture;
   }
-  /** Through the mirage. On the other side is the dry hollow, and there the storm lets go. The ship flies on as it was, and so does the view. */
+  /** Through the mirage. On the other side is the dry hollow, and there the storm lets go. The ship flies on as fast as it was. */
   private through() {
     const { game } = this,
       { skiff: k, rig, inp } = game,
       { speed } = k,
-      { pitch } = rig,
       p = new THREE.Vector3(),
-      { at, yaw } = this.lookout(p);
+      { at, yaw, pitch } = this.lookout(p);
     game.go(this.id, { free: true });
     this.oasis.set(false);
     this.boss.settle(true);
     this.fair = 0;
     this.gale.reset(true);
     this.wastes.calm = false;
-    this.hush = 1.1;
+    this.dawn = 0;
     this.gorge.jump(at);
     this.was = at;
     k.reset(p.x, p.z, yaw);
     k.pos.y = k.mark.y = p.y;
     k.vel.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(Math.max(speed, 45));
     rig.yaw = inp.yaw = yaw;
-    rig.pitch = inp.pitch = clamp(pitch, -0.15, 0.2);
+    rig.pitch = inp.pitch = pitch;
     rig.snap = true;
     game.dazzle(1, 0.86, 0.6);
     this.audio.whoosh(1);
@@ -764,19 +765,8 @@ export class Sandhenge implements Land {
       comes back up for that. */
   private wander(dt: number, game: GameManager) {
     this.since += dt;
-    if (this.hush > 0) {
-      if ((this.hush -= dt) <= 0) {
-        this.oasis.wake();
-        this.wastes.calm = true;
-        this.audio.vent(this.oasis.mid.x, this.oasis.mid.z);
-        this.audio.surge(7);
-        this.audio.crumble();
-        game.rig.shake(0.5);
-      }
-    } else {
-      this.fair = Math.min(1, this.fair + dt / 3.4);
-      if (this.fair > 0.6 && !this.boss.about) this.boss.up(); // as the green gets to it
-    }
+    if (this.dawn >= 0) this.daybreak(dt, game);
+    else this.fair = Math.min(1, this.fair + dt / 3.4);
     const g = this.gorge,
       from = this.was;
     this.was = g.s;
@@ -788,6 +778,30 @@ export class Sandhenge implements Land {
     }
     if (from > START || g.s < START) return;
     if (Math.hypot(g.a, g.b - 11) <= RING) this.lineUp();
+  }
+  /** What there is to see from up there, one thing after another: the sun comes through over the flat rock, the water comes down and fills the lake, it goes green, and
+      in the middle of that the scorpion digs itself out. That last waits a while for whoever is looking the other way. */
+  private daybreak(dt: number, game: GameManager) {
+    const was = this.dawn,
+      t = (this.dawn += dt),
+      { boss: b, oasis: o } = this;
+    if (was < BREAK && t >= BREAK) {
+      o.wake();
+      this.wastes.calm = true;
+      this.audio.vent(o.mid.x, o.mid.z);
+      this.audio.daybreak();
+      game.rig.shake(0.3);
+    }
+    this.fair = smooth(BREAK, BREAK + 5.2, t);
+    this.gorge.glide = smooth(0, 0.3, t) * smooth(8.5, 6, t); // or whoever pushes ahead is past it before it has begun
+    if (b.about) {
+      if (t > 12) this.dawn = -1;
+      return;
+    }
+    b.stir(smooth(BREAK, BREAK + 2, t), dt);
+    const to = _p.copy(b.pos).sub(game.skiff.pos),
+      far = to.length();
+    if (t > 16 || (t > BREAK + 2.9 && far < 460 && to.dot(game.rig.sight()) > 0.88 * far)) b.up();
   }
   /** Out of the free desert into the race, through the ring on the line and without a break: a new run, with the ship and the view left as they are. */
   private lineUp() {

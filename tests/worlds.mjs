@@ -141,10 +141,10 @@ export default async ({ browser, url }) => {
           states.add(game.state);
         }
         const at = [s.state, Math.round(k.vel.length()), s.oasis.on, k.pos.distanceTo(s.oasis.mid) < 400];
-        for (let i = 0; i < 720; i++) {
+        for (let i = 0; i < 960; i++) {
           game.tick(1 / 60);
           states.add(game.state);
-          if (i % 180 === 179) green.push(Math.round(s.oasis.reach));
+          if (i % 240 === 239) green.push(Math.round(s.oasis.reach));
         }
         return { n, at, green, states: [...states].join(), boss: s.boss.mode + s.boss.about, calm: s.fair, score: game.score, whole: k.whole };
       });

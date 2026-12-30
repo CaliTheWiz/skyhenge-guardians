@@ -13,8 +13,12 @@ means any harm.
   - The mirage is a real picture of the green oasis (`imagine` in `src/sand.ts`), taken once on the way in through the portal at home, while nothing of the desert is on the screen. That also has everything there drawn once,
     so that coming out does not stall. It is looked at as through a window: from the side one sees another part of it.
   - The time and what was won are up for a few seconds over the view, as after the Titan (`cleared` in `src/main.ts`), and the time goes on the device's board under the name used last.
-- **You see it happen.** Behind the mirage the hollow is still dry. As the light goes the storm lets go, and green runs outward from the
-  middle of the oasis (`through`, `reach` in `src/oasis.ts`), until it is what the mirage showed. The ship comes out over the crest, flying on as it was, with all of that in front of it.
+- **You see it happen, one thing after another** (`through` and `daybreak` in `src/sand.ts`). Behind the mirage the hollow is still dry. All at once it would be a change of picture, so each thing has its moment and brings on the next:
+  the sun breaks through the storm in shafts over the flat rock (`src/daybreak.ts`), the water comes down from ledge to ledge and runs out over the lake bed behind a line of foam,
+  then green spreads from the water with a glow at its edge (`FRONT` in `src/desert.ts`), palms and flowers open and birds fly in. The times are together at the top of `src/oasis.ts`.
+  - One comes out high up and to the left (`lookout`), as the lake and the falls only show as a whole from above, and with the sun out of the picture, which would wash it all out.
+  - The ship stays in the player's hands throughout. For the first eight seconds or so it only glides (`glide` in `src/gorge.ts`): at full speed it is over the rock before anything has grown on it.
+  - Each thing has a sound of its own, and the green a rising row of plucked notes. Nothing is written over it.
 - **The oasis is large, and made of small things** (`src/oasis.ts`, `src/pools.ts`). One wide sheet of water reads as a sea, and a fountain on bare sand comes
   from nowhere. So the water has a place it comes from: springs high in a sandstone cliff on one side and in steps of white stone on the other. It falls from
   ledge to ledge, each with its pool, into a lake that winds round a flat rock in the middle and is nowhere wide.
@@ -44,6 +48,8 @@ means any harm.
   - It takes notice. Whoever hovers near it is looked at with claws up, until it has seen enough; a shot sends it behind its claws for a moment. It
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.
-  - After the win it comes up out of the sand as the green reaches it (`settle`, `up`).
+  - After the win it is still under the sand of its rock, and digs itself out as the green reaches it (`settle`, `up`, `DIG`): the mound stirs, one claw breaks through and then the other, it hauls itself up in three pulls,
+    the tail whips free, and it shakes the sand off and stretches. Something this large can't simply be there. It comes up out of a nap the same way, from the first pull on.
+    It waits for whoever looks the other way, but not for long.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
 - `npm test -- wells` opens every one of them, flies low over sand and water, and scares the birds.

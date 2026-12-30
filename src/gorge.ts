@@ -460,6 +460,7 @@ interface Mark {
 export const THICK = 0.36;
 /** The squares of the sheet of desert under everything. */
 export const GRID = 28;
+const GLIDE = 22; // metres a second, while there is something to look at in front of it
 const STEP_UP = 3.4; // how much higher than a ship the rock at the oasis may be for the ship to be lifted onto it
 /** Something round that stands on the ground and can't be flown through. */
 export interface Block {
@@ -508,6 +509,8 @@ export class Gorge {
   /** Held on the line until the start, and how firmly: a ship that has just come in is let run out and brought to its place. */
   held = true;
   grip = 1;
+  /** How far the ship is held back to a glide, 0 to 1. It turns and climbs as ever, and only goes slowly. */
+  glide = 0;
   /** The storm stands across the way, and nobody gets past it. */
   barred = false;
   /** Nothing comes loose any more. */
@@ -1340,6 +1343,11 @@ export class Gorge {
         f = pace > most ? Math.max(most / pace, Math.exp(-4 * this.sand * dt)) : 1;
       v.multiplyScalar(f);
     }
+    if (this.glide) {
+      const most = lerp(90, GLIDE, this.glide);
+      k.ease *= lerp(1, 0.4, this.glide);
+      if (pace > most) v.multiplyScalar(Math.max(most / pace, Math.exp(-2.6 * this.glide * dt)));
+    }
     // and the stick steers all of them, on top of whatever else it does to each. The Arrow turns with it everywhere
     const lean = Math.abs(k.steer);
     if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.bank += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
@@ -1876,7 +1884,7 @@ export class Gorge {
   /* ---------- coming and going ---------- */
   reset() {
     this.jump(START);
-    this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
+    this.a = this.b = this.glide = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
     this.turnT = 0;
     this.calmT = -9;
     this.blown = null;
