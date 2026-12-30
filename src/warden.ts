@@ -15,6 +15,7 @@ import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
 import { Exodus } from './exodus';
 import { Hurls } from './hurl';
+import { Tethers } from './tethers';
 
 import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate, smoothed, lump, voidMaterial } from './titan';
 import { GeoBatch, M, PropBatch, cyl, loft } from './world';
@@ -161,6 +162,8 @@ export class VoidTitan {
   dens: readonly Den[] = [];
   /** What it throws down before the fight, how long until the next, and how long since the last. */
   readonly hurls: Hurls;
+  /** What ties the crystals of the islands to it up there. */
+  readonly tethers: Tethers;
   private next = 0;
   private flung = 9;
   /** 1 while it hangs high over the islands and 0 where it fights, for how big it is. */
@@ -575,6 +578,7 @@ export class VoidTitan {
     for (const y of [0, Math.PI]) plate(db, [[-0.5, -0.3], [-0.2, -0.5], [0.34, -0.42], [0.5, 0.05], [0.28, 0.5], [-0.34, 0.42]], M(0, 0, 0, 0, y), { deep: 0.4, rim: 0.12, colour: 0xffffff });
     this.exodus = new Exodus(scene, fx, audio, carveGeometry(db.build(), 0.08), patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'prop'), this.plates.length, this.whole);
     this.hurls = new Hurls(scene, world, fx, audio);
+    this.tethers = new Tethers(scene, fx, audio);
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial());
     this.halo.position.z = -8;
     this.halo.scale.setScalar(44);
@@ -610,8 +614,10 @@ export class VoidTitan {
     if (this.cue) this.cue.stop();
     this.cue = null;
   }
-  reset() {
+  /** `tied`: what still ties it to the crystals stays, for the last one to be cut as it comes down. */
+  reset(tied = false) {
     this.phase = 'off';
+    if (!tied) this.tethers.reset();
     this.home.set(...ALTAR);
     this.drift.set(0, 0, 0);
     this.route = [];
@@ -671,7 +677,7 @@ export class VoidTitan {
   summon() {
     if (this.phase !== 'watch') this.watch();
     this.start.copy(this.home);
-    this.reset();
+    this.reset(true);
     this.home.copy(this.start);
     this.was.copy(this.start);
     this.loom = 1;
@@ -841,6 +847,7 @@ export class VoidTitan {
     this.fury = damp(this.fury, want, this.stagger > 0 ? 7 : 2.2, dt);
     this.open = damp(this.open, over ? (this.stagger > 0 ? 1.7 : 1) : 0, 5, dt);
     this.act(dt, skiff, inn, over, last);
+    if (this.phase === 'arrive') this.tethers.update(dt, game.crystals, this.root, false);
     this.shield.mesh.position.copy(h);
     this.shield.power = 0.8;
     // pylons: anchored far across the map at first, then close about it in the canyon
@@ -973,6 +980,7 @@ export class VoidTitan {
     }
     this.charge = clamp(1 - this.next / WIND, 0, 1);
     this.act(dt, skiff, 1, false, false);
+    if (this.tethers.update(dt, game.crystals, this.root, true)) this.howl = 0.7; // it feels that
     if (this.next >= WIND) return;
     if (this.next + dt >= WIND) this.audio.lift(WIND);
     this.hands[0].g.getWorldPosition(_v2).addScaledVector(_v1.set(0, 1, 0), 9);
