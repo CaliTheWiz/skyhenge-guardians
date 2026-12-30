@@ -36,6 +36,11 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['oasis', 'The freed desert'],
     ['mirror', 'The desert, with its mirror piece to find and no fox at home yet'],
     ['wood', "The fox's wood"],
+    ['space', 'Starhenge, and the hunt for the whale'],
+    ['last', 'The whale, one crystal left'],
+    ['belly', 'Inside the whale'],
+    ['spout', "Out of the whale's blowhole"],
+    ['wreck', 'Starhenge set free, at the islands in the debris'],
   ],
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
@@ -209,6 +214,34 @@ const after = () => {
         k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(p.x - to.x, p.z - to.z) + 0.25;
         g.rig.pitch = g.inp.pitch = 0;
         g.rig.snap = true;
+      }
+      else if (['space', 'last', 'belly', 'spout', 'wreck'].includes(at)) {
+        const { won } = g.progress;
+        Object.assign(won, { beaten: won.beaten.filter(l => l !== 'starhenge').concat(at === 'wreck' ? 'starhenge' : []), pieces: won.pieces.filter(l => l !== 'starhenge') });
+        await g.fetch('starhenge');
+        g.go('starhenge');
+        const L = g.lands.starhenge,
+          { hunt, deep } = L,
+          go = (from, to, over) => L.place(from, to.clone().sub(from), 1.4, over);
+        if (at === 'belly') L.inside();
+        if (at === 'spout') L.inside(), L.out(), g.boss(null);
+        if (at === 'last') {
+          const { at: p, up } = hunt.lairs[0],
+            way = p.clone().sub(deep.beads[4].at).cross(up).normalize();
+          hunt.begun = true;
+          hunt.marks.forEach((m, i) => {
+            if (i === 1) return;
+            m.hp = 0;
+            m.alive = false;
+            deep.whale.body.bare[i] = 104;
+          });
+          hunt.left = 1;
+          go(p.clone().addScaledVector(way, 330).addScaledVector(up, 20), p, p.clone().addScaledVector(up, -900));
+        }
+        if (at === 'wreck') {
+          const { home } = deep.feast;
+          go(home.clone().set(home.x + 620, home.y + 60, home.z + 560), home);
+        }
       }
       else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
