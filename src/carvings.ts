@@ -104,8 +104,8 @@ export const SCALES = 'KEEPER OF THE SKY ';
 export const FALLS = 'MOVE ON ';
 /** The stones round the fox's clearing, four runes at the most to each. */
 export const CLEARING = ['YOU', 'FOUND', 'THE', 'WAY', 'SO', 'COME', 'AND', 'PLAY'] as const;
-/** Hulls: the drive stones, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
-export const HULLS = { drive: 'FLIGHT', flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
+/** Hulls: the drive stones, the lids on the upgraded Arrow's blades, left and right, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
+export const HULLS = { drive: 'FLIGHT', lids: ['OUR', 'SKY'], flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
 /** Sandhenge. Down the four sides of the tall stones that show the way, a word to a side and eight runes at the most. */
 export const WAYSTONES = ['FOLLOW THE GOLDEN WIND', 'WATER SLEEPS BELOW US', 'THE DUNES REMEMBER RAIN', 'RACE FAIR FLY FAR', 'EVERY ROAD FINDS SHADE', 'THE SCORPION IS KIND', 'SAND WAS ONCE STONE', 'GOLD WINGS LOVE DAWN', 'REST IN OUR SHADE'] as const;
 /** The posts of its arches, left and right, on the near face and on the far one: three runes down each. Those of a sunk one show their top two. */

@@ -50,8 +50,8 @@ export function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1:
   );
 }
 /** A drive: rune stones turning round a gold throat, with aether running out of the middle. */
-export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number) {
-  const spin = y.hinge(k * x, h, z);
+export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number, parent: THREE.Object3D = y.group) {
+  const spin = y.hinge(k * x, h, z, parent);
   spin.scale.setScalar(size);
   y.piece(spin, b => {
     for (let i = 0; i < 6; i++) {
@@ -61,7 +61,7 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
       carved(b.glow, HULLS.drive[5 - i], M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a).multiply(M(0, 0, 0, 0, Math.PI / 2, Math.PI / 2, 0.17, 0.17, 1)), 0xffffff, 0.03);
     }
   });
-  y.piece(y.group, b => {
+  y.piece(parent, b => {
     b.gold.add(new THREE.TorusGeometry(0.4 * size, 0.06 * size, 5, 16), M(k * x, h, z + 0.3 * size), 0xffffff);
     b.gold.add(new THREE.TorusGeometry(0.42 * size, 0.045 * size, 5, 16), M(k * x, h, z - 0.32 * size), 0xffffff);
     b.gem.add(new THREE.OctahedronGeometry(0.3 * size, 0), M(k * x, h, z - 0.1 * size, 0, 0, 0, 0.8, 0.8, 2), 0xffffff);
@@ -98,12 +98,16 @@ function arrowCraft(mats: HullMaterials): Hull {
       blade(b.gold, 1.15, 0.36, 0.06, 0xffffff, M(k * 0.3, 0.04, -3.1, 0, k * 1.05, 0)); // canards
       b.gold.add(cyl(0.06, 0.06, 0.9, 5), M(k * 0.84, 0.0, 1.62, 0, 0, Math.PI / 2), 0xffffff);
     }
-    // a raked dorsal sail on a gold mast
-    blade(b.film, 2.3, 1.05, 0.03, 0xffffff, M(0, 0.5, 0.75, -0.52, 0, Math.PI / 2), 0, 0.55);
-    blade(b.gold, 2.7, 0.12, 0.08, 0xffffff, M(0, 0.42, 0.55, -0.72), 0, 0.2);
     b.paint.add(box(0.16, 0.2, 1.0), M(0, 0.48, 0.9, 0.06), RED);
   });
-  const drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, RED)),
+  // a raked dorsal sail on a gold mast, which comes off with the drives for a greater engine (arrowworks.ts)
+  const sail = y.hinge();
+  y.piece(sail, b => {
+    blade(b.film, 2.3, 1.05, 0.03, 0xffffff, M(0, 0.5, 0.75, -0.52, 0, Math.PI / 2), 0, 0.55);
+    blade(b.gold, 2.7, 0.12, 0.08, 0xffffff, M(0, 0.42, 0.55, -0.72), 0, 0.2);
+  });
+  const stern = y.hinge(),
+    drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, RED, stern)),
     wings = sides.map(k => {
       const g = y.hinge(k * 0.52, 0.1, -0.5);
       y.piece(g, b => {
@@ -141,7 +145,7 @@ function arrowCraft(mats: HullMaterials): Hull {
       });
       return { k, g };
     });
-  return y.done([0.44, -0.04, -3.6], m => {
+  const hull = y.done([0.44, -0.04, -3.6], m => {
     drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (1.4 + m.boost * 5)));
     for (const w of wings) {
       const lean = m.steer * w.k;
@@ -149,6 +153,7 @@ function arrowCraft(mats: HullMaterials): Hull {
       w.g.rotation.z = w.k * (0.07 + lean * 0.1 - m.rise * 0.05 + Math.sin(m.t * 1.7) * 0.012);
     }
   });
+  return { ...hull, joints: { wings: wings.map(w => w.g), sail, drives: stern } };
 }
 
 /* ---------- Shadow ---------- */
@@ -172,6 +177,16 @@ function shadowCraft(mats: HullMaterials): Hull {
     );
     canopy(b.gem, b.gold, 0.3, -2.7, 0.0, 0.32, 0.24);
     for (const k of sides) {
+      b.gold.add(new THREE.TorusGeometry(0.3, 0.05, 5, 12), M(k * 0.66, 0.06, 1.72, 0, 0, 0, 1.25, 0.72, 1), 0xffffff);
+      y.vent(k, 0.66, 0.06, 1.72, 0.78);
+      blade(b.paint, 1.9, 0.5, 0.09, NIGHT, M(k * 0.34, 0.16, 1.3, -0.42, k * 0.34, k * -0.7), 0.1);
+      blade(b.gold, 1.0, 0.16, 0.06, 0xffffff, M(k * 0.36, 0.24, 1.45, -0.42, k * 0.34, k * -0.7));
+    }
+  });
+  // the wings are apart from the body, since an upgrade takes their place
+  const sail = y.hinge();
+  y.piece(sail, b => {
+    for (const k of sides) {
       panel(b.paint, k, [0.3, -3.0, 1.5, 0.2, 0.02], [1.5, -0.95, 1.75, 0.13, 0.0], NIGHT, PALE);
       panel(b.paint, k, [1.5, -0.95, 1.75, 0.13, 0.0], [2.75, 0.95, 1.95, 0.05, -0.08], DEEP, PALE);
       const edge = (x0: number, z0: number, x1: number, z1: number, h: number, to: GeoBatch, r: number) =>
@@ -188,10 +203,6 @@ function shadowCraft(mats: HullMaterials): Hull {
       edge(0.75, -1.5, 1.85, 1.0, 0.14, b.gold, 0.05);
       for (let i = 0; i < 3; i++)
         b.glow.add(box(0.36, 0.04, 0.06), M(k * (1.05 + i * 0.2), 0.16 - i * 0.02, -0.05 + i * 0.4, 0, k * 0.4), 0xffffff);
-      b.gold.add(new THREE.TorusGeometry(0.3, 0.05, 5, 12), M(k * 0.66, 0.06, 1.72, 0, 0, 0, 1.25, 0.72, 1), 0xffffff);
-      y.vent(k, 0.66, 0.06, 1.72, 0.78);
-      blade(b.paint, 1.9, 0.5, 0.09, NIGHT, M(k * 0.34, 0.16, 1.3, -0.42, k * 0.34, k * -0.7), 0.1);
-      blade(b.gold, 1.0, 0.16, 0.06, 0xffffff, M(k * 0.36, 0.24, 1.45, -0.42, k * 0.34, k * -0.7));
     }
   });
   // the wingtips have come loose and keep station on their own
@@ -204,7 +215,7 @@ function shadowCraft(mats: HullMaterials): Hull {
     });
     return { k, g };
   });
-  return y.done([0.3, -0.06, -4.0], m => {
+  const whole = y.done([0.3, -0.06, -4.0], m => {
     for (const s of tips) {
       const lean = m.steer * s.k;
       s.g.position.set(
@@ -215,6 +226,7 @@ function shadowCraft(mats: HullMaterials): Hull {
       s.g.rotation.set(m.rise * 0.2, 0, s.k * (0.1 + lean * -0.2 + m.drift * 0.4));
     }
   });
+  return { ...whole, joints: { core: y.group, sail, wings: tips.map(t => t.g) } };
 }
 
 /* ---------- Halo ---------- */

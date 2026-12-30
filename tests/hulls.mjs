@@ -3,6 +3,7 @@
    node tests/hulls.mjs                     every ship and skin, into shots/hulls/
    HULL_OUT=before BUILD_DIR=/some/build HULL_KEEP=1 node tests/hulls.mjs   the same pictures of another build
    HULL_ONLY=interceptor,orrery:relic       only these
+   HULL_ONLY=interceptor:craft:ring+great   with these upgrades on, from the lists in src/upgrades.ts
    HULL_VIEWS=chase,bow                     only these views: chase (the game's own camera), bow, stern and top
    HULL_SIZE=640x400                        at this size */
 import fs from 'node:fs';
@@ -17,6 +18,13 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
   views = process.env.HULL_VIEWS?.split(',') ?? Object.keys(VIEWS),
   out = path.join(SHOTS, process.env.HULL_OUT ?? 'hulls'),
   [w, h] = (process.env.HULL_SIZE ?? '640x400').split('x').map(Number);
+/** The tiers of the ship these ways belong to, and which way each is given. */
+const TIERS = [{ dive: 'through shave', boom: 'ring wake', strike: 'loaded great' }, { dart: 'fork static', chain: 'rider rebound', clap: 'toll store' }, { hide: 'stalk double', turn: 'haunt feud', rise: 'guard wraith' }],
+  worn = ways => {
+    const on = ways.split('+'),
+      of = TIERS.find(t => Object.values(t).some(w => w.split(' ').some(id => on.includes(id)))) ?? {};
+    return Object.fromEntries(Object.entries(of).map(([t, w]) => [t, w.split(' ').find(id => on.includes(id)) ?? null]));
+  };
 if (!process.env.HULL_KEEP) build();
 fs.mkdirSync(out, { recursive: true });
 const browser = await openBrowser(),
@@ -31,12 +39,13 @@ await page.evaluate(() => {
   for (let i = 0; i < 60; i++) game.tick(1 / 60);
 });
 for (const who of only) {
-  const [kind, skin] = who.split(':');
-  await page.evaluate(([k, s]) => {
-    game.skiff.setChassis(k, s ?? 'craft');
+  const [kind, skin = 'craft', ways] = who.split(':');
+  await page.evaluate(([k, s, on]) => {
+    game.skiff.setChassis(k, s);
+    game.skiff.fit(on);
     game.skiff.reset(14, 88, 0.25, 60);
     game.skiff.pos.y = game.skiff.mark.y = 34;
-  }, [kind, skin]);
+  }, [kind, skin, worn(ways ?? '')]);
   for (const v of views) {
     await page.evaluate(eye => {
       const s = game.skiff,
@@ -66,7 +75,7 @@ for (const who of only) {
       game.draw();
       game.draw();
     }, VIEWS[v]);
-    await page.screenshot({ path: path.join(out, `${kind}${skin ? '-skin' : ''}-${v}.png`) });
+    await page.screenshot({ path: path.join(out, `${kind}${skin === 'relic' ? '-skin' : ''}${ways ? '-' + ways : ''}-${v}.png`) });
   }
   console.log('  ' + who);
 }

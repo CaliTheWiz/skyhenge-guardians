@@ -515,6 +515,10 @@ export class Salvo {
     this.crackle(to, 2.6, 5, 0.4, false);
   }
 
+  /** One thin arc from here to there, gone in a blink. */
+  jolt(from: THREE.Vector3, to: THREE.Vector3) {
+    this.arc(from, to, 16, 0.55, 0.22, 0.12);
+  }
   /** Short arcs straight out of a point, for the Spark's darts going off all at once. */
   shed(p: THREE.Vector3, r: number, count: number) {
     for (let i = 0; i < count; i++) this.arc(p, ball(_a).multiplyScalar(r * rand(0.7, 1.2)).add(p), 8, 0.4, rand(0.16, 0.28), 0.2);
