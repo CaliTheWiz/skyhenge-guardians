@@ -39,7 +39,7 @@ const BURN = `
     vec3 c=mix(vec3(.05,.012,.02),vec3(.62,.045,.012),smoothstep(.04,.24,h));
     c=mix(c,vec3(1.3,.27,.02),smoothstep(.2,.46,h));
     c=mix(c,vec3(1.75,.8,.14),smoothstep(.44,.72,h));
-    return mix(c,vec3(2.,1.5,.72),smoothstep(.74,1.,h));
+    return mix(c,vec3(2.35,1.8,.95),smoothstep(.72,.98,h));
   }
   vec3 shine(float h){
     vec3 c=mix(vec3(.01,.06,.12),vec3(.02,.42,.55),smoothstep(.04,.3,h));
@@ -208,9 +208,9 @@ export class Blaze {
     b.turn = rand(TAU);
     b.out = Math.sqrt(rand(0.12, 1));
     // some peel off early as tongues, and what is left breaks up at the end
-    const early = Math.random() < 0.3 + 0.2 * open;
-    b.quit = reach * (front ? 1 : early ? lerp(rand(0.25, 0.8), rand(0.1, 0.3), open) : rand(0.86, 1));
-    b.heat = front ? 1.2 : 1.4 - 0.75 * b.out + rand(-0.1, 0.1); // darker toward the outside of the stream, so that it has an edge
+    const early = Math.random() < 0.45;
+    b.quit = reach * (front ? 1 : early ? lerp(rand(0.15, 0.8), rand(0.1, 0.3), open) : rand(0.86, 1));
+    b.heat = front ? 1.2 : 1.5 - 0.9 * b.out + rand(-0.1, 0.1); // darker toward the outside of the stream, so that it has an edge
     b.sky = sky;
     b.size = 0.5;
     b.front = front;
@@ -321,7 +321,7 @@ export class Jet {
           vec3 s=normalize(cross(dir,abs(dir.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.))), u=cross(s,dir);
           vec3 n=s*aAt.x+u*aAt.y;
           float a=atan(aAt.y,aAt.x), loose=smoothstep(3.,26.,d)*(1.-uSky*.7);
-          float wide=mix(.8+d*min(uSpan.w,.13)*.55,1.3+d*uSpan.w,uSky);
+          float wide=mix(1.+d*min(uSpan.w,.13)*.62,1.3+d*uSpan.w,uSky);
           wide*=1.+(.22*sin(a*2.+d*.26-uTime*22.)+.16*sin(a*3.-d*.43-uTime*31.)+.14*sin(d*.31-uTime*27.))*loose;
           vec3 p=uMouth+dir*d+n*wide+(s*sin(d*.17-uTime*15.)+u*cos(d*.21-uTime*13.))*d*.02*loose;
           vec4 mv=viewMatrix*vec4(p,1.);
@@ -352,7 +352,7 @@ export class Jet {
           float body=smoothstep(.02,.26,face*1.06-n*(.5+gone*.7)-gone*.45+.16)*ends;
           // at the teeth it has not caught yet: thin bright strands, and then it lights
           float lit=mix(smoothstep(.2,3.6,d+n*2.),1.,uSky);
-          float h=clamp(face*.95+.34-n*1.15-gone*.35+two.g*.3,0.,1.);
+          float h=clamp(face*.95+.46-n*1.1-gone*.35+two.g*.3,0.,1.);
           vec3 c=mix(burn(h),shine(h),uSky);
           float al=body*mix(one.g*.8+two.g*.5,.92,lit)*vNear;
           gl_FragColor=vec4(c*al,al*mix(1.,.6,uSky));
@@ -418,7 +418,7 @@ export class Jet {
         for (let i = NODES - 1; i > 0; i--) this.dirs[i].lerp(this.dirs[i - 1], k);
         this.dirs[0].copy(d);
         this.mouth.copy(mouth);
-        const gap = this.reach / (this.sky ? 14 : lerp(32, 52, this.open)) / Math.max(0.5, this.blaze.share);
+        const gap = this.reach / (this.sky ? 14 : lerp(36, 52, this.open)) / Math.max(0.5, this.blaze.share);
         for (this.owed += dt * this.pace; this.owed > gap; this.owed -= gap) this.blaze.ride(rand(gap), this.reach, false, this.sky, this.open);
       } else if ((this.from += dt * this.pace) >= this.reach) this.mesh.visible = false;
       this.mat.uniforms.uSpan.value.setX(this.from).setY(Math.min(this.to, this.stopAt + 2));
@@ -444,15 +444,17 @@ export class Jet {
       const out = _side.multiplyScalar(Math.cos(b.turn)).addScaledVector(_up, Math.sin(b.turn));
       _p.copy(this.mouth)
         .addScaledVector(dir, d)
-        .addScaledVector(out, wide * lerp(b.out * 0.7, 0.64 + 0.3 * b.out, open));
+        .addScaledVector(out, wide * lerp(b.out * 0.74, 0.64 + 0.3 * b.out, open));
       b.x = _p.x;
       b.y = _p.y;
       b.z = _p.z;
-      const apart = go * this.wide;
-      b.vx = dir.x * go + out.x * apart;
-      b.vy = dir.y * go + out.y * apart;
-      b.vz = dir.z * go + out.z * apart;
-      b.size = (wide * lerp(0.78, 0.4, open) + 0.6) * (b.front ? 1.3 : 1) * Math.min(1, 0.4 + (d / this.reach) * 7);
+      // how far it is drawn out: a narrow stream is made of round billows, a wide one of long flames
+      const run = go * lerp(0.4, 1, open),
+        apart = run * this.wide;
+      b.vx = dir.x * run + out.x * apart;
+      b.vy = dir.y * run + out.y * apart;
+      b.vz = dir.z * run + out.z * apart;
+      b.size = (wide * lerp(1.02, 0.4, open) + 0.8) * (b.front ? 1.3 : 1) * Math.min(1, 0.4 + (d / this.reach) * 7);
       b.t = (0.5 * d) / this.reach;
       const hit = d >= this.stopAt;
       if (!hit && d < b.quit && d >= this.from) continue;
@@ -466,7 +468,7 @@ export class Jet {
       b.vy = _p.y;
       b.vz = _p.z;
       b.big = b.size * rand(1.5, 2.1) + 0.8;
-      b.rate = (1 - b.t) / (d < this.reach * 0.3 && open > 0.5 ? rand(0.2, 0.4) : rand(0.6, hit ? 1.1 : 1.5));
+      b.rate = (1 - b.t) / (d < this.reach * 0.3 && open > 0.5 ? rand(0.2, 0.4) : rand(0.7, hit ? 1.2 : 1.6));
     }
   }
 }
