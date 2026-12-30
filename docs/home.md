@@ -26,7 +26,7 @@
   flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
 - **At home there is no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. The stone fliers are there for that, and nothing shoots at anybody who has not woken them.
-- It must leave the run alone: no checkpoint or ghost comes from it, and a kept run is still there afterwards.
+- It must leave the run alone: no checkpoint comes from it, and a kept run is still there afterwards.
 - **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
   won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
   colonnade and the stones in the middle are left out for them, in runs too (`inTheWay`). A quarter turn between neighbours keeps each clear of the others from any

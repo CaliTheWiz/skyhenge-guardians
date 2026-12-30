@@ -102,7 +102,6 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/foxfire.ts` | Foxes made of light: the ones the fox throws, its jaws and its flames |
 | `src/cuts.ts` | The Shard's gun and bomb: cuts that open on the target, and one across the whole sky |
 | `src/entities.ts` | Flight, crystals, drones |
-| `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
@@ -174,4 +173,4 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `tools/` | What writes the lettering, puts the next build together, and packs the game into one file to try out |
 | `docs/` | Why things are the way they are |
 
-Models, textures, lettering and sound are all generated in code. What you have won and found, and the ghost, are saved only on the player's own device.
+Models, textures, lettering and sound are all generated in code. What you have won and found is saved only on the player's own device.

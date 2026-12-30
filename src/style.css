@@ -1587,15 +1587,6 @@ body.pad .slot:focus {
 #tOptions .acts .btn {
   flex: 0 1 auto;
 }
-#ghostSay + .acts {
-  margin-top: 16px;
-}
-#ghostSay {
-  margin-top: 14px;
-  font-size: 15px;
-  line-height: 1.35;
-  color: rgb(var(--soft));
-}
 #tShips h3 {
   margin: 14px 0 6px;
   font-size: 26px;
@@ -2973,13 +2964,6 @@ body.ready #fail.on {
   .page :is(.gfx, .speed) {
     margin-bottom: 10px;
     font-size: 15px;
-  }
-  #ghostSay {
-    margin-top: 8px;
-    font-size: 13.5px;
-  }
-  #ghostSay + .acts {
-    margin-top: 10px;
   }
   #tShips h3 {
     margin: 8px 0 4px;

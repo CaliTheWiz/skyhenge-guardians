@@ -267,7 +267,6 @@ export class Sandhenge implements Land {
     const { game } = this;
     if (!this.sunlit) this.world.desertLight(game.renderer); // all in one go, so it waits until nothing on the screen is moving
     this.sunlit = true;
-    game.carried = late;
     document.body.classList.toggle('home', free); // nothing to count there
     this.world.seal(false, true);
     if (!this.mirage) this.imagine();

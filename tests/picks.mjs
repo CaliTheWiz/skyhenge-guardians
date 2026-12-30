@@ -40,7 +40,6 @@ export const TESTS = {
   placing: { s: 10, of: 'layout pickups springs seep stones leaves peak volcano wood edges' },
   bombs: { s: 30, of: 'ordnance pickups salvo cuts' },
   layout: { s: 880, parts: 3, of: 'menu forge touch dom pages' },
-  ghost: { s: 130, of: 'ghost' },
   offline: { s: 70, sharp: true, of: '' },
   graphics: { s: 115, sharp: true, of: 'sight post bake seep patina grain textures edges leaves flora' },
   edges: { s: 30, sharp: true, of: 'edges mist' },
@@ -60,7 +59,7 @@ const SHARED = 'main config types world',
     [/^src\/(style|lettering)\.css$/, ['layout', 'touch', 'smoke']],
     [/^index\.html$/, ['layout', 'smoke', 'offline', 'saves']],
     [/^public\//, ['offline']],
-    [/^tests\/pilot\.js$/, ['play', 'ghost']],
+    [/^tests\/pilot\.js$/, ['play']],
     [/^src\/vite-env\.d\.ts$/, []],
   ];
 /** Notes, tools for looking at things, and how GitHub is told to run all this: nothing the game is made of. */

@@ -51,7 +51,7 @@ const now = page =>
     launch: document.getElementById('launch').textContent,
     off: document.getElementById('launch').disabled,
     other: document.getElementById('over').hidden ? '' : document.getElementById('over').textContent,
-    kept: Object.fromEntries(['run', 'best', 'ghost-route', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
+    kept: Object.fromEntries(['run', 'best', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
   }));
 
 const arriving = async ({ browser, url }) => {
@@ -788,7 +788,7 @@ const living = async ({ browser, url }) => {
   await run(page, 2);
   check((await page.evaluate(() => game.skiff.pos.z)) > 170 && (await now(page)).stage === 'home', 'R goes back to where you came in');
   s = await now(page);
-  check(s.kept.run === before.kept.run && s.kept['ghost-route'] === before.kept['ghost-route'], 'the kept run and the ghost are left alone');
+  check(s.kept.run === before.kept.run, 'the kept run is left alone');
   await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands.find(q => q.ship === 'orrery').hull)), 'a parked ship wears its skin');

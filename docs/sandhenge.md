@@ -12,6 +12,8 @@
 - **It is a level like the others**: it has a score, runes and a page of finds
   (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, and wins the same.
 - **Only the race is timed**, and a save keeps its fastest win (`raced` in `src/progress.ts`). The line at the top says so when it is beaten. The chase and the fight have no clock.
+  A see-through ship that flies a past run again used to be part of Skyhenge (`src/ghost.ts`, in the history up to the commit that took it out). There it only told people to
+  hurry, so if it comes back, it is for this race.
   It keeps no place, and leaves a run waiting in Skyhenge as it is.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.

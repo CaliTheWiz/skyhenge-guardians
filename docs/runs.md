@@ -142,7 +142,7 @@ told is out in about a minute and a half.
 - A continued run can win everything a whole one can.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and finds, and its own
   first time through the tunnel.
-  The settings and the ghost belong to the device.
+  The settings belong to the device.
 - **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
   had is simply in it. Skins that the old leaderboard proves were won are counted once, for Save 1 only (`wasOne`, `oldWinners`).
 - **A save can have a name** (`nameOf`, `keepName`), up to 12 letters, and goes by its number until then. Only what the game's own lettering

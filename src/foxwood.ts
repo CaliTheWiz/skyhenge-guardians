@@ -58,7 +58,6 @@ export class Foxwood implements Land {
     game.eclipse = game.eclipseTo = 1;
     this.wood.begin();
     this.fox.begin(act);
-    game.carried = act > 0;
     skiff.reset(WOOD.x + EDGE.x, WOOD.z + EDGE.z, EDGE.yaw);
     skiff.pos.y = skiff.mark.y = WOOD.y + EDGE.y;
     game.haze = 1; // out of the white of the break

@@ -45,7 +45,6 @@ import { GL_NOISE, TIME, shieldGeometry } from './textures';
 import { AudioEngine, type Bus } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
-import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { glyphOf } from './pages';
@@ -524,7 +523,6 @@ export class GameManager {
   drones: SentinelSquad;
   targets: Target[];
   warden: VoidTitan;
-  ghost: Ghost;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   hitstop = 0;
   /** How much of a black hole (x) and a little sun (y) is in view, eased so neither pops as it passes behind rock. */
@@ -552,8 +550,6 @@ export class GameManager {
   stage: Stage = 'canyon';
   /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
   checkpoint: RunSave | null = null;
-  /** This run was picked up from the checkpoint, so it can't become the ghost. */
-  carried = false;
   /** How far into the lava's heat the ship is: 0 clear of it, 1 where it burns. */
   lavaHeat = 0;
   /** The same, eased, with a jump at each burn: what the picture and the sound follow. */
@@ -824,7 +820,6 @@ export class GameManager {
     this.passage = new Passage(this.scene, this.home.portals.page);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
     this.targets.push(...this.home.gongs);
-    this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -1598,21 +1593,10 @@ export class GameManager {
     this.listenTo(getEl('lessonNo'), 'click', () => this.resume());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
-    this.listenTo(getEl('ghost'), 'click', () => {
-      this.ghost.toggle();
-      this.ghostSays();
-    });
-    this.ghostSays();
     this.listenTo(this.canvas, 'webglcontextlost', e => {
       e.preventDefault();
       showFail('The graphics context was lost. Reload the page to keep flying.');
     });
-  }
-  /** The ghost's switch, and the line that says whose flight it is. */
-  ghostSays() {
-    getEl('ghost').textContent = this.ghost.on ? 'Ghost: on' : 'Ghost: off';
-    getEl('ghost').setAttribute('aria-pressed', String(this.ghost.on));
-    getEl('ghostSay').textContent = this.ghost.story;
   }
   /** The volume sliders, on the pause screen and in the settings. */
   private bindVolume() {
@@ -1944,7 +1928,7 @@ export class GameManager {
     this.tunnel.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.lavaLast = false;
+    this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -2005,7 +1989,6 @@ export class GameManager {
     this.stings = new WeakMap();
     for (const w of this.wakes) w.life = 0;
     this.hazards.reset();
-    this.ghost.hide();
     this.fx.clear();
     for (const r of this.world.rings) {
       r.cool = 0;
@@ -2038,7 +2021,6 @@ export class GameManager {
     this.drill = drill;
     this.level = 'skyhenge';
     if (kept) {
-      this.carried = true;
       this.score = kept.score;
       this.flowPeak = kept.flow;
       this.checkpoint = kept;
@@ -2066,7 +2048,7 @@ export class GameManager {
       }
     }
     this.drones.wake();
-    this.arrive(fresh && !deep, this.crystals.left, !kept);
+    this.arrive(fresh && !deep, this.crystals.left);
     if (kept?.at === 'warden') {
       this.crystals.reset();
       this.hud.count(0);
@@ -2147,7 +2129,7 @@ export class GameManager {
     s.hull = s.st.hull;
     this.elapsed = this.score = this.shown = 0;
     this.checkpoint = this.won = null;
-    this.carried = this.lavaLast = this.first = false;
+    this.lavaLast = this.first = false;
     this.flowPts = this.flowT = this.streak = this.ringChain = this.ringT = this.ringsHit = this.runesRun = this.shots = this.hits = 0;
     this.flowPeak = 1;
     this.crystals.clear(CRYSTALS.map((_, i) => i));
@@ -2156,7 +2138,6 @@ export class GameManager {
     this.foes.release(-1);
     this.foes.reset();
     this.keeper.stay();
-    this.ghost.begin(false);
     const rise = home.arise(this.ship, this.locker, this.progress);
     this.livesHere();
     this.dawn.begin(x, z, [
@@ -2378,10 +2359,9 @@ export class GameManager {
     if (fresh) this.audio.whoosh(0.4);
   }
   /** The last of every way in: the screens change, the lens comes round to the ship, and the clock on the wall starts from now. */
-  private arrive(fresh: boolean, left = 0, whole = false) {
+  private arrive(fresh: boolean, left = 0) {
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();
-    this.ghost.begin(whole);
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
     this.hud.reset();
@@ -2501,7 +2481,6 @@ export class GameManager {
     this.tunnel.out = true;
     if (this.drill) return this.drilled();
     keepTunnel();
-    this.ghost.begin(true); // its route starts where the run does
     this.charges = this.bombT = 0;
     this.score = this.elapsed = this.shots = this.hits = this.ringsHit = this.ringChain = this.streak = 0;
     this.flowPts = this.flowT = 0;
@@ -3018,7 +2997,6 @@ export class GameManager {
     this.pay(PAY.titan, h);
     this.score += Math.round(this.skiff.hull * 10);
     keepRun(null);
-    if (this.ghost.finish(this.elapsed, this.ship)) this.ghostSays();
     this.cleared('skyhenge');
     this.turnHome();
   }
@@ -5302,8 +5280,6 @@ export class GameManager {
     this.vapour(dt);
     this.clouds(dt);
     s.flow = this.flowVis;
-    if (playing && !s.dead && !this.below) this.ghost.record(this.elapsed);
-    this.ghost.fly(this.elapsed, dt, this.camera.position, playing && !this.below);
     if (this.phase === STATE.FINALE && this.winT > 2.2) {
       const a = rand(TAU),
         R = rand(4, 16);

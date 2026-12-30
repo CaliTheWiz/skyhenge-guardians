@@ -174,8 +174,8 @@ export default async ({ browser, url }) => {
       const said1 = await say(page, 'pauseSay');
       await page.click('#again1');
       await page.waitForTimeout(400);
-      const again = await page.evaluate(said => ({ said, state: game.sand.state, carried: game.carried, on: game.state }), said1);
-      check(/starts the chase again/.test(again.said) && again.carried && again.on === 'PLAYING', 'starting the chase again counts as going on ' + JSON.stringify(again));
+      const again = await page.evaluate(said => ({ said, state: game.sand.state, on: game.state }), said1);
+      check(/starts the chase again/.test(again.said) && again.state === 'chase' && again.on === 'PLAYING', 'starting again there starts the chase, not the race ' + JSON.stringify(again));
       const race = (await kept(page)).race;
       await slay(page);
       const late = await page.evaluate(() => document.getElementById('wonSay').textContent);
