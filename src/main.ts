@@ -48,6 +48,7 @@ import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entiti
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { glyphOf } from './glyphs';
+import { FLARE } from './quills';
 import type { Win } from './glyphs';
 import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, LAPS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
@@ -58,7 +59,7 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { PAY, POWERS, Workshop, tiersOf, upgradesOf } from './upgrades';
+import { PAY, POWERS, Workshop } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { DARK } from './shades';
 import { HOW, Ways } from './ways';
@@ -739,6 +740,8 @@ export class GameManager {
   winT = 0;
   missT = 0;
   onTake!: (o: Soul) => void;
+  /** When the last one was taken. */
+  private tookT = -9;
   wakeT = 0;
   clock = 0;
   shown = 0;
@@ -1215,7 +1218,6 @@ export class GameManager {
       uniforms: {
         tDiffuse: { value: null },
         uFast: { value: 0 },
-        uSlow: { value: 0 },
         uEcl: { value: 0 },
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
@@ -1239,7 +1241,7 @@ export class GameManager {
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader: `
         uniform sampler2D tDiffuse;
-        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot,uSlow;
+        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
         uniform vec4 uRip,uLens,uHaze,uFlaw,uPale;
         uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts,uMist;
         ${GL_NOISE}
@@ -1341,10 +1343,6 @@ export class GameManager {
           c=mix(c*vec3(.97,.98,1.06), c*vec3(1.03,1.0,.96), smoothstep(.15,.75,l));
           c=mix(c,c*c*(3.-2.*c),.38); // a gentle film curve: deeper shade, cleaner light
           c=mix(c, clamp((c-.40)*1.22+.385, 0., 1.)*vec3(1.02,.97,1.05), uEcl); // eclipse: deeper blacks, hotter highlights
-          if(uSlow>.01){ // time is slowed: the colour drains out toward the edges, and what is left there is old gold
-            float g=dot(c,vec3(.3,.59,.11));
-            c=mix(c,vec3(g*1.12,g*1.,g*.78),uSlow*smoothstep(.0,.16,r)*.85);
-          }
           c*=1.-smoothstep(.16,.62,r)*.42;
           c=mix(c,vec3(.85,.08,.22),smoothstep(.10,.5,r)*uHurt*.6);
           if(uHeat.x>.004){ // and its glow comes up from below in tongues, where a hit closes in from every side
@@ -3351,13 +3349,14 @@ export class GameManager {
     if (d.kind === 'drone') this.drones.kill(d);
     else this.foes.kill(d);
     this.ways.fell(d);
-    this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2);
-    if (d.kind === 'brute') {
+    const rammed = this.ways.through && d.pos.distanceTo(this.skiff.pos) < 16; // round the hull a blast is all there would be to see, and what the Dive wears has a hit of its own
+    this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2, rammed);
+    if (d.kind === 'brute' && !rammed) {
       this.fx.flash(d.pos.x, d.pos.y, d.pos.z, 17, 0.25, 3, 1.4, 0.5);
       this.fx.shock(d.pos.x, d.pos.y, d.pos.z, 20, 0.5, 2.8, 1.1, 0.4, false);
     }
     this.audio.boom(d.pos.x, d.pos.z);
-    this.burst(d.kind === 'brute' ? 1 : 0.6);
+    this.burst(rammed ? 0.2 : d.kind === 'brute' ? 1 : 0.6);
     if (this.stage !== 'home') this.hud.call('+' + (pay * this.flow).toLocaleString('en-US'), 'gain', d.pos); // there is no score at home
     this.wave(d.pos, 0.6);
     this.hitstop = CFG.hitstop;
@@ -3821,7 +3820,6 @@ export class GameManager {
     }
   }
   closeCall(o: PlasmaOrb) {
-    this.ways.missed(o);
     this.addFlow(0.5, '+CLOSE CALL');
     this.earn(50);
   }
@@ -3865,6 +3863,8 @@ export class GameManager {
     s.boost = Math.min(s.st.cell, s.boost + CFG.soulBoost);
     s.hull = Math.min(s.st.hull, s.hull + 5);
     this.audio.soul();
+    if (Math.abs(TIME.value - this.tookT) < 0.16) return; // several at once would add up to a white screen
+    this.tookT = TIME.value;
     this.fx.flash(s.pos.x, s.pos.y, s.pos.z, 6, 0.2, o.rich ? 0.5 : 2.4, o.rich ? 2.2 : 1.6, o.rich ? 2 : 0.5);
     this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 6, 0.3, o.rich ? 0.5 : 2, o.rich ? 2 : 1.4, o.rich ? 1.8 : 0.4, false);
   }
@@ -3924,11 +3924,9 @@ export class GameManager {
   up(id: UpgradeId) {
     return this.shop.of(id);
   }
-  /** How many steps of each of this ship's three upgrades are done. A tier of two ways is done once both are owned. */
+  /** How far each of this ship's three upgrades has got. */
   private steps() {
-    const tiers = tiersOf(this.ship);
-    if (tiers.length) return tiers.map(([t]) => this.shop.share(this.ship, t));
-    return upgradesOf(this.ship).map(([id]) => this.shop.step(id));
+    return this.shop.far(this.ship);
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   pay(n: number, at: THREE.Vector3) {
@@ -3998,21 +3996,22 @@ export class GameManager {
   }
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {
-    this.skiff.fit(Object.fromEntries(tiersOf(this.ship).map(([t]) => [t, this.shop.way(this.ship, t)])));
+    this.skiff.fit(this.shop.worn(this.ship));
+    this.ways.fit();
     this.skiff.plateBig = this.up('ram');
     this.skiff.lineMore = this.up('line') - CFG.slingLine;
   }
   shoot() {
     const s = this.skiff,
       st = s.st;
-    if (s.fireT > 0) return;
+    if (s.fireT > 0 || this.ways.quills.rake()) return;
     const stitch = st.gun === 'stitch';
     if (stitch && s.fireT < -0.2) s.run = 0; // a fresh press starts a fresh run
-    s.fireT = (this.over ? st.overGap : st.fireGap) * this.ways.pace;
+    s.fireT = this.over ? st.overGap : st.fireGap;
     const row = this.up('run');
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
-      t = st.tint;
+      t = this.ways.quills.on ? FLARE : st.tint;
     for (let k = 0, n = scatter ? this.up('pellets') : 1; k < n; k++) {
       const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
       if (stitch) {
@@ -4029,7 +4028,7 @@ export class GameManager {
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
       const bolt = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
       bolt.life *= this.land?.sight ?? 1;
-      this.ways.loaded(bolt);
+      this.ways.quills.loose(bolt, 0);
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -4059,7 +4058,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else this.audio.pew(1 + this.ways.load * 0.45);
+    else if (!this.ways.quills.arm || this.below) this.audio.pew();
   }
   /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -4537,7 +4536,7 @@ export class GameManager {
       }
       this.bay.fly(b, dt);
       // locked on to something close, it opens before it gets there, or all that was marked beside it would go free
-      if (b.kind === 'swarm' && (b.age > 0.16 || (b.home && b.t?.alive && b.t.pos.distanceTo(b.p) < 24))) {
+      if (b.kind === 'swarm' && (b.age > (this.ways.swoop.on ? 0.05 : 0.16) || (b.home && b.t?.alive && b.t.pos.distanceTo(b.p) < 24))) {
         this.scatterSwarm(b);
         continue;
       }
@@ -4561,7 +4560,7 @@ export class GameManager {
         b.v.set(0, 0, 0);
         if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
         else this.audio.well(x, z, b.well);
-      } else if (hit) this.explode(b);
+      } else if (hit && !(b.kind === 'swarm' && this.ways.swoop.open(b))) this.explode(b);
     }
   }
   /** The Needle's bomb: a line charge. Its head runs straight ahead through everything but rock and gates, laying a stitch
@@ -4634,6 +4633,7 @@ export class GameManager {
   }
   /** The Arrow's bomb opens into seekers, each after a different target where there are enough to go round. */
   scatterSwarm(b: Bomb) {
+    if (this.ways.swoop.open(b)) return;
     const dir = b.v.clone().normalize(),
       side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(),
       up = new THREE.Vector3().crossVectors(side, dir),
@@ -5027,7 +5027,11 @@ export class GameManager {
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
       b.life -= dt;
-      if (b.t && b.t.alive) {
+      const q = b.quill;
+      if (q) {
+        if (b.life <= 0) this.ways.quills.spent(q);
+        else if (!this.ways.quills.fly(b, q, dt)) continue;
+      } else if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
         if (runs(b.t)) _v1.addScaledVector(b.t.vel, b.p.distanceTo(b.t.pos) / sp);
@@ -5044,7 +5048,7 @@ export class GameManager {
         uz = b.v.z / L,
         seg = L * dt;
       for (const c of this.targets) {
-        if (!c.alive) continue;
+        if (!c.alive || c === q?.last) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
           dx = ax + ux * t - c.pos.x,
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
@@ -5054,6 +5058,7 @@ export class GameManager {
           this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
+          if (q) this.ways.quills.met(b, q, c, ax + ux * t, ay + uy * t, az + uz * t);
           if (this.skiff.st.gun === 'sting') {
             this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
             this.ways.chain.stung(c, b.dmg);
@@ -5308,7 +5313,7 @@ export class GameManager {
         this.flowPts = Math.max(0, this.flowPts - CFG.flowDrain * dt * (1 + this.flowPts * 0.12));
     }
     // the Halo's boost: everything but the skiff and its own shots runs slow
-    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : this.ways.tempo, 9, dt);
+    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : 1, 9, dt);
     const h = STEP,
       them = dt * this.tempo;
     this.acc = s.dead ? 0 : this.acc + dt;
@@ -5577,7 +5582,6 @@ export class GameManager {
       Math.max(0, s.fwd),
       sdt,
     );
-    f.uSlow.value = this.ways.slowed;
     this.hurtFx = damp(this.hurtFx, 0, 4.5, rdt);
     f.uHurt.value = Math.max(this.hurtFx, this.flying && s.hull < s.st.hull * 0.3 ? 0.16 + Math.sin(this.clock * 5) * 0.07 : 0);
     this.heatVis = damp(this.heatVis, this.flying ? this.lavaHeat : 0, this.heatVis > 1 ? 2.2 : 5, rdt);
@@ -6115,6 +6119,7 @@ export class GameManager {
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
+    this.ways.paint(this.acc);
     this.cuts.update(sdt);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {

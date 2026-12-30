@@ -21,15 +21,29 @@
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
-  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
+  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` with `src/featherwork.ts` and `src/kindling.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
   | Sonic boom | A disc of cloud that snaps open ahead of the nose, square to the way you fly | It thins out as it spreads | `sonicBoom` |
-  | Thunder ring | The same, far wider and gold, with twelve teeth that run on ahead of it, again and again | As above | `sonicBoom`, with thunder rolling after it |
-  | Long wake | One broken hoop after another left hanging behind the ship, as wide as it cuts, with a jagged crack through them all | It fades from the far end, and cuts whatever touches it with a sheaf of splinters | As the boom does |
-  | Loaded bolts | Long, thick white gold bolts that each punch a ring out of the air | As a bolt does | `pew`, higher the fuller they are |
-  | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
+  | Boost: break through | A cone of red-hot air over the nose with a ruff of burning feathers round it, none of them over the crosshair. It thickens as the barrier comes near | Fire torn off to both sides, embers and chips as the ship comes out of what it went through. The boom is a hoop of flame off the cone's rim | `heating`, `burstThrough`, `sonicBoom` |
+  | Boost: thunder ring | The same cone throws a gold ring with twelve teeth, again and again | It spreads and thins | `ringOff` with thunder after it |
+  | Boost: wings of fire | The cone and the rings, and the fire runs back into two wings bent like a diving hawk's: one thin bright front edge each, and long torn tongues that stream back past the lens. They trail a turn and close when the Dive ends | A lash of fire goes out from the wing to what it cuts | `wingsOut`, `seared` |
+  | Boost: Mach 1 | Two rings of cloud torn open one behind the other as the Dive begins, a skirt of cloud round the hull, and a wide glassy cone over the nose. The picture itself bends as the boom goes out | They thin out as they spread | `gearUp` |
+  | Boost: Mach 3 | The same, wider. The cone closes, bright beads stand in the engines' flames, and rings of cloud gather ahead to be flown through | The same | `gearUp`, a fourth higher and deeper below |
+  | Boost: Mach 5 | The same, wider still. The cone is a needle of red-hot lines that wraps the whole ship | It cools and opens again as the ship slows down | `gearUp`, with thunder rolling from side to side |
+  | Gun: side shots | A dart of white heat that draws a whole feather of fire behind it as it bows out and in | Eight petals of flame, and a few small feathers knocked loose that burn away as they fall | `quill` |
+  | Gun: second pass | A crescent of hammered gold with a toothed inner side, wheeling, with one hard bright lip of light behind it. It flares where it turns round | A thin gold ring at the slant it bit, filings and chips | `quill`, `veered` |
+  | Gun: ring of feathers | Barred red feathers standing point inward round the target, joined by fire until the hoop is whole. They draw back, then strike | Petals and burning feathers thrown out on every side | `perched`, a step higher each, then `volley` |
+  | Gun: headwind | A dart behind a red cone of pressed air, longer and hotter the faster the ship | A torn ring, flat on to the way it came | `spear` |
+  | Gun: punch through | A gold spear with a head of split stone. The air shuts behind it in a row of long diamonds between two crossing threads | A ring torn open, and a tongue of fire and chips out of the far side | `spear`, `pierced` |
+  | Gun: rake | Three hooked talons of horn that tear the air open down to molten light, with burnt crust cracking outward from the cuts | The cuts close from where they began and drip embers | `talons` |
+  | Bomb: one enemy each | Seekers of split stone with red feathers that rise into a wide V and peel off from it one by one | Petals of flame, or a ring as one goes through what it has beaten and on to the next | `unleashed`, then `seeker` |
+  | Bomb: swallows | Those that are left spread wings of beaten gold and circle low round the ship | A gold ring and filings | `perched` as each takes its place, `stooped` as it dives |
+  | Bomb: hawks | Small hawks with beating wings that fold them to dive, strike and swing up again, a thread of fire off each wing tip | Feathers fly at each strike, and after the third it climbs away and burns out | `unleashed` with a cry, `raked` |
+  | Bomb: one spot | A rope of three braided cords of fire, thrown out in a high bow with the seekers riding on it | Small blows on one spot, each harder, and the last sets it all off | `hammered`, a step higher each |
+  | Bomb: two ropes | The same rope twice, one round each side like a pair of claws. They pull tight in two loops round what they hit, with a strand out to everybody they drag in | Blows from both sides, then petals and a ring, and fire thrown out along both ropes | `unleashed` past each ear, `tied`, `hammered`, `landed` |
+  | Bomb: great hawk | Both ropes, and a hawk of fire that goes over the top between them, folds its wings and gets there when they do | It stands on its prey with open wings while they strike, throws back everything round it, beats them twice and is gone | As two ropes, with a deep cry |
   | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
   | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
   | Forked bolt, Static | Lightning from one enemy to another. Who is charged has arcs crawling over it | Gone in a blink | `arc` |
@@ -115,6 +129,13 @@
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
     narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
+  - **The Arrow's upgraded guns are lit and torn, not flat.** Their first shapes were plain coloured polygons with one thin ribbon each, and looked like
+    paper beside everything else. Now each says what it is made of, corner by corner, and one shader (`forged`) does the barbs, the hammered gold and
+    the cracks. What was learned:
+    - An edge that glows all the way round turns anything into a sticker. Let it burn in places.
+    - A line wound round a path that runs away from you is a tangle on screen. Draw the winding across the band instead (`WAKE`).
+    - Barbs need the vane's own slant and a round end. Straight ones look like a ladder.
+    - What repeats several times a second on one enemy has to be small, or that enemy is never seen again.
 - **What a ship leaves in the air is the colour of its hull**: the ribbons behind it, the fire in its engines, and the light its boost
   starts with and lays down. Every ship used to draw the same cyan ribbon, gold and then pink as Flow rose, so six ships looked alike from
   behind just when they were going fastest.
@@ -238,6 +259,22 @@
   | Storm | One more bolt from the sky round the first, and two more jumps |
   | Seam | Two more stitches, and crosses that open out like a horn |
 
+- **The Arrow's bomb can be upgraded two ways** (`src/swoop.ts`), and every level needs its own shape at the nose while it is held (`hold`) and its own reach in
+  `caught.ts` (`marks`, `reach`). The flock is for many enemies and the strike is for a single one. Without holding, none of them breaks a shackle, and a full one does no more
+  than `bombMost`: hawks strike three times and ropes come in twos, so a boss feels a share of each. `swoop` checks both, and that what was marked is hit.
+- **Each level of the strike is the one before and more**: one rope, two, two and the hawk. An earlier second level climbed over its target and waited there, which had
+  nothing to do with the rope and took over two seconds to land. A bigger bomb must not land later than a smaller one, and `swoop` times all three.
+- **The Arrow's boost can be upgraded two ways** (`src/stoop.ts`), and both grow out of the held Dive that every Arrow has. The one is for flying into things, the other for being gone before they can hit.
+  Each level is the one before and more: the cone throws rings, then its fire becomes wings; one boom, then two, then three. `stoop` flies all six.
+  - The wings are seen from behind, so their fire runs back toward the lens. An earlier pair of upright feathers faced the lens flat, and looked stuck on. They stand higher on an upright screen, since that is where
+    there is room, and never cross the middle.
+  - Speed is shown as a sonic boom, which everybody knows from a jet: cloud, a cone, a crack. An earlier version of this path had feathers off the wind, hoops that hung behind and a cry, and nobody could tell what it was doing.
+  - The booms are pale cloud and glass and the other path is fire, so one is never taken for the other. The cloud stays below what makes the picture glow, or it is one white ball.
+  - The first boom has a rest (`STOOP.rest`), or tapping the boost would be a shield. In the desert race it goes no faster than a plain Dive.
+  - What is beaten right at the hull goes up in a small blast without a flash. The full one whited out the screen, and it was all there was to see of a Dive through a crowd.
+  - Small enemies that are thrown back come again after a moment. Bosses never are, and feel a share of the rest.
+- **Whatever goes straight away from the ship is seen as a dot.** So a rope leaves in a bow, the V rises above the line of the shot, and the great hawk comes
+  down across the view. What circles the ship keeps low, as wide as the screen shows, so that the crosshair is always clear.
 - **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
   a full bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels its size: a blast that wide
   would reach all four, and each is a chapter of the fight. `bombs` checks both.

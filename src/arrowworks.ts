@@ -1,9 +1,8 @@
 /* SKYHENGE GUARDIANS / arrowworks.ts
    What the Arrow wears as it is upgraded (fittings.ts): still a ship, longer and sharper, in carved stone and gold.
-     dive    one great ring engine in place of the two small ones
-     boom    four blades in a cross, that shut like shears as the sound barrier comes near
-     strike  a long nose
-     whole   light down the back and past the ends of the blades
+     first   one great ring engine in place of the two small ones
+     second  four blades in a cross, that shut like shears as the sound barrier comes near
+     third   a long nose, and with it light down the back and past the ends of the blades
    It is judged from behind, where it is flown from. The skin's own fittings are in sunhawk.ts. */
 import * as THREE from 'three';
 import { TAU, clamp } from './config';
@@ -64,17 +63,14 @@ function edge(b: GeoBatch, k: number, line: readonly Chord[], thick: number) {
 }
 
 /* ---------- the nose ---------- */
-/** A long needle with a gold spine and a pair of small red fins. Loaded guns give it four rune-lit barrels, the great arrow a barbed head. */
-const nose: Build = (y, _k, way) => {
-  const great = way === 'great',
-    far = great ? 0.7 : 0,
-    barrels: { g: THREE.Group; x: number; up: number }[] = [];
+/** A long needle with a gold spine, a barbed head and a pair of small red fins. */
+const nose: Build = y => {
   y.piece(y.group, b => {
     loft(
       b.paint,
       [
-        { z: -8.0 - far, w: 0.02, h: 0.02, y: 0.03 },
-        { z: -6.6 - far, w: 0.17, h: 0.14, y: 0.04, p: 2.4 },
+        { z: -8.7, w: 0.02, h: 0.02, y: 0.03 },
+        { z: -7.3, w: 0.17, h: 0.14, y: 0.04, p: 2.4 },
         { z: -4.6, w: 0.34, h: 0.27, y: 0.05, p: 2.6 },
         { z: -2.6, w: 0.56, h: 0.38, y: 0.07, p: 2.6 },
       ],
@@ -87,30 +83,10 @@ const nose: Build = (y, _k, way) => {
     for (const k of sides) {
       plate(b, [[0.3, -3.6], [1.5, -2.5], [1.75, -1.7], [0.5, -2.3]], k, 0.0, 0.1, RED); // prettier-ignore
       b.glow.add(box(0.05, 0.06, 2.6), M(k * 0.3, 0.14, -5.2, 0, k * -0.07), WHITE);
-      if (great) {
-        plate(b, [[0.04, -8.9], [0.3, -7.7], [0.62, -6.5], [0.2, -6.9], [0.06, -6.8]], k, 0.05, 0.12, STONE, true); // prettier-ignore
-        b.glow.add(box(0.05, 0.05, 0.9), M(k * 0.2, 0.17, -7.55, 0, k * 0.2), WHITE);
-      }
+      plate(b, [[0.04, -8.9], [0.3, -7.7], [0.62, -6.5], [0.2, -6.9], [0.06, -6.8]], k, 0.05, 0.12, STONE, true); // prettier-ignore
+      b.glow.add(box(0.05, 0.05, 0.9), M(k * 0.2, 0.17, -7.55, 0, k * 0.2), WHITE);
     }
   }, SOLID);
-  if (!great)
-    for (const k of sides)
-      for (const up of sides) {
-        const g = y.hinge(k * 0.36, 0.05 + up * 0.2, -3.5);
-        y.piece(g, b => {
-          wear(b.paint, 'stone', () => b.paint.add(cyl(0.1, 0.13, 1.3, 6).rotateX(Math.PI / 2), M(0, 0, -0.5), STONE));
-          b.gold.add(cyl(0.05, 0.05, 1.5, 6).rotateX(Math.PI / 2), M(0, 0, -1.6), WHITE);
-          for (const z of [-1.15, 0.12]) b.gold.add(new THREE.TorusGeometry(0.12, 0.035, 5, 12), M(0, 0, z), WHITE);
-          b.glow.add(box(0.04, 0.05, 0.8), M(k * 0.115, 0, -0.5), WHITE);
-        }, ['paint']);
-        barrels.push({ g, x: k, up });
-      }
-  return m => {
-    for (const { g, x, up } of barrels) {
-      const open = m.brink * 0.13; // they stand off from the needle as the guns load
-      g.position.set(x * (0.36 + open), 0.05 + up * (0.2 + open), -3.5 - m.brink * 0.3);
-    }
-  };
 };
 
 /* ---------- the blades ---------- */
@@ -126,7 +102,7 @@ const DAGGER: readonly Chord[] = [
     [2.95, 1.7, 2.75, 0.1, 0],
     [4.2, 3.35, 3.4, 0.01, 0],
   ],
-  blades: Build = (y, k, way) => {
+  blades: Build = (y, k) => {
     const pair = [1, -1].map(up => {
       const g = y.hinge(k * 0.1, up * 0.08, 0.6),
         lid = y.hinge(0, 0.15, 0.3, g);
@@ -136,19 +112,10 @@ const DAGGER: readonly Chord[] = [
         edge(b.gold, k, DAGGER, 0.11);
         // what shows once the lid is up
         for (let i = 0; i < 3; i++) b.glow.add(box(0.9, 0.05, 0.12), M(k * 0.92, 0.2, 0.95 + i * 0.38, 0, k * -0.2), WHITE);
-        if (way === 'wake')
-          // slots along the back that the wake is torn from
-          for (let i = 0; i < 5; i++) {
-            const x = 1.45 + i * 0.44;
-            b.gold.add(box(0.28, 0.19 - i * 0.02, 0.5), M(k * x, 0.02, 2.24 + i * 0.13), WHITE);
-            b.glow.add(box(0.19, 0.09, 0.06), M(k * x, 0.02, 2.5 + i * 0.13), WHITE);
-          }
-        else {
-          // the drum that the ring comes out of
-          wear(b.paint, 'stone', () => b.paint.add(cyl(0.42, 0.46, 0.26, 10), M(k * 2.25, 0.08, 1.85), STONE));
-          b.gold.add(new THREE.TorusGeometry(0.44, 0.05, 6, 20), M(k * 2.25, 0.2, 1.85, Math.PI / 2), WHITE);
-          b.glow.add(new THREE.TorusGeometry(0.27, 0.045, 6, 20), M(k * 2.25, 0.22, 1.85, Math.PI / 2), WHITE);
-        }
+        // a drum for the boom to come out of
+        wear(b.paint, 'stone', () => b.paint.add(cyl(0.42, 0.46, 0.26, 10), M(k * 2.25, 0.08, 1.85), STONE));
+        b.gold.add(new THREE.TorusGeometry(0.44, 0.05, 6, 20), M(k * 2.25, 0.2, 1.85, Math.PI / 2), WHITE);
+        b.glow.add(new THREE.TorusGeometry(0.27, 0.045, 6, 20), M(k * 2.25, 0.22, 1.85, Math.PI / 2), WHITE);
         b.glow.add(box(0.06, 0.05, 1.5), M(k * 3.1, 0.1, 2.3, 0, k * 0.95), WHITE);
       }, SOLID);
       y.piece(lid, b => {
@@ -204,11 +171,9 @@ function turbine(y: Yard, R: number, stones: number, long: number, at: THREE.Obj
     outer.scale.set(1 + m.brink * 0.13, 1 + m.brink * 0.13, 1);
   };
 }
-const engine: Build = (y, _k, way) => {
-  const skim = way === 'shave',
-    at = y.hinge(0, 0.1, 3.3),
-    // to break through, twelve heavy stones and four claws; to skim past rock, a slimmer ring twice as deep, between long runners
-    move = skim ? turbine(y, 0.96, 9, 1.6, at) : turbine(y, 1.1, 12, 1.05, at);
+/** Twelve heavy stones and four claws. */
+const engine: Build = y => {
+  const move = turbine(y, 1.1, 12, 1.05, y.hinge(0, 0.1, 3.3));
   y.piece(y.group, b => {
     loft(
       b.paint,
@@ -225,10 +190,7 @@ const engine: Build = (y, _k, way) => {
         put = (r: number, z: number) => M(Math.cos(a) * r, 0.12 + Math.sin(a) * r, z, 0, 0, a - Math.PI / 2),
         hex = i < 2 ? RED : SLATE;
       b.gold.add(box(0.13, 0.8, 0.4), put(0.62, 2.75), WHITE);
-      if (skim) {
-        blade(b.paint, 4.6, 0.3, 0.14, hex, put(1.24, 1.5), 0.1, 0.5);
-        b.glow.add(box(0.05, 0.05, 1.9), put(1.38, 3.4), WHITE);
-      } else blade(b.paint, 3.0, 0.42, 0.16, hex, put(0.98, 2.0), 0.42, 0.45);
+      blade(b.paint, 3.0, 0.42, 0.16, hex, put(0.98, 2.0), 0.42, 0.45);
     }
   }, SOLID);
   return move;
@@ -264,13 +226,13 @@ const lights: Build = (y, k) => {
 
 export const CROSSED: Suit = {
   surface: 'swift',
-  strike: [['head', nose]],
-  boom: [['wings', blades]],
-  dive: [['tail', engine]],
+  first: [['tail', engine]],
+  second: [['wings', blades]],
+  third: [['head', nose]],
   whole: [
     ['core', spine],
     ['wings', lights],
   ],
-  sheds: { dive: ['sail', 'drives'], boom: ['wings'] },
-  vents: { dive: [0.34, 0.12, 3.6, 1.5] },
+  sheds: { first: ['sail', 'drives'], second: ['wings'] },
+  vents: { first: [0.34, 0.12, 3.6, 1.5] },
 };

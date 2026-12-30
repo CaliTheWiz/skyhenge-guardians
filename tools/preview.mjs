@@ -88,7 +88,14 @@ const before = (fresh, runes) => {
       'skyhenge-2-tunnel': '1',
       'skyhenge-3-tunnel': '1',
     });
-  if (runes && !store['skyhenge-runes']) store.setItem('skyhenge-runes', JSON.stringify({ runes }));
+  if (runes) {
+    // also into a save from an earlier look at the page, so that there is always enough
+    let had = {};
+    try {
+      had = JSON.parse(store['skyhenge-runes'] ?? '{}') ?? {};
+    } catch {}
+    store.setItem('skyhenge-runes', JSON.stringify({ ...had, runes: Math.max(runes, +had.runes || 0) }));
+  }
   Object.defineProperty(window, 'localStorage', { configurable: true, get: () => store });
 };
 const after = () => {

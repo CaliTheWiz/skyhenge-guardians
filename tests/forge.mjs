@@ -1,6 +1,6 @@
 /* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
-   and a controller, that every upgrade changes what it says it changes, and that each of the Arrow's and the Spark's ways, and what a freed
-   boss lends, does what it is for. */
+   and a controller, that every upgrade changes what it says it changes, that what an older save paid for comes back, and that each of the
+   Spark's and the Shadow's ways, and what a freed boss lends, does what it is for. The Arrow's paths have tests of their own: quills, swoop, stoop. */
 import { check, controller, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 /** For each upgrade of the older kind, how to measure it in a page. Each is run plain and then with all three steps done. */
@@ -152,7 +152,7 @@ const air = () => {
     const g = game;
     g.shop.runes = 9999;
     g.shop.ways.clear();
-    for (const id of list) for (const t of ['dive', 'boom', 'strike', 'dart', 'chain', 'clap', 'hide', 'turn', 'rise']) g.shop.choose(ship, t, id);
+    for (const id of list) for (const t of ['dart', 'chain', 'clap', 'hide', 'turn', 'rise']) g.shop.choose(ship, t, id);
     g.shop.lend('fire');
     g.shop.carry(power);
     g.pick(ship);
@@ -217,7 +217,7 @@ async function upgrades(browser, url) {
   await context.close();
 }
 
-/** The Arrow's held Dive, each way it can be given, and the Dragon's fire, in the air over home, with nothing else about. */
+/** The Arrow's held Dive and its boom, and the Dragon's fire, in the air over home, with nothing else about. */
 async function ways(browser, url) {
   const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, seed: 5 });
   await page.evaluate(helpers);
@@ -230,88 +230,19 @@ async function ways(browser, url) {
       game.keys.delete('ShiftLeft');
     };
   });
-  const booms = await page.evaluate(() =>
-    [[], ['ring']].map(w => {
-      const row = fresh(w, { n: 3, far: 110, gap: 28 }),
-        far = [];
-      let was = 0;
-      const { boom } = game.ways;
-      game.ways.boom = again => (was++, boom.call(game.ways, again));
-      const o = orbNear(12);
-      dive(50);
-      const early = was;
-      dive(130, () => far.push(game.ways.mach));
-      delete game.ways.boom;
-      return [early, was, harm(row), o.life > 0, Math.max(...far)];
-    }),
-  );
-  check(booms[0][0] === 0 && booms[0][1] === 1 && booms[0][4] === 1 && booms[0][2][0] === 0, 'a held Dive breaks the sound barrier once, near the ship ' + JSON.stringify(booms[0]));
-  check(booms[1][1] === 2 && booms[1][2][0] >= 8 && booms[1][2][2] >= 8, 'the thunder ring goes off again and reaches far wider ' + JSON.stringify(booms[1]));
-  const wake = await page.evaluate(() => {
-    const row = fresh(['wake'], { n: 1, far: 400 });
-    dive(150);
-    const at = game.ways.wake.find(q => q.age > 0.5).p.clone(),
-      long = game.ways.wake.length;
-    row[0].pin = at;
-    const o = orbNear(0);
-    o.p.copy(at);
-    o.v.set(0, 0, 0);
-    o.look = 'orb';
-    fly(3);
-    const out = [long, harm(row)[0], o.life > 0];
-    fly(330);
-    return [...out, game.ways.wake.length];
+  const boom = await page.evaluate(() => {
+    const row = fresh([], { n: 3, far: 110, gap: 28 }),
+      far = [];
+    let was = 0;
+    const { boom } = game.ways;
+    game.ways.boom = () => (was++, boom.call(game.ways));
+    dive(50);
+    const early = was;
+    dive(130, () => far.push(game.ways.mach));
+    delete game.ways.boom;
+    return [early, was, harm(row), Math.max(...far)];
   });
-  check(wake[0] > 8 && wake[1] === 6 && !wake[2] && wake[3] === 0, 'the wake cuts an enemy and a shot that touch it, and is gone in the end ' + wake);
-  const load = await page.evaluate(() => {
-    fresh(['loaded'], { n: 1, far: 400 });
-    const shot = () => (game.bolts.clear(), (game.skiff.fireT = 0), game.shoot(), [game.bolts.pool.items.find(b => b.life > 0).dmg, game.skiff.fireT]),
-      out = [shot()];
-    dive(110);
-    out.push(shot());
-    fly(60);
-    out.push(shot());
-    fly(300);
-    return [...out, shot()];
-  });
-  check(load[1][0] > load[0][0] * 1.6 && load[1][1] < load[0][1] * 0.9 && load[2][0] === load[1][0] && load[3][0] < load[0][0] * 1.05, 'the dive goes into the bolts after it, for a few seconds ' + JSON.stringify(load));
-  const great = await page.evaluate(() => {
-    const out = [];
-    for (const n of [40, 110]) {
-      const row = fresh(['great'], { far: 190 });
-      dive(n);
-      fly(330);
-      out.push([harm(row).reduce((a, b) => a + b, 0), harm(row).filter(h => h > 0).length, game.ways.greats.every(a => a.life <= 0)]);
-    }
-    return out;
-  });
-  check(great[0][0] === 0 && great[1][0] >= 24 && great[1][1] > 1 && great[1][2], 'the great arrow comes only of a dive that broke the barrier, goes through three times, on more than one enemy, and ends ' + JSON.stringify(great));
-  const through = await page.evaluate(() =>
-    [['shave'], ['through']].map(w => {
-      const s = (fresh(w, { n: 1, hp: 3 }), game.skiff),
-        d = game.drones.list[0],
-        hull = s.hull;
-      s.boosting = true;
-      s.boost = 0.2;
-      go(80);
-      s.speed = 80;
-      d.pos.copy(s.pos).y += 2;
-      game.contacts();
-      return [d.alive, hull - s.hull, s.boost];
-    }),
-  );
-  check(!through[1][0] && through[1][1] === 0 && through[1][2] === 1 && through[0][1] > 0, 'breaking through costs no hull and fills the boost ' + JSON.stringify(through));
-  const shave = await page.evaluate(() =>
-    [['through'], ['shave']].map(w => {
-      fresh(w, { n: 0 });
-      game.closeCall(orbNear(5));
-      fly(20);
-      const slow = game.tempo;
-      fly(120);
-      return [slow, game.tempo];
-    }),
-  );
-  check(shave[0][0] > 0.95 && shave[1][0] < 0.4 && shave[1][1] > 0.95, 'time slows after a close shave, and comes back ' + JSON.stringify(shave));
+  check(boom[0] === 0 && boom[1] === 1 && boom[3] === 1 && boom[2][0] === 0, 'a held Dive breaks the sound barrier once, near the ship ' + JSON.stringify(boom));
   const fire = await page.evaluate(() =>
     Object.keys(game.skiff.bodies).map(ship => {
       const row = fresh([], { power: 'fire', ship, n: 3, far: 32, gap: 60 });
@@ -371,7 +302,7 @@ async function ways(browser, url) {
   check(await page.evaluate(() => {
     const on = k => (game.shop.carry(k), game.hud.arm(), document.body.classList.contains('lent')),
       had = document.getElementById('bombName').textContent;
-    return on('fire') && document.getElementById('bombName').textContent === had && game.shop.way('interceptor', 'strike') !== undefined;
+    return on('fire') && document.getElementById('bombName').textContent === had && !!game.shop.power;
   }), 'a power has a button of its own, and the bomb keeps its own');
   check(!errors.length, 'no errors while flying them ' + errors);
   await context.close();
@@ -722,21 +653,34 @@ async function runes(browser, url) {
   // the end screen's button: too poor, then not
   await page.click('#upgrade');
   check((await up()).on === 'forge', 'the end screen opens the forge');
-  await page.click('.way[data-id="through"]');
-  check((await kept()).runes === 6 && (await page.evaluate(() => game.shop.way('interceptor', 'dive'))) === null, 'nothing is sold for too few runes');
-  await page.evaluate(() => game.shop.gain(300));
-  await page.click('.way[data-id="through"]');
+  const take = id => page.click(`.way[data-id="${id}"]`),
+    tab = k => page.click(`[data-tab="${k}"]`),
+    worn = () => page.evaluate(() => [Object.values(game.shop.worn('interceptor')).filter(Boolean).length, game.ways.quills.arm?.way, game.ways.quills.arm?.level, game.ways.swoop.arm?.way, game.ways.stoop.arm?.way].join());
+  await take('plume-1');
+  check((await kept()).runes === 6 && (await page.evaluate(() => game.shop.arm('interceptor', 'gun'))) === null, 'nothing is sold for too few runes');
+  await page.evaluate(() => game.shop.gain(500));
+  await take('plume-2');
+  check((await kept()).runes === 506, 'a level waits for the one before it');
+  await take('plume-1');
   let k = await kept();
-  check(k.runes === 186 && k.ways.interceptor.dive === 'through', 'the first upgrade costs 120 ' + JSON.stringify(k));
-  await page.click('.way[data-id="shave"]');
+  check(k.runes === 416 && k.arms.interceptor.gun.way === 'plume' && (await worn()) === '1,plume,1,,', 'the first level of a path costs 90, and the gun and the hull have it at once ' + JSON.stringify(k) + (await worn()));
+  await take('plume-2');
+  await take('claw-1');
   k = await kept();
-  check(k.runes === 46 && k.ways.interceptor.dive === 'shave', 'the other of the same two is paid for as well, and costs 140 ' + JSON.stringify(k));
-  await page.click('.way[data-id="through"]');
+  check(k.runes === 196 && k.arms.interceptor.gun.way === 'claw' && k.laid.interceptor.plume === 2, 'the second costs 130, and the other path is paid for by itself ' + JSON.stringify(k));
+  await take('plume-1');
+  const low = await worn();
+  await take('plume-2');
   k = await kept();
-  check(k.runes === 46 && k.ways.interceptor.dive === 'through', 'going back to one that is owned is free ' + JSON.stringify(k));
-  await page.click('.way[data-id="ring"]');
-  check((await kept()).runes === 46, 'the third costs more than that');
-  await page.evaluate(() => game.shop.gain(115));
+  check(k.runes === 196 && low === '1,plume,1,,' && (await worn()) === '1,plume,2,,', 'any level that is owned can be flown, for nothing ' + low);
+  await tab('boost');
+  await take('ram-1');
+  check((await kept()).runes === 106 && (await worn()) === '2,plume,2,,ram', 'a second kind takes the hull a stage further ' + (await worn()));
+  await tab('bomb');
+  await page.evaluate(() => game.shop.gain(-85));
+  await take('strike-1');
+  check((await kept()).runes === 21, 'too few again');
+  await page.evaluate(() => game.shop.gain(70));
   await page.keyboard.press('Escape');
   check((await up()).on === 'summary', 'Escape goes back to the end screen');
   await page.keyboard.press('KeyR');
@@ -754,13 +698,14 @@ async function runes(browser, url) {
   await run(page, 30);
   await enter();
   let u = await up();
-  check(u.on === 'forge' && u.at === 'ring', 'flying into the forge at home opens it on what can be bought ' + JSON.stringify(u));
+  check(u.on === 'forge' && u.at === 'flock-1', 'flying into the forge at home opens it on what can be bought ' + JSON.stringify(u));
   await shot(page, 'forge');
   await page.keyboard.press('Enter');
   k = await kept();
-  check(k.runes === 1 && k.ways.interceptor.boom === 'ring' && (await page.getAttribute('.way[data-id="ring"]', 'aria-pressed')) === 'true', 'the third costs 160 and is marked as in use ' + JSON.stringify(k));
-  await page.click('.way[data-id="fire"]');
-  check(await page.evaluate(() => game.shop.power === 'fire' && document.querySelector('.way[data-id="ring"]').getAttribute('aria-pressed') === 'true'), "the Dragon's fire is there once it is free, and takes the place of nothing");
+  check(k.runes === 1 && (await worn()) === '3,plume,2,flock,ram' && (await page.getAttribute('.way[data-id="flock-1"]', 'aria-pressed')) === 'true', 'Enter buys it, it is marked as in use, and with all three kinds the hull is whole ' + JSON.stringify(k));
+  await tab('boss');
+  await take('fire');
+  check((await page.evaluate(() => game.shop.power)) === 'fire' && (await worn()) === '3,plume,2,flock,ram', "the Dragon's fire is there once it is free, and takes the place of nothing");
   await page.keyboard.press('Escape');
   await run(page, 30);
   u = await up();
@@ -778,7 +723,16 @@ async function runes(browser, url) {
   await press(9);
   await enter();
   await run(page, 2);
-  const first = await page.evaluate(() => game.shop.runes);
+  const first = await page.evaluate(() => game.shop.runes),
+    open = () => page.evaluate(() => document.querySelector('[data-tab][aria-selected="true"]').dataset.tab);
+  await press(5);
+  const next = await open();
+  await press(4);
+  await press(4);
+  const round = await open();
+  await press(4);
+  check(next === 'bomb' && round === 'boss' && (await open()) === 'boost', 'the bumpers turn from kind to kind, and go round at the end ' + [next, round]);
+  await press(13);
   await press(0);
   check((await page.evaluate(() => game.shop.runes)) < first, 'A buys');
   await press(1);
@@ -838,9 +792,9 @@ async function runes(browser, url) {
   check(shown.slice(0, 3).every(q => q[0] === 3) && shown[3][0] === 4 && shown[0][1] < shown[1][1] && shown[1][1] < shown[2][1], 'it has a tablet for each upgrade, and more of its runes burn the more is done ' + JSON.stringify(shown));
   // the rest of the game still knows it, and a new save does not
   await reopen(page);
-  check(await page.evaluate(() => game.shop.way('interceptor', 'dive') === 'through' && game.shop.owns('interceptor', 'shave')), 'upgrades are there after the page is opened again');
+  check(await page.evaluate(() => game.shop.arm('interceptor', 'gun').level === 2 && game.shop.level('interceptor', 'claw') === 1 && game.ways.quills.arm.way === 'plume'), 'upgrades are there after the page is opened again');
   await page.evaluate(() => game.takeSave(2));
-  check(await page.evaluate(() => game.shop.runes === 0 && game.shop.way('interceptor', 'dive') === null), 'another save has its own');
+  check(await page.evaluate(() => game.shop.runes === 0 && game.shop.arm('interceptor', 'gun') === null && game.ways.quills.arm === null), 'another save has its own');
   check(!errors.length, 'no errors ' + errors);
   await context.close();
 
@@ -851,7 +805,7 @@ async function runes(browser, url) {
     phone: true,
     before: () => {
       localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
-      localStorage.setItem('skyhenge-runes', '{"runes":5,"steps":{"twin":2,"flock":9,"pellets":7},"ways":{"interceptor":{"dive":"nonsense","gun":"skip"},"x":1},"powers":["none"],"power":"none"}');
+      localStorage.setItem('skyhenge-runes', '{"runes":5,"steps":{"twin":2,"flock":9,"pellets":7},"ways":{"interceptor":{"dive":"through","gun":"skip"},"x":1},"mine":{"interceptor":["through","ring","rubbish"]},"arms":{"interceptor":{"gun":{"way":"claw","level":3},"bomb":{"way":"plume","level":1},"boost":7}},"laid":{"interceptor":{"claw":2,"flock":9}},"powers":["none"],"power":"none"}');
     },
   });
   await t.page.evaluate(() => {
@@ -859,8 +813,8 @@ async function runes(browser, url) {
     game.skiff.pos.copy(game.home.hearth);
   });
   await run(t.page, 3);
-  check(await t.page.evaluate(() => game.shop.runes === 90 && game.shop.way('interceptor', 'dive') === null && game.shop.power === 'fire' && !/twin/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power');
-  await t.page.evaluate(() => (game.closeForge(), game.trade('vanguard'), game.shop.gain(100), game.openForge()));
+  check(await t.page.evaluate(() => game.shop.runes === 90 + 120 + 140 && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === 'fire' && !/twin|through/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power');
+  await t.page.evaluate(() => (game.closeForge(), game.trade('vanguard'), game.shop.gain(-160), game.openForge()));
   await t.page.tap('.up[data-id="shock"]');
   check(await t.page.evaluate(() => game.shop.runes === 110 && game.shop.step('shock') === 1), 'a tap buys');
   await t.page.tap('#forgeBack');

@@ -1,10 +1,9 @@
 /* SKYHENGE GUARDIANS / sunhawk.ts
    What the Redtail, the Arrow's skin, wears as it is upgraded (fittings.ts): the hawk is crowned, with gold armour, feathers of light and a
    tail that streams out behind it.
-     strike  the head
-     boom    the wings
-     dive    the tail and the talons
-     whole   a sun and a second pair of wings, once all three are there
+     first   the tail and the talons
+     second  the wings
+     third   the head, and with it a sun and a second pair of wings
    It is judged from behind, where it is flown from, and nothing here rises into the crosshair. */
 import * as THREE from 'three';
 import { TAU, lerp } from './config';
@@ -22,7 +21,7 @@ const WHITE = 0xffffff,
 const SOLID = ['paint', 'gold'] as const;
 
 /** A mask of gold and a crown of blades. */
-const crown: Build = (y, _k, way) => {
+const crown: Build = y => {
   const crest = y.hinge(0, 0.42, -0.35);
   y.piece(y.group, b => {
     for (const k of sides) {
@@ -45,9 +44,9 @@ const crown: Build = (y, _k, way) => {
   y.piece(crest, b => {
     for (let i = -3; i <= 3; i++) {
       const off = Math.abs(i),
-        L = [1.75, 1.6, 1.35, 1.0][off] * (way === 'great' ? 1.12 : 1);
+        L = [1.96, 1.8, 1.5, 1.12][off];
       feather(off % 2 ? b.paint : b.gold, L, 0.24, toward(V(i * 0.09, -off * 0.05, 0), V(i * 0.17, 0.5 - off * 0.09, 1)), all(off % 2 ? CORAL : WHITE), -0.12, 0.08);
-      if (!off || (way === 'loaded' && off === 2)) b.gem.add(new THREE.OctahedronGeometry(0.09, 0), M(i * 0.2, 0.34 - off * 0.1, 0.62, 0, 0, 0, 0.8, 0.8, 1.6), WHITE);
+      if (!off) b.gem.add(new THREE.OctahedronGeometry(0.09, 0), M(i * 0.2, 0.34 - off * 0.1, 0.62, 0, 0, 0, 0.8, 0.8, 1.6), WHITE);
     }
   }, SOLID);
   return m => {
@@ -69,13 +68,12 @@ const vambrace: Build = (y, k) => {
   }, ['gold']);
 };
 /** ...and past the hand's own feathers, longer ones on gold quills, lit at the tips. */
-const sunbeams: Build = (y, k, way) => {
-  const wake = way === 'wake',
-    rays = Array.from({ length: 6 }, (_, i) => {
+const sunbeams: Build = (y, k) => {
+  const rays = Array.from({ length: 6 }, (_, i) => {
       const g = y.hinge(k * i * 0.03, 0.05 - i * 0.014, -i * 0.03);
       y.piece(g, b => {
-        const L = (wake ? [3.0, 3.45, 3.8, 3.9, 3.7, 3.2] : [2.8, 3.1, 3.3, 3.4, 3.3, 3.0])[i];
-        feather(b.paint, L, wake ? 0.4 : 0.52, M(0, 0, 0.3), [IVORY, IVORY, IVORY, CORAL, CORAL, TEAL, TEAL], 0.04, 0.05);
+        const L = [2.8, 3.1, 3.3, 3.4, 3.3, 3.0][i];
+        feather(b.paint, L, 0.52, M(0, 0, 0.3), [IVORY, IVORY, IVORY, CORAL, CORAL, TEAL, TEAL], 0.04, 0.05);
         feather(b.gold, L * 0.8, 0.12, M(0, 0.05, 0.3), all(WHITE), 0.03, 0.05);
         b.glow.add(new THREE.OctahedronGeometry(0.05, 0), M(0, 0.06, 0.3 + L * 0.72, 0, 0, 0, 0.7, 0.5, 7), WHITE);
       }, []);
@@ -90,7 +88,7 @@ const sunbeams: Build = (y, k, way) => {
   };
 };
 /** Three long plumes that stream out behind the tail and wave as they go, and talons of gold. */
-const streamers: Build = (y, _k, way) => {
+const streamers: Build = y => {
   const JOINTS = 6,
     STEP = 0.78,
     chains = [-1, 0, 1].map(s => {
@@ -123,7 +121,7 @@ const streamers: Build = (y, _k, way) => {
       // it ends in an eye, as a peacock's does
       const z = 0.5 + L;
       feather(b.gold, 1.25, 0.56, M(x, 0.05, z - 0.45), all(WHITE), 0, 0.05);
-      feather(b.paint, 0.9, 0.36, M(x, 0.1, z - 0.36), all(way === 'shave' ? TEAL : CORAL), 0, 0.05);
+      feather(b.paint, 0.9, 0.36, M(x, 0.1, z - 0.36), all(CORAL), 0, 0.05);
       b.glow.add(new THREE.OctahedronGeometry(0.1, 0), M(x, 0.16, z, 0, 0, 0, 0.8, 0.4, 1.7), WHITE);
     });
   }, ['paint']);
@@ -181,15 +179,15 @@ const sun: Build = y => {
 };
 export const SUNHAWK: Suit = {
   surface: 'plume',
-  strike: [['head', crown]],
-  boom: [
+  first: [
+    ['tail', streamers],
+    ['core', talons],
+  ],
+  second: [
     ['arms', pauldron],
     ['fores', vambrace],
     ['hands', sunbeams],
   ],
-  dive: [
-    ['tail', streamers],
-    ['core', talons],
-  ],
+  third: [['head', crown]],
   whole: [['core', sun]],
 };

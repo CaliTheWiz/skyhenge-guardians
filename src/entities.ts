@@ -83,7 +83,7 @@ import { RELICS } from './relics';
 import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
-import type { WayId } from './upgrades';
+import type { Stage, WayId } from './upgrades';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
 /** How far behind a ship that has dodged a blow comes down: clear of the longest hull. */
@@ -163,7 +163,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: false };
+  readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: false };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -257,6 +257,8 @@ export class PlayerSkiff {
   weave: { turn: number; mix: number; yaw: number; nose: number } | null = null;
   burstPow = 0;
   boosting = false;
+  /** How many times its usual speed the boost goes, for an Arrow past Mach 1. */
+  haste = 1;
   boostVis = 0;
   driftVis = 0;
   hurt = 0;
@@ -514,7 +516,7 @@ export class PlayerSkiff {
   private readonly strandAt = new THREE.Vector3();
   private crowned = false;
   /** Puts on what the forge has given this ship. */
-  fit(ways: Readonly<Record<string, WayId | null>>) {
+  fit(ways: Readonly<Record<string, WayId | Stage | null>>) {
     this.crowned = Object.values(ways).some(Boolean) && Object.values(ways).every(Boolean);
     this.fittings.wear(this.body, `${this.kind}-${this.skin}`, ways);
     this.spans.delete(this.body);
@@ -740,6 +742,7 @@ export class PlayerSkiff {
     this.weave = null;
     this.burstPow = 0;
     this.boosting = false;
+    this.haste = 1;
     this.boostVis = 0;
     this.driftVis = 0;
     this.hurt = 0;
@@ -1031,7 +1034,7 @@ export class PlayerSkiff {
     }
     // the velocity being asked for, in view space, with height keys always meaning straight up
     const push = this.boosting || this.burst > 0;
-    let top = this.burst > 0 ? st.boost + 24 * this.burstPow : this.boosting ? st.boost : st.cruise;
+    let top = this.burst > 0 ? st.boost + 24 * this.burstPow : this.boosting ? st.boost * this.haste : st.cruise;
     // pulling back means the stick is further back than it is sideways. A thumb sweeping from one side to the other dips a
     // little behind the middle on the way, and that must not count as braking
     const back = inp.throttle < -0.15 && -inp.throttle >= Math.abs(inp.steer),
@@ -1218,9 +1221,9 @@ export class PlayerSkiff {
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
     if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel' && st.trait !== 'fall') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
-      f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80, this.ease > 1 ? f : 0));
+      f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80, this.ease > 1 || this.haste > 1 ? f : 0));
     }
-    f = Math.min(f, 98);
+    f = Math.min(f, 98 * this.haste);
     [s, u] = [s * co - u * so, u * co + s * so];
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
@@ -1526,7 +1529,7 @@ export class PlayerSkiff {
     // thrust throws the nose about too, and turning the view makes thrust: that must not hide which way it is going
     this.squat = damp(this.squat, (clamp(this.accel * 0.0062, -0.24, 0.22) + this.slope * 0.6) * (1 - smooth(0.05, 0.4, nodding)) * (1 - 0.6 * Math.abs(Math.sin(this.nose))), 9 + Math.min(9, nodding * 12), dt);
     this.pitch = this.nose + FLIGHT.lead * Math.tanh(this.nod * FLIGHT.leadBy) + FLIGHT.poise * Math.sin(this.nose) + this.squat;
-    this.boostVis = damp(this.boostVis, this.boosting ? 1 : this.burst > 0 ? 0.8 + this.burstPow * 0.5 : 0, 9, dt);
+    this.boostVis = damp(this.boostVis, this.boosting ? 1 + (this.haste - 1) * 0.8 : this.burst > 0 ? 0.8 + this.burstPow * 0.5 : 0, 9, dt);
     this.driftVis = damp(this.driftVis, this.drift ? 1 : 0, 8, dt);
     this.recoil = damp(this.recoil, 0, 16, dt);
     this.edge = damp(this.edge, this.edgeTo, 11, dt);
@@ -2107,6 +2110,9 @@ export class SentinelDrone {
   /** Seconds its own mind does nothing, and that it fights for the Shadow. */
   held = 0;
   turned = 0;
+  /** Seconds it goes on fleeing, and which way. */
+  scared = 0;
+  private readonly away = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, kit: DroneKit, home: number, i: number, orbit: Orbit) {
     this.i = i;
@@ -2145,7 +2151,7 @@ export class SentinelDrone {
     this.sh = CFG.droneShield;
     this.hit = 0;
     this.t = 0;
-    this.open = this.held = this.turned = 0;
+    this.open = this.held = this.turned = this.scared = 0;
     this.ang = this.i * 1.9;
     this.locked = false;
     this.grp.visible = true;
@@ -2171,6 +2177,27 @@ export class SentinelDrone {
     this.shield.hide();
     this.relax(9);
   }
+  /** Something frightened it: for `t` seconds it flies off along `d`, and forgets what it was about to fire. */
+  fright(t: number, d: THREE.Vector3) {
+    this.scared = t;
+    this.away.copy(d).setY(d.y * 0.4 + 0.12).normalize();
+    if (this.state === 'charge') this.relax(1.2);
+  }
+  /** Its back to the ship, its blades folded, and away. It slows down before it turns round again. */
+  private flee(dt: number, world: WorldBuilder) {
+    this.scared -= dt;
+    this.cool = Math.max(this.cool, 1);
+    const go = CFG.fleePace * smooth(0, 0.8, this.scared) * dt,
+      { x, y, z } = this.away;
+    if (!world.solid(this.pos.x + x * (go + 3), this.pos.y + y * (go + 3), this.pos.z + z * (go + 3))) this.pos.addScaledVector(this.away, go);
+    _m1.lookAt(_v2.copy(this.pos).add(this.away), this.pos, UP);
+    this.grp.quaternion.slerp(_q1.setFromRotationMatrix(_m1), 1 - Math.exp(-9 * dt));
+    this.grp.position.copy(this.pos);
+    this.shield.mesh.position.copy(this.pos);
+    this.hit = damp(this.hit, 0, 10, dt);
+    this.rotor.rotation.z += dt * 16 * this.dir;
+    this.eye.rotation.z = -this.rotor.rotation.z;
+  }
   update(dt: number, skiff: PlayerSkiff | null, live: boolean, squad: SentinelSquad) {
     this.shield.update(dt);
     if (!this.alive) return;
@@ -2189,6 +2216,7 @@ export class SentinelDrone {
       this.shield.mesh.position.copy(this.pos);
       return;
     }
+    if (this.scared > 0) return this.flee(dt, squad.world);
     const c = this.post ?? squad.crystals.list[this.home],
       busy = this.state === 'charge';
     this.ang += dt * this.dir * (busy ? 0.12 : 0.42);

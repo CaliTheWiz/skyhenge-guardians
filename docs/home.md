@@ -212,7 +212,7 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's upgrades and the powers do in flight, `src/chain.ts` what the Spark's do and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/chain.ts` what the Spark's do and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
 show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark, and `src/nightworks.ts` and `src/abysswing.ts` for the Shadow. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
@@ -221,9 +221,16 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
 - **Every ship's upgrades grow out of one idea that only it has**, and change how you fly it. No two ships share a list, or the same kinds of upgrade with other
-  names. The Arrow is the first done that way (`CHOICES`), and its idea is the held Dive: it builds up until it breaks the sound barrier. That much is in every Arrow for nothing, so the
-  idea is met before anything is bought. Its three tiers follow the Dive from start to end: what keeps it going, what its boom does, and what comes of letting go.
-  Each has two ways to go that ask for different flying: a ring wants you in the middle of a crowd, a wake wants to be chased. A way that only raised a number would be the old kind again.
+  names. A way that only raised a number would be the old kind again.
+- **The Arrow has two paths for each of its gun, its bomb and its boost, with three levels on each** (`PATHS`), and every ship is meant to get there. Its idea is a hawk: feathers, talons, a flock, a strike,
+  wings and a dive faster than sound. The held Dive that breaks the sound barrier is in every Arrow for nothing, so the idea is met before anything is bought.
+  - The two paths of a kind ask for different flying: one enemy or a crowd, close by or at speed, to attack or to get away.
+  - Every level does and looks like the one before it and more, and never takes longer to hit. A level that is a new thing altogether takes away what was just paid for.
+  - One path is in use for each kind. Levels are bought in order for 90, 130 and 200 (`LEVELS`), and any that is owned can be flown, also a lower one.
+  - **The level says how the attack looks, and the number of kinds in use says how the hull does** (`worn`). So a hull is whole with three first levels, and nobody has to finish a path for it.
+  - What was spent on the ways that the Arrow had before (`LEFT`) comes back once, when a save is next opened.
+  - Only what is in use is made ready to be drawn (`fit`), or eighteen looks would have to be loaded for the sake of three.
+  - The forge shows one kind at a time, so that all six of its levels fit an upright phone. LB and RB turn from one to the next.
 - **The Spark's idea is chain lightning that you fly yourself** (`src/chain.ts`). With an enemy near the crosshair the Dart goes to it as a bolt, strikes it and is ready again at once, so you go from one to the next. Every strike in a row is
   harder than the last, and the row ends in a thunderclap. Its tiers are what a strike does, what can be struck, and what the end of the row does. Any three fit together.
   The Dart picks its own target from what is near the crosshair, so that a phone needs one button and the thumb that already aims. In a row it takes anything in view, nearest the crosshair first, and arcs crawl over what it would take.
@@ -243,9 +250,9 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - **An ability is one great moment and then a long wait** (`HOW.rest`), so using it is a decision. Each is best at something else, or there would be nothing to choose: the Dragon's fire is
   for crowds, and the Scorpion's sting is for one big enemy. The most each can take from the Titan is `fireMost`, and the sting with its venom, which is as much as the biggest bomb. Neither breaks a shackle by itself.
 - **What is bought shows on the ship.** An upgraded ship turns piece by piece into the last form of itself, and is still a ship: nothing on it is borrowed from its guardian, or it would look like a
-  lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three tiers are its engine, wings and nose, each way of a pair looks different, and with all of them there is light besides.
+  lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three stages are its engine, then its wings, then its nose with light besides, whichever kinds bring them.
   Its four blades shut and its stones stand out from the light as the held Dive nears the sound barrier (`HullMotion.brink`), so the ship itself shows how far it is. A piece may take the place of part of the hull (`sheds`). Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
-  judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:through+ring+great node tests/hulls.mjs` takes their picture.
+  judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:first+second+third node tests/hulls.mjs` takes their picture.
 - **An upgraded ship has to be known at a glance as the ship it was.** So it starts from the plain hull and keeps its outline: the Spark's four vanes keep their X and their cut, and come apart into stones with
   lightning between them. A new hull in the old colours looked like one of the other ships every time. Lightning between parts that move is strung from where they are each frame (`strung`), or it hangs beside them.
   The Shadow catches fire (`src/nightworks.ts`): black fire with deep space inside it, in place of most of its wings, then a crest and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
@@ -255,7 +262,7 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - Everything here is off in the tutorial, which teaches the plain ship.
 - **The other four ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
   is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
-  A new ship needs either three of these in `UPGRADES` or tiers of its own in `CHOICES`. Read each number through `up`, never from `CFG`.
+  A new ship needs paths of its own in `PATHS`. Read each number through `up`, never from `CFG`.
 - **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
@@ -274,6 +281,5 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   a controller works it with nothing added to `src/pad.ts` but B to leave.
 - The count of runes shows beside the score only as they come in. The flight screen stays clear.
 - Runes and upgrades belong to the save (`runes`), and a new save starts with none.
-- A plain breath of fire must stay short of breaking one of the Dragon's shackles, and burns only the shackle nearest its middle; on the Titan's core it stops at `CFG.bombMost`. The great
-  arrow is spent when it breaks a shackle.
+- A plain breath of fire must stay short of breaking one of the Dragon's shackles, and burns only the shackle nearest its middle; on the Titan's core it stops at `CFG.bombMost`.
 - `npm test -- forge` measures the twelve older ones, plain and finished, and flies every way and the fire on every ship. Their sounds have not been heard by anyone yet.

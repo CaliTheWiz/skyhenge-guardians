@@ -152,13 +152,14 @@ export default async ({ browser, url }) => {
     await shot(page, `effects-${ship}-7-boost`);
   }
   // what the forge makes of the Arrow's, and what the freed bosses lend on another ship, as they are met in play
-  for (const [id, hold, wait] of [['boom', 82, 8], ['ring', 82, 10], ['wake', 150, 30], ['loaded', 100, 16], ['great', 100, 16], ['shave', 0, 25], ['fire', 0, 100], ['sting', 0, 28]]) {
+  for (const [id, hold, wait] of [['boom', 82, 8], ['ram-1', 60, 6], ['ram-2', 82, 10], ['ram-3', 110, 10], ['slip-1', 10, 4], ['slip-2', 60, 6], ['slip-3', 110, 14], ['fire', 0, 100], ['sting', 0, 28]]) {
     const lent = id === 'fire' || id === 'sting';
     await fresh(lent ? 'vanguard' : 'interceptor');
     await page.evaluate(([id, lent]) => {
       const g = game;
+      const [way, level] = id.split('-');
       g.shop.runes = 9999;
-      for (const t of ['dive', 'boom', 'strike']) g.shop.choose('interceptor', t, id);
+      for (let i = 1; i <= level; i++) g.shop.take('interceptor', 'boost', way, i);
       if (lent) g.shop.lend(id), g.shop.carry(id);
       else {
         // the Dive needs open air
@@ -179,7 +180,6 @@ export default async ({ browser, url }) => {
         d.pos.y += 6;
       });
       if (lent) g.usePower();
-      if (id === 'shave') g.ways.missed({ p: g.skiff.pos.clone().addScaledVector(F, 4) });
     }, [id, lent]);
     if (hold) {
       // a held Dive past the sound barrier, kept from running out or into anything
@@ -191,10 +191,7 @@ export default async ({ browser, url }) => {
       await page.evaluate(id => {
         const s = game.skiff,
           F = game.rig.sight().clone();
-        if (id !== 'boom' && id !== 'ring') game.keys.delete('ShiftLeft');
         game.drones.list.slice(0, 3).forEach((d, i) => (d.pos.copy(s.pos).addScaledVector(F, 60 + i * 5), (d.pos.x += (i - 1) * 13)));
-        if (id === 'loaded') game.mouse = true;
-        if (id === 'wake') game.rig.yaw += 2.6; // to look back at it
       }, id);
     }
     await run(page, wait);
@@ -202,7 +199,8 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => {
       game.mouse = false;
       game.keys.clear();
-      game.shop.ways.clear();
+      game.shop.arms.clear();
+      game.fit();
       game.shop.carry(null);
     });
   }
