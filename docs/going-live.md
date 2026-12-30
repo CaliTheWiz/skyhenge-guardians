@@ -20,7 +20,8 @@ Finished changes don't go live one by one. They wait together in the **next buil
 - When a test fails that no pull request had run, fix it on the branch it came from, and add the file to that test's line in `tests/picks.mjs`.
 - A change to `.github/workflows/` can't go this way, because GitHub doesn't let a workflow push another. Merge that one by hand, once all tests have passed.
 
-From the command line: `gh workflow run golive.yml -f commit=<sha>`, with `-f go=true` to go live, or `-f pr=<number> -f go=true`.
+From the command line: `gh workflow run golive.yml -f commit=<sha>`, with `-f go=true` to go live, or `-f pr=<number> -f go=true`. Then `node tools/ci.mjs golive --wait` says how it
+came out, in a few lines.
 
 ## How it works
 

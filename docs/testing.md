@@ -1,6 +1,8 @@
 # Testing
 
-`npm test` builds the game and plays it in a real browser. It needs Chrome, or `npx playwright install chromium`.
+`npm test` builds the game and plays it in a real browser. It needs Chrome, or `npx playwright install chromium`. A test that passes prints one line. One that fails also
+prints a `FAIL` line for each thing that did, and, if it broke off, the last checks that passed before. `--all`, or `VERBOSE=1`, prints every check with what it measured.
+Keep the scripts this quiet: an agent reads all they print, and then reads it again at every later step.
 
 | Test | What it checks |
 | --- | --- |
@@ -52,6 +54,8 @@
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys. Boosting into the forge or the tutorial's obelisk quiets the ship and leaves the screen its own sounds |
 | `play` | A pilot flies a full run in each ship, with keys, with thumbs and with Plane; restarts leave nothing in memory |
 
+- **To see how a run on GitHub went**, use `node tools/ci.mjs`, not the raw logs, which are mostly set-up. It prints a line for each run of the commit you are on, and for a failed job
+  only what failed. `--wait` stays quiet until the runs have finished.
 - **On a pull request GitHub runs what its files need**, and all of them once before anything goes live: see [going-live.md](going-live.md). `tests/picks.mjs` says
   which test is about which file and how long each takes, and deals them out over machines. A new test gets a line there, and so does a new file in `src/`: nothing runs until a test is
   about it. `npm test -- changed` runs the same ones here. When one fails on GitHub, its pictures are kept with the run for five days.

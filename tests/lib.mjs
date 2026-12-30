@@ -211,10 +211,18 @@ export const fingers = async page => {
     await page.waitForTimeout(40);
   };
 };
-/** How many checks have run, so that a test which looks at nothing can't pass. */
-export const checked = { count: 0 };
+/** How many checks have run, so that a test which looks at nothing can't pass, and how many failed. `name` is the test that is running, and `last` the few checks
+    that passed most recently, which tell how far a test that broke off had got. */
+export const checked = { count: 0, failed: 0, name: '', last: [] };
+/** Only a failure is printed, because whoever reads this pays for every line. With VERBOSE every check is. */
 export const check = (ok, text) => {
   checked.count++;
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${text}`);
-  if (!ok) process.exitCode = 1;
+  if (!ok) {
+    checked.failed++;
+    process.exitCode = 1;
+    console.log(`FAIL ${checked.name}: ${text}`);
+    return;
+  }
+  checked.last = [...checked.last.slice(-4), text];
+  if (process.env.VERBOSE) console.log(`  ok   ${text}`);
 };
