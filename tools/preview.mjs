@@ -17,6 +17,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['home', 'Home'],
     ['open', 'Home with every portal open'],
     ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
+    ['fleet', "The ships' island"],
     ['forge', "The upgrades' obelisk"],
     ['fliers', 'The stone fliers'],
     ['new', 'A new game'],
@@ -87,6 +88,18 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
+      else if (at === 'fleet') {
+        // in front of it, over the way you would come
+        g.goHome();
+        const [a, b] = [g.home.stands[2], g.home.stands[3]],
+          k = g.skiff,
+          yaw = (a.yaw + b.yaw) / 2;
+        k.reset((a.at.x + b.at.x) / 2 + Math.sin(yaw) * 92, (a.at.z + b.at.z) / 2 + Math.cos(yaw) * 92, yaw);
+        k.pos.y = k.mark.y = a.at.y + 12;
+        k.yaw = g.inp.yaw = g.rig.yaw = yaw;
+        g.inp.pitch = g.rig.pitch = -0.1;
+        g.rig.snap = true;
+      }
       else if (at === 'forge') {
         // a way in front of it, with enough to buy something and see it light up
         g.goHome();

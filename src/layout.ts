@@ -73,9 +73,37 @@ export const PRIMER = { isle: 6, turn: 0.28 } as const;
 export const AGAIN = { x: SUN_GATE.x, y: 17, z: SUN_GATE.z, size: 1.6 } as const;
 /** The forge, a great obelisk where ships are upgraded: in the middle of the island to the right of where you come in, and how much room it has. */
 export const FORGE = { isle: 3, clear: 21 } as const;
-/** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
-    lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
-export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
+/** The island of the ships, to the left of where you come in. The map is dealt with a smaller one there (`isle` in ISLANDS), which is thrown away,
+    and this one stands in its place (moorings.ts): x and z of its middle, and its radius. It is laid out as an open fan, from a round floor at the front
+    edge that you come in over: `foot` metres from the middle of the island. Every ship lies on a ray of that fan. */
+export const FLEET = { isle: 2, x: -154, z: 107, R: 56, foot: 50, wall: 69 } as const;
+const AXIS = (() => {
+  const d = Math.hypot(FLEET.x - PORCH.x, FLEET.z - PORCH.z);
+  return { x: (FLEET.x - PORCH.x) / d, z: (FLEET.z - PORCH.z) / d };
+})();
+/** A place on it: `deep` metres from the foot of the fan toward the back, `side` to the right as you come in. */
+export const moored = (deep: number, side: number): readonly [x: number, z: number] => [
+  FLEET.x + AXIS.x * (deep - FLEET.foot) - AXIS.z * side,
+  FLEET.z + AXIS.z * (deep - FLEET.foot) + AXIS.x * side,
+];
+/** The other way round: how deep a place is and how far to the side. */
+export const mooring = (x: number, z: number): readonly [deep: number, side: number] => {
+  const dx = x - FLEET.x,
+    dz = z - FLEET.z;
+  return [dx * AXIS.x + dz * AXIS.z + FLEET.foot, dz * AXIS.x - dx * AXIS.z];
+};
+/** How something is turned that stands on the ray `a` and looks down it, at who comes in. */
+export const downRay = (a: number) => Math.atan2(-AXIS.x, -AXIS.z) - a;
+/** The angle from one ray to the next. */
+export const RAY = 0.294;
+/** The places for ships: how far out from the foot of the fan, on which ray, and which of the two levels. Six side by side in front, and five on the
+    step behind, seen through the gaps between those, from the middle outward. A new ship takes the next one, so there is room for four more. */
+export const BERTHS: readonly { r: number; a: number; row: 0 | 1 }[] = [
+  ...[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map(k => ({ r: 60, a: k * RAY, row: 0 as const })),
+  ...[0, -1, 1, -2, 2].map(k => ({ r: 78, a: k * RAY, row: 1 as const })),
+];
+/** How high a ship floats over the ground of its place. */
+export const AFLOAT = 8.2;
 /** The stone fliers that wake to be practised on: on the grass at the front of the back island on the right, where you see them as
     you come, and clear of its stones, the spring, the Dragon asleep with its tail round it, and the way the fox runs. */
 export const FLOCK = { x: 109, z: -151, turn: -0.25 } as const;
@@ -201,13 +229,13 @@ export const CRYSTALS: readonly CrystalSpot[] = [
   [0, -116, 3, 0, 200],
 ];
 /** The portals stand sealed over a run as well, and three of the crystals, a charge, some barrels and a shell were dealt right where one of
-    them is. These stand by it instead: crystals out in front of the ring they hold shut. The lists themselves stay as they are, because the
+    them is. A charge and a shell were dealt where the ships' island has its places now. These stand by it instead: crystals out in front of the ring they hold shut. The lists themselves stay as they are, because the
     rest of the map was dealt round them and every rock of it would move. By their place in each list. */
 const ASIDE: Record<'crystals' | 'charges' | 'barrels' | 'shells', Readonly<Record<number, readonly [x: number, z: number]>>> = {
   crystals: { 6: by(2, 25), 8: by(5, 18.5), 9: by(6, 20.5) },
-  charges: { 5: by(4, 12) },
+  charges: { 1: moored(0, 0), 5: by(4, 12) },
   barrels: { 5: by(5, -14, 9) },
-  shells: { 3: by(5, -14, -9) },
+  shells: { 1: moored(25, 30), 3: by(5, -14, -9) },
 };
 const moved = <T extends readonly [x: number, z: number, ...rest: unknown[]]>(list: readonly T[], to: Readonly<Record<number, readonly [x: number, z: number]>>) =>
   list.map((q, i): T => (to[i] ? ([...to[i], ...q.slice(2)] as unknown as T) : q));
@@ -240,6 +268,9 @@ export const VENTS: readonly (readonly [x: number, z: number, r: number, top: nu
   [132, -248, 10, 146],
   [-56, -268, 10, 150],
 ];
+/** The one of them right in front of the ships' island, and how high its wind goes at home: under whoever comes in, or it would carry off a ship that
+    slows down there to choose. */
+export const HUSHED = { vent: 0, top: 10 } as const;
 /** Bare ground on the islands: x, z, radius. Nothing is built there. */
 export const CLEARINGS: readonly (readonly [x: number, z: number, r: number])[] = [
   [-72, 132, 14],

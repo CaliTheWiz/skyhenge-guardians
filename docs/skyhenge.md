@@ -113,6 +113,7 @@
   comes down at it steeply, since hitting a hole that size from the air with a thumb is hard.
 - **At home everything you opened stays open**: the door, the crater and the five vents, whose wind is drawn fainter there. What rises from the crater
   stops just over its edge (`DRAFT.low`), because the way from where you come in to the Sun Gate and the islands behind it runs right over it.
+  The vent in front of the ships' island blows no higher than its rim there (`HUSHED`), or it would carry off whoever slows down to choose a ship.
 - **Rising air never ends in an edge** (`GL_FRAY` in `src/textures.ts`, `wisps` and `Fizz` in `src/vents.ts`). It is drawn on a tube, and a tube cut off level looks like
   one. In its last third it opens out and sways, tears into wisps that let go at different heights, and ends in sparks that wink out, as the waterfalls end in
   spray. The wisps go up to 34 m over the height where the air lets go of a ship, so you come out among them, not at a lid.
