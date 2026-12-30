@@ -55,10 +55,10 @@ const WAIT = 2.5;
 const WALL = 0.68;
 /** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
 const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
-/** The ship whose skin the wells win. */
-const WELL_SHIP = 'dragonfly';
 const LATE = 9330; // where you are put for the scorpion alone
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
+/** The ship whose skin the wells win. */
+const WELL_SHIP = 'dragonfly';
 
 export class Sandhenge implements Land {
   readonly id = 'sandhenge';
