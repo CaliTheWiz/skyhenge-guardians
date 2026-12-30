@@ -57,7 +57,7 @@ const ARROWS: Readonly<Record<string, Way>> = {
 const known = (own: readonly ChassisId[]) => CHASSIS_IDS.filter(k => !aside(k) || own.includes(k));
 /** Where a kept run is, in a few words. */
 export const placeOf = ({ at }: RunSave | LandSave) =>
-  at === 'crystals' ? 'At the void crystals' : at === 'chase' ? `After the ${BOSS.scorpion}` : at === 'den' ? `At the ${BOSS.scorpion}` :
+  at === 'crystals' ? 'At the void crystals' : at === 'chase' ? `After the ${BOSS.scorpion}` : at === 'den' ? `At the ${BOSS.scorpion}` : at === 'belly' ? `Inside the ${BOSS.whale}` :
   at === 'keeper' ? `At the ${BOSS.keeper}` : at === 'warden' ? `At the ${BOSS.warden}` : at === 'canyon' ? 'In the lava canyon' : 'On the sky islands';
 
 export class Menu {

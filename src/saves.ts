@@ -3,7 +3,7 @@
    settings belong to the device and are shared by all three. */
 import { CHASSIS_CONFIGS } from './config';
 import { CANYON, CRYSTALS } from './layout';
-import type { ChassisId, LandSave, LandStage, RunSave, RunStage, SaveCard, SaveSlot } from './types';
+import type { ChassisId, LandSave, LandStage, LevelId, RunSave, RunStage, SaveCard, SaveSlot } from './types';
 
 /* ---------- storage that never throws (private windows can block it) ---------- */
 export const load = (key: string, fallback: unknown): unknown => {
@@ -157,14 +157,15 @@ export const keepRun = (run: RunSave | null, n = slot) => {
 };
 
 /* ---------- the place kept in another world ---------- */
-/** How many things there are to break at each, not counting the scorpion's heart: with that gone there is nothing to come back to. */
-const THERE: Readonly<Record<LandStage, number>> = { crystals: 3, chase: 0, den: 3 };
+/** Which world each is in, and how many things there are to break at it, not counting the scorpion's heart: with that gone there is nothing to come back to. */
+const THERE: Readonly<Record<LandStage, readonly [land: LevelId, many: number]>> = { crystals: ['sandhenge', 3], chase: ['sandhenge', 0], den: ['sandhenge', 3], belly: ['starhenge', 0] };
 const isPlace = (d: unknown): d is LandSave => {
   const r = d as (Partial<LandSave> & { map?: number }) | null;
-  if (typeof r !== 'object' || r === null || r.map !== LAND_MAP || r.land !== 'sandhenge') return false;
+  if (typeof r !== 'object' || r === null || r.map !== LAND_MAP) return false;
   if (typeof r.at !== 'string' || !Object.hasOwn(THERE, r.at) || !isChassis(r.ship) || ![r.score, r.flow].every(positive)) return false;
-  const many = THERE[r.at];
+  const [land, many] = THERE[r.at];
   return (
+    r.land === land &&
     Array.isArray(r.broken) &&
     r.broken.every(i => Number.isInteger(i) && i >= 0 && i < many) &&
     new Set(r.broken).size === r.broken.length &&

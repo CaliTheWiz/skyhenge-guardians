@@ -589,8 +589,8 @@ export interface RunSave {
   /** The best Flow so far. */
   readonly flow: number;
 }
-/** Where a save can come back to in the desert: its crystals, the start of the chase, and the scorpion's den. */
-export type LandStage = 'crystals' | 'chase' | 'den';
+/** Where a save can come back to in the desert: its crystals, the start of the chase, and the scorpion's den. And among the stars: inside the whale. */
+export type LandStage = 'crystals' | 'chase' | 'den' | 'belly';
 /** The same as a `RunSave` for a world past Skyhenge. A save can have one of each. */
 export interface LandSave {
   readonly land: LevelId;

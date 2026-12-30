@@ -28,7 +28,7 @@ export const TESTS = {
   wells: { s: 130, of: 'oasis daybreak pools wells hollows remnants desert critters furrows flora strata sand gorge scorpionday' },
   captive: { s: 90, of: 'wells hollows captive joining pools sand gorge progress skins glasswing' },
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
-  star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes henges icering sunrock joining wake lands leviathan whale hunt belly collapse' },
+  star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes henges icering sunrock joining wake lands leviathan whale hunt belly collapse feast sunder spout' },
   passage: { s: 170, sharp: true, of: 'passage making carver chisel voxels readying lands sand strata wastes vistas portals' },
   flight: { s: 150, of: 'entities helm upgrades ways' },
   nose: { s: 95, of: 'entities helm starscale redtail glasswing follow' },

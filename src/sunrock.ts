@@ -13,7 +13,6 @@ import { SWELL } from './orbs';
 import { SUN } from './textures';
 import { REGALIA, gem, gemMaterial } from './titan';
 import { GeoBatch, M, PropBatch, box, weld } from './world';
-import { VEIL } from './entities';
 import type { Joining } from './joining';
 import type { Hull, HullMotion, SandMark } from './types';
 import type { Prop, VFXPool } from './world';
@@ -68,7 +67,7 @@ export class SunRock {
   /** A crystal breaks, and the ship comes up to the creature. */
   onBreak: (at: THREE.Vector3, left: number) => void = () => {};
   onTake: () => void = () => {};
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0.25, steer: -0.6, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0.25, brink: 0, steer: -0.6, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
 
   constructor(
     scene: THREE.Object3D,
@@ -253,7 +252,7 @@ export class SunRock {
     const { free, t } = this;
     if (free === null) return;
     if (!this.idol) {
-      this.idol = new THREE.Mesh(weld(this.hull!.holo), VEIL);
+      this.idol = new THREE.Mesh(weld(this.hull!.holo), new THREE.MeshBasicMaterial({ color: 0x0b0912, side: THREE.DoubleSide, fog: false }));
       this.idol.scale.setScalar(SIZE);
       this.cage.add(this.idol);
       this.idol.visible = free < 0;

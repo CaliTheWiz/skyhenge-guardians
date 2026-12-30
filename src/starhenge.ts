@@ -2,7 +2,7 @@
    Starhenge, as a world: so far, two worlds to swing round, the rivers between them, and the pikes that hunt there. The place itself is in
    deep.ts, how a ship flies round something in orbit.ts, and the pikes in pikes.ts. */
 import * as THREE from 'three';
-import { CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
+import { BOSS, CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
 import { Deep, GIANT, ORBS } from './deep';
 import { Belly, HEART } from './belly';
 import { Collapse } from './collapse';
@@ -13,12 +13,13 @@ import { turnBy } from './loop';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
 import { Spout } from './spout';
+import { savedPlace } from './saves';
 import { PAY } from './upgrades';
 import type { Account, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { Making } from './making';
 import type { Ribbons } from './salvo';
-import type { Target } from './types';
+import type { LandSave, Target } from './types';
 
 /** Whose creature is on the rock in the sun. */
 const WINS = 'phantom';
@@ -130,7 +131,7 @@ export class Starhenge implements Land {
       const [d, pan] = heard(p);
       game.audio.leviathan(clamp(1.3 - d / 4000, 0.25, 1), pan);
     };
-    hunt.onStart = () => game.boss('The Void Whale');
+    hunt.onStart = () => game.boss(`The ${BOSS.whale}`);
     hunt.onHurt = (way, much) => this.bashed(way, much);
     feast.onCall = () => {
       const [d, pan] = heard(whale.head);
@@ -193,7 +194,7 @@ export class Starhenge implements Land {
     return ['race', this.stage === 'hunt' && !this.hunt.begun ? 0.5 : this.stage === 'free' ? 0.3 : 1];
   }
   /** Down the river toward the great world, with all of it ahead. */
-  enter(_how: Entry) {
+  enter({ from: kept }: Entry) {
     const { game, deep } = this,
       { skiff, camera } = game,
       s = deep.streams[1],
@@ -207,10 +208,12 @@ export class Starhenge implements Land {
     this.pikes.begin();
     deep.sun.clear(!game.locker.has(WINS));
     this.iceT = this.songT = 0;
-    this.hunt.begin();
     this.belly.leave();
     this.hole.end();
-    this.go('hunt');
+    this.hunt.begin();
+    this.freed = game.progress.done('starhenge');
+    if (this.freed) this.release();
+    this.go(this.freed ? 'free' : 'hunt');
     this.outT = -1;
     this.then = null;
     this.veilTo = this.veil.material.uniforms.uC.value.w = 0;
@@ -227,6 +230,10 @@ export class Starhenge implements Land {
     skiff.mark.copy(_a);
     game.haze = 1;
     document.body.classList.add('home'); // no clock: the line at the top says what to do
+    if (kept?.at === 'belly') {
+      this.inside();
+      return game.rig.pitch;
+    }
     return Math.asin(clamp(_b.y, -1, 1));
   }
   end() {
@@ -465,8 +472,9 @@ export class Starhenge implements Land {
     deep.orbit.shut = { orbs: [HEART], pace: 1.75 };
     belly.enter(game.skiff);
     this.place(game.skiff.pos, belly.way, 1.75);
-    game.boss('The Void Whale');
+    game.boss(`The ${BOSS.whale}`);
     deep.dim();
+    game.mark();
   }
   /** Out through the top of its head, with everything it had eaten. */
   private out() {
@@ -517,7 +525,9 @@ export class Starhenge implements Land {
     const { deep } = this;
     this.go('free');
     deep.orbit.shut = null;
+    if (this.freed) return;
     this.freed = true;
+    this.game.cleared(this.id);
   }
   /** How far off that is, and to which side. */
   private heard(p: THREE.Vector3) {
@@ -543,8 +553,15 @@ export class Starhenge implements Land {
     game.audio.breach(smooth(3000, 200, d) * 0.6, pan);
     if (at.distanceTo(s.pos) < 90) s.vel.addScaledVector(up, 120);
   }
-  /** It has been freed once since the world was built. */
+  /** It has been freed once in this save. The world it ate stays gone from then on. */
   freed = false;
+  /** All of it as it is once that has been done, with nobody to fight. */
+  private release() {
+    this.hunt.release();
+    this.deep.feast.clear(true);
+    this.hunt.float(0.2);
+    this.breathed = 12;
+  }
   /** The hull is gone: dark for a moment, and then on from the same part of it. What was broken stays broken. */
   down() {
     if (this.outT >= 0) return;
@@ -727,6 +744,11 @@ export class Starhenge implements Land {
     game.rig.shake(0.6);
   }
   struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
+    if (c.kind === 'sand' && !this.freed && this.deep.sun.marks.includes(c)) {
+      // as long as the whale is the void's, nothing gives here
+      this.game.audio.shield(0.4, 0.6);
+      return false;
+    }
     if (c.kind === 'sand' && c.role === 'boss' && this.deep.sun.marks.includes(c)) return this.deep.sun.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && c.hp <= 0;
     if (c.kind === 'sand' && this.belly.marks.includes(c)) return this.belly.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
     if (c.kind === 'sand' && this.hunt.marks.includes(c)) return this.hunt.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
@@ -767,7 +789,12 @@ export class Starhenge implements Land {
     return this.deep.airs.deep * 0.09 + this.deep.airs.heat * 0.16;
   }
   warning() {
-    return '';
+    if (this.freed) return 'Restart takes you back to where you came in.';
+    return `Restart starts the hunt again. ${this.reached() ? 'You will come back inside the whale.' : savedPlace()?.land === this.id ? 'Your saved run is kept until the whale is free.' : 'If you leave, you start over next time.'}`;
+  }
+  /** Whoever has been swallowed comes back inside it. */
+  reached(): Pick<LandSave, 'at' | 'broken'> | null {
+    return !this.freed && (this.stage === 'belly' || this.stage === 'race') ? { at: 'belly', broken: [] } : null;
   }
   account(_won: boolean): Account {
     return { head: 'Skiff lost', say: 'Roll as a pike darts at you to stun it.', rows: [['Pikes shot', this.pikes.beaten]] };
