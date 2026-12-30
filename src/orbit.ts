@@ -72,6 +72,8 @@ export class Orbit {
   lured = Infinity;
   /** Far out, and on the way back to a world or a river. */
   homing = false;
+  /** Somewhere shut off from all the worlds: only these pull there, if any, there is no way back to bend to, and a ship goes as fast as `pace` at the most. */
+  shut: { readonly orbs: readonly Orb[]; pace: number } | null = null;
   constructor(
     private readonly orbs: readonly Orb[],
     readonly current: Current,
@@ -84,6 +86,13 @@ export class Orbit {
     this.held = this.swung = this.rolling = 0;
     this.high = Infinity;
     this.wasHeld = false;
+    this.shut = null;
+  }
+  /** Which way is up from here on, all at once. */
+  stand(up: THREE.Vector3) {
+    this.tilt.setFromUnitVectors(_s.set(0, 1, 0), up);
+    this.back.copy(this.tilt).invert();
+    this.up.copy(up);
   }
   /** A speed in the world, as the ship knows it, and back again. */
   into(v: THREE.Vector3) {
@@ -110,7 +119,8 @@ export class Orbit {
       v = s.vel;
     let near: Orb | null = null,
       held = 0;
-    for (const o of this.orbs) {
+    const orbs = this.shut?.orbs ?? this.orbs;
+    for (const o of orbs) {
       const k = smooth(o.reach, o.reach * 0.42, this.over(o, p));
       if (k > held) {
         held = k;
@@ -120,19 +130,21 @@ export class Orbit {
     if (near !== this.near) this.swung = 0;
     this.near = near;
     this.held = held;
-    const { way, deep } = this.current;
+    const { way } = this.current,
+      deep = this.shut ? 0 : this.current.deep;
     p.addScaledVector(v, dt);
     if (deep > 0) p.addScaledVector(way, ORBIT.carry * deep * dt);
     // whatever goes up comes down: far out in the dark the way bends round, back to the nearest thing there is
     let far = this.current.off;
     _w.copy(this.current.at);
-    for (const o of this.orbs) {
+    for (const o of orbs) {
       const d = this.over(o, p) + Math.max(0, ORBIT.edge - o.reach * 1.2); // a small moon is soon out of sight
       if (d < far) {
         far = d;
         _w.copy(o.at);
       }
     }
+    if (this.shut) far = 0;
     // out to the lure, or back from it: whichever the ship is pointed at
     this.lured = Infinity;
     let sure = 0; // and no doubt about it: the way back lets go bit by bit as a ship turns to the lure
@@ -171,6 +183,10 @@ export class Orbit {
     if (this.homing) {
       aim = 2.9;
       rate = 0.5;
+    }
+    if (this.shut) {
+      aim = this.shut.pace;
+      rate = 1.2;
     }
     if (goes < 0.25) {
       aim = 1;
@@ -214,7 +230,7 @@ export class Orbit {
       // the lower and the faster round, the more it gives
       const across = Math.sqrt(Math.max(0, v.lengthSq() - climb * climb)) / Math.max(v.length(), 1),
         close = smooth(near.reach * 0.62, ORBIT.low * 1.6, high);
-      if (close > 0 && goes > 0.25) {
+      if (close > 0 && goes > 0.25 && !this.shut) {
         this.swift = Math.min(ORBIT.most, this.swift + ORBIT.gain * close * across * goes * dt);
         rate *= 1 - close;
       }

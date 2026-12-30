@@ -1410,6 +1410,34 @@ export class AudioEngine {
     this.swell('lowpass', 140, 900, 2.3, 0.5, { wet: 0.3, pan, peak: 0.85 });
     this.tone('triangle', 41, 78, 2.3, 0.4, { attack: 1.2, wet: 0.5, pan });
   }
+  /** Inside it: its heart, once for each beat, `k` is how near. */
+  heartbeat(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 62, 34, 0.32, 0.62 * k, { attack: 0.012, wet: 0.35 });
+    this.tone('sine', 52, 30, 0.36, 0.44 * k, { attack: 0.012, wet: 0.35, at: 0.28 });
+    this.hiss('lowpass', 210, 60, 0.3, 0.2 * k, 0.8, 0.3);
+  }
+  /** What a hole in space sounds like from as near as `k`: hardly a sound at all, that comes and goes. */
+  maw(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 46, 31, 2.2, 0.5 * k, { attack: 0.7, wet: 0.5 });
+    this.tone('sawtooth', 62, 38, 2.1, 0.05 * k, { attack: 0.8, wet: 0.7 });
+    this.hiss('bandpass', 260, 90, 2, 0.16 * k, 2, 0.5);
+  }
+  /** A web of the void tears. */
+  rend() {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 2400, 500, 0.34, 0.5, 1.2, 0.4);
+    this.tone('sawtooth', 320, 60, 0.3, 0.12, { wet: 0.4 });
+  }
+  /** Thorns: the creak before them, and then the thrust. */
+  spitThorn(out: number) {
+    if (!this.ctx) return;
+    if (out) {
+      this.hiss('highpass', 3800, 1500, 0.16, 0.24, 0.9, 0.3);
+      this.tone('triangle', 520, 130, 0.12, 0.2, { attack: 0.002, wet: 0.3 });
+    } else this.tone('sawtooth', 70, 132, 0.8, 0.09, { attack: 0.5, wet: 0.5 });
+  }
   /** And comes up out of the clouds, or goes back in: the whole sky pushed aside. */
   breach(k: number, pan: number) {
     if (!this.ctx) return;

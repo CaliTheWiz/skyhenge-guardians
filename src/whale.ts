@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { AIR, GL_AIR } from './air';
 import { clamp, damp, lerp, rand, smooth } from './config';
-import { BONES, CHIN, Leviathan, TAIL, girth } from './leviathan';
+import { BIG, BONES, CHIN, Leviathan, S, TAIL, girth } from './leviathan';
 import { folds } from './stream';
 import { TIME } from './textures';
 import type { Airs } from './air';
@@ -13,16 +13,19 @@ import type { Orb } from './orbit';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far apart the places are that it remembers having been at, and how many of them it needs. */
-const STRIDE = 7,
+const STRIDE = 12,
   KEPT = Math.ceil((CHIN - TAIL) / STRIDE) + 6;
 /** The leap: how fast, how steep, how high over the height ships fly at, and how wide it turns up into it. Then how long that takes, how far ahead of a ship and
     how far off to the side it comes out, and how much it turns across the ship's way. */
-const LEAP = { speed: 160, steep: 0.98, high: 430, bend: 300, wait: 2.6, gap: 760, aside: 120, turn: 0.55 } as const;
+const LEAP = { speed: 290, steep: 0.98, high: 820, bend: 500, wait: 2.3, gap: 980, aside: 260, turn: 0.5 } as const;
 /** How deep under the height ships fly at it swims. */
-const DEEP = 118,
+const DEEP = 208,
   /** And how deep with its back out. */
-  AFLOAT = -22;
-type Doing = 'swim' | 'rise' | 'leap' | 'dive';
+  AFLOAT = -86;
+/** `gulp` is at a ship with its mouth open, and `beside` along with one. */
+type Doing = 'swim' | 'rise' | 'leap' | 'gulp' | 'beside';
+/** The middle of its throat: how far behind its chin, and how far under its spine. */
+const THROAT = { back: 25 * S, low: 4 * S } as const;
 
 export class Whale {
   readonly root = new THREE.Group();
@@ -47,6 +50,8 @@ export class Whale {
   lift = 0;
   turn = 0;
   song = 0;
+  /** Opens its mouth for whoever comes, 0 to 1. */
+  welcome = 0;
   /** How much of the way its back is out for good, 0 to 1. */
   private riding = 0;
   /** Seconds it has been at it. */
@@ -67,7 +72,8 @@ export class Whale {
   onCall: (p: THREE.Vector3) => void = () => {};
 
   constructor(
-    readonly orb: Orb,
+    /** The world it goes round. */
+    public orb: Orb,
     private readonly airs: Airs,
   ) {
     this.plume = new Plume(orb.at, orb.R);
@@ -120,6 +126,23 @@ export class Whale {
     this.put(out.clone().multiplyScalar(Math.cos(back)).addScaledVector(way, Math.sin(back)), way.multiplyScalar(Math.cos(back)).addScaledVector(out, -Math.sin(back)));
   }
 
+  /** Up out of the clouds in front of a ship, facing it, with its mouth open. There is no way round it. */
+  gulp(p: THREE.Vector3, v: THREE.Vector3) {
+    const { orb } = this,
+      up = p.clone().sub(orb.at).normalize(),
+      go = v.clone().addScaledVector(up, -v.dot(up)).normalize(),
+      far = 1150 / orb.R;
+    this.put(up.clone().multiplyScalar(Math.cos(far)).addScaledVector(go, Math.sin(far)), up.multiplyScalar(Math.sin(far)).addScaledVector(go, -Math.cos(far)));
+    this.prey.copy(p);
+    this.go('gulp');
+    this.onCall(this.head);
+  }
+  /** Where the ship is that it is after, or with. */
+  readonly prey = V();
+  /** Where the middle of its throat is. */
+  throat(to: THREE.Vector3, q?: THREE.Quaternion) {
+    return this.body.place(CHIN - THROAT.back, 0, -THROAT.low, to, q);
+  }
   update(dt: number) {
     if (!this.root.visible || dt <= 0) return;
     this.t += dt;
@@ -130,11 +153,35 @@ export class Whale {
       stroke = 1;
     if (this.doing === 'swim') {
       this.speed = damp(this.speed, this.pace, 1.4, dt);
-      this.steep = damp(this.steep, clamp(((this.course ? AFLOAT : -DEEP) - this.high) / 170, -0.5, 0.42), 1.5, dt);
+      this.steep = damp(this.steep, clamp(((this.course ? AFLOAT : -DEEP) - this.high) / 260, -0.5, 0.42), 1.5, dt);
       if (this.course) this.steer(this.course, dt);
       this.roll = damp(this.roll, 0, 0.9, dt);
       if (this.turn) flap = 0.1;
-          } else if (this.doing === 'rise') {
+    } else if (this.doing === 'gulp') {
+      // at it, wherever it goes, and slower the nearer it is
+      _a.subVectors(this.prey, this.orb.at);
+      const high = _a.length() - this.orb.R + THROAT.low;
+      _a.addScaledVector(this.up, -_a.dot(this.up));
+      const far = _a.length();
+      this.bear(_a.normalize(), 0.55, dt);
+      this.speed = damp(this.speed, 150 + 90 * smooth(3, 9, this.t), 1.4, dt);
+      this.steep = damp(this.steep, clamp((high - this.high) / Math.max(160, far * 0.55), -0.6, 0.75), 2.2, dt);
+      this.roll = damp(this.roll, 0, 0.9, dt);
+      gape = smooth(0.2, 2.6, this.t);
+      flap = 0.35;
+      back = 0.1;
+      stroke = 0.7;
+    } else if (this.doing === 'beside') {
+      // over and a little ahead of a ship that goes round the same thing, so that all of it can be seen from there
+      _a.subVectors(this.prey, this.orb.at);
+      const high = _a.length() - this.orb.R;
+      this.speed = damp(this.speed, this.pace, 1.6, dt);
+      this.steep = damp(this.steep, clamp((high + 210 - this.high) / 300, -0.5, 0.7), 1.2, dt);
+      this.roll = damp(this.roll, 0.35 * Math.sin(this.t * 0.4), 0.9, dt);
+      flap = 0.3 * Math.sin(this.t * 0.9);
+      back = 0.3;
+      stroke = 1.3;
+    } else if (this.doing === 'rise') {
       // down a little, and then up with all it has
       this.speed = damp(this.speed, LEAP.speed, 1.6, dt);
       this.steep = Math.min(LEAP.steep, this.steep + (this.speed / LEAP.bend) * dt);
@@ -162,11 +209,11 @@ export class Whale {
         for (const b of this.been) b.roll -= this.spin * Math.PI * 2;
       }
     }
-    gape = Math.max(gape, this.song * 0.62);
+    gape = Math.max(gape, this.song * 0.62, this.doing === 'swim' ? this.welcome : 0);
     body.song = this.song;
-    this.riding = damp(this.riding, this.course && this.doing === 'swim' && this.high > -70 ? 1 : 0, 0.9, dt);
+    this.riding = damp(this.riding, this.course && this.doing === 'swim' && this.high > -140 ? 1 : 0, 0.9, dt);
     this.stroke = damp(this.stroke, stroke, 1.4, dt);
-    this.beat += dt * (0.9 + this.speed / 110);
+    this.beat += dt * (0.7 + this.speed / 190);
     // on along the world
     const step = this.speed * dt,
       a = (Math.cos(this.steep) * step) / (this.orb.R + this.high),
@@ -193,6 +240,17 @@ export class Whale {
     this.pose();
     this.tear(dt);
   }
+  /** Turns to go `to`, which lies along the ground, no faster than `most` radians a second. */
+  bear(to: THREE.Vector3, most: number, dt: number) {
+    const { up, way } = this,
+      a = Math.atan2(_c.crossVectors(way, to).dot(up), way.dot(to));
+    way.applyAxisAngle(up, clamp(a * 1.6, -most, most) * dt);
+  }
+  /** Goes along with a ship. */
+  beside() {
+    this.course = null;
+    this.go('beside');
+  }
   /** Bends the way it goes toward the way round. */
   private steer({ pole, sense, off }: NonNullable<Whale['course']>, dt: number) {
     const { up, way } = this;
@@ -216,7 +274,7 @@ export class Whale {
       else b.lerpVectors(been[j].p, been[j + 1].p, Math.min(1, x - j));
       rolls[i] = lerp(d < this.gone ? this.roll : been[j].roll, this.roll, 0.45);
       // it swims from the middle back, with all of its tail; and with its back out it carries its head high, so that there is a whale ahead of whoever flies along it
-      const swing = this.stroke * (3 + 34 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4) + this.riding * (24 * Math.sin(this.beat * 0.8 - (1 - k) * 6.6) + 66 * smooth(0.55, 1, k));
+      const swing = this.stroke * (5 + 72 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4) + this.riding * (42 * Math.sin(this.beat * 0.8 - (1 - k) * 6.6) + 135 * smooth(0.55, 1, k));
       b.addScaledVector(_a.subVectors(b, orb.at).normalize(), swing + this.lift * Math.max(0, 1 - i / 8) ** 1.3 * 1.25);
     });
     // nothing this large bends in one place
@@ -254,11 +312,11 @@ export class Whale {
         rate = (now - was) / dt;
       if (i === BONES - 1 && was < 0 !== now < 0) {
         this.onBurst(b, 1, now > 0);
-        airs.volume.wakes.hole(b, 95, 150);
-        for (let n = 0; n < 14; n++) plume.puff(b, up, this.way, 74, now > 0 ? 1 : 0.6);
+        airs.volume.wakes.hole(b, 130, 300);
+        for (let n = 0; n < 20; n++) plume.puff(b, up, this.way, 74 * BIG, now > 0 ? 1 : 0.6);
       } else if (i && Math.abs(now) < big * 0.9 && Math.abs(rate) > 12) {
         // it streams off its sides all the while it goes through
-        this.owed += dt * 6 * (big / 60);
+        this.owed += dt * 6 * (big / 60 / BIG);
         for (; this.owed > 1; this.owed--) plume.puff(b, up, this.way, big * 1.05, clamp(Math.abs(rate) / 90, 0.25, 0.8));
         if (big > most) {
           most = big;
@@ -315,7 +373,7 @@ const _rolls: number[] = [],
   _m = new THREE.Matrix4();
 
 /** Cloud in lumps as big as houses, thrown up by something larger, that hangs and sinks back. */
-const LUMPS = 110;
+const LUMPS = 130;
 class Plume {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly from = new THREE.InstancedBufferAttribute(new Float32Array(LUMPS * 4).fill(-99), 4);
@@ -353,7 +411,7 @@ class Plume {
           varying vec2 vP; varying vec4 vHow; varying vec3 vW, vMid; uniform float uTime; uniform sampler2D uFolds; ${GL_AIR}
           void main(){
             float r = length(vP); if (r > 1.) discard;
-            vec2 q = vP * .16 + vHow.y * 7.; float n = texture2D(uFolds, q + uTime * .004).g * .5 + texture2D(uFolds, q * 2.3 - uTime * .006).b * .32 + texture2D(uFolds, q * 5.).a * .18;
+            vec2 q = vP * .24 + vHow.y * 7.; float n = texture2D(uFolds, q + uTime * .004).g * .42 + texture2D(uFolds, q * 1.7 - uTime * .006).b * .3 + texture2D(uFolds, q * 2.9).a * .18 + texture2D(uFolds, q * 6.7).a * .1;
             float a = smoothstep(.16, .5, (1. - r * r) * .72 + (n - .5) * 1.15 - .3 * vHow.x) * smoothstep(0., .05, vHow.x) * smoothstep(1., .55, vHow.x) * vHow.z; if (a < .01) discard;
             // round enough for the sun to have a side of it
             vec3 V = normalize(cameraPosition - vMid), y = normalize(vW - vMid + 1e-4), N = normalize(y * r * 1.1 + V * sqrt(max(0., 1. - r * r)) + (n - .5) * .8); vec3 up = normalize(vMid - uAt.xyz);
@@ -372,7 +430,7 @@ class Plume {
     _y.copy(_x).multiplyScalar(Math.cos(a)).addScaledVector(on, Math.sin(a));
     const low = _z.subVectors(p, this.world).length() - this.at + 30,
       from = _z.copy(p).addScaledVector(_y, wide).addScaledVector(up, -low);
-    this.set(from, _y.multiplyScalar(rand(22, 60) * hard).addScaledVector(up, rand(4, 40) * hard).addScaledVector(on, 14), rand(2.6, 5), wide * rand(0.28, 0.6));
+    this.set(from, _y.multiplyScalar(rand(30, 90) * hard).addScaledVector(up, rand(6, 46) * hard).addScaledVector(on, 14), rand(2.6, 5), wide * rand(0.16, 0.36));
   }
   private set(p: THREE.Vector3, v: THREE.Vector3, life: number, size: number) {
     const i = this.next++ % LUMPS;

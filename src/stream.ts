@@ -7,8 +7,10 @@ import { TIME } from './textures';
 
 const N = 256; // places along it that are kept
 /** A patch of folds that meets itself at every edge, for the sheets to draw from. */
+let cloth: THREE.Texture | null = null;
 export const folds = () => {
-  const S = 128,
+  if (cloth) return cloth;
+  const S = 256,
     q = seeded(31),
     at = [4, 8, 16, 32].map(n => ({ n, v: Array.from({ length: n * n }, () => q()) })),
     out = new Uint8Array(S * S * 4);
@@ -30,9 +32,8 @@ export const folds = () => {
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
-  return t;
+  return (cloth = t);
 };
-let cloth: THREE.Texture | null = null;
 const _a = new THREE.Vector3();
 
 export class Stream {
@@ -93,7 +94,7 @@ export class Stream {
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
-        uniforms: { uTime: TIME, uCloth: { value: (cloth ??= folds()) }, uLong: { value: this.long / W } },
+        uniforms: { uTime: TIME, uCloth: { value: folds() }, uLong: { value: this.long / W } },
         vertexShader: `attribute float seed; varying vec2 vU; varying float vS; varying vec3 vP, vN;
           void main(){ vU = uv; vS = seed; vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
         fragmentShader: /* glsl */ `

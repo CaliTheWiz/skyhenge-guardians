@@ -373,6 +373,7 @@ export class Deep {
     w.rings = [];
     w.hoops = [];
     w.scene.onBeforeRender = (gl, _scene, camera) => {
+      if (!this.root.visible) return;
       const to = gl.getRenderTarget();
       this.airs.volume.paint(gl, camera, to ? _size.set(to.width, to.height) : gl.getDrawingBufferSize(_size));
     };
@@ -391,6 +392,18 @@ export class Deep {
     w.rim.intensity = 1.3;
     w.haze = 0;
     w.scene.environmentIntensity = 0.45;
+  }
+  /** Inside the whale there is no sun, only what glows. */
+  dim() {
+    const w = this.map;
+    w.sun.color.set(0xffa070);
+    w.sun.intensity = 1.1;
+    w.hemi.color.set(0x9a5a90);
+    w.hemi.groundColor.set(0xa04a50);
+    w.hemi.intensity = 0.8;
+    w.rim.color.set(0xff90d0);
+    w.rim.intensity = 1.6;
+    w.scene.environmentIntensity = 0.3;
   }
   end() {
     if (!this.on || !this.kept) return;

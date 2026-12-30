@@ -17,7 +17,11 @@ import { M } from './world';
 import type { ShaderPatch } from './types';
 
 /** It is drawn in a measure of its own, 100 from chin to tail, and this large. */
-export const S = 6;
+export const S = 15,
+  /** Against what its hide and its crust are drawn for, which a ship sees from as near as ever. */
+  BIG = S / 6,
+  /** How far the crust burns away round a crystal, in metres. */
+  BURNT = 104 * BIG;
 /** Where along itself the hinge of its jaw is, its navel, and how long the jaw. */
 const HZ = 17,
   NAVEL = -14,
@@ -309,7 +313,7 @@ const GL_FREED = /* glsl */ `
   uniform vec4 uHold[${HOLDS.length}];
   vec2 freed(vec3 p, float rough){
     float k = 0., e = 0.;
-    for (int i = 0; i < ${HOLDS.length}; i++) { float d = uHold[i].w - distance(p, uHold[i].xyz) - rough * min(uHold[i].w, 26.); k = max(k, smoothstep(0., 3., d)); e = max(e, exp(-d * d / 14.) * step(1., uHold[i].w) * smoothstep(112., 96., uHold[i].w)); } e *= 1. - k;
+    for (int i = 0; i < ${HOLDS.length}; i++) { float d = uHold[i].w - distance(p, uHold[i].xyz) - rough * min(uHold[i].w, ${(26 * BIG).toFixed(1)}); k = max(k, smoothstep(0., 3., d)); e = max(e, exp(-d * d / 14.) * step(1., uHold[i].w) * smoothstep(${(BURNT * 1.07).toFixed(1)}, ${(BURNT * 0.93).toFixed(1)}, uHold[i].w)); } e *= 1. - k;
     return vec2(k, e);
   }
 `;
@@ -361,7 +365,7 @@ export class Leviathan {
   }
   private hide() {
     const name = BEASTS.whale,
-      wide = 13;
+      wide = 13 * BIG;
     return new THREE.ShaderMaterial({
       uniforms: this.own,
       side: THREE.DoubleSide,
@@ -381,8 +385,8 @@ export class Leviathan {
           vec3 V = normalize(cameraPosition - vW), n = normalize(vN); n *= sign(dot(n, V) + 1e-5);
           float kind = floor(vHow.y + .5), far = distance(cameraPosition, vW);
           // laid flat: along it, and round it from its back down either side
-          float girth = max(length(vO.xy), 12.), round = atan(abs(vO.x), vO.y); vec2 u = abs(vHow.z) > .5 ? vO.xz : vec2(vO.z, round * mix(54., girth, .2) * sign(vO.x));
-          vec4 a = texture2D(uFolds, u * .0066), b = texture2D(uFolds, u.yx * .031 + .37), c = texture2D(uFolds, u * .13);
+          float girth = max(length(vO.xy), 30.), round = atan(abs(vO.x), vO.y); vec2 u = abs(vHow.z) > .5 ? vO.xz : vec2(vO.z, round * mix(${(54 * BIG).toFixed(1)}, girth, .2) * sign(vO.x));
+          vec4 a = texture2D(uFolds, u * .0041), b = texture2D(uFolds, u.yx * .031 + .37), c = texture2D(uFolds, u * .13);
           float h = a.g * .5 + a.b * .3 + b.b * .2, fine = b.a * .6 + c.b * .4;
           vec3 T = normalize(dFdx(vW)), B = cross(n, T); float hh = h * 7. + fine * 1.1; vec2 lean = clamp(vec2(dFdx(hh), dFdy(hh)) / max(vec2(length(dFdx(vW)), length(dFdy(vW))), 1e-3), -.7, .7);
           vec3 o; float L, rim;
@@ -393,34 +397,34 @@ export class Leviathan {
           } else if (kind > 1.5) { // gold
             L = max(dot(n, uSun), 0.); o = vec3(.62, .36, .1) * (${LIGHT} * L * .55 + vec3(.2, .13, .3) + vec3(1.6, .8, .3) * .3 * vHow.x) + vec3(3., 1.9, .7) * pow(max(dot(reflect(-V, n), uSun), 0.), 14.) * .6;
           } else if (kind > .5) { // inside, lit by what it has swallowed
-            float ridge = .5 + .5 * sin(vO.z * .36 + h * 3.), deep = smoothstep(150., -40., vO.z);
+            float ridge = .5 + .5 * sin(vO.z * ${(0.36 / BIG).toFixed(3)} + h * 3.), deep = smoothstep(${(150 * BIG).toFixed(1)}, ${(-40 * BIG).toFixed(1)}, vO.z);
             o = vec3(.09, .024, .06) * (.3 + h) * (vec3(1.9, 1.1, .45) * (.2 + 2.6 * deep * deep) * (.5 + .5 * ridge) + vec3(.1, .08, .3)) + vec3(1.7, .7, .75) * vHow.x * vHow.x;
           } else {
-            vec3 m = normalize(n - (T * lean.x + B * lean.y) * .55 * smoothstep(1400., 200., far));
+            vec3 m = normalize(n - (T * lean.x + B * lean.y) * .55 * smoothstep(2600., 300., far));
             L = max(dot(m, uSun), 0.) * smoothstep(-.12, .25, dot(n, uSun)); rim = pow(1. - max(dot(m, V), 0.), 3.);
             float belly = smoothstep(1.7, 2.3, round) * (1. - smoothstep(.4, .6, abs(vHow.z)) * .4);
             // its own hide: midnight over, moonlit under, scarred and full of stars
             vec3 skin = mix(vec3(.026, .036, .11), vec3(.075, .1, .23), smoothstep(.3, .75, h + fine * .3)); skin = mix(skin, vec3(.42, .4, .5), belly * smoothstep(.36, .62, a.b + fine * .35)); skin = mix(skin, vec3(.3, .32, .42), smoothstep(.72, .8, b.a + a.a * .22) * .5);
             o = skin * (${LIGHT} * L + vec3(.16, .13, .42)) + vec3(.2, .34, 1.1) * rim * (.45 + .55 * max(dot(n, uSun), 0.)) + ${LIGHT} * pow(max(dot(reflect(-V, m), uSun), 0.), 30.) * .1;
             vec2 q = u * .11, id = floor(q), r = r22(id), e = fract(q) - .5 - (r - .5) * .6; float lit = smoothstep(.17, .02, length(e)) * step(.8, fract(r.x * 9.1 + r.y)) * (.55 + .45 * sin(uTime * (1. + r.y * 2.) + r.x * 30.));
-            o += mix(vec3(.6, .9, 2.2), vec3(2.4, 1.6, .7), r.y) * lit * (1. - belly * .7) * smoothstep(900., 250., far);
+            o += mix(vec3(.6, .9, 2.2), vec3(2.4, 1.6, .7), r.y) * lit * (1. - belly * .7) * smoothstep(1700., 400., far);
             // and its name in gold down either flank
-            float side = sign(vO.x), x = side * (vO.z - ${(4 * S).toFixed(1)}) / ${wide.toFixed(1)} + ${(name.length / 2).toFixed(1)}; vec2 w = vec2((fract(x) - .5) * 2.4, (vO.y - 13.) / ${(wide * 0.52).toFixed(2)} * 1.4); // read from the tail on one side and from the head on the other
-            float mark = abs(vHow.z) > .5 || abs(vO.x) < 10. ? 0. : rune(named(int(floor(x))), w, dFdx(w), dFdy(w));
+            float side = sign(vO.x), x = side * (vO.z - ${(4 * S).toFixed(1)}) / ${wide.toFixed(1)} + ${(name.length / 2).toFixed(1)}; vec2 w = vec2((fract(x) - .5) * 2.4, (vO.y - ${(13 * BIG).toFixed(1)}) / ${(wide * 0.52).toFixed(2)} * 1.4); // read from the tail on one side and from the head on the other
+            float mark = abs(vHow.z) > .5 || abs(vO.x) < ${(10 * BIG).toFixed(1)} ? 0. : rune(named(int(floor(x))), w, dFdx(w), dFdy(w));
             o = mix(o, vec3(.8, .47, .13) * (${LIGHT} * L * .6 + .3) + vec3(1.5, .95, .32) * (.6 + .4 * sin(uTime * 1.1 - vO.z * .02)), mark);
             // the stars it has eaten shine out between the folds of its throat
             float flow = .5 + texture2D(uFolds, vec2(vO.z * .004 - uTime * .03, u.y * .004)).b;
             o += vec3(2., 1.2, .46) * pow(vHow.x, 1.6) * flow * 1.5;
             // over all that, the crust
             if (free.x < .999) {
-              vec4 p = plates(u * vec2(.021, .034) + (a.gb - .5) * 1.1), p2 = plates(u * .1 + 9.); float near = smoothstep(700., 160., far), close = smoothstep(150., 30., far);
+              vec4 p = plates(u * vec2(.0135, .021) + (a.gb - .5) * 1.1), p2 = plates(u * .1 + 9.); float near = smoothstep(1000., 200., far), close = smoothstep(150., 30., far);
               vec3 k = normalize(n + (T * p.x + B * p.y) * .5 + (T * p2.x + B * p2.y) * .2 * near + (T * lean.x + B * lean.y) * .2);
               float l = max(dot(k, uSun), 0.) * smoothstep(-.1, .3, dot(n, uSun)), r = pow(1. - max(dot(k, V), 0.), 4.);
               vec3 g = mix(vec3(.022, .016, .04), vec3(.05, .036, .085), p.w) * (${LIGHT} * l + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, k), uSun), 0.), 40.) * .5 + vec3(.34, .2, .95) * r * (.12 + .5 * p.w * p.w);
               // close to, it is glass that has flaked: rippled, with a sharp light along every flake
-              if (close > 0.) { vec4 e = texture2D(uFolds, u * .47), f = texture2D(uFolds, u * 1.9); float rip = sin((e.g * 26. + p2.x * 20. + length(u - floor(u * .1 + .5) * 10.) * 2.6)) * .5 + .5; g *= mix(1., .45 + .9 * rip * (.5 + f.b), close); g += (vec3(.16, .1, .34) + ${LIGHT} * l * .12) * smoothstep(.82, .98, rip) * f.g * close + vec3(.2, .13, .42) * smoothstep(.05, .0, p2.z) * close * .35; }
-              float beat = .55 + .45 * sin(uTime * 1.7 - vO.z * .03 + p.w * 2.), wide = fwidth(p.z) * 1.3, crack = smoothstep(.016 + wide, .004, p.z) + pow(smoothstep(.12, .0, p.z), 2.) * .22 + smoothstep(.03, .008, p2.z) * .1 * near;
-              g = mix(g, vec3(.006, .003, .012), smoothstep(.2, .06, p.z)); g += mix(vec3(.7, .14, 1.5), vec3(2.6, .3, 1.1), beat * p.w) * crack * (.3 + .7 * beat) * smoothstep(.42, .7, a.b + .12 * beat);
+              if (close > 0.) { vec4 e = texture2D(uFolds, u * .47), f = texture2D(uFolds, u * 1.9); float rip = sin(e.g * 7. + p2.x * 20. + length(u - floor(u * .1 + .5) * 10.) * 1.5) * .5 + .5; g *= mix(1., .45 + .9 * rip * (.5 + f.b), close); g += (vec3(.16, .1, .34) + ${LIGHT} * l * .12) * smoothstep(.8, 1., rip) * f.g * close * .22 + vec3(.2, .13, .42) * smoothstep(.05, .0, p2.z) * close * .35; }
+              float away = smoothstep(700., 2000., far), beat = .55 + .45 * sin(uTime * 1.7 - vO.z * .03 + p.w * 2.), wide = fwidth(p.z) * 1.3, crack = smoothstep(.016 + wide, .004, p.z) + pow(smoothstep(.12, .0, p.z), 2.) * .22 + smoothstep(.03, .008, p2.z) * .1 * near;
+              g = mix(g, vec3(.006, .003, .012), smoothstep(.2, .06, p.z)); g += mix(vec3(.7, .14, 1.5), vec3(2.6, .3, 1.1), beat * p.w) * crack * (.3 + .7 * beat) * smoothstep(.42 + .1 * away, .7, a.b + .12 * beat) * (1. - .55 * away);
               g += vec3(2.2, 1.25, .42) * pow(vHow.x, 1.7) * (.35 + flow * 1.6) * (1.15 + uSong * 2.);
               o = mix(g, o, free.x);
             }
@@ -439,7 +443,7 @@ export class Leviathan {
       x = V(),
       y = V(),
       put = (z: number, a: number, long: number, wide: number) => {
-        const { p: at, n } = on(z, a, -2);
+        const { p: at, n } = on(z, a, -5);
         n.add(V((r() - 0.5) * 0.7, (r() - 0.5) * 0.5, -0.55 * r())).normalize();
         x.set(n.z, 0, -n.x).normalize();
         y.crossVectors(n, x);
@@ -460,13 +464,13 @@ export class Leviathan {
     for (const [z, a] of HOLDS)
       for (let i = 0; i < 7; i++) {
         const b = (i / 7) * TAU + r(),
-          d = 11 + r() * 9;
-        put(z + Math.cos(b) * d, a + (Math.sin(b) * d) / 50, 9 + r() * 17, 2 + r() * 2.4);
+          d = (11 + r() * 9) * BIG * 0.8;
+        put(z + Math.cos(b) * d, a + (Math.sin(b) * d) / (50 * BIG), (8 + r() * 11) * BIG * 0.8, (2 + r() * 2.2) * BIG * 0.8);
       }
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 90; i++) {
       const z = lerp(-46, 40, r()) * S,
-        g = girth(z).over / 58;
-      put(z, (0.5 + (r() - 0.5) * 0.9 * r() ** 0.4) * Math.PI, (8 + 26 * r() ** 2) * (0.4 + 0.6 * g), (1.5 + 3 * r()) * (0.4 + 0.6 * g));
+        g = (girth(z).over / 58) * (0.6 + 0.4 * r());
+      put(z, (0.5 + (r() - 0.5) * 0.9 * r() ** 0.4) * Math.PI, (6 + 12 * r() ** 2) * (0.4 + 0.6 * g), (1.5 + 3 * r()) * (0.4 + 0.6 * g));
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
