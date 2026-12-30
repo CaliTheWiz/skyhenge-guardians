@@ -74,6 +74,17 @@
       <div id="thrust" class="lever"><i><b>SPEED</b><span>HOVER</span></i></div>
       <div id="calls"></div>
       <div id="toast"></div>
+      <div id="won">
+        <svg id="medal" viewBox="0 0 114 100" aria-hidden="true">
+          <g transform="translate(7 0) skewX(-8)">
+            <path class="o" d="M50 4H83Q96 4 96 17V50A46 46 0 0 1 50 96H17Q4 96 4 83V50A46 46 0 0 1 50 4Z" />
+            <path class="g" d="M50 22L70 29H86L67 38V70H57V52H43V70H33V38L14 29H30Z" />
+          </g>
+          <text class="s" x="50" y="69">S</text>
+        </svg>
+        <b id="wonTime"></b>
+        <p id="wonSay"></p>
+      </div>
       <div id="dash">
         <span id="boostName">Boost</span>
         <div class="bar" id="boost"><i></i></div>
@@ -382,6 +393,8 @@
           <dl>
             <dt>Created by</dt>
             <dd>CaliTheWiz</dd>
+            <dt>Inspired by</dt>
+            <dd>My nephew</dd>
             <dt>Art, sound and lettering</dt>
             <dd>Made for this game, all of it in code</dd>
             <dt>3D engine</dt>
@@ -456,14 +469,6 @@
 
     <section id="summary" class="screen center">
       <div class="card glass">
-        <svg id="medal" viewBox="0 0 100 124" aria-hidden="true">
-          <g transform="translate(7 0) skewX(-8)">
-            <path class="o" d="M50 4H83Q96 4 96 17V50A46 46 0 0 1 50 96H17Q4 96 4 83V50A46 46 0 0 1 50 4Z" />
-            <path class="g" d="M50 22L70 29H86L67 38V70H57V52H43V70H33V38L14 29H30Z" />
-          </g>
-          <text class="s" x="50" y="69">S</text>
-          <text id="medalName" x="50" y="120"></text>
-        </svg>
         <h2 id="sHead"></h2>
         <p class="say" id="sSay"></p>
         <div class="rows" id="sRows"></div>
@@ -487,7 +492,6 @@
         <div class="acts">
           <button class="btn own" id="wear" hidden>Wear the new skin</button>
           <button class="btn main" id="carry" hidden>Continue<span> from the islands</span></button>
-          <button class="btn main" id="roam" hidden>Explore the oasis</button>
           <button class="btn main" id="fly" hidden>Fly home</button>
           <button class="btn own" id="upgrade" hidden>Upgrades</button>
           <button class="btn" id="again2">Fly again<span class="key"> (R)</span></button><button class="btn" id="hangar">Main menu</button>
@@ -503,6 +507,7 @@
     <!-- system buttons, thumb controls, rotate hint -->
     <button id="past" class="btn" tabindex="-1">Skip tutorial<span class="key"> (Enter)</span><span class="padded"> (View)</span></button>
     <div id="dark"></div>
+    <svg id="leave" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" /><circle cx="28" cy="28" r="24" pathLength="1" /><path d="M18 19.5V36.5L28.5 28ZM29.5 19.5V36.5L40 28Z" /></svg>
     <div id="sys">
       <button id="btnPause" aria-label="Pause">
         <svg viewBox="0 0 24 24"><path d="M4 6.5H20M4 12H20M4 17.5H20" /></svg>

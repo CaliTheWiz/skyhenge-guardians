@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TAU, lerp, seeded, smooth } from './config';
 import { CRUST, GL_LAVA } from './lava';
 import { Leaves } from './leaves';
+import { GL_SEEP_DEAD, SEEPED } from './seep';
 import { boulder } from './stones';
 import { GL_NOISE, SURFACE, TIME } from './textures';
 import { GL_WATER, SWASH } from './water';
@@ -203,6 +204,7 @@ const waterMaterial = () =>
   surface(
     `
       ${GL_WATER}
+      ${GL_SEEP_DEAD}
       float ripple(vec2 q,float s){ return vn(q*.9+vec2(uTime*.25,s))*.7+vn(q*2.3-vec2(uTime*.4,s*3.))*.3; }
       void main(){
         float e=fogColor.r, d=length(vIn.xy), k=d/vIn.z, s=vIn.w*19.;
@@ -225,9 +227,16 @@ const waterMaterial = () =>
           c=mix(c,mix(vec3(.13,.34,.10),vec3(.30,.50,.15),smoothstep(0.,r,l)),pad);
           if(i<2){ float w=l-.045*cos(t*6.); c=mix(c,mix(vec3(1.2,.95,.35),vec3(1.05,.55,.72),smoothstep(.03,.07,w)),smoothstep(.17,.13,w)); }
         }
+        // while the void holds the ground there, this is a hole into it
+        float dead=seepDead(vW);
+        if(dead>0.){
+          float swirl=fbm(q*.55+vec2(sin(d*1.3-uTime*.12),cos(d*1.3-uTime*.12))*.9);
+          vec3 pit=mix(vec3(.008,.004,.028),vec3(.13,.03,.30),smoothstep(.42,.75,swirl))+vec3(.22,.10,.80)*smoothstep(.80,1.,k);
+          c=mix(c,pit,dead);
+        }
         gl_FragColor=vec4(c,1.);
     `,
-    { uSwash: SWASH },
+    { uSwash: SWASH, uSeep: SEEPED },
   );
 /** Lava welling up: all but molten, with thin crust drifting out to the edge. `wake` is how awake the volcano is. */
 const wellMaterial = (wake: { value: number }) =>

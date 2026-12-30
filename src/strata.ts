@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
+import { GL_PART, PATH } from './furrows';
 import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
@@ -461,7 +462,7 @@ export class Strata {
     yield;
     make(26, (i, a, p) => {
       const f = 1 - i / 26,
-        r = (d.r + 5) * f ** 0.8;
+        r = (d.r + 11) * f ** 0.8; // past the furthest back that the wall goes, or one looks out between the two
       p.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r);
       p.y = d.top(p.x, p.z) + 7 * fbm(p.x * 0.05, p.z * 0.05 + 4) + (i ? 0 : -4);
       return 0.72;
@@ -898,6 +899,23 @@ export class Strata {
       this.logs.push({ l, o: root });
     }
   }
+  private poured: (readonly [s: number, side: 1 | -1, wide: number])[] = [];
+  /** From the world to the frame of the first shortcut. */
+  private readonly sill = new THREE.Matrix4();
+  /** Whether sand is falling on something there. `s` is about how far along the course that is. */
+  pours(p: THREE.Vector3, s: number) {
+    if (Math.abs(_f.copy(p).applyMatrix4(this.sill).z) < 7 && Math.abs(_f.x) < 16 && _f.y < 25 && _f.y > -2) return true;
+    for (const [q, side, wide] of this.poured) {
+      if (Math.abs(q - s) > 260) continue;
+      const at = this.g.main.along(p.x, p.z, q);
+      if (Math.abs(at - q) > wide / 2) continue;
+      const c = this.g.at(at),
+        b = p.y - c.y,
+        off = side * this.g.main.side(p.x, p.z, c) - this.g.wide(c, b);
+      if (off > -4.5 && off < 9 && b < c.h) return true;
+    }
+    return false;
+  }
   private sandfalls() {
     const two = this.g.ways[1];
     // the hidden way in: where the second shortcut leaves through the wall
@@ -911,17 +929,20 @@ export class Strata {
         break;
       }
     }
-    const list = [...FALLS, [s, 1, 74] as const],
+    this.poured = [...FALLS, [s, 1, 74]];
+    this.sill.copy(this.frame(FALL, this.g.ways[0])).invert();
+    const list = this.poured,
       mat = (light: number) =>
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
-          uniforms: { uTime: TIME },
-          vertexShader: 'attribute float aEdge; varying vec2 vU; varying float vF, vE; void main(){ vU = uv; vE = aEdge; vec4 p = modelViewMatrix * vec4(position, 1.); vF = exp(-pow(length(p.xyz) * .0021, 2.)); gl_Position = projectionMatrix * p; }',
-          fragmentShader: `varying vec2 vU; varying float vF, vE; uniform float uTime; ${GL_NOISE}
+          uniforms: { uTime: TIME, ...PATH },
+          vertexShader: 'attribute float aEdge; varying vec2 vU; varying float vF, vE; varying vec3 vP; void main(){ vU = uv; vP = position; vE = aEdge; vec4 p = modelViewMatrix * vec4(position, 1.); vF = exp(-pow(length(p.xyz) * .0021, 2.)); gl_Position = projectionMatrix * p; }',
+          fragmentShader: `varying vec2 vU; varying float vF, vE; varying vec3 vP; uniform float uTime; ${GL_NOISE} ${GL_PART}
           void main(){ float n = vn(vec2(vU.x * 9., vU.y * .5 + uTime * 1.5)) * .45 + vn(vec2(vU.x * 27., vU.y * 1.1 + uTime * 2.7)) * .35 + vn(vec2(vU.x * 70., vU.y * 2.6 + uTime * 4.4)) * .2, e = smoothstep(.12, .62, n + .3 * vn(vec2(vU.x * 1.6, 4.)) - .75 * pow(vE, 3.));
-          gl_FragColor = vec4(mix(vec3(.62, .35, .14), vec3(1.05, .74, .40), n) * ${light.toFixed(2)}, e * .86 * vF); }`,
+          vec2 cut = parted(vP); // it is heaped up at the edge of where a ship has gone through
+          gl_FragColor = vec4(mix(mix(vec3(.62, .35, .14), vec3(1.05, .74, .40), n), vec3(1.12, .84, .50), cut.y * .7) * ${light.toFixed(2)}, max(e * .86, cut.y * .8 * step(.1, e)) * vF * (1. - cut.x)); }`,
         }),
       mats = [mat(1), mat(0.5)],
       dim = mat(0.82); // it stands in the shade of its frame
@@ -1205,7 +1226,8 @@ export class Strata {
     }
   }
 }
-const _m = new THREE.Matrix4(),
+const _f = new THREE.Vector3(),
+  _m = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
   _e = new THREE.Euler(),
   _v = V(),

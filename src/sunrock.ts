@@ -3,11 +3,12 @@
    knowing: all there is to see is the glare. Only a ship that flies right into that finds the sun growing, then a dark speck in it, then
    the ring standing before it. Until it can be seen the rock keeps itself exactly between the ship and the sun, so it is found from
    wherever in Starhenge you set out. In the middle of the ring the Shadow's creature hangs in a cage of the void: four crystals
-   hold it shut, and with them gone it comes out and joins the ship. */
+   hold it shut. With them gone it comes out and flies slowly round the island, and is won by flying up to it. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, rand, seeded, smooth } from './config';
 import { HEARTH, HIDE, raise, stand } from './henges';
+import { Joining } from './joining';
 import { REGAL, patinaMaterial } from './patina';
 import { SWELL } from './orbs';
 import { SUN } from './textures';
@@ -24,8 +25,8 @@ const FROM = 3300, // metres at which the sun starts to grow for whoever flies a
   BACK = 2300, // and at which it is let go of again
   WIDE = 3000, // it goes no further than this to either side to be in the sun
   CAGE = 18,
-  SIZE = 3.5, // how much larger the creature is in there than it is on a ship
-  JOIN = 3.4; // seconds until it is one with the ship
+  SIZE = 3.5, // how much larger the creature is out there than it is on a ship
+  ROUND = { wide: 116, pace: 16 } as const; // the way it flies once it is out: metres from the middle, and metres a second
 const gilt = { gold: 1, jitter: 0.1 };
 /** Where the four crystals sit, out from the middle of the cage, and where on the ring their chains end. */
 const HOLDS = [[0.75, 0.62], [-0.75, 0.62], [-0.78, -0.56], [0.78, -0.56]].map(([x, y]) => V(x, y, 0.3).normalize());
@@ -60,11 +61,16 @@ export class SunRock {
   private lent: THREE.Object3D | null = null;
   /** Seconds since the cage burst; below 0 while it is shut. Nothing in it at all if it is null. */
   private free: number | null = null;
-  private readonly from = V();
+  /** What flies about out there: the hull, or a dark copy of it if a ship is wearing that already. */
+  private flyer: THREE.Object3D | null = null;
+  private readonly joining: Joining;
+  /** Whether there is somebody in the ship to win it. */
+  awake = false;
   private t = 0;
   private hit = 0;
-  /** A crystal breaks, the cage goes, and the creature is one with the ship. */
+  /** A crystal breaks, the ship comes up to the creature, and it is inside. */
   onBreak: (at: THREE.Vector3, left: number) => void = () => {};
+  onTake: () => void = () => {};
   onJoin: () => void = () => {};
   private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0.6, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
 
@@ -77,6 +83,7 @@ export class SunRock {
     /** The creature's hull, which is only borrowed. */
     private readonly body: () => Hull,
   ) {
+    this.joining = new Joining(fx);
     stand(V(), V(0, 1, 0), SUN.clone().negate()).decompose(this.root.position, this.root.quaternion, this.root.scale);
     this.lumps = raise(this.root, { hides: [[new THREE.Matrix4(), 1]] });
     this.root.add(this.cage);
@@ -170,6 +177,9 @@ export class SunRock {
   }
   private giveBack() {
     const { hull, lent } = this;
+    this.joining.stop();
+    this.flyer?.removeFromParent();
+    this.flyer = null;
     if (!hull || !lent) return;
     lent.add(hull.group);
     hull.group.visible = false;
@@ -206,15 +216,19 @@ export class SunRock {
     this.free = 0;
     if (this.idol) this.idol.visible = false;
     const h = this.body();
-    // a ship that wears it already needs no second one
-    if (h.group.visible) return;
-    this.hull = h;
-    this.lent = h.group.parent;
-    h.dress();
-    h.group.visible = true;
-    for (const p of h.pods) p.fm.uniforms.uL.value = 0;
-    this.root.parent?.add(h.group);
-    this.from.copy(this.heart);
+    if (h.group.visible) this.flyer = new THREE.Mesh(this.idol!.geometry, VEIL);
+    else {
+      this.hull = h;
+      this.lent = h.group.parent;
+      h.dress();
+      h.group.visible = true;
+      for (const p of h.pods) p.fm.uniforms.uL.value = 0;
+      this.flyer = h.group;
+    }
+    this.root.parent?.add(this.flyer);
+    this.flyer.position.copy(this.heart);
+    this.flyer.quaternion.copy(this.root.quaternion);
+    this.flyer.scale.setScalar(SIZE);
   }
   update(dt: number, lens: THREE.Vector3, ship: THREE.Vector3, vel: THREE.Vector3) {
     const { root } = this,
@@ -235,6 +249,7 @@ export class SunRock {
     this.near.value = damp(this.near.value, (by * by) / (by + 0.05), 6, dt);
     const seen = this.set;
     root.visible = seen;
+    if (this.flyer) this.flyer.visible = seen || this.joining.on;
     // the glare: it comes up long before there is anything behind it, and thins out all the way to where the ring is large
     const k = left > 0 ? smooth(2700, 1650, this.off) * smooth(420, 1450, this.off) : 0;
     this.glare.visible = k > 0;
@@ -252,7 +267,7 @@ export class SunRock {
     // violet from the cage while it holds, gold when it doesn't
     HEARTH.uHearthC.value.set(0.42 + 1.1 * out, 0.2 + 0.72 * out, 1.0 - 0.6 * out).multiplyScalar(lit * (0.9 + 0.25 * Math.sin(this.t * 2.2) + this.hit));
     this.bars(dt);
-    this.join(dt, ship, vel);
+    this.roam(dt, ship, vel);
   }
   private bars(dt: number) {
     const { free, t } = this;
@@ -304,45 +319,43 @@ export class SunRock {
       }
     });
   }
-  /** Out of the cage, once round the ship, and into it. */
-  private join(dt: number, ship: THREE.Vector3, vel: THREE.Vector3) {
-    if (this.free === null || this.free < 0 || this.free >= JOIN) return;
+  /** Out of the cage and slowly round the island, until the ship comes to it. */
+  private roam(dt: number, ship: THREE.Vector3, vel: THREE.Vector3) {
+    if (this.free === null || this.free < 0 || !this.flyer) return;
     this.free += dt;
-    const k = clamp(this.free / JOIN, 0, 1),
-      h = this.hull;
-    if (h) {
-      const come = smooth(0.12, 0.62, k),
-        a = k * TAU * 2.1,
-        wide = 17 * (1 - smooth(0.55, 1, k)),
-        // round the way the ship is going
-        z = _z.copy(vel).normalize(),
-        x = _x.set(0, 1, 0).cross(z).normalize(),
-        y = _y.crossVectors(z, x),
-        was = _b.copy(h.group.position),
-        goal = _a.copy(ship).addScaledVector(x, Math.cos(a) * wide).addScaledVector(y, Math.sin(a) * wide * 0.5 + 9 * (1 - smooth(0.7, 1, k))).addScaledVector(z, 30 * (1 - smooth(0.6, 1, k)));
-      this.from.y += dt * 5 * (1 - come);
-      h.group.position.copy(this.from).lerp(goal, come);
-      if (this.free > dt * 2) {
-        const go = was.sub(h.group.position);
-        if (go.lengthSq() > 1e-4) h.group.quaternion.slerp(_q.setFromRotationMatrix(_m.lookAt(V(), go.negate(), _u.set(0, 1, 0))), 1 - Math.exp(-8 * dt));
+    const { flyer: b, root } = this;
+    if (this.joining.on) {
+      if (this.joining.update(dt, ship, vel)) {
+        this.giveBack();
+        this.onJoin();
       }
-      h.group.scale.setScalar(SIZE + (0.9 - SIZE) * smooth(0.1, 0.55, k));
+    } else {
+      const t = this.free,
+        out = smooth(0, 7, t),
+        a = Math.PI * 0.8 - (Math.max(0, t - 1.5) * ROUND.pace * smooth(0, 6, t)) / ROUND.wide,
+        r = ROUND.wide * out;
+      _a.set(Math.cos(a) * r, HIDE.up + 13 * out * Math.sin(t * 0.31) + 9 * Math.sin(Math.PI * out), Math.sin(a) * r).applyQuaternion(root.quaternion).add(root.position);
+      const go = _b.subVectors(_a, b.position);
+      if (go.lengthSq() > 1e-5) b.quaternion.slerp(_q.setFromRotationMatrix(_m.lookAt(_o, go, _u.set(0, 1, 0))).multiply(_r.setFromAxisAngle(_u.set(0, 0, 1), -0.32 * out)), 1 - Math.exp(-2.6 * dt));
+      b.position.copy(_a);
+      b.scale.setScalar(SIZE * (1 + 0.5 * out));
+      if (Math.random() < 0.5) this.fx.spark(_a.x + rand(-9, 9), _a.y + rand(-2, 2), _a.z + rand(-9, 9), rand(-2, 2), rand(-2, 2), rand(-2, 2), rand(1, 2.4), rand(0.12, 0.3), 1.1, 0.7, 2.4, 0, 0.6);
+      if (t > 1.6 && this.awake && this.joining.near(b, ship)) {
+        this.joining.begin(b, ship, vel);
+        this.onTake();
+      }
+    }
+    if (this.hull) {
       this.motion.t = this.t;
       this.motion.dt = dt;
-      h.flex(this.motion);
-      const p = h.group.position;
-      for (let i = 0; i < 3; i++) this.fx.spark(p.x + rand(-3, 3), p.y + rand(-1.5, 1.5), p.z + rand(-3, 3), vel.x * 0.5 * come + rand(-3, 3), vel.y * 0.5 * come + rand(-3, 3), vel.z * 0.5 * come + rand(-3, 3), rand(0.4, 1.1), rand(0.08, 0.2), 1.2, 0.7, 2.6, 0, 1);
+      this.hull.flex(this.motion);
     }
-    if (this.free < JOIN) return;
-    this.giveBack();
-    this.onJoin();
   }
 }
-const _a = V(),
+const _o = V(),
+  _r = new THREE.Quaternion(),
+  _a = V(),
   _b = V(),
   _u = V(),
-  _x = V(),
-  _y = V(),
-  _z = V(),
   _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4();

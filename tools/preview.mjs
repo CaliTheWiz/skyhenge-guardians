@@ -1,4 +1,5 @@
 /* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
+   NEW=1 makes the first save a new game, which opens with the ship being woken, instead of one that has seen the tutorial.
    Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,19 +15,25 @@ await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldown
 const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
   PLACES = [
     ['home', 'Home'],
+    ['open', 'Home with every portal open'],
+    ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
+    ['new', 'A new game'],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
     ['warden', 'The Void Titan'],
+    ['fall', 'The Void Titan, nearly beaten'],
+    ['storm', 'The desert, on arriving'],
     ['sand', 'The desert race'],
     ['den', 'The Void Scorpion'],
+    ['freed', 'The Void Scorpion, nearly freed'],
     ['oasis', 'The freed desert'],
     ['wood', "The fox's wood"],
   ],
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
 /** Runs ahead of the game: a page inside another may not be allowed to keep anything, so what is saved is held here, and copied out where that is allowed. */
-const before = () => {
+const before = fresh => {
   let real = null;
   try {
     real = window.localStorage;
@@ -60,10 +67,10 @@ const before = () => {
   } catch {}
   if (!store['skyhenge-levels'])
     Object.assign(store, {
-      'skyhenge-levels': JSON.stringify({ all: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
+      'skyhenge-levels': JSON.stringify({ all: true, crack: !fresh, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
       'skyhenge-story': '1',
       'skyhenge-slot': '1',
-      'skyhenge-tunnel': '1',
+      ...(fresh ? {} : { 'skyhenge-tunnel': '1' }),
       'skyhenge-2-tunnel': '1',
       'skyhenge-3-tunnel': '1',
     });
@@ -78,13 +85,88 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
+      else if (at === 'open' || at.startsWith('burst')) {
+        // a world that is not built yet has no way in: its ring can be looked at open, and flown through to the other side
+        const h = g.home;
+        if (!h.looking) {
+          h.looking = true;
+          const { sign, cross } = h;
+          h.sign = (...a) => {
+            const s = sign.apply(h, a);
+            return s && 'door' in s && s.open && !s.door ? null : s;
+          };
+          h.cross = (...a) => {
+            const c = cross.apply(h, a);
+            return c && 'enter' in c && !c.enter ? null : c;
+          };
+        }
+        g.goHome();
+        if (at === 'open')
+          for (const d of h.doors) {
+            d.open = d.sheet.open = true;
+            h.seals.set(d.seal, true);
+          }
+        else {
+          // sealed long enough to look round, as after a win but slower
+          const d = h.doors[+at.slice(5)],
+            k = g.skiff,
+            far = 45 + 75 * d.size,
+            yaw = Math.atan2(d.nx, d.nz);
+          k.reset(d.x + d.nx * far, d.z + d.nz * far, yaw);
+          k.pos.y = k.mark.y = d.y + 12;
+          k.yaw = g.inp.yaw = g.rig.yaw = yaw;
+          g.inp.pitch = g.rig.pitch = -0.08;
+          g.rig.snap = true;
+          d.open = true;
+          d.sheet.open = false;
+          h.seals.release(d.seal, 20);
+        }
+      }
+      else if (at === 'new') {
+        // on the third save, which is emptied for it
+        g.toTitle();
+        for (const k of Object.keys(localStorage)) if (k.startsWith('skyhenge-3-')) localStorage.removeItem(k);
+        localStorage.setItem('skyhenge-3-levels', JSON.stringify({ first: 'interceptor', beaten: [], times: {} }));
+        g.takeSave(3);
+        g.start();
+      }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
-      else if (['sand', 'den', 'oasis'].includes(at)) {
+      else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
-        g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' });
+        g.go('sandhenge', at === 'oasis' || at === 'storm' ? { free: at === 'oasis' } : { again: true, late: at === 'den' || at === 'freed' });
+        if (at !== 'freed') return;
+        const n = g.lands.sandhenge,
+          b = n.boss,
+          d = n.gorge.den,
+          k = g.skiff;
+        n.state = 'chase';
+        n.gorge.last = 1e9;
+        n.gorge.jump(n.gorge.long - 1);
+        d.put(-80, 30, 0, k.pos);
+        k.vel.set(0, 0, 0);
+        k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(k.pos.x - d.x, k.pos.z - d.z);
+        g.rig.snap = true;
+        b.corner();
+        for (const c of b.claws) c.mark.hp *= 0.3;
+        b.bulb.mark.hp *= 0.3;
+        b.heart.mark.hp *= 0.3;
       } else {
-        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at };
+        const fall = at === 'fall';
+        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };
         g.start(at !== 'canyon');
+        const w = g.warden,
+          wait = fall && setInterval(() => {
+            if (g.stage !== 'warden') return clearInterval(wait);
+            if (w.phase !== 'anchors') return; // it is still on its way in
+            clearInterval(wait);
+            for (const n of w.nodes) {
+              n.up = n.alive = n.g.visible = n.tether.visible = false;
+              n.shield.hide();
+            }
+            w.shield.hide();
+            w.go('last', g);
+            w.core.hp *= 0.05;
+          }, 200);
       }
     });
 };
@@ -101,7 +183,7 @@ swap('<button class="btn main" id="resume">Resume</button>', '<button class="btn
 swap('</head>', `<style>${file('.css')}
 .toPlace{font:inherit;font-size:16px;height:44px;min-width:0;max-width:220px;padding:0 10px;border-radius:8px;border:1px solid #ffffff66;background:#1b1230;color:#fff;pointer-events:auto}
 #menu .toPlace{grid-column:1/-1;max-width:none;width:100%}</style></head>`);
-swap('<body>', `<body><script>(${before})()</script>`);
+swap('<body>', `<body><script>(${before})(${!!process.env.NEW})</script>`);
 const end = html.lastIndexOf('</body>');
 html = `${html.slice(0, end)}<script>(${after})()</script><script type="module">${file('.js').replaceAll('</script', '<\\/script')}</script>${html.slice(end)}`;
 fs.mkdirSync(path.dirname(out), { recursive: true });

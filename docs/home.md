@@ -39,7 +39,7 @@
   `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
   behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid,
   and grown over by the void.
-  They are only at home: archways in a run confused people.
+  In a run all of them stand there sealed (see [From the run to home](#from-the-run-to-home)).
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
   To change the order of the worlds, reorder `LEADS` and `RUNES` in `src/home.ts` and `VISTAS` in `src/vistas.ts` and leave the rings where they are.
@@ -56,7 +56,7 @@
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
   make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
-  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
+  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. What a run lacks is the ships, the forge, the obelisk and the gongs, until it is won. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
@@ -82,6 +82,29 @@
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
+
+## From the run to home
+
+`turnHome` and `turning` in `src/main.ts`, `src/dawn.ts`, and `seal`, `arise` and `burst` in `src/home.ts`.
+
+- **A run is flown over home itself.** Every ring stands there from the first moment, in its place and as solid as at home, so the place you win is one you
+  already know, and winning has only to change it. Until then all are sealed, whatever the save has won: an open one in a run reads as a way out of it.
+  The Sun Gate stays the plain gate it is, with no way through (`cross`).
+- **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
+  light runs out from where it fell (`Dawn`), the sun comes back, and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
+  ground. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
+  The bursting waits while you are below the clouds, where it can't be seen, and until all of the Titan is in (`fleeing`).
+- **The Titan shatters, and what it was flees into the sealed rings** (`src/exodus.ts`): back to the worlds it still holds. Nothing falls, since wreckage on the ground says that it is
+  over for good. The void inside it goes first, in long torn streams, then the armour a ring at a time, a hand to each side and the head last, up into the highest ring, where the last fight
+  will be. Each ring takes it in: its lid flares, its irons are wrenched. The first ring to burst open is then seen to be the next place to go after it.
+  All of it follows from the time since the blow, so it always takes the same few seconds.
+- **What is left when it is over has to be exactly what `goHome` makes.** The `ending` test compares the two. So anything new that is at home and not in a run, or the other way
+  round, hands over a `Turn`: where it is, how long it takes and how far along it is. Leaving half way is safe, because `reset` ends it.
+- **No moment there may hide any building.** The fox, the outlines and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
+  last fight for whoever left the menu at once. All in one go they cost a third of a second on a slow machine, at the very moment everybody is looking.
+- **A crystal, shell, barrel or charge that would stand in a sealed ring's way is moved aside** (`ASIDE` in `src/layout.ts`), and nothing is taken out of the lists the map is dealt with, or all of the map would shift.
+- **The time, score, medal and skin stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place. The run goes on the board of this device under the
+  callsign used last, as there is no screen to type one on.
 
 ## The passage
 
@@ -112,23 +135,48 @@
 - **It has depth.** Each view also keeps how far off things are, so near stones stay with the ring as you fly past and the sky behind follows you.
 - **It clears as you come close**, from the middle out. From far away it is a soft patch of that world's colour, which is what tells the portals apart
   from where you come in, so no two may have the same colour. The `home` test checks that.
-- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
-  leads into the void, and so do its motes.
+- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal has level waves instead, up and down
+  from its middle line, because what is behind it is one land hung over another. It is another dimension and no part of space: no stars, no sun and
+  no black hole, which are Starhenge's. In the same way pale blue is the ice's alone, and the storm is black cloud and pale yellow fire. The ring, the
+  view and the island of a world share these colours, so change them together.
 - **An open portal and a sealed one are told apart by looking, from right across the sky, and nothing on screen says it.** A sealed one is the void's:
-  black glass over the hole, thorns of it grown in from the stone and out past it so that its very outline is broken, its runes gone out. An open
+  the void turning in the hole where the view should be, soaked into the stone and smoking off it, crystals grown out past the edge so that its very
+  outline is broken, its runes gone out. Four cuffs are clamped over the stone, chained to a lock in the middle. They are the irons the Sky Dragon wears, from the same
+  pieces (`src/shackles.ts`), so one look says whose work it is. The crystals are violet, never pink, as there is nothing there to shoot. An open
   one pours light: a blazing edge, a halo and rings of light well past the stone, shafts on their way out, its runes burning. Both are in `src/seals.ts`.
 - **The halo is weaker the closer you are** (`vFar`), because from near by it is the view that should be seen, and light added on top washes it out.
 - **A portal won since you were last home is sealed as you arrive, right ahead of you, and then bursts open** (`due`, `release`). Until it has, it is solid.
-  A save that is opened again shows it open straight away.
+  A save that is opened again shows it open straight away. After a run every portal the save has reached does that, one by one.
 - Each world has its own light along the stone (`band`) and its own motes (`MOVE`, `TINT`): embers, sand, snowflakes, rain, leaves, stars, splinters.
   All the motes are one draw, worked out in the shader from a few numbers each was dealt.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
   game and never by itself.
 - In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
-- **The hole the fox breaks is hung with the same sheet**, so that the hidden way in looks as if it belongs with the rings. Three things set it
-  apart: its edge is ragged (`RAGGED`, which `src/crack.ts` hangs its rocks round), toward that edge the picture is still in pieces like a window
-  that has been hit, and round it hangs broken rock in place of a carved ring. Its view is the one that does show its creature: the fight there
-  is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
+- **The way into the fox's wood shows its view too, but is no ring**: it is broken air, drawn by `src/crack.ts` ([The fox](fox.md)). Here it only has its motes and its page. Its view is the
+  one that does show its creature: the fight there is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
+
+## The islands the rings stand on
+
+- **Each world comes through its ring onto the island**, so that you can tell where a ring leads before you look into it, and so that the void's hold on that
+  world can be seen from outside. `src/seep.ts` has the ground, `src/overgrowth.ts` what stands on it and blows over it, and `src/tokens.ts` the shapes.
+- **All six rings have it.** Sandhenge has sand, palms and a pool; Starhenge a dark ground full of stars, with orbits drawn on it and rock and ice afloat;
+  Icehenge snow, ice, spikes and icicles; Wildhenge moss, great roots, vines and flowers bigger than a ship; Stormhenge scorched wet stone, rods, and a cloud
+  that strikes them; the last one pale stone come apart in plates
+  with the void's light between them, spires that hang point to point over their own likeness, and rain that falls up. A world that is not designed yet gets only
+  its weather and its ground, no creature and nothing that tells a story, so that nothing here has to be taken back when it is.
+- **It takes half of the island at the most.** It is strongest at the stones and thins out into parched grass. The isles have to stay one family, and what is
+  strange about one only shows against what is not. The `home` test measures it.
+- **It is there whether the ring is open or sealed.** Sealed, the place is still known by its shapes, but it is dead: ash in place of colour, nothing moving, dead
+  plants, the pool gone over to the void, and the same crystals and the same dark as on the ring itself lying over it. Open, all of it moves: sand runs over
+  the ground, palms sway, the ring shines on what is in front of it.
+- **It goes by the seal and by nothing else** (`Overgrowth.update`). `Seals.set` changes the ground at once, both ways. When a seal bursts the void burns
+  off outward from the ring in under three seconds (`LONG`), and what the edge of the fire passes comes to life. A seal with a `soak` below 1 is only now being shut: the void has got that far out from the ring.
+- **How far out a spot is** is worked out by `seepAt`, once here and once in the shaders. Change both together.
+- What stands there is kept out of the way in to the ring, front and back, and big crystals only grow at its feet and to the sides.
+- Nothing here may take a number from the map's own row (see [ground](ground.md)), and sand and snow are only heaped up once the map is laid out.
+- **Lightning is a double flash every two to six seconds**, never a flicker that goes on, which is hard on the eyes. It lights the ground and the cloud from
+  one number (`FLASH`), and costs no lamp.
+- **From far off only the big things are drawn**, and weather only falls near the ship. The ground costs the same for every island: one patch in the turf's own shader.
 
 ## Runes and upgrades
 

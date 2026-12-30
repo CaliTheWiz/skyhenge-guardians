@@ -54,6 +54,17 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
   { isle: 12, size: 0.72 },
   { isle: 13, size: 0.95 },
 ];
+/** Where a portal stands and the way it faces, which is to where you come in. Skyhenge's own is the Sun Gate and goes by that. */
+export const facing = (door: number) => {
+  const [x, z] = ISLANDS[PORTALS[door].isle],
+    d = Math.hypot(PORCH.x - x, PORCH.z - z);
+  return { x, z, nx: (PORCH.x - x) / d, nz: (PORCH.z - z) / d };
+};
+/** A place by a portal: `out` metres in front of it, or behind it if that is less than 0, and `side` to its right as you come at it. */
+const by = (door: number, out: number, side = 0): readonly [x: number, z: number] => {
+  const { x, z, nx, nz } = facing(door);
+  return [x + nx * out + nz * side, z + nz * out - nx * side];
+};
 /** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
     portals from where you come in, and how it is turned. */
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
@@ -183,6 +194,17 @@ export const CRYSTALS: readonly CrystalSpot[] = [
   [-150, -114, 3, 0, 200],
   [0, -116, 3, 0, 200],
 ];
+/** The portals stand sealed over a run as well, and three of the crystals, a charge, some barrels and a shell were dealt right where one of
+    them is. These stand by it instead: crystals out in front of the ring they hold shut. The lists themselves stay as they are, because the
+    rest of the map was dealt round them and every rock of it would move. By their place in each list. */
+const ASIDE: Record<'crystals' | 'charges' | 'barrels' | 'shells', Readonly<Record<number, readonly [x: number, z: number]>>> = {
+  crystals: { 6: by(2, 25), 8: by(5, 18.5), 9: by(6, 20.5) },
+  charges: { 5: by(4, 12) },
+  barrels: { 5: by(5, -14, 9) },
+  shells: { 3: by(5, -14, -9) },
+};
+const moved = <T extends readonly [x: number, z: number, ...rest: unknown[]]>(list: readonly T[], to: Readonly<Record<number, readonly [x: number, z: number]>>) =>
+  list.map((q, i): T => (to[i] ? ([...to[i], ...q.slice(2)] as unknown as T) : q));
 /** Crystals with a Sentinel Drone on patrol. */
 export const POSTS: readonly number[] = [1, 3, 5, 6, 8, 9];
 /** Bomb charges: x, z, under, metres above that surface. The ruins are dealt out without looking at these, so `npm test -- placing`
@@ -257,6 +279,13 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
   [-2, -210, -90],
   [214, 44, -50],
 ];
+/** Where the four of them really are. Whatever is put out in the world goes by these. */
+export const PLACED = {
+  crystals: moved(CRYSTALS, ASIDE.crystals),
+  charges: moved(CHARGES, ASIDE.charges),
+  barrels: moved(BARRELS, ASIDE.barrels),
+  shells: moved(SHELLS, ASIDE.shells),
+} as const;
 /** The fox's own ground at home, on the furthest island, once it is free: where it sits, the ring it walks and the way it faces. */
 export const DEN = { x: 0, y: 40, z: -282, r: 9, yaw: Math.PI } as const;
 /** The rift it is caught in, on the grass in the middle of that island and inside its ring of stones: a ball `R` from the middle out, sunk so far that the fox
@@ -287,10 +316,10 @@ export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0
   [-214, -26, 47, 1],
   [-214, -86, 56, 0],
   [-160, -180, 80, 0],
-  [-60, -222, 84, 1],
+  [-34, -244, 74, 1], // over its own island again, with the back of it in view
 ];
-/** Where it breaks the sky: over its own island, facing where you come in. */
-export const CRACK = { x: 0, y: 92, z: -290, yaw: 0, R: 15 } as const;
+/** Where it tears the air open, at the back of its own island: a ball `R` from the middle out, resting on the grass, and `clear` metres round it with nothing standing there. */
+export const CRACK = { x: 0, y: 40.5, z: -304, R: 15, isle: 8, clear: 10 } as const;
 
 /* ---- the fox's wood ---- */
 /** Where it is: the middle of the clearing, how far out you can fly, and between which heights. */

@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / stray.ts
    The fox caught in the rift over the furthest island at home, and the chase it leads you on. Fly through it and it is out
    and off: over the grass, and between the islands from leap to leap on nothing. It keeps just ahead of whoever follows and waits when they
-   fall behind, so any ship can stay with it. At the end it breaks the sky and is gone through the hole, which stays. */
+   fall behind, so any ship can stay with it. At the end it comes back to where it started, tears the air open there and is gone through the hole, which stays. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
 import { Crack } from './crack';
@@ -28,7 +28,7 @@ const SIZE = 2,
   LOST = 120,
   FASTEST = 104,
   GONE = 14, // seconds nobody has been after it before it goes home
-  LEAP = 1.15, // seconds of the last leap, into the sky
+  LEAP = 1.2, // seconds of the last leap, down and into the hole
   BURST = 0.45; // and of the first, out of the rift
 
 /** Held in the rift, running ahead of you, waiting for you, on its last leap, away in its wood, or free to go about its island. */
@@ -41,7 +41,7 @@ export class Stray {
   readonly crack: Crack;
   readonly rift = new Rift(RIFT.R);
   mood: Mood = 'gone';
-  private readonly root = new THREE.Group();
+  readonly root = new THREE.Group();
   /** Made when it is first wanted. */
   private fox: Fox | null = null;
   private readonly act = foxAct();
@@ -71,8 +71,8 @@ export class Stray {
     private readonly audio: AudioEngine,
     portals: Portals,
   ) {
-    this.crack = new Crack(scene, CRACK.R, portals);
-    this.crack.place(CRACK.x, CRACK.y, CRACK.z, CRACK.yaw);
+    this.crack = new Crack(CRACK.R, portals);
+    this.crack.place(CRACK.x, CRACK.y, CRACK.z);
     this.rift.place(RIFT.x, RIFT.y, RIFT.z);
     scene.add(this.root, this.crack.group, this.rift.group);
     this.root.visible = false;
@@ -141,6 +141,12 @@ export class Stray {
     });
     this.stops.push(n);
   }
+  /** Builds it before it is wanted, as that takes a moment. False if it was there already. */
+  prepare() {
+    if (this.fox) return false;
+    this.build();
+    return true;
+  }
   private build() {
     this.fox = fox(foxMats());
     this.fox.hull.dress();
@@ -174,7 +180,7 @@ export class Stray {
   }
   sleep() {
     this.root.visible = false;
-    this.crack.update(0, false);
+    this.crack.update(0, this.pos, false);
     this.rift.group.visible = false;
   }
   /** It is off, and wants to be followed. */
@@ -195,7 +201,7 @@ export class Stray {
     const { crack, act } = this,
       out = this.mood === 'gone';
     this.root.visible = on && !out;
-    crack.update(dt, on && (crack.open > 0 || out));
+    crack.update(dt, ship, on && (crack.open > 0 || out));
     // the rift is still coming apart when the chase is well away
     this.rift.update(dt, ship, on && !out && this.mood !== 'friend');
     if (!on || out || !this.fox || !dt) return;
@@ -236,7 +242,7 @@ export class Stray {
         this.rift.mend(false);
         this.settle();
       }
-    } else head = this.jump();
+    } else head = this.jump(ship);
     this.yaw += clamp(wrapAngle(head - this.yaw), -7 * dt, 7 * dt) * (this.mood === 'run' ? 1 : 0.6);
     if (this.mood !== 'held') this.root.position.copy(pos);
     this.root.rotation.y = this.yaw;
@@ -376,36 +382,39 @@ export class Stray {
     act.climb = clamp(act.climb + y / 9, -1.3, 1.3);
     return this.aheadYaw();
   }
-  /** The last leap: up in one great arc, and through. */
-  private jump() {
+  /** The last leap: over the island in one great arc, down behind it, and through. */
+  private jump(ship: THREE.Vector3) {
     const { act, pos, from } = this,
       u = clamp(this.t / LEAP, 0, 1),
       { x, y, z } = this.crack.group.position,
-      arc = 9 * 4 * u * (1 - u);
+      arc = 7 * 4 * u * (1 - u);
     pos.set(lerp(from.x, x, u), lerp(from.y, y, u) + arc, lerp(from.z, z, u));
     act.air = 1;
-    act.climb = lerp(1, -0.3, u);
+    act.climb = lerp(0.5, -0.9, u);
     act.long = 1;
     act.tail = 'brush';
     act.ears = 1;
     if (u > 0.72 && !this.crack.open) this.shatter();
-    if (this.crack.open) this.crack.update(0, true);
+    if (this.crack.open) this.crack.update(0, ship, true);
     if (u >= 1) this.mood = 'gone';
     return Math.atan2(-(x - from.x), -(z - from.z));
   }
   private shatter() {
     const { fx } = this,
-      { x, y, z } = this.crack.group.position,
-      a = this.crack.group.rotation.y;
+      { x, y, z } = this.crack.group.position;
     this.crack.open = 0.001;
     this.audio.skyBreak(x, z);
-    fx.flash(x, y, z, 30, 0.5, 1.6, 1.4, 2.2);
+    fx.flash(x, y, z, 26, 0.4, 1.3, 1.2, 1.5);
     for (const k of [1, 1.6]) fx.shock(x, y, z, CRACK.R * 1.5 * k, 0.6 * k, 1.5, 1.2, 2, false);
     for (let i = 0; i < 70; i++) {
-      const w = rand(TAU),
-        r = rand(0.2, 1) * CRACK.R,
-        c = Math.cos(w) * r;
-      fx.spark(x + c * Math.cos(a), y + Math.sin(w) * r, z - c * Math.sin(a), Math.cos(w) * rand(8, 34) + Math.sin(a) * rand(4, 26), Math.sin(w) * rand(8, 34), Math.cos(a) * rand(4, 26), rand(0.6, 1.8), rand(0.14, 0.4), 1.8, 1.5, 2.6, 4, 1.2);
+      // out to every side, as it has none of its own
+      const a = rand(TAU),
+        h = rand(-1, 1),
+        flat = Math.sqrt(1 - h * h),
+        [X, Z] = [Math.cos(a) * flat, Math.sin(a) * flat],
+        r = CRACK.R * rand(0.3, 0.9),
+        w = rand(8, 34);
+      fx.spark(x + X * r, y + h * r, z + Z * r, X * w, h * w, Z * w, rand(0.6, 1.8), rand(0.14, 0.4), 1.8, 1.5, 2.2, 4, 1.2);
     }
     this.onBreak?.();
   }

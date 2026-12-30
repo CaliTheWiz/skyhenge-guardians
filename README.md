@@ -20,7 +20,7 @@ clears them.
 
 ## Win ships, and a home
 
-A new save starts with the Arrow. Beat the Void Titan and Skyhenge is your home: no clock and nothing that hurts, gongs to practise on, places for
+A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: no clock and nothing that hurts, gongs to practise on, places for
 your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
 finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
 level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
@@ -92,7 +92,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/shard.ts` | The Shard's hull |
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
-| `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | The rift at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
+| `src/ripple.ts`, `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | Broken air, the rift at home with the fox in it, the run it leads you on, and the way into its wood |
 | `src/wood.ts`, `src/ninetail.ts`, `src/foxwood.ts` | The broken wood behind it, the fight with the fox, and the two as a world |
 | `src/foxfire.ts` | Foxes made of light: the ones the fox throws, its jaws and its flames |
 | `src/cuts.ts` | The Shard's gun and bomb: cuts that open on the target, and one across the whole sky |
@@ -139,13 +139,19 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/loop.ts` | Turning past straight up and straight down |
 | `src/helm.ts` | The Plane controls: turning, the speed lever, looking aside and dodging |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
+| `src/prelude.ts` | The story before a save's first run, told in three acts: `src/shore.ts` (the oasis), `src/fall.ts` (the rings and the Titan) and `src/bound.ts` (the Dragon) |
+| `src/vault.ts` | Where a new game opens: the chamber under the volcano, and the waking of the ship |
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/carry.ts` | Moves saves from the game's first name to its new one |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
+| `src/hurl.ts` | What the Void Titan throws down while it hangs over the islands, out of reach |
+| `src/exodus.ts` | The Void Titan's end: how it shatters and flees into the sealed portals |
+| `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
-| `src/seals.ts` | What is on the portals: the void's thorns over a sealed one, the light that pours out of an open one, and how one bursts into the other |
+| `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
+| `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
@@ -153,7 +159,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts` | The desert's sand and rock, what stands and grows on it, its storm and the giant gusts |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
-| `src/oasis.ts`, `src/pools.ts`, `src/wells.ts`, `src/husk.ts` | The desert once it is free: the oasis, the shape of its water, the old wells to find, and the way back to the scorpion |
+| `src/oasis.ts`, `src/pools.ts`, `src/wells.ts`, `src/critters.ts` | The desert once it is free: the oasis, the lie of its rock and water, the old wells to find, and the small life there |
+| `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

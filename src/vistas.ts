@@ -355,7 +355,7 @@ const VIEWS: Record<Vista, string> = {
     }
     ${LAST('0., 5.5, 12.', '0., 11., -40.', 1.2, 26)}
   `,
-  /* The eye of a storm that never ends: stones adrift in it, and lightning round the wall. */
+  /* The eye of a storm that never ends: stones adrift in it, and lightning round the wall. Black cloud and yellow fire, for blue is the ice's. */
   storm: /* glsl */ `
     float rocks(vec3 p){
       vec3 q = p - vec3(0., -1., -40.);
@@ -387,10 +387,10 @@ const VIEWS: Record<Vista, string> = {
       float n = f3(vec3(s * 2.1, log(r + .1) * 2.4)), m = f3(vec3(s * 5.5 + 9., log(r + .1) * 7.));
       float bands = smoothstep(.3, .72, n * .72 + m * .32);
       float lip = f3(vec3(s * 2.1 + .12, log(r + .1) * 2.4 + .12)); // the same cloud a step nearer the light
-      vec3 c = mix(vec3(.008, .035, .055), vec3(.09, .24, .31), bands);
-      c += vec3(.6, .95, 1.05) * clamp((n - lip) * 5., 0., 1.) * smoothstep(1.2, .1, r);
-      c = mix(c, vec3(2., 1.4, .9), exp(-r * r * 20.) * .85);
-      c += vec3(.8, .45, .34) * exp(-r * 4.6);
+      vec3 c = mix(vec3(.006, .006, .010), vec3(.075, .075, .100), bands);
+      c += mix(vec3(.34, .33, .40), vec3(1.7, 1.25, .42), exp(-r * 2.6)) * clamp((n - lip) * 5., 0., 1.) * smoothstep(1.2, .1, r);
+      c = mix(c, vec3(2.3, 1.75, .62), exp(-r * r * 24.) * .85);
+      c += vec3(.62, .43, .09) * exp(-r * 6.5);
       return c * mix(1., .35, smoothstep(.45, 1.5, r));
     }
     // one bolt: a line that wanders more the finer you look, with branches
@@ -412,15 +412,15 @@ const VIEWS: Record<Vista, string> = {
       vec3 c = wall(rd), l1 = normalize(vec3(-.7, .5, -.2)), l2 = normalize(vec3(.0, .25, -1.));
       float z = bolt(q, vec2(-.78, 1.5), vec2(-.5, -.12), 1.) * 1.2 + bolt(q, vec2(-.62, .5), vec2(-.2, .1), 2.) * .55 + bolt(q, vec2(-.63, .33), vec2(-.92, -.1), 6.) * .5
         + bolt(q, vec2(.86, 1.5), vec2(.6, .16), 4.) * .8 + bolt(q, vec2(.74, .6), vec2(.98, .24), 5.) * .4;
-      c += vec3(1.4, 2., 3.) * z + vec3(.25, .55, .9) * exp(-3. * length(q - vec2(-.6, .5)));
+      c += vec3(3.4, 2.7, .85) * z + vec3(.36, .28, .10) * exp(-4. * length(q - vec2(-.6, .5)));
       if (t > 0.) {
         vec3 p = ro + rd * t, n = facing(p, .02 + t * .001);
         float o = open(p, n);
         n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .6);
         vec3 stone = mix(vec3(.1, .1, .15), vec3(.3, .28, .34), f3(p * .7));
         stone = mix(stone, vec3(.16, .22, .17), smoothstep(.6, .9, n.y) * .7);
-        c = stone * (vec3(1.9, 2.9, 3.9) * max(dot(n, l1), 0.) * shade(p + n * .1, l1, 10.) + vec3(2.2, 1.5, 1.1) * pow(max(dot(n, l2) * .5 + .5, 0.), 3.) + vec3(.1, .22, .3) * o);
-        c += vec3(1.4, 1., .9) * pow(1. - max(dot(n, -rd), 0.), 4.) * .5;
+        c = stone * (vec3(4.2, 3.4, 1.7) * max(dot(n, l1), 0.) * shade(p + n * .1, l1, 10.) + vec3(2.4, 1.8, .8) * pow(max(dot(n, l2) * .5 + .5, 0.), 3.) + vec3(.17, .16, .21) * o);
+        c += vec3(1.5, 1.15, .5) * pow(1. - max(dot(n, -rd), 0.), 4.) * .5;
         float m = stones(p) < .1 ? hengeRunes(p - vec3(0., -1.2, -40.), 11.5, 8., 12.) : 0.;
         c += vec3(2.2, 1.4, .35) * m;
         c = mix(c, wall(rd), 1. - exp(-t * .0045));
@@ -428,7 +428,7 @@ const VIEWS: Record<Vista, string> = {
       }
       // rain, driven across
       vec2 e = (q * turn(.42)) * vec2(46., 5.);
-      c += vec3(.7, .75, 1.) * smoothstep(.16, .0, abs(fract(e.x) - .5)) * step(.86, h21(vec2(floor(e.x), floor(e.y + h21(vec2(floor(e.x), 3.)) * 9.)))) * .22;
+      c += vec3(.95, .9, .85) * smoothstep(.16, .0, abs(fract(e.x) - .5)) * step(.86, h21(vec2(floor(e.x), floor(e.y + h21(vec2(floor(e.x), 3.)) * 9.)))) * .22;
       return vec4(c, far);
     }
     ${LAST('0., 5., 6.', '0., 6.5, -40.', 1.05, 24)}
@@ -574,8 +574,8 @@ const VIEWS: Record<Vista, string> = {
     vec3 space(vec3 rd){
       vec3 q = rd * 1.7;
       float a = f3(q * 1.5 + 2.), b = f3(q * 2.6 + a * 2.4), arm = exp(-9. * pow(rd.y * .82 + rd.x * .5 - .28 + .3 * (a - .5), 2.));
-      vec3 c = vec3(.012, .012, .05) + mix(vec3(.1, .08, .5), vec3(.62, .07, .44), smoothstep(.4, .75, b)) * smoothstep(.36, .8, b) * (.16 + 1. * arm);
-      c += vec3(.2, .5, 1.1) * pow(arm * smoothstep(.35, .75, a), 2.) + vec3(1.4, .9, .8) * pow(arm * b * 1.25, 5.);
+      vec3 c = vec3(.004, .010, .045) + mix(vec3(.03, .09, .52), vec3(.04, .30, .72), smoothstep(.4, .75, b)) * smoothstep(.36, .8, b) * (.16 + 1. * arm);
+      c += vec3(.2, .5, 1.1) * pow(arm * smoothstep(.35, .75, a), 2.) + vec3(3., 1.75, .55) * pow(arm * b * 1.25, 3.6);
       c *= 1. - .7 * smoothstep(.5, .72, f3(q * 3.7 + 6.)) * arm;
       for (int i = 0; i < 3; i++) {
         vec2 s = rd.xy / (1. - rd.z * .5) * (55. + 50. * float(i)) + float(i) * 9.;
@@ -620,8 +620,8 @@ const VIEWS: Record<Vista, string> = {
         float o = open(p, n), s = shade(p + n * .1, L, 14.);
         n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
         bool st = stones(p) < .08 || adrift(p) < .08;
-        vec3 base = st ? mix(vec3(.3, .22, .24), vec3(.6, .46, .42), f3(p)) : mix(vec3(.2, .2, .34), vec3(.42, .42, .62), f3(p * .4));
-        c = base * (vec3(3.6, 3.1, 2.8) * max(dot(n, L), 0.) * s + vec3(.22, .2, .6) * o * (.6 + .4 * n.y) + vec3(.4, .16, .5) * max(-n.x, 0.));
+        vec3 base = st ? mix(vec3(.3, .22, .24), vec3(.6, .46, .42), f3(p)) : mix(vec3(.2, .2, .34), vec3(.44, .46, .60), f3(p * .4));
+        c = base * (vec3(3.6, 3.1, 2.8) * max(dot(n, L), 0.) * s + vec3(.10, .22, .6) * o * (.6 + .4 * n.y) + vec3(.06, .22, .6) * max(-n.x, 0.));
         c += vec3(.35, .55, 1.5) * pow(1. - max(dot(n, -rd), 0.), 4.) * .5;
         c += vec3(.7, 2.2, 3.6) * (stones(p) < .1 ? hengeRunes(p - vec3(0., 5.2, -46.), 11., 8., 10.5) : 0.);
         far = t;
@@ -630,87 +630,76 @@ const VIEWS: Record<Vista, string> = {
     }
     ${LAST('0., 12., 12.', '0., 14., -46.', 1.2, 26)}
   `,
-  /* What waits past the last ring: a dead star with the light falling into it, and a broken way of stones that leads there. */
+  /* The void's own place: no sky, no sun and no stars. One land lies over another that hangs upside down from above, and all the light there is stands between the two. */
   end: /* glsl */ `
-    float way(vec3 p){
+    const float MID = 9.; // halfway up. Everything over it is what is under it, turned over
+    vec3 fold(vec3 p){ return vec3(p.x, MID - abs(p.y - MID), p.z); }
+    // broken off in steps, like the stones of a stair no one built
+    float ground(vec3 p){
+      vec2 q = p.xz * .16;
+      float far = length(p.xz - vec2(0., -46.)), hill = vn(q * .55 + 3.) * 9. * smoothstep(17., 46., far) + vn(q * 1.7) * 1.6 * smoothstep(9., 24., far) + .5 * vn(q * 6.);
+      float s = hill / 1.5, k = floor(s) + smoothstep(.72, 1., fract(s));
+      return (p.y + 3.6 - k * 1.5) * .42;
+    }
+    // stone drawn up toward its own likeness
+    float teeth(vec3 p){
       float d = 1e3;
-      for (int i = 0; i < 14; i++) {
-        float f = float(i);
-        vec3 q = p - vec3(sin(f * 1.1) * 1.6, -3. + f * .32 + .5 * sin(f * 2.7), 2. - f * 4.6);
-        q.xz *= turn(sin(f * 5.) * .3);
-        q.xy *= turn(sin(f * 3.) * .13);
-        d = min(d, block(q, vec3(3.1 - f * .06, .5 + .3 * h31(vec3(f, 1., 1.)), 1.7), .12));
+      for (int i = 0; i < 12; i++) {
+        float f = float(i), side = mod(f, 2.) * 2. - 1., k = floor(f * .5), h = 7. + 4.2 * h31(vec3(f, 2., 1.));
+        vec3 q = p - vec3(side * (10. + 9. * h31(vec3(f, 3., 1.)) + k * 1.8), -3.8, -4. - k * 11.);
+        q.xz *= turn(f * 1.3);
+        q.xz += q.y * q.y * .012;
+        float thin = 1. - clamp(q.y / h, 0., 1.);
+        d = min(d, max(max(abs(q.x) * .866 + abs(q.z) * .5, abs(q.z)) - .25 - h * .15 * thin * (.55 + .45 * thin), q.y - h) * .7);
+      }
+      return d - .1 * n3(p * 1.4);
+    }
+    // what has come loose, on its way from one land to the other
+    float loose(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 16; i++) {
+        float f = float(i), a = f * 2.4, r = 5. + 17. * h31(vec3(f, 6., 2.));
+        vec3 q = p - vec3(cos(a) * r, MID + (h31(vec3(f, 7., 2.)) - .5) * 15., -40. + sin(a) * r);
+        q.xy *= turn(f * 1.7);
+        q.yz *= turn(f * 2.3);
+        d = min(d, block(q, vec3(.9, .5, 1.3) * (.35 + .9 * h31(vec3(f, 8., 2.))), .06));
       }
       return d;
     }
-    float teeth(vec3 p){
-      float d = 1e3;
-      for (int i = 0; i < 16; i++) {
-        float f = float(i), side = mod(f, 2.) * 2. - 1., k = floor(f * .5), h = 7. + 8. * h31(vec3(f, 2., 1.));
-        vec3 q = p - vec3(side * (9.5 + 2.5 * h31(vec3(f, 3., 1.)) + k * .4), 1. + 5. * (h31(vec3(f, 4., 1.)) - .5), -3. - k * 8.5);
-        q.xy *= turn(side * (.1 + .3 * h31(vec3(f, 5., 1.))));
-        q.xz *= turn(f);
-        d = min(d, block(q, vec3(1.15, h * .5, 1.05) * (1. - .1 * q.y / h), .12));
-      }
-      return d - .12 * n3(p * 1.4);
+    float stones(vec3 p){ return henge(p - vec3(0., -3.4, -46.), 11.5, 9., 8.6, .2); }
+    float map(vec3 p){
+      vec3 q = fold(p);
+      return min(min(ground(q), teeth(q)), min(loose(p), stones(q)));
     }
-    float map(vec3 p){ return min(way(p), teeth(p)) * .85; }
     ${SOLID}
-    const vec3 HOLE = vec3(0., 12.5, -72.);
-    vec3 abyss(vec3 rd){
-      float a = f3(rd * 2.2 + 3.), b = f3(rd * 4.1 + a * 2.6);
-      vec3 c = vec3(.006, .003, .02) + mix(vec3(.03, .015, .22), vec3(.26, .02, .36), smoothstep(.4, .75, b)) * smoothstep(.42, .8, a * .5 + b * .5);
-      vec2 s = rd.xy / (1. - rd.z * .5) * 80.;
-      vec2 g = floor(s);
-      return c + vec3(1.3, 1.2, 2.) * smoothstep(.14, .02, length(fract(s) - .5 - .5 * (vec2(h21(g), h21(g + 4.)) - .5))) * step(.9, h21(g + 2.));
-    }
-    // light is bent toward the dead star as it passes, and whatever crosses its disc of fire picks that up on the way
-    vec3 lens(vec3 ro, vec3 rd){
-      vec3 p = ro - HOLE, v = rd, c = vec3(0.), up = normalize(vec3(.16, .95, .27));
-      float left = 1.;
-      float skip = max(dot(-p, rd) - 44., 0.);
-      p += rd * skip;
-      for (int i = 0; i < 150; i++) {
-        float r = length(p);
-        if (r < 6.) return c;
-        if (r > 60. && dot(p, v) > 0.) break;
-        float dt = clamp((r - 5.) * .11, .12, 2.);
-        vec3 h = cross(p, v);
-        v = normalize(v - p * 9. * dot(h, h) / (r * r * r * r * r) * dt);
-        vec3 q = p + v * dt;
-        float y0 = dot(p, up), y1 = dot(q, up);
-        if (y0 * y1 < 0.) {
-          vec3 m = mix(p, q, y0 / (y0 - y1));
-          float d = length(m), a = atan(dot(m, normalize(cross(up, vec3(0., 0., 1.)))), m.z);
-          if (d > 9. && d < 32.) {
-            float k = (d - 9.) / 23., w = a + 26. / d;
-            float n = f3(vec3(cos(w) * 2., sin(w) * 2., d * .55)) * .7 + vn(vec2(d * 2.6, 1.)) * .4;
-            float e = smoothstep(.0, .06, k) * pow(1. - k, 1.6) * smoothstep(.2, .85, n) * 2.2;
-            c += left * e * mix(vec3(3.6, 2.6, 4.), vec3(1.5, .16, 1.9), smoothstep(0., .45, k)) * (1. + .55 * sin(a));
-            left *= 1. - clamp(e * .5, 0., .85);
-          }
-        }
-        p = q;
-      }
-      return c + left * abyss(v);
+    // the light between: strongest level with the eye, threaded with what drifts in it
+    vec3 between(vec3 rd){
+      float h = abs(rd.y - .035), a = atan(rd.x, -rd.z), thread = f3(vec3(a * 9., rd.y * 1.6, 2.)) * .6 + f3(vec3(a * 26., rd.y * 2.4, 5.)) * .4;
+      vec3 c = mix(vec3(2.5, 1.35, 3.9), vec3(.46, .03, 1.15), smoothstep(.02, .34, h));
+      return mix(c, vec3(.06, .003, .2), smoothstep(.22, .8, h)) * (.45 + 1.1 * smoothstep(.3, .72, thread));
     }
     vec4 view(vec3 ro, vec3 rd){
-      float t = march(ro, rd, 76.), far = 300.;
-      vec3 c;
+      float t = march(ro, rd, 170.), far = 300.;
+      vec3 c = between(rd), mist = c;
       if (t > 0.) {
-        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001), l = normalize(HOLE - p);
+        vec3 p = ro + rd * t, q = fold(p), n = facing(p, .02 + t * .001), l = normalize(vec3(0., MID, -46.) - p);
         float o = open(p, n);
         n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
-        vec3 stone = mix(vec3(.09, .07, .12), vec3(.24, .19, .27), f3(p * .8));
-        c = stone * (vec3(6.5, 2.6, 7.4) * max(dot(n, l), 0.) * shade(p + n * .1, l, 8.) + vec3(.2, .1, .5) * (.5 + .5 * n.y) * o);
-        c += vec3(1.5, .5, 2.1) * pow(1. - max(dot(n, -rd), 0.), 3.) * max(dot(n, l) + .5, 0.) * .6;
-        c += vec3(2.6, .5, 3.2) * (teeth(p) < .1 ? marks(vec2(abs(n.z) > abs(n.x) ? p.x - floor(p.x / 3.) * 3. - 1.5 : fract(p.z / 3.) * 3. - 1.5, p.y * .8), floor(p.z / 8.5) + step(0., p.x) * 7.) * .7 : 0.);
-        c = mix(c, vec3(.1, .02, .2), (1. - exp(-t * .012)) * .8);
+        vec3 stone = mix(vec3(.030, .020, .050), vec3(.115, .080, .165), f3(p * .8));
+        c = stone * (vec3(4.6, 1.9, 5.) * max(dot(n, l), 0.) * shade(p + n * .1, l, 9.) + vec3(.40, .08, .85) * o);
+        c += vec3(1.5, .35, 1.7) * pow(1. - max(dot(n, -rd), 0.), 3.) * max(dot(n, l) + .4, 0.) * .5;
+        // the ground is cracked, and the same light is under it
+        if (ground(q) < .06 + t * .001) c += vec3(1.9, .35, 2.2) * smoothstep(.026, .0, abs(vn(p.xz * .42 + 1.5 * vn(p.xz * .23)) - .5)) * exp(-t * .03);
+        c += vec3(2.6, 1.1, 2.9) * (stones(q) < .1 ? hengeRunes(q - vec3(0., -3.4, -46.), 11.5, 9., 8.6) : 0.);
+        c = mix(c, mist, 1. - exp(-pow(t * .0098, 2.6)));
         far = t;
-      } else c = lens(ro, rd);
+      }
+      // and one thread of it runs from ring to ring
+      float s = length(cross(vec3(0., MID, -46.) - ro, vec3(rd.x, 0., rd.z) / length(rd.xz)) * vec3(0., 1., 0.));
+      c += vec3(2.4, 1.7, 2.7) * (exp(-s * s * 5.) + .16 * exp(-s * .8)) * (t < 0. || t > 45. ? 1. : .0);
       return vec4(c, far);
     }
-    ${LAST('0., 5., 12.', '0., 9.5, -40.', 1.15, 24)}
+    ${LAST('0., 6.5, 12.', '0., 9., -40.', 1.05, 24)}
   `,
   /* The fox's wood: pieces of a red forest at night, hung under a broken moon, with the fox itself sat in front of it. */
   wood: /* glsl */ `

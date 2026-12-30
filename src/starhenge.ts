@@ -77,6 +77,11 @@ export class Starhenge implements Land {
       game.audio.riven(x, z, 1.2);
       game.rig.punch(8);
     };
+    sun.onTake = () => {
+      // it is won at once, whatever becomes of the ship while it comes
+      game.locker.earn(WINS);
+      game.audio.whoosh(0.7);
+    };
     sun.onJoin = () => this.joined();
   }
   // In one piece so far: while there is no way in from home, nobody sees it wait
@@ -134,6 +139,7 @@ export class Starhenge implements Land {
       { orbit, current } = deep,
       { rig, inp, skiff: s } = game;
     deep.feel(s.pos);
+    deep.sun.awake = playing && !s.dead;
     const now = deep.update(dt, game.camera.position, s.pos, s.vel);
     if (now.met && playing) {
       game.audio.whoosh(0.8);
@@ -215,16 +221,14 @@ export class Starhenge implements Land {
       this.game.fx.spark(p.x, p.y, p.z, vel.x * on + Math.cos(a) * k, vel.y * on + e * v, vel.z * on + Math.sin(a) * k, rand(0.5, 1.2), rand(0.1, 0.28) * size, r, g, b, 0, 1.4);
     }
   }
-  /** The creature is one with the ship. The Shadow wears it from then on. */
+  /** The creature is inside. The ship stays what it was: the Shadow can wear it from then on. */
   private joined() {
     const { game } = this,
       { x, y, z } = game.skiff.pos;
-    game.locker.earn(WINS);
-    if (game.ship === WINS) game.dress('relic');
     game.audio.wakeSkin(true);
     game.rig.punch(7);
-    game.fx.flash(x, y, z, 7, 0.3, 1.2, 0.7, 2.2);
-    game.fx.shock(x, y, z, 30, 0.7, 0.8, 0.5, 1.5, false);
+    game.fx.flash(x, y, z, 4, 0.25, 0.8, 0.5, 1.6);
+    game.fx.shock(x, y, z, 15, 0.6, 0.6, 0.4, 1.2, false);
     this.burst(game.skiff.pos, 60, 40, [1.6, 1, 2.8], 1);
   }
   cloud(p: THREE.Vector3) {

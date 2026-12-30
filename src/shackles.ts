@@ -29,7 +29,7 @@ const _a = new THREE.Vector3(),
   _q = new THREE.Quaternion();
 type P3 = readonly [number, number, number];
 /** A round, tapering limb through a line of points: horns, brows, beards and wing bones. */
-const limb = (pts: readonly P3[], radii: readonly number[], n = 6) => {
+export const limb = (pts: readonly P3[], radii: readonly number[], n = 6) => {
   const V = pts.map(p => new THREE.Vector3(...p)),
     out: number[] = [],
     rings: THREE.Vector3[][] = [],
@@ -69,8 +69,8 @@ const round = (a: number, r: number, z: number, tilt = 0) =>
     .makeRotationZ(a - Math.PI / 2)
     .multiply(new THREE.Matrix4().makeTranslation(0, r, z))
     .multiply(new THREE.Matrix4().makeRotationX(tilt));
+export const PLATE = 0x4a3a72;
 const VIOLET = 0x2c2148,
-  PLATE = 0x4a3a72,
   hard = { rough: 0.06, jitter: 0.2 };
 /** Part of a heavy band round z, from one angle to another, with a raised gold lip along each side. `at` says how far out the
     band's inner face is at an angle; the profile is measured from there. */
@@ -85,7 +85,7 @@ const BAND: readonly (readonly [out: number, z: number])[] = [
   [1.2, 2.1],
   [0, 1.9],
 ];
-function band(b: GeoBatch, a0: number, a1: number, n: number, at: (a: number) => THREE.Vector2, size: number, mat: THREE.Matrix4 | null = null) {
+export function band(b: GeoBatch, a0: number, a1: number, n: number, at: (a: number) => THREE.Vector2, size: number, mat: THREE.Matrix4 | null = null) {
   const ring = (a: number) => {
       const o = at(a),
         L = o.length();
@@ -204,7 +204,7 @@ function crystal(rng: () => number) {
 /** The shackles are cut out of the Void Titan's void: looking at one is looking through it at a dark sky. The stars are placed by the
     direction you look in, not on the surface, so they stay put while the metal swings across them. The violet at the
     edges keeps a chain readable against dark rock. */
-const hollow = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+export const hollow = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   sh.uniforms.uVoidTime = TIME;
   sh.fragmentShader = sh.fragmentShader
     .replace('void main() {', `uniform float uVoidTime;\n${GL_NOISE}\n${GL_VOID}\nvoid main() {`)

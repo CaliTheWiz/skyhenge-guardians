@@ -57,28 +57,32 @@ export default async ({ browser, url }) => {
   check((await state()) === 'PLAYING', 'Resume goes on');
   await page.keyboard.press('KeyR');
   check((await page.evaluate(() => game.elapsed)) === 0, 'R restarts');
-  // the first message of a first run, and with Plane controls the two that follow it, and when each came up
+  // the tutorial does the teaching: a run says nothing by itself, with either controls, nor when something takes aim at the ship
   const said = await page.evaluate(() => {
     const log = [],
-      { toast } = game.hud;
-    game.hud.toast = (text, ms) => (log.push(game.elapsed), toast(text, ms));
-    game.greeted = false;
-    game.start();
-    for (let i = 0; i < 600; i++) game.tick(1 / 60);
-    const plain = log.splice(0).length,
-      { kind } = game.helm;
-    game.setHelm('plane');
-    game.greeted = false;
-    game.planeSaid = 0;
-    game.start();
-    const stays = document.getElementById('toast').getAnimations()[0].effect.getTiming().duration / 1000;
-    for (let i = 0; i < 1200; i++) game.tick(1 / 60);
+      { toast } = game.hud,
+      { kind } = game.helm,
+      d = game.drones.list.find(q => game.crystals.list[q.home].alive);
+    let aimed = 0;
+    game.hud.toast = (text, ms) => (text && log.push(text), toast(text, ms));
+    for (const helm of ['classic', 'plane']) {
+      game.setHelm(helm);
+      game.start();
+      for (let i = 0; i < 900; i++) {
+        if (i > 200) {
+          game.skiff.pos.set(d.pos.x, d.pos.y + 4, d.pos.z + 40);
+          game.skiff.hull = game.skiff.st.hull;
+        }
+        game.tick(1 / 60);
+        if (d.state === 'charge') aimed++;
+      }
+    }
     game.hud.toast = toast;
     game.setHelm(kind);
-    return { plain, log, stays, gold: document.querySelector('#toast').textContent.includes('*') };
+    return { log, aimed, goal: document.getElementById('goal').textContent };
   });
-  check(said.plain === 1, `a run begins with one message and no more (${said.plain})`);
-  check(said.stays > 4 && said.log.length === 3 && said.log[1] - said.log[0] >= said.stays && said.log[2] - said.log[1] > 4 && !said.gold, `with Plane controls the first stays ${said.stays.toFixed(1)} s, and the two others wait their turn, at ${said.log.slice(1).map(t => t.toFixed(1))} s`);
+  check(!said.log.length && said.aimed > 30, `no message comes up in a run, and being aimed at for ${said.aimed} steps brings none ${said.log}`);
+  check(/^Canyon: \d crystals left$/.test(said.goal), 'the goal line says what to do: ' + said.goal);
   await page.keyboard.press('Escape');
   await page.click('#quit');
   check((await state()) === 'TITLE', 'Main menu goes back to the title');

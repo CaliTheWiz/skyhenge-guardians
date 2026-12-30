@@ -21,10 +21,9 @@
 - **Messages are few, and the one thing in flight that asks to be read** (`hud.toast`, `hud.hold`; what may be one is in [Story](story.md)). In a fight the eye is on the crosshair, so
   they are larger than anything near them, and a thin gold line runs out from the middle as each comes up. The movement is what gets noticed.
   There is no box round them: that would hide the sky people fly into.
-  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Break the crystals* in the canyon'`. Mark
+  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Fly over the vent* and it lifts you'`. Mark
     one short piece, or none in a line that only tells. If all of it is gold, none of it stands out.
-  - The time a message stays comes from its length, so don't give one a time of its own without a reason. With Plane controls
-    three come one after another, each once the one before it is gone (`tipT`).
+  - The time a message stays comes from its length, so don't give one a time of its own without a reason.
   - A phone on its side has room for two lines between the hull and the crosshair, about 70 letters. Upright takes three.
 - **Buttons are see-through and slanted**, one round corner and one sharp, like a fin. The slant is on a shape behind the words, so
   it reaches a few pixels past the button's box. Leave that much room at the safe area.
@@ -89,10 +88,11 @@
     because straight on from behind the wings hide the hull.
   - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
     has to see past it to a portal.
-  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees none, so the menu gives away nothing of what is to come,
-    and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - **It goes by the save that has come furthest** (`furthest` in `src/progress.ts`), not by the one in use, so starting another save never shuts the portals behind the menu. They are open
+    or shut as that save has won them (`Home.show`). Until a save has won its home they are all sealed, as in the run, so nothing is said of what is behind them, and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
   - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
   - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
+- **What a won run comes to stands in `#won`**, where messages go, and never with one: whichever comes last takes the place. See [From the run to home](home.md#from-the-run-to-home).
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 

@@ -1,4 +1,4 @@
-/* The fox at home and the wood it lives in: following it to where it breaks the sky, that the hole is kept, the fight won with
+/* The fox at home and the wood it lives in: following it to where it tears the way in open, how that looks, that it is kept, the fight won with
    mouse and keys, thumbs and a controller, what a win brings, and going on after a loss from the tails it has left.
 
    FOX_SHIPS=phantom,needle npm test -- fox  fights it with those ships instead, one after the other
@@ -245,10 +245,62 @@ const whole = async (browser, url) => {
   await page.evaluate(() => (game.menu.hangar(), game.goHome()));
   await run(page, 10);
   check(await page.evaluate(() => game.home.stray.crack.open && game.home.stray.mood === 'gone'), 'the hole is still there after the page is opened again');
+  // the way in: at the back of its own island on the grass, with nothing in front of it, open from every side, and no dark hole in the sky
+  const hole = await page.evaluate(async () => {
+    const { camera: c, skiff, rig, world } = game,
+      { crack, rift } = game.home.stray,
+      mid = crack.group.position,
+      was = skiff.pos.clone(),
+      box = document.createElement('canvas').getContext('2d', { willReadFrequently: true }),
+      out = { light: {}, bend: {} };
+    box.canvas.width = 160;
+    box.canvas.height = 90;
+    const look = (x, y, w, h) => {
+      game.draw();
+      box.drawImage(game.renderer.domElement, 0, 0, 160, 90);
+      return box.getImageData(x, y, w, h).data;
+    };
+    game.home.portals.ask(crack.sheet);
+    for (let i = 0; i < 3000 && crack.sheet.spread < 1; i++) {
+      game.home.portals.update(1 / 30, was);
+      await new Promise(r => setTimeout(r, 5)); // its shader is built beside everything else
+    }
+    out.painted = crack.sheet.spread;
+    for (const [k, x, y, z] of [['front', 0, 11, 32], ['back', 0, 8, -34], ['left', -34, 8, 0], ['right', 34, 12, 0], ['above', 6, 36, 4]]) {
+      skiff.pos.copy(mid).add({ x, y, z });
+      crack.update(0, skiff.pos, true);
+      rig.cam.clearViewOffset();
+      c.position.copy(skiff.pos);
+      c.lookAt(mid);
+      c.updateMatrixWorld();
+      skiff.reveal(false);
+      const a = look(65, 30, 30, 30),
+        wide = look(0, 0, 160, 90);
+      crack.group.visible = false;
+      const b = look(0, 0, 160, 90);
+      crack.group.visible = true;
+      let light = 0,
+        d = 0;
+      for (let i = 0; i < a.length; i += 4) light += a[i] * 0.3 + a[i + 1] * 0.55 + a[i + 2] * 0.15;
+      for (let i = 0; i < b.length; i += 4) d += Math.abs(wide[i] - b[i]) + Math.abs(wide[i + 1] - b[i + 1]) + Math.abs(wide[i + 2] - b[i + 2]);
+      out.light[k] = Math.round(light / (a.length / 4));
+      out.bend[k] = Math.round(d / (b.length / 4) / 3);
+    }
+    skiff.reveal(true);
+    skiff.pos.copy(was);
+    out.grass = +(mid.y - world.ground(mid.x, mid.z, mid.y)).toFixed(1);
+    out.back = +(rift.group.position.z - mid.z).toFixed(0);
+    out.near = [...world.colliders, ...world.trees].filter(o => o.top > mid.y - 12 && o.low < mid.y + 12 && Math.hypot(o.x - mid.x, o.z - mid.z) < 10 + o.r).length;
+    const at = (x, y, z) => crack.through(mid.clone().add({ x, y, z }));
+    out.any = [[0, 0, 7], [0, 0, -7], [7, 0, 0], [-7, 0, 0], [0, 9, 0], [0, -8, 0]].every(p => at(...p)) && ![[0, 0, 14], [14, 0, 0], [0, 16, 0], [0, 30, 0]].some(p => at(...p)); // prettier-ignore
+    return out;
+  });
+  check(hole.painted === 1 && Object.values(hole.light).every(v => v > 70) && Object.values(hole.bend).every(v => v > 6), 'its way in shows the wood, and brightly, from every side ' + JSON.stringify(hole));
+  check(hole.grass > 9 && hole.grass < 14 && hole.back > 15 && !hole.near && hole.any, 'it stands at the back of the island on clear grass, and is flown into from any side');
   const named = await page.evaluate(() => {
     const c = game.home.stray.crack.group.position,
       words = new Set();
-    game.skiff.pos.set(c.x * 0.8, c.y - 6, c.z * 0.8);
+    game.skiff.pos.set(c.x, c.y + 20, c.z + 50); // over the stones in front of it
     for (let i = 0; i < 1200 && game.stage === 'home'; i++) (toward(c, 'keys', 1), game.tick(1 / 60), game.stage === 'home' && words.add(game.homeSign()));
     return [...words].filter(Boolean).join();
   });

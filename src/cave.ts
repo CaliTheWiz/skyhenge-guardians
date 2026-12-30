@@ -12,6 +12,7 @@ import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
 import { gem, gemMaterial } from './titan';
 import { MOUTH } from './layout';
+import { Vault } from './vault';
 import { Vents } from './vents';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf, staticBatch } from './world';
 import type { Prop, WorldBuilder } from './world';
@@ -45,6 +46,8 @@ const LINE: readonly (readonly [long: number, bend: number, y: number, w: number
 const STEP = 4,
   /** How square the walls are: 2 is an ellipse. */
   E = 2.5,
+  /** How many corners a ring of the drawn rock has. */
+  SIDES = 26,
   /** Room the ship's hull takes. */
   HULL = 1.8,
   BOLD = 5; // metres between two rings of the drawn rock
@@ -56,6 +59,7 @@ const START = 22,
     { s: 470, a: 0, b: 0, by: 'gun', hp: 9, r: 5.4, near: 7 },
     { s: 712, a: 0, b: 0, by: 'jar', hp: 9, r: 1, near: 16 },
     { s: 876, a: 0, b: 1, by: 'bomb', hp: 9, r: 5.4, near: 7 },
+    { s: 1152, a: 0, b: 0, by: 'back', hp: 1, r: 5.4, near: 42 }, // far enough off to see its shot coming
   ],
   /** The jars at the foot of the fallen rock, three on a pier on either side, and the shell on its pedestal: where, side, height. */
   PIERS: readonly (readonly [s: number, a: number, b: number])[] = [
@@ -103,6 +107,7 @@ enum Step {
   shell,
   bomb,
   vent,
+  send,
   boost,
   /** Nothing left to learn: out. */
   run,
@@ -130,17 +135,28 @@ const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
     plane: ['This crystal needs a bomb. *Hold BOMB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to lock on, *let go* to throw'],
   },
   { s: 968, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
+  {
+    s: 1078,
+    say: ['*Tap BOOST* as the shot lands to send it back', '*Press LB* as the shot lands to send it back', '*Press Space* as the shot lands to send it back'],
+    // the same move, thrown to a side
+    plane: ['*Swipe on the right* as the shot lands to send it back', '*Press LB* as the shot lands to send it back', '*Press Space* as the shot lands to send it back'],
+  },
   { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
-/** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. */
-const GATES: readonly { s: number; after: Step }[] = [
+/** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. The last of them is the vault's own,
+    which has not moved for an age and takes its time. */
+const GATES: readonly { s: number; after: Step; slow?: number }[] = [
   { s: 348, after: Step.ring },
   { s: 1174, after: Step.boost },
+  { s: DOOR, after: Step.look, slow: 1.5 },
 ];
-/** How long they take to part, and how far short of the last one the ship is brought to a stop: a boost begun there, or anywhere
+/** How long the others take to part, and how far short of the last one the ship is brought to a stop: a boost begun there, or anywhere
     before it, finds it wide open. */
 const PART = 0.45,
   WAIT = 62;
+/** The crystal that shoots: seconds between two shots, how long it glows before one, how fast they fly, and what one that hits takes. A good deal
+    slower and weaker than a sentinel's, since this is where they are met for the first time. */
+const SPIT = { every: 3.4, glow: 1.2, pace: 40, dmg: 6 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V(),
   _q = V(),
@@ -177,8 +193,10 @@ export class Cave {
   long = 0;
   s = 0;
   front = -1;
-  /** Seconds since waking. */
+  /** Seconds since the player was given the ship. */
   t = 0;
+  /** Where it slept, and how it is woken. */
+  readonly vault: Vault;
   open = false;
   readonly seals: CaveSeal[];
   readonly lessons = LESSONS;
@@ -204,8 +222,8 @@ export class Cave {
   private hid = false;
   private readonly falls: Fall[];
   private readonly rubble: { o: Prop; a: number; b: number; back: number }[] = [];
-  /** What bars the vault's door (0), and the fall of rock further on (1). */
-  private readonly door: { o: Prop; v: THREE.Vector3; at: THREE.Vector3; pile: 0 | 1; size: number }[] = [];
+  /** The fall of rock further on. */
+  private readonly heap: { o: Prop; v: THREE.Vector3; at: THREE.Vector3; size: number }[] = [];
   private readonly shafts: { o: Prop; seal: CaveSeal; core: boolean; size: THREE.Vector3 }[] = [];
   private bumpT = 0;
   private dustT = 0;
@@ -220,11 +238,13 @@ export class Cave {
   private wasYaw = 0;
   private wasPitch = 0;
   /** The stone doors, two halves each, and how far each is open. */
-  private readonly gates: { s: number; after: Step; wide: number; open: number; halves: Prop[] }[];
+  private readonly gates: { s: number; after: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
   private bright = 0;
+  /** Seconds until the crystal that shoots does so again. */
+  private spitT = 0;
 
   constructor(private readonly world: WorldBuilder) {
     const total = LINE.reduce((q, l) => q + l[0], 0),
@@ -274,10 +294,11 @@ export class Cave {
       collar: THREE.BufferGeometry[] = [];
     this.airway = new Vents(world.scene, [this.draft], () => CFG.lavaY, cone, collar);
     this.inside.push(...world.scene.children.slice(mark));
+    this.vault = new Vault(world, this.frame(START));
     this.rock(cone);
     this.masonry(collar);
     this.plug = this.mouth();
-    // loose rock: what falls, what fills the tunnel behind, and what bars the vault. One draw between them
+    // loose rock: what falls, what fills the tunnel behind, and what comes down in the vault. One draw between them
     const lump = new GeoBatch(seeded(61), SURFACE.stone.scale);
     lump.patina = true;
     lump.add(new THREE.IcosahedronGeometry(1, 1), M(0, 0, 0, 0, 0, 0, 1, 0.86, 0.94), 0xffffff, { rough: 0.5 });
@@ -300,20 +321,21 @@ export class Cave {
       o.rotation.set(rng() * 6, rng() * 6, rng() * 6);
       this.rubble.push({ o, a: Math.cos(i * 2.4) * r, b: Math.sin(i * 2.4) * r, back: rng() * 5 + (1 - r) * 6 });
     }
-    for (let i = 0; i < 14; i++) {
-      const o = rocks.add(),
-        r = Math.sqrt(i / 14);
+    const loose = Array.from({ length: 14 }, () => {
+      const o = rocks.add();
       rockTint(o);
       o.visible = false;
-      this.door.push({ o, v: V(), at: this.place(DOOR + rng() * 4, Math.cos(i * 2.4) * r * 11, Math.sin(i * 2.4) * r * 10, V()), pile: 0, size: 3.6 + hash2(i, 4) * 1.8 });
-    }
+      return o;
+    });
+    // the drawn rock's own corners, a hand's breadth off it
+    this.vault.furnish(world.scene, (i, j) => this.ring(i)[j].lerp(this.place(i * BOLD, 0, 0, _p), 0.02), loose);
     for (let i = 0; i < 28; i++) {
       const o = rocks.add(),
         r = Math.sqrt((i + 0.3) / 28),
         c = this.at(SEALS[1].s);
       rockTint(o);
       o.visible = false;
-      this.door.push({ o, v: V(), at: this.place(SEALS[1].s + rng() * 5, Math.cos(i * 2.4) * r * c.w, Math.sin(i * 2.4) * r * c.h, V()), pile: 1, size: 4.4 + rng() * 2.2 });
+      this.heap.push({ o, v: V(), at: this.place(SEALS[1].s + rng() * 5, Math.cos(i * 2.4) * r * c.w, Math.sin(i * 2.4) * r * c.h, V()), size: 4.4 + rng() * 2.2 });
     }
     this.gates = this.slabs(world.scene);
     this.crystals(world.scene);
@@ -369,7 +391,7 @@ export class Cave {
   }
   floor(x: number, z: number) {
     const c = this.at(this.along(x, z, this.s));
-    return Math.max(c.y - this.half(c, this.side(x, z, c)), CFG.lavaY, this.airway.height(x, z));
+    return Math.max(c.y - this.half(c, this.side(x, z, c)), CFG.lavaY, this.airway.height(x, z), this.vault.floor(x, z));
   }
   roof(x: number, z: number) {
     const c = this.at(this.along(x, z, this.s));
@@ -381,7 +403,7 @@ export class Cave {
       a = this.side(x, z, c);
     if (y < CFG.lavaY || Math.abs(y - c.y) > this.half(c, a)) return true;
     if (s < 1 || (!this.open && s > DOOR) || this.gates.some(g => g.open < 0.7 && s > g.s && s < g.s + 3) || (this.seals[1].alive && s > SEALS[1].s - 2)) return true;
-    if (y < this.airway.height(x, z)) return true;
+    if (y < Math.max(this.airway.height(x, z), this.vault.floor(x, z))) return true;
     return PILLARS.some(q => Math.abs(q[0] - s) < q[2] && (q[0] - s) ** 2 + (q[1] - a) ** 2 < q[2] ** 2);
   }
 
@@ -443,7 +465,7 @@ export class Cave {
       } else on = near * 0.5;
     }
     // lava: the cushion over it is soft, and it can be flown into, which burns. The vent's chimney stands up out of it
-    const up = c.y + b - Math.max(CFG.lavaY, this.airway.height(p.x, p.z));
+    const up = c.y + b - Math.max(CFG.lavaY, this.airway.height(p.x, p.z), this.vault.loose ? this.vault.floor(p.x, p.z) + 1 : -1e9);
     if (up < 9) {
       vb += (9 - up) * 8 * dt;
       on = Math.max(on, smooth(9, 6, up) * 0.6);
@@ -471,11 +493,13 @@ export class Cave {
         va = n < 0 ? Math.min(va, -16) : Math.max(va, 16); // and round it rather than against it
       }
     }
-    // it lies still while it wakes, then lifts off the dais
-    if (this.t < 1.7) {
-      go = va = 0;
-      vb = smooth(0.7, 1.7, this.t) * 5;
-    }
+    // it lies still until the first push breaks it out of its cradle, and then lifts off the dais
+    const { vault } = this;
+    if (!vault.loose) {
+      at = START;
+      a = go = va = vb = 0;
+      b = vault.height;
+    } else if (vault.since < 0.7) vb = Math.max(vb, 5 * (1 - vault.since));
     // what bars the way
     let stop = !this.open ? DOOR - 6 : Infinity;
     for (const g of this.gates) if (g.open < 0.7 && at < g.s + 3) stop = Math.min(stop, g.s - 7);
@@ -518,33 +542,33 @@ export class Cave {
   }
 
   /* ---- what is drawn ---- */
+  /** One ring of corners of the drawn rock. It is rough only outward, so what the ship slides along is never inside what you see. In the vault it was cut by hand. */
+  private ring(i: number) {
+    const s = Math.min(i * BOLD, this.long + 4),
+      c = { ...this.at(Math.min(s, this.long)) },
+      bare = smooth(this.long, this.long - 14, s) * lerp(0.22, 1, smooth(DOOR - 14, DOOR + 10, s));
+    return Array.from({ length: SIDES }, (_, j) => {
+      const th = (j / SIDES) * TAU,
+        u = Math.cos(th),
+        v = Math.sin(th),
+        r = (Math.abs(u) ** E + Math.abs(v) ** E) ** (-1 / E),
+        big = fbm(s * 0.031 + 40, u * 1.7 + v * 2.3 + 9),
+        f = 1.05 + bare * (0.62 * big * big + 0.13 * hash2(i * 3 + 1, j * 7 + 2)),
+        a = c.w * r * u * f,
+        b = c.h * r * v * f,
+        q = s > this.long ? s - this.long : 0;
+      return V(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a - q);
+    });
+  }
   private rock(more: THREE.BufferGeometry[]) {
     const rng = seeded(512),
-      N = 26,
+      N = SIDES,
       rings = Math.round(this.long / BOLD) + 1,
       basalt = new THREE.Color(0x6d5568),
       ledge = new THREE.Color(0x9a7470),
       hot = new THREE.Color(0xd06a3a),
-      col = new THREE.Color(),
-      row = (i: number) => {
-        const s = Math.min(i * BOLD, this.long + 4),
-          c = { ...this.at(Math.min(s, this.long)) },
-          bare = smooth(this.long, this.long - 14, s);
-        return Array.from({ length: N }, (_, j) => {
-          const th = (j / N) * TAU,
-            u = Math.cos(th),
-            v = Math.sin(th),
-            r = (Math.abs(u) ** E + Math.abs(v) ** E) ** (-1 / E),
-            // rough only outward, so what the ship slides along is never inside what you see
-            big = fbm(s * 0.031 + 40, u * 1.7 + v * 2.3 + 9),
-            f = 1.05 + bare * (0.62 * big * big + 0.13 * hash2(i * 3 + 1, j * 7 + 2)),
-            a = c.w * r * u * f,
-            b = c.h * r * v * f,
-            q = s > this.long ? s - this.long : 0;
-          return V(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a - q);
-        });
-      };
-    let was = row(0),
+      col = new THREE.Color();
+    let was = this.ring(0),
       b = new GeoBatch(rng, SURFACE.cliff.scale);
     const geos: THREE.BufferGeometry[] = [],
       face = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, mid: THREE.Vector3) => {
@@ -555,6 +579,7 @@ export class Cave {
         col.copy(basalt).lerp(ledge, smooth(0.3, 0.95, _n.y) * 0.6);
         col.lerp(hot, smooth(CFG.lavaY + 15, CFG.lavaY + 1, y) * 0.8);
         col.multiplyScalar((0.72 + rng() * 0.4) * lerp(0.62, 1.25, fbm((p.x + p.z) * 0.045, p.y * 0.09 + p.z * 0.02)));
+        if (y > mid.y && this.vault.opens(p, q, r)) return; // the well
         if (flip) b.tri(p, r, q, col);
         else b.tri(p, q, r, col);
       };
@@ -562,7 +587,7 @@ export class Cave {
       end = V(c0.x + Math.sin(c0.yaw) * 7, c0.y, c0.z + Math.cos(c0.yaw) * 7);
     for (let j = 0; j < N; j++) face(was[j], was[(j + 1) % N], end, V(this.at(12).x, c0.y, this.at(12).z));
     for (let i = 1; i <= rings; i++) {
-      const now = row(i),
+      const now = this.ring(i),
         c = this.at((i - 0.5) * BOLD),
         mid = V(c.x, c.y, c.z);
       for (let j = 0; j < N; j++) {
@@ -596,6 +621,7 @@ export class Cave {
         at = this.place(s, a, top - long / 2, V());
       stack.add(new THREE.ConeGeometry(0.8 + rng() * 1.5, long, 5), M(at.x, at.y, at.z, Math.PI + rng() * 0.2, rng() * 6), rough[(rng() * 3) | 0], { rough: 0.4, jitter: 0.14 });
     }
+    this.vault.bore(stack);
     geos.push(isleOf(stack.build(), -1), ...more.map(g => isleOf(g, -1)));
     const shell = staticBatch(this.world.scene, geos, this.world.cliffMat, true);
     shell.castShadow = false;
@@ -661,35 +687,8 @@ export class Cave {
       this.arch(b, g, this.frame(s), c.w * 0.99, c.h * 0.99, rng);
     }
     const c = this.at(DOOR);
-    this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, 3.4, 5);
-    // the dais the ship lies on, and the stones round it
-    const y = this.at(START).y,
-      foot = y - this.at(START).h,
-      here = this.frame(START);
-    for (const [r, top] of [
-      [13, 2],
-      [10.5, 3.4],
-      [8, 4.8],
-    ])
-      b.add(cyl(r, r + 0.6, 1.7, 22), here.clone().multiply(M(0, foot - y + top, 0)), CARVED.stone[1], { rough: 0.12 });
-    b.add(new THREE.TorusGeometry(8, 0.2, 5, 44), here.clone().multiply(M(0, foot - y + 5.7, 0, Math.PI / 2)), 0xe0a356, { gold: 1 });
-    g.add(new THREE.TorusGeometry(9.3, 0.13, 4, 44), here.clone().multiply(M(0, foot - y + 4.3, 0, Math.PI / 2)), 0xffffff);
-    for (let i = 0; i < 9; i++) {
-      const a = ((i + 0.5) / 9) * TAU,
-        R = 16.6,
-        x = Math.sin(a) * R,
-        z = Math.cos(a) * R;
-      if (z < -9 && Math.abs(x) < 11) continue;
-      const tall = 15 + rng() * 4,
-        m = here.clone().multiply(M(x, foot - y + tall / 2, z, 0, a));
-      b.add(cyl(1.5, 2.1, tall, 4), m.clone().multiply(M(0, 0, 0, 0, Math.PI / 4)), 0xbfa58c, { rough: 0.3 });
-      b.add(cyl(0.02, 1.5, 1.7, 4), m.clone().multiply(M(0, tall / 2 + 0.85, 0, 0, Math.PI / 4)), 0xcab096, { rough: 0.1, gold: 1 });
-      for (let k = -2; k < 3; k++) {
-        const put = (dx: number, dy: number, w: number, h: number, r = 0) => g.add(box(w, h, 0.12), m.clone().multiply(M(dx, k * 2.3 + dy, -(1.28 - k * 0.09), 0, 0, r)), 0xffffff, { jitter: 0.3 });
-        put(0, 0, 0.18, 1.3, rng() < 0.5 ? 0.5 : -0.5);
-        put(rng() < 0.5 ? 0.4 : -0.4, 0.2, 0.18, 1.1);
-      }
-    }
+    this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, 3.4, 5, false);
+    this.vault.masonry(b);
     for (const [s, a, up, r] of [...PIERS.map(q => [...q, 3.1]), [SHELL.s, SHELL.a, SHELL.b - 1.4, 3.6]]) {
       const q = { ...this.at(s) },
         deep = this.half(q, a) + 3,
@@ -765,7 +764,7 @@ export class Cave {
   }
   /** The crystals grown across the way: a heart to break, and spikes from every side that go with it. The great one is twice as thick. */
   private crystals(scene: THREE.Scene) {
-    const batch = new PropBatch(scene, gem(1.9, 6, 12, 3), gemMaterial(), 60, { tint: true }),
+    const batch = new PropBatch(scene, gem(1.9, 6, 12, 3), gemMaterial(), 80, { tint: true }),
       rng = seeded(19);
     for (const [i, seal] of this.seals.entries()) {
       if (seal.by === 'jar') continue; // that one is rock
@@ -820,6 +819,7 @@ export class Cave {
     this.t = this.nod = this.bumpT = this.dustT = this.effort = this.rest = 0;
     this.step = Step.fly;
     this.since = -1;
+    this.spitT = SPIT.every;
     this.line = '';
     for (const g of this.gates) {
       g.open = 0;
@@ -827,10 +827,10 @@ export class Cave {
     }
     this.wasYaw = k.yaw;
     this.wasPitch = 0;
-    this.rumbleT = 0.9;
+    this.rumbleT = 2.4;
     const c = this.at(START);
     k.reset(c.x, c.z, c.yaw, c.y - 30);
-    k.pos.y = k.mark.y = c.y - c.h + 8.4;
+    k.pos.y = k.mark.y = c.y + this.vault.height;
     for (const [i, q] of this.seals.entries()) {
       q.alive = true;
       q.hp = SEALS[i].hp;
@@ -842,7 +842,7 @@ export class Cave {
       f.o.visible = false;
     }
     for (const r of this.rubble) r.o.visible = false;
-    for (const [i, d] of this.door.entries()) {
+    for (const [i, d] of this.heap.entries()) {
       d.o.visible = true;
       d.o.position.copy(d.at);
       d.o.scale.setScalar(d.size);
@@ -853,6 +853,19 @@ export class Cave {
     this.hide(true);
     this.bright = this.world.sun.intensity;
     this.daylight();
+    this.vault.begin(k);
+  }
+  /** While the story before it is told somewhere else, none of this is there. */
+  veil(on: boolean) {
+    this.show(!on);
+    this.abroad(false);
+    if (!on) this.daylight();
+  }
+  /** Part of that story is told out in the world over it, by the light there. */
+  abroad(on: boolean) {
+    this.hide(!on);
+    this.world.sun.shadow.autoUpdate = on;
+    if (on) this.world.sun.intensity = this.bright;
   }
   /** No sun gets in, except at the mouth. */
   private daylight() {
@@ -867,9 +880,10 @@ export class Cave {
     this.world.sun.intensity = this.bright;
     this.world.sun.shadow.autoUpdate = true;
     for (const q of this.seals) q.alive = false;
-    for (const list of [this.falls, this.rubble, this.door]) for (const f of list) f.o.visible = false;
+    for (const list of [this.falls, this.rubble, this.heap]) for (const f of list) f.o.visible = false;
     for (const g of this.gates) for (const h of g.halves) h.visible = false;
     this.pose(0);
+    this.vault.end();
     this.hide(false);
     this.show(false);
   }
@@ -909,10 +923,13 @@ export class Cave {
     if (!this.on) return;
     const k = game.skiff,
       { fx, audio, rig } = game;
+    this.vault.update(dt, game, this.s - START);
+    for (let i = 0; i < this.gates.length; i++) this.slide(i);
+    if (this.vault.asleep) return this.pose(0);
     this.t += dt;
     this.daylight();
     if (this.long - this.s < 330) this.hide(false);
-    // the vault: the stones light, the ground shakes, and what bars the door comes down
+    // the ground shakes
     this.rumbleT -= dt;
     if (this.rumbleT < 0) {
       this.rumbleT = rand(2.2, 3.6);
@@ -920,8 +937,8 @@ export class Cave {
       if (this.open) audio.crumble();
       else audio.strain();
     }
-    for (const d of this.door)
-      if (d.o.visible && (d.pile ? !this.seals[1].alive : this.open)) {
+    for (const d of this.heap)
+      if (d.o.visible && !this.seals[1].alive) {
         d.v.y -= 30 * dt;
         d.o.position.addScaledVector(d.v, dt);
         d.o.rotation.x += d.v.z * dt * 0.1;
@@ -930,18 +947,19 @@ export class Cave {
       }
     for (const [i, g] of this.gates.entries()) {
       if (this.step > g.after && g.open < 1) {
-        g.open = Math.min(1, g.open + dt / PART);
+        g.open = Math.min(1, g.open + dt / (g.slow ?? PART));
         // grit runs down the edges as they part
         const c = this.at(g.s);
         for (const e of [-1, 1]) if (Math.random() < dt * 40) {
           this.place(g.s, e * g.wide * g.open, rand(-0.6, 0.9) * c.h, _p);
           fx.puff(_p.x, _p.y, _p.z, rand(-3, 3), rand(-6, 0), rand(-3, 3), rand(0.5, 1), rand(1, 2.2), 0.42, 0.3, 0.25);
         }
+        this.slide(i);
       }
-      this.slide(i);
     }
     this.crush(dt, game);
     this.drop(dt, game);
+    this.spit(dt, game);
     for (const g of this.seals) {
       if (!g.alive) continue;
       g.hit = Math.max(0, g.hit - dt * 5);
@@ -1005,7 +1023,8 @@ export class Cave {
     const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
     this.wasYaw = rig.yaw;
     this.wasPitch = rig.pitch;
-    if (this.t < 1.9 || this.step === Step.run) return; // not until the picture has faded in
+    if (Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift) > 0.25) this.vault.burst(game);
+    if (this.t < 0.4 || this.step === Step.run) return; // not in the same breath
     const l = LESSONS[this.step];
     if (this.since < 0) {
       this.rest -= dt;
@@ -1016,7 +1035,7 @@ export class Cave {
     } else this.since += dt;
     hud.hold(this.line);
     if (this.since >= 0) {
-      if (this.step === Step.fly && Math.abs(inp.throttle) + Math.abs(inp.steer) > 0.3) this.effort += dt;
+      if (this.step === Step.fly && Math.abs(inp.throttle) + Math.abs(inp.steer) > 0.3 && this.vault.loose) this.effort += dt;
       if (this.step === Step.look) this.effort += turned;
     }
     if (this.did(game)) this.next(game);
@@ -1050,6 +1069,8 @@ export class Cave {
         return !this.seals[2].alive;
       case Step.vent:
         return this.s > VENT.s + 22;
+      case Step.send:
+        return !this.seals[3].alive;
       case Step.boost:
         return game.skiff.boosting; // the door has to be gone before the ship is there, so the press itself opens it
       default:
@@ -1072,13 +1093,10 @@ export class Cave {
     game.hud.hold('');
     if (this.step === Step.run) game.hud.toast('The tunnel is falling in. *Get out*');
   }
-  /** What bars the vault comes down. */
+  /** The vault's own door grinds open. */
   private unbar(game: GameManager) {
     this.open = true;
-    const c = { ...this.at(DOOR) };
-    this.burst(0, game);
     game.audio.crumble();
-    game.fx.shock(c.x, c.y, c.z, 26, 0.5, 2.6, 1.1, 0.4, false);
     game.rig.shake(0.7);
     this.rumbleT = 2;
   }
@@ -1088,6 +1106,28 @@ export class Cave {
   }
   may(what: 'boost' | 'bomb') {
     return !this.calm || this.step >= Step[what];
+  }
+  /** Whether its button is lit. The one for boost does the Space move too, which comes a lesson earlier. */
+  lit(what: 'boost' | 'bomb') {
+    return this.may(what) || (what === 'boost' && this.step === Step.send);
+  }
+  /** The crystal that only its own shot breaks. It goes on shooting for as long as that takes, once its line has been up long enough to be read. */
+  private spit(dt: number, game: GameManager) {
+    const g = this.seals[3],
+      k = game.skiff;
+    if (this.step !== Step.send || this.since < 0 || !g.alive) return;
+    const was = this.spitT;
+    this.spitT -= dt;
+    if (this.spitT > SPIT.glow) return;
+    if (was > SPIT.glow) game.audio.charge(0.2, 0);
+    g.hit = Math.max(g.hit, 1 - this.spitT / SPIT.glow);
+    if (this.spitT > 0) return;
+    this.spitT = SPIT.every;
+    const o = game.drones.launch(g.pos, k.mark, g, SPIT.dmg);
+    o.v.setLength(SPIT.pace);
+    game.audio.plasma(0.7, 0);
+    game.fx.flash(o.p.x, o.p.y, o.p.z, 8, 0.16, 2.6, 1, 0.3);
+    game.fx.shock(o.p.x, o.p.y, o.p.z, 8, 0.25, 2.4, 0.8, 0.25, false);
   }
   /** The roof coming down behind. While there is something to learn it only shuts the way back, a good way behind the ship. After
       the last lesson it comes after it: it keeps to a distance it can be heard from, gains on a ship that dawdles, and shoves it on. */
@@ -1183,21 +1223,23 @@ export class Cave {
       fx.shock(p.x, low + 0.6, p.z, 13, 0.5, wet ? 2.6 : 0.6, wet ? 0.9 : 0.4, wet ? 0.2 : 0.3);
     }
   }
-  /** Shots and blasts end here. Only a blast counts against rock and the great crystal; anything else just rings on them. */
+  /** Shots and blasts end here. Only a blast counts against rock and the great crystal, and nothing against the one that shoots; the rest just rings on them. */
   hurt(g: CaveSeal, dmg: number, game: GameManager, blast: boolean) {
     if (!g.alive) return;
     g.hit = 1;
     game.audio.tick();
-    if (g.by !== 'gun' && !blast) return;
+    if (g.by === 'back' || (g.by !== 'gun' && !blast)) return;
     g.hp -= dmg;
     if (g.hp <= 0) this.shatter(g, game);
   }
+  /** Its own shot has come back to it. */
+  returned(g: CaveSeal, game: GameManager) {
+    if (g.by === 'back') this.shatter(g, game);
+  }
   /** Throws the rocks of a pile down the tunnel, away from the ship. */
-  private burst(pile: 0 | 1, game: GameManager) {
-    const { fx } = game,
-      yaw = this.at(pile ? SEALS[1].s : DOOR).yaw;
-    for (const d of this.door) {
-      if (d.pile !== pile) continue;
+  private burst({ fx }: GameManager) {
+    const { yaw } = this.at(SEALS[1].s);
+    for (const d of this.heap) {
       d.v.set(rand(-7, 7), rand(-2, 9), 0).addScaledVector(_p.set(-Math.sin(yaw), 0, -Math.cos(yaw)), rand(16, 38));
       for (let i = 0; i < 2; i++) fx.puff(d.at.x + rand(-3, 3), d.at.y + rand(-3, 3), d.at.z + rand(-3, 3), rand(-9, 9), rand(-2, 6), rand(-9, 9), rand(0.8, 1.6), rand(2, 4), 0.5, 0.34, 0.28);
     }
@@ -1208,7 +1250,7 @@ export class Cave {
     const { fx, audio, rig } = game,
       p = g.pos,
       rock = g.by === 'jar';
-    if (rock) this.burst(1, game);
+    if (rock) this.burst(game);
     for (const q of this.shafts)
       if (q.seal === g) {
         const at = q.o.position;
@@ -1236,7 +1278,9 @@ export class Cave {
       q.o.scale.copy(q.size).multiplyScalar(beat);
       if (q.core) {
         q.o.rotation.y = t * 0.5;
-        q.o.tint.setRGB(2.4 + g.hit * 3, 0.5 + g.hit * 1.4, 1.35 + g.hit * 2);
+        // the one that shoots heats to the colour of its shot, as the sentinels do
+        if (g.by === 'back') q.o.tint.setRGB(2.4 + g.hit * 3, 0.5 + g.hit * 1.9, 1.35 - g.hit * 0.9);
+        else q.o.tint.setRGB(2.4 + g.hit * 3, 0.5 + g.hit * 1.4, 1.35 + g.hit * 2);
       } else q.o.tint.setRGB(0.85 + g.hit * 0.7, 0.16 + g.hit * 0.2, 0.5 + g.hit * 0.4);
     }
   }

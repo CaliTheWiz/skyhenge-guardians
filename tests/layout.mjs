@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
+    ['#top', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#won', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
   ],
   ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
@@ -294,6 +294,8 @@ const tour = async (browser, url, sizes) => {
       for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('lost');
+    await page.evaluate(() => game.saveScore());
+    await look('saved');
     await page.evaluate(() => {
       game.progress.won = was;
       game.start();
@@ -302,12 +304,14 @@ const tour = async (browser, url, sizes) => {
       game.score = 223456;
       game.flowPeak = 8;
       game.win();
-      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+      for (let i = 0; i < 200; i++) game.tick(1 / 60);
+      game.hud.runes(1234);
+      for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
+      for (const id of ['won', 'medal']) for (const a of document.getElementById(id).getAnimations()) (a.pause(), (a.currentTime = 3000));
     });
     await look('won');
-    if ((await page.evaluate(() => game.state)) !== 'SUMMARY') found[sizes[0][0]].push('won: the end screen never came');
-    await page.evaluate(() => game.saveScore());
-    await look('saved');
+    if (!(await page.evaluate(() => game.stage === 'home' && +getComputedStyle(document.getElementById('won')).opacity === 1))) found[sizes[0][0]].push('won: what the win came to never showed');
+    await page.evaluate(() => (document.getElementById('won').getAnimations().forEach(a => a.cancel()), game.toTitle()));
     // the fox's wood: its goal line sits under the health of the fox, and its end screens have words of their own
     await page.evaluate(() => {
       window.was = game.progress.won;
@@ -337,7 +341,7 @@ const tour = async (browser, url, sizes) => {
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('wood-won');
-    // the desert: what its line says, its pause screen, and the end screen that wins the most
+    // the desert: what its line says, its pause screen, and the win that gives the most
     await page.evaluate(async () => {
       await game.fetch('sandhenge');
       game.progress.won = { ...was, all: false, had: [], beaten: ['skyhenge'] };
@@ -357,9 +361,12 @@ const tour = async (browser, url, sizes) => {
       game.sand.state = 'won';
       game.score = 223456;
       game.sand.freed();
-      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+      for (let i = 0; i < 100; i++) game.tick(1 / 60);
+      for (const a of document.getElementById('won').getAnimations()) (a.pause(), (a.currentTime = 3000));
     });
     await look('sand-won');
+    if (!(await page.evaluate(() => /Spark/.test(document.getElementById('wonSay').textContent) && +getComputedStyle(document.getElementById('won')).opacity === 1))) found[sizes[0][0]].push('sand-won: what the win came to never showed');
+    await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.cancel()));
     await page.evaluate(() => (delete game.locker.earn, (game.progress.won = was)));
     // and again with a controller in hand, which on a phone puts the computer's gauges where the thumb controls were
     const pad = await controller(page),

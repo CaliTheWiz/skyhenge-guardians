@@ -160,11 +160,16 @@
     return nearest(g.crystals.list.filter(c => c.alive && !c.dormant)) ?? { pos: { x: p.x, y: p.y, z: p.z }, wait: true };
   };
 
-  /** How far the ship will be from the nearest of the Titan's marks when that comes down, if it goes on as it is and is put
+  /** How far the ship will be from the nearest of the Titan's marks, on the ground or in the air, when that comes down, if it goes on as it is and is put
       (x, z) aside. A mark counts once it has been there long enough for somebody to see it and move. */
   const spare = (g, x = 0, z = 0) => {
     const { pos: p, vel: v } = g.skiff;
     let least = 99;
+    for (const h of g.warden.hurls.list) {
+      if (h.state !== 'flying' || h.t < 0.4) continue;
+      const wait = 1.75 - h.t;
+      least = Math.min(least, Math.hypot(p.x + v.x * wait + x - h.to.x, p.y + v.y * wait - h.to.y, p.z + v.z * wait + z - h.to.z) - 4); // these reach further
+    }
     if (g.stage === 'warden')
       for (const l of g.warden.lances) {
         if (!(l.state === 'warn' && l.t > 0.4) && l.state !== 'fire') continue;
@@ -172,6 +177,14 @@
         least = Math.min(least, Math.hypot(p.x + v.x * wait + x - l.from.x, p.z + v.z * wait + z - l.from.z));
       }
     return least;
+  };
+
+  /** What to push, right and up as the picture has them, to turn by so much round the compass (left is more) and in height. The view can lie on its
+      side, and stays so for as long as it is kept turning. */
+  const push = (g, yaw, pitch) => {
+    const s = Math.sin(g.rig.over),
+      c = Math.cos(g.rig.over);
+    return [pitch * s - yaw * c, pitch * c + yaw * s];
   };
 
   /** hands: 'keys' for mouse and keyboard, 'thumbs' for the touch controls alone, 'plane' for the same with the Plane controls. */
@@ -300,18 +313,23 @@
         hop -= dt;
         if (fight && d < near && out <= 0) out = 1.1;
         out -= dt;
+        // going down fast toward lava, or hanging just over it with the lever back and sinking: nose up and speed on, whatever it was after.
+        // It takes a good second to come out of a steep dive
+        const v = s.vel,
+          pull = p.y + Math.min(0, v.y) * 1.5 < LAVA + HOT + 3 && (w.floor(p.x, p.z) < LAVA + 0.3 || w.floor(p.x + v.x * 0.8, p.z + v.z * 0.8) < LAVA + 0.3);
         const flee = out > 0,
           face = flee ? { x: p.x + (p.x - goal.pos.x), y: p.y + 8, z: p.z + (p.z - goal.pos.z) } : look,
           Yaw = flee ? wrap(Math.atan2(-(face.x - p.x), -(face.z - p.z)) - g.rig.yaw) : ey,
-          Pit = flee ? 0.1 - g.rig.pitch : ep;
-        T.fly.tilt.set(clamp(-Yaw * 2.2, -1, 1), clamp(-Pit * 3, -1, 1));
+          Pit = pull ? Math.max(0.6 - g.rig.pitch, flee ? 0 : ep) : flee ? 0.1 - g.rig.pitch : ep;
+        const [turn, rise] = push(g, Yaw, Pit);
+        T.fly.tilt.set(clamp(turn * 2.2, -1, 1), clamp(-rise * 3, -1, 1));
         T.aim.tilt.set(0, 0);
         T.state.fire = fire && !flee;
         T.state.boost = boost && !flee;
         const turned = Math.abs(ey) > 0.7;
         // the Shard is only hard to hit while it falls, so it makes passes and never stands still
         const least = st.trait === 'fall' ? 0.45 : 0;
-        g.helm.throttle(flee ? 0.8 : fight ? clamp((d - want * 0.9) / 30, least, 0.6) : goal.wait && d < want ? 0 : turned ? 0.25 : clamp(L / 26, 0.3, 1));
+        g.helm.throttle(pull ? (g.rig.pitch > 0 ? 1 : 0) : flee ? 0.8 : fight ? clamp((d - want * 0.9) / 30, least, 0.6) : goal.wait && d < want ? 0 : turned ? 0.25 : clamp(L / 26, 0.3, 1));
         // swipes aside now and then in a fight, and whenever something is about to hit
         const danger = o && o.life > 0 && !o.back && o.tti < 0.35,
           mark = !danger && spare(g) < 9;
@@ -324,17 +342,19 @@
         }
       } else if (thumbs) {
         const T = g.touch,
+          [turn, rise] = push(g, ey, ep),
           stick = v => (Math.abs(v) < 0.05 ? 0 : Math.sign(v) * (0.1 + 0.9 * Math.abs(v) ** (1 / 1.35)));
         T.fly.tilt.set(clamp(-stick(left), -1, 1), clamp(-stick(ahead), -1, 1));
-        T.aim.tilt.set(clamp(-ey * 2.6, -1, 1), clamp(-ep * 3.4, -1, 1));
+        T.aim.tilt.set(clamp(turn * 2.6, -1, 1), clamp(-rise * 3.4, -1, 1));
         T.state.fire = fire && !boost; // one thumb: FIRE or BOOST, never both
         T.state.boost = boost;
       } else {
         const k = g.keys,
           key = (code, down) => (down ? k.add(code) : k.delete(code)),
+          [turn, rise] = push(g, ey, ep),
           most = 5 * dt, // turns no faster than a quick wrist
           n = L > 3 ? 1 / ease : 0; // keys are all or nothing, so they go by the direction alone until it has arrived
-        g.rig.gaze(clamp(-ey * 9 * dt, -most, most), clamp(ep * 9 * dt, -most, most));
+        g.rig.gaze(clamp(turn * 9 * dt, -most, most), clamp(rise * 9 * dt, -most, most));
         key('KeyW', ahead * n > 0.3);
         key('KeyS', ahead * n < -0.3);
         key('KeyA', left * n > 0.35);

@@ -3,6 +3,7 @@
    of the two a point is depends on how steep it is there. The shapes are strata.ts's and wastes.ts's. */
 import * as THREE from 'three';
 import { MOUNDS } from './gorge';
+import { GL_TRACK, TRACK } from './furrows';
 import { GL_POOLS, POOLS } from './pools';
 import { GL_GRAIN_AT, grain, speck } from './grain';
 import { GUST, TIME } from './textures';
@@ -14,7 +15,7 @@ export const GREEN = { value: Array.from({ length: 6 }, () => new THREE.Vector3(
 export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, uGreen: GREEN, uGrown: GROWN, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
+    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, ...TRACK, uGreen: GREEN, uGrown: GROWN, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform vec4 uMound[${MOUNDS}];`)
       .replace(
@@ -40,6 +41,7 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
         varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust; uniform vec3 uGreen[6], uGrown; uniform sampler2D uSand;
         uniform sampler2D uSpeck;
         ${GL_POOLS}
+        ${GL_TRACK}
         /** Smooth noise, one value a metre, looked up instead of worked out: this shader asks for it twenty times. */
         float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uSpeck, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
         ${GL_GRAIN_AT}
@@ -56,6 +58,7 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
         float broad = vn(flat2 * .011 + 3.) * .6 + vn(flat2 * .037) * .4, patchy = vn(flat2 * .13) * .6 + vn(flat2 * .41) * .4;
         float isSand = smoothstep(.60, .80, up.y + (patchy - .5) * .16);
         vec3 rock = vec3(0.), sand = vec3(0.);
+        vec4 pool = poolAt(flat2); // at the oasis, and nothing anywhere else
         if (isSand < .995) {
           // two sizes of the same broken rock, pressed flat so that it splits along its beds
           vec3 flatAt = vec3(1., 1.9, 1.);
@@ -73,6 +76,13 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           // dark streaks that water left, long ago
           rock *= 1. - .3 * smoothstep(.5, .9, vn(vec2(run * .21 + 1.6 * vn(vec2(run * .09, vAt.y * .16)), vAt.y * .035))) * steep * smoothstep(.35, .75, vn(vec2(run * .045 + 7., vAt.y * .02)));
           rock = mix(rock, rock.bgr * vec3(.62, .85, 1.1) + vec3(.03, .02, .05), vGlow.w * .72);
+          if (pool.x < 90.) {
+            // stone that the water itself has laid down, in thin pale sheets that run over each other, and moss where it is always wet
+            rock = mix(rock, mix(vec3(.74, .56, .40), vec3(.98, .90, .78), smoothstep(.2, .7, mid)) * (.72 + .36 * vn(vec2(run * .5 + 2. * vn(vec2(run * .16, y * .3)), y * .22))), pool.z);
+            float damp = smoothstep(.10, .55, pool.y + (patchy - .5) * .3) * smoothstep(.5, 1., uFill);
+            rock *= 1. - .42 * damp * (1. - pool.z * .5);
+            rock = mix(rock, vec3(.075, .135, .022) * (.6 + 1.1 * mid), damp * smoothstep(.42, .62, vn(vec2(run * .34, y * .5)) * .6 + patchy * .4) * (1. - pool.z * .7));
+          }
           face = normalize(up - leans + up * dot(leans, up));
           // and sand that has settled wherever a ledge will hold it
           isSand = max(isSand, smoothstep(.52, .78, face.y + (patchy - .5) * .2) * smoothstep(-.1, .35, up.y) * .85);
@@ -98,10 +108,11 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           float lush = 0.;
           for (int i = 0; i < 6; i++) { vec3 q = uGreen[i]; if (q.z > 1.) lush = max(lush, smoothstep(q.z, q.z * .4, distance(flat2, q.xy) + ((broad - .5) * .7 + (patchy - .5) * .3) * q.z)); }
           float brim = 99.;
-          if (distance(flat2, uPools.xy) < uPools.z + 60.) {
-            brim = shoreAt(flat2);
+          if (pool.x < 90.) {
+            sand = mix(sand, vec3(.93, .83, .70) * (.8 + .3 * broad), pool.z * .8);
+            brim = pool.x;
             float ragged = brim + ((broad - .5) * 1.1 + (patchy - .5) * .5) * 14.;
-            lush = max(lush, smoothstep(24., 5., ragged) * smoothstep(0., 22., uGrown.z - distance(flat2, uGrown.xy)));
+            lush = max(lush, smoothstep(24., 5., ragged) * (1. - .8 * pool.z) * smoothstep(0., 22., uGrown.z - distance(flat2, uGrown.xy)));
             // dry, a pool is a bed of clay that has split
             float dry = smoothstep(1., -4., brim) * still, split = min(abs(vn(flat2 * .55) - .5), abs(vn(flat2.yx * .8 + 7.) - .5));
             sand = mix(sand, mix(vec3(.34, .22, .14), vec3(.74, .55, .37), smoothstep(.0, .07, split)) * (.8 + .4 * patchy), dry * .85);
@@ -116,6 +127,14 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           // and what has just been pushed up from below is darker, and all in lumps
           sand *= 1. - min(1., vHeave * 1.6) * (.16 + .34 * smoothstep(.35, .7, vn(flat2 * .9)));
           sand = mix(sand, sand * vec3(.5, .5, .72), vGlow.w * .8);
+          // where a ship has just been, low down: the ripples are gone, the furrow is dark and what came out of it is pale and lies to either side
+          if (far < 160.) {
+            vec2 dug = trackAt(flat2), e = vec2(.9, 0.);
+            if (abs(dug.r) > .004) {
+              lay = lay * exp(-abs(dug.r) * 3.) + vec3(trackAt(flat2 + e.xy).r - trackAt(flat2 - e.xy).r, 0., trackAt(flat2 + e.yx).r - trackAt(flat2 - e.yx).r) * 1.1;
+              sand *= 1. + clamp(dug.r, -.45, .5) * .75 * (1. - .85 * pool.z * step(pool.x, 90.));
+            }
+          }
           face = normalize(mix(face, normalize(up - lay), isSand));
         }
         diffuseColor.rgb = mix(rock, sand, isSand) * vColor.rgb;`,

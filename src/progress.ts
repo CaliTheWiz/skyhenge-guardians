@@ -2,7 +2,7 @@
    What a save has won: the levels beaten in it and how fast, and the ships and the home that come with them. */
 import { CHASSIS_IDS } from './config';
 import { OLD_BEST } from './leaderboard';
-import { SLOTS, canSave, keepName, keepRun, keepShip, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
+import { SLOTS, canSave, keepName, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
 import type { ChassisId, LevelId, SaveSlot } from './types';
 
 /** The ship a new save starts with, unless another may be chosen (see `starters`). */
@@ -112,15 +112,24 @@ export const starters = (): readonly ChassisId[] => {
   const full = SLOTS.filter(complete);
   return CHASSIS_IDS.filter(k => k === FIRST || full.some(n => opens(wonIn(n), k)));
 };
+/** The save that has come furthest: the most worlds won, then the most of everything. The one in use, unless another is ahead of it. */
+export const furthest = (): SaveSlot => {
+  const far = (n: SaveSlot) => {
+    const { beaten } = wonIn(n);
+    return beaten.filter(id => WAY.some(l => l.id === id)).length * 10 + beaten.length;
+  };
+  return SLOTS.reduce((a, n) => (far(n) > far(a) ? n : a), saveSlot());
+};
 /** Whether new games would be back to one ship without this save. */
 export const opensAll = (n: SaveSlot) => complete(n) && !SLOTS.some(m => m !== n && complete(m));
 /** Empties a save. If it was the one in use, another that has been played takes its place. */
 export const dropSave = (n: SaveSlot) => {
   keepRun(null, n);
   keepTunnel(false, n);
+  keepStory(false, n);
   keepName('', n);
   held.delete(n);
-  for (const key of [...(['ship', 'skins', 'best', 'levels', 'tunnel', 'runes'] as const).map(name => keyOf(name, n)), ...(n === 1 ? [STORY, OLD_BEST] : [])])
+  for (const key of [...(['ship', 'skins', 'best', 'levels', 'tunnel', 'film', 'runes'] as const).map(name => keyOf(name, n)), ...(n === 1 ? [STORY, OLD_BEST] : [])])
     try {
       localStorage.removeItem(key);
     } catch {
@@ -134,6 +143,7 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
   useSlot(n);
   keepRun(null);
   keepTunnel(false, n); // its first run flies the tunnel
+  keepStory(false, n); // after the story of how it came to that
   keepName('', n);
   for (const k of ['skins', 'best', 'runes'] as const)
     try {

@@ -2,7 +2,7 @@
    Five old wells out in the free desert, each shut in its own way: pinned by a crystal, under a drift, screwed down, capped, and in the great
    hall under a hanging stone. What opens one is always something a ship does anyway: shooting, flying low and fast, circling, a bomb.
    White birds go round over the ones under the sky, because they can smell the water. An open well stays open for good. Water stands up out of
-   it, a patch of green grows round it, and one more jet plays round the ruin at the oasis, so that is where one sees how many are left. */
+   it, a patch of green grows round it, and one more jet plays in the lake of the oasis, so that is where one sees how many are left. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { carveGeometry } from './bake';
@@ -10,6 +10,7 @@ import { GREEN } from './desert';
 import { datePalm, palmMaterials } from './flora';
 import { LAKE } from './gorge';
 import { bird, blades, bloom, grassMaterial, growing } from './oasis';
+import { CONES, spot } from './pools';
 import { fill } from './raiders';
 import { SUN, TIME } from './textures';
 import { carving, gem, gemMaterial } from './titan';
@@ -98,7 +99,7 @@ export class Wells {
   readonly list: Well[] = [];
   readonly marks: SandMark[] = [];
   private on = false;
-  /** One jet round the ruin for each that is open, and how high it plays. */
+  /** One jet in the lake for each that is open, and how high it plays. */
   private readonly jets: { o: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; k: number }[] = [];
   private readonly birds: THREE.InstancedMesh;
   private readonly flap = { value: 0 };
@@ -113,7 +114,6 @@ export class Wells {
     private readonly st: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    ruin: { readonly mid: THREE.Vector3; readonly y: number },
   ) {
     const [bark, frond] = palmMaterials(),
       palm = datePalm(seeded(9)),
@@ -122,10 +122,10 @@ export class Wells {
     SHUT.forEach(({ how, s, a }, i) => this.list.push(this.build(i, how, s, a, jet, palm, bark, frond, tufts)));
     for (let i = 0; i < WELLS; i++) {
       const o = new THREE.Mesh(jet, water()),
-        t = g.at(LAKE.s).yaw + ((i + 0.5) / WELLS) * TAU,
         hold = new THREE.Group();
-      o.scale.set(0.62, 0.62, 0.62);
-      o.position.set(ruin.mid.x + Math.cos(t) * 18.5, ruin.y, ruin.mid.z + Math.sin(t) * 18.5);
+      // out of the mounds of white stone in the lake
+      o.scale.setScalar(1.15);
+      spot(CONES[i][0], CONES[i][1], 1.4, o.position);
       o.renderOrder = 3;
       hold.add(o);
       st.add(hold, LAKE.s0, LAKE.s1);

@@ -25,7 +25,7 @@ const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
       game.keys.clear();
       return [...new Set(said)];
     }, id),
-  /** The scorpion's heart goes, and then the end is watched. */
+  /** The scorpion's heart goes, and the void with it. */
   slay = page =>
     page.evaluate(() => {
       const s = game.sand;
@@ -40,9 +40,8 @@ const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
         game.tick(1 / 60);
       }
       const mode = s.boss.mode;
-      for (let i = 0; i < 400 && game.state !== 'FINALE'; i++) game.tick(1 / 60);
-      while (game.state === 'FINALE' && game.winT < 3.4) game.tick(1 / 60);
-      return [mode, game.state];
+      for (let i = 0; i < 400 && s.state !== 'won'; i++) game.tick(1 / 60);
+      return [mode, s.state, game.state];
     });
 
 export default async ({ browser, url }) => {
@@ -62,7 +61,7 @@ export default async ({ browser, url }) => {
         const d = game.home.doors.find(q => q.id === 'sandhenge'),
           k = game.skiff,
           look = Math.abs(Math.atan2(k.pos.x - d.x, k.pos.z - d.z) - k.yaw),
-          now = () => [d.sheet.open, d.seal.thorns.visible, d.seal.glow.visible, Math.max(...d.lights.map(p => Math.max(...p.tint.toArray()))) > 1].join(),
+          now = () => [d.sheet.open, d.seal.bonds.crystals.visible, d.seal.glow.visible, Math.max(...d.lights.map(p => Math.max(...p.tint.toArray()))) > 1].join(),
           was = now(),
           said = new Set();
         let at = 0;
@@ -73,11 +72,11 @@ export default async ({ browser, url }) => {
         }
         return { look, was, at, is: now(), said: [...said].join('|') };
       });
-      check(free.look < 0.02 && free.was === 'false,true,false,false' && free.at > 1.5 && free.at < 4 && free.is === 'true,false,true,true', 'coming home you see the next portal burst out of its thorns and light up ' + JSON.stringify(free));
+      check(free.look < 0.02 && free.was === 'false,true,false,false' && free.at > 1.5 && free.at < 4 && free.is === 'true,false,true,true', 'coming home you see the next portal burst out of its irons and light up ' + JSON.stringify(free));
       check(!/open|welcome/i.test(free.said), 'and no message says so: ' + free.said);
       await page.evaluate(() => (game.toTitle(), game.goHome()));
       await run(page, 0.1);
-      check(await page.evaluate(() => (d => d.sheet.open && !d.seal.thorns.visible && d.seal.k === 1)(game.home.doors.find(q => q.id === 'sandhenge'))), 'the next time home it is simply open');
+      check(await page.evaluate(() => (d => d.sheet.open && !d.seal.bonds.crystals.visible && d.seal.k === 1)(game.home.doors.find(q => q.id === 'sandhenge'))), 'the next time home it is simply open');
       check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'skyhenge,sandhenge'), 'and only that portal opens beside the first');
       const locked = await page.evaluate(() => ((game.home.aimed = game.home.stands.find(s => s.ship === 'dragonfly')), game.home.aimed.won));
       check(!locked, 'the Spark is still to be won there');
@@ -97,27 +96,70 @@ export default async ({ browser, url }) => {
       });
       check(pay.t > 0.5 && pay.race > 0 && pay.state === 'done', 'the race is timed from the start and pays runes ' + JSON.stringify(pay));
       const end = await slay(page);
-      check(end.join() === 'dying,FINALE', 'the scorpion beaten ends the level ' + end);
-      check((await say(page, 'coda')) === '', 'with no words over it');
-      await page.waitForTimeout(600);
-      await run(page, 1);
+      check(end.join() === 'freeing,won,PLAYING', 'the scorpion freed wins the level, and the ship stays in your hands ' + end);
+      const says = await page.evaluate(() => [document.getElementById('wonTime').textContent, document.getElementById('wonSay').textContent, getComputedStyle(document.getElementById('top')).display, document.getElementById('boss').className].join('|'));
+      check(/^[\d:.]+( s)?\|.*Best time.*New ship: Spark.*New skin: Redtail\|none\|(?!.*\bon\b)/.test(says), 'what it came to is up for a while, with no gauge of the run left: ' + says);
+      await page.waitForTimeout(1500);
+      await run(page, 0.5);
       await shot(page, 'worlds-won');
-      await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
-      await page.waitForTimeout(500);
+      // the way out opens in the middle, and takes nobody who only happens to be there
+      const way = await page.evaluate(() => {
+        const { sand: s, skiff: k } = game,
+          { way: w, boss: b } = s,
+          states = new Set();
+        let opens = 0;
+        for (let i = 0; i < 1500; i++) {
+          k.pos.copy(w.at);
+          k.vel.set(0, 0, 0);
+          game.tick(1 / 60);
+          states.add(game.state + s.state);
+          if (!opens && w.open) opens = i / 60;
+        }
+        const whole = b.coats.every(c => c.free.value > 0.99) && b.claws.every(c => c.hand.visible),
+          aside = Math.hypot(b.pos.x - s.gorge.den.x, b.pos.z - s.gorge.den.z);
+        s.gorge.den.put(70, 34, 40, k.pos);
+        const from = k.pos.clone();
+        for (let i = 0; i < 3600; i++) (game.tick(1 / 60), k.pos.copy(from), states.add(game.state + s.state));
+        return { opens, states: [...states].join(), whole, mode: b.mode, aside, said: s.sign() + s.warning(), hull: k.hull };
+      });
+      check(way.opens > 6 && way.opens < 14, 'light breaks in, and a way out opens in it ' + JSON.stringify(way));
+      check(way.states === 'PLAYINGwon', 'you can stay for as long as you like, and no screen comes up');
+      check(way.whole && way.mode === 'freed' && way.aside > 75, 'the scorpion is whole, with nothing of the void left on it, and has made room');
+      check(!/portal|fly/i.test(way.said), 'and nothing tells you what to do');
+      await shot(page, 'worlds-way');
+      const out1 = await page.evaluate(() => {
+        const { sand: s, skiff: k } = game,
+          d = s.way.at.clone().sub(k.pos).normalize(),
+          states = new Set(),
+          green = [];
+        k.yaw = game.rig.yaw = game.inp.yaw = Math.atan2(-d.x, -d.z);
+        let n = 0;
+        for (; n < 200 && s.state === 'won'; n++) {
+          k.vel.copy(d).multiplyScalar(70);
+          k.pos.addScaledVector(d, 0.6);
+          game.tick(1 / 60);
+          states.add(game.state);
+        }
+        const at = [s.state, Math.round(k.vel.length()), s.oasis.on, k.pos.distanceTo(s.oasis.mid) < 400];
+        for (let i = 0; i < 720; i++) {
+          game.tick(1 / 60);
+          states.add(game.state);
+          if (i % 180 === 179) green.push(Math.round(s.oasis.reach));
+        }
+        return { n, at, green, states: [...states].join(), boss: s.boss.mode + s.boss.about, calm: s.fair, score: game.score, whole: k.whole };
+      });
+      check(out1.n < 200 && out1.at[0] === 'free' && out1.at[1] > 30 && !out1.at[2] && out1.at[3], 'through it the ship comes out over the dry hollow, still flying ' + JSON.stringify(out1));
+      check(out1.green[0] > 0 && out1.green[1] > out1.green[0] && out1.green[3] === 260 && out1.calm === 1 && out1.boss === 'freetrue', 'and there it goes green, the storm lets go, and the scorpion comes up');
+      check(out1.states === 'PLAYING' && out1.score === 0 && out1.whole, 'with no screen in between');
+      await page.waitForTimeout(300);
       await run(page, 1);
       await shot(page, 'worlds-end');
-      const words = await say(page, 'sSay'),
-        rows = await page.evaluate(() => [...document.querySelectorAll('#sRows span')].map(e => e.textContent).join());
-      check((await say(page, 'sHead')) === 'Void Scorpion defeated' && /^You won the Spark\. It is waiting with your other ships at home\./.test(words) && /New skin unlocked: Redtail/.test(words), 'and says what was won: ' + words);
-      check(/^Time,Best clear,Race,/.test(rows) && !/Crystals/.test(rows), 'and how it went: ' + rows);
-      check((await page.isVisible('#fly')) && !(await page.isVisible('#carry')) && !(await page.isVisible('#again2')), 'and leads home');
       check((await ships(page)) === 'interceptor,dragonfly', 'and that is the only ship it wins: ' + (await ships(page)));
       let save = await kept(page);
       check(save.beaten.join() === 'skyhenge,sandhenge' && save.times.sandhenge > 0 && save.had.length === 2, 'the save has it ' + JSON.stringify(save));
-      await page.fill('#callsign', 'TESTER');
-      await page.click('#postBtn');
-      check(/^Sandhenge: you are #1/.test(await say(page, 'postMsg')), 'the time goes on a board of its own: ' + (await say(page, 'postMsg')));
-      await page.click('#fly');
+      const board = await page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-runs') ?? localStorage.getItem(Object.keys(localStorage).find(k => /"legs"/.test(localStorage.getItem(k))) ?? '') ?? '[]'));
+      check(board.length === 1 && board[0].legs.sandhenge > 0 && board[0].score > 0, 'the time goes on this device\'s board by itself: ' + JSON.stringify(board));
+      await page.evaluate(() => game.goHome());
       await run(page, 5);
       const out = await page.evaluate(() => {
         const d = game.home.doors.find(q => q.id === 'sandhenge'),
@@ -138,11 +180,11 @@ export default async ({ browser, url }) => {
       check(/starts the chase again/.test(again.said) && again.carried && again.on === 'PLAYING', 'starting the chase again counts as going on ' + JSON.stringify(again));
       await page.evaluate(t => { game.progress.won.times.sandhenge = t; }, 999);
       await slay(page);
-      await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
-      await page.waitForSelector('#again2', { state: 'visible', timeout: 5000 }).catch(() => {});
-      check((await kept(page)).times.sandhenge === 999 && /in one go/.test(await say(page, 'sSay')) && !(await page.isVisible('#post')) && (await page.isVisible('#again2')), 'and sets no time: ' + (await say(page, 'sSay')) + JSON.stringify([(await kept(page)).times, await page.isVisible('#post'), await page.isVisible('#again2')]));
-      await page.click('#again2');
-      check(await page.evaluate(() => game.sand.state === 'grid' && game.state === 'PLAYING'), 'from there Restart is the whole race');
+      const late = await page.evaluate(() => ({ says: document.getElementById('wonSay').textContent, runs: Object.values(localStorage).filter(v => /"legs"/.test(v)).map(v => JSON.parse(v).length ?? 0).join() }));
+      check((await kept(page)).times.sandhenge === 999 && !/Best time/.test(late.says) && late.runs === '1', 'and sets no time: ' + JSON.stringify([late, (await kept(page)).times]));
+      // from the den Restart leads out into the free desert too, and from there the ring on the line starts the whole race
+      await page.evaluate(() => game.again(true));
+      check(await page.evaluate(() => game.sand.state === 'free' && game.sand.oasis.reach === 260 && game.state === 'PLAYING'), 'from there Restart is the free desert');
       check(!errors.length, 'no errors ' + errors);
       await context.close();
     })(),
