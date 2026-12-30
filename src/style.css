@@ -264,7 +264,8 @@ body.touch #hud::after {
   --face: #ffc4d8;
   --edge: rgb(var(--ink) / 0.55);
 }
-.gem.pop {
+.gem.pop,
+.pip.pop {
   scale: 1.9;
 }
 #gem .lit {

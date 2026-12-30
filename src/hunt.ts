@@ -5,21 +5,20 @@
    one way through, or it shudders, and a wave of the void's fire runs along its hide that has to be jumped. */
 import * as THREE from 'three';
 import { AIR, GL_AIR } from './air';
-import { TAU, clamp, damp, rand, seeded, smooth, wrapAngle } from './config';
+import { clamp, damp, rand, smooth, wrapAngle } from './config';
+import { Crowned } from './crowned';
 import { BURNT, CHIN, HOLDS, TAIL, girth, on } from './leviathan';
 import { folds } from './stream';
 import { TIME } from './textures';
-import { gem, gemMaterial } from './titan';
-import { PropBatch } from './world';
+import { gemMaterial } from './titan';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Lair } from './deep';
 import type { SandMark } from './types';
 import type { Near, Whale } from './whale';
-import type { Prop } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const HP = 18,
+const HP = 14,
   /** Which of the nine are in its back. */
   BACK = [0, 3, 6],
   SPACE = HOLDS.map((_, i) => i).filter(i => !BACK.includes(i)),
@@ -56,8 +55,7 @@ export class Hunt {
   free = false;
   /** Whether a ship is on its back, and for how long. */
   ridden = 0;
-  private readonly gems: Prop[];
-  private readonly burrs: THREE.Mesh[];
+  private readonly gems: Crowned;
   private readonly stars: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[];
   private readonly walls: Wall[];
   /** Seconds to the next thing it does, and which one that is. */
@@ -90,18 +88,12 @@ export class Hunt {
     const mat = gemMaterial();
     Object.assign(mat.uniforms, AIR);
     mat.fragmentShader = `${GL_AIR}\n${mat.fragmentShader.replace('gl_FragColor = vec4(c, 1.);', 'gl_FragColor = vec4(misty(c, vW), 1.);')}`;
-    const gems = new PropBatch(this.root, gem(2.3, 6, 9, 5), mat, HOLDS.length, { tint: true, still: false });
-    this.gems = HOLDS.map(() => gems.add());
+    // far off they take on the colour of the air, stone and crown alike
+    this.gems = new Crowned(this.root, HOLDS.length, 3, sh => {
+      Object.assign(sh.uniforms, AIR);
+      sh.fragmentShader = `${GL_AIR}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, vPatW);')}`;
+    }, '-aloft', mat);
     this.marks = HOLDS.map((_, i) => ({ kind: 'sand', role: 'boss', pos: V(), vel: V(), r2: (BACK.includes(i) ? 40 : 26) ** 2, alive: false, sh: 0, hp: 0, hit: 0 }));
-    const thorns = burr(),
-      black = burrMaterial();
-    this.burrs = lairs.map(l => {
-      const m = new THREE.Mesh(thorns, black);
-      m.position.copy(l.at);
-      m.quaternion.setFromUnitVectors(V(0, 1, 0), l.up);
-      this.root.add(m);
-      return m;
-    });
     const flat = new THREE.PlaneGeometry(2, 2);
     this.stars = HOLDS.map(() => {
       const m = new THREE.Mesh(flat, starMaterial());
@@ -192,7 +184,7 @@ export class Hunt {
 
   /** `n` is where the ship is against its body, and `here` whether it is its own master: not on its way to eat a world. */
   update(dt: number, s: PlayerSkiff, n: Near, here: boolean) {
-    const { whale, marks, gems, burrs, stars } = this,
+    const { whale, marks, gems, stars } = this,
       { body } = whale,
       high = -n.deep;
     if (here) this.swim(dt, s, high);
@@ -208,8 +200,7 @@ export class Hunt {
     // the crystals, where the body has them, or where they hang
     const flare = smooth(LOST[0], LOST[0] + LOST[1], this.idle);
     marks.forEach((m, i) => {
-      const g = gems[i],
-        star = stars[i],
+      const star = stars[i],
         back = BACK.includes(i),
         lair = this.lairs[SPACE.indexOf(i)],
         live = m.hp > 0 && !this.free;
@@ -220,26 +211,25 @@ export class Hunt {
         body.place(p.z, p.x, p.y, m.pos, _q);
         if (dt > 0) m.vel.subVectors(m.pos, _b).divideScalar(dt);
         if (m.vel.lengthSq() > 900 ** 2) m.vel.set(0, 0, 0);
-        g.quaternion.setFromUnitVectors(_a.set(0, 1, 0), way).premultiply(_q);
+        _up.setFromUnitVectors(_a.set(0, 1, 0), way).premultiply(_q);
       } else {
         m.pos.copy(lair.at);
-        g.quaternion.setFromUnitVectors(_a.set(0, 1, 0), lair.up);
-        burrs[SPACE.indexOf(i)].visible = live;
+        _up.setFromUnitVectors(_a.set(0, 1, 0), lair.up);
       }
       m.alive = live;
-      g.visible = star.visible = live;
+      star.visible = live;
       if (live) {
-        g.position.copy(m.pos);
-        g.scale.setScalar((back ? 24 : 12) * (1 + 0.04 * Math.sin(TIME.value * 2.6 + i) + 0.14 * m.hit));
-        const k = (0.75 + 0.25 * Math.sin(TIME.value * 3 + i * 2)) * (1 + 1.6 * m.hit);
-        g.tint.setRGB(3 * k, 0.55 * k, 1.9 * k);
+        gems.show(i, dt, m.pos, _up, back ? 15 : 7.5, m.hp / HP, m.hit);
         star.position.copy(m.pos);
         const u = star.material.uniforms;
         u.uBig.value = back ? 95 : 46;
         // one that hides is only seen from near by, until somebody has looked for long enough
         u.uFar.value = back ? 2600 : lair.hidden ? 420 : 2600;
         u.uFlare.value = flare;
-      } else if (!m.hp || m.hp < 0) body.bare[i] = Math.min(BURNT, body.bare[i] + dt * 260);
+      } else {
+        gems.hide(i);
+        if (m.hp <= 0) body.bare[i] = Math.min(BURNT, body.bare[i] + dt * 260);
+      }
     });
   }
   /** Round and round, alongside whoever is down there, and steady once somebody is on its back. */
@@ -332,52 +322,9 @@ const _a = V(),
   _b = V(),
   _q = new THREE.Quaternion(),
   _r = new THREE.Quaternion(),
+  _up = new THREE.Quaternion(),
   _on = HOLDS.map(([z, a]) => on(z, a, 10));
 
-/** What a crystal sits in where there is no whale to hold it: a fist of black glass, open on one side. */
-function burr() {
-  const r = seeded(31),
-    pos: number[] = [];
-  for (let i = 0; i < 22; i++) {
-    const a = i * 2.4,
-      low = i < 13,
-      e = low ? -0.15 - 1.1 * r() : 0.15 + 0.3 * r(),
-      d = V(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)),
-      x = V(-d.z, 0, d.x).normalize(),
-      y = V().crossVectors(d, x),
-      from = d.clone().multiplyScalar(low ? 3 : 11).add(V(0, -9, 0)),
-      long = low ? 20 + 18 * r() : 14 + 10 * r(),
-      wide = low ? 5 + 3 * r() : 3 + 1.5 * r(),
-      // the upper ones close over it like claws
-      tip = from.clone().addScaledVector(d, long).add(V(0, low ? 0 : 13, 0)),
-      waist = from.clone().addScaledVector(d, long * 0.55),
-      ring = (c: THREE.Vector3, w: number) => Array.from({ length: 5 }, (_, j) => c.clone().addScaledVector(x, Math.cos((j / 5) * TAU) * w).addScaledVector(y, Math.sin((j / 5) * TAU) * w)),
-      lo = ring(from, wide),
-      hi = ring(waist, wide * 0.62);
-    for (let j = 0; j < 5; j++) {
-      const k = (j + 1) % 5;
-      for (const t of [lo[j], lo[k], hi[j], lo[k], hi[k], hi[j], hi[j], hi[k], tip]) pos.push(t.x, t.y, t.z);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return g;
-}
-const burrMaterial = () =>
-  new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { ...AIR, uTime: TIME, uFolds: { value: folds() } },
-    vertexShader: 'varying vec3 vW, vO; void main(){ vO = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: /* glsl */ `
-      varying vec3 vW, vO; uniform float uTime; uniform sampler2D uFolds; ${GL_AIR}
-      void main(){
-        vec3 V = normalize(cameraPosition - vW), n = normalize(cross(dFdx(vW), dFdy(vW))); n *= sign(dot(n, V)); float f = texture2D(uFolds, vO.xy * .023 + vO.z * .03).g, r = pow(1. - max(dot(n, V), 0.), 3.), d = length(vO);
-        vec3 o = vec3(.03, .022, .055) * (vec3(4., 2.6, 1.5) * max(dot(n, uSun), 0.) + vec3(.4, .3, .8)) + vec3(3., 2., 1.2) * pow(max(dot(reflect(-V, n), uSun), 0.), 30.) * .5 + vec3(.4, .22, 1.) * r * .6;
-        // it is lit from within by what it holds
-        o += vec3(2.4, .35, 1.6) * (smoothstep(24., 5., d) * .35 + smoothstep(.035, .0, abs(f - .5)) * smoothstep(42., 12., d) * (.6 + .3 * sin(uTime * 2.2 - d * .2)));
-        gl_FragColor = vec4(misty(o, vW), 1.);
-      }`,
-  });
 /** The light of a crystal, seen from far off: a violet star, never smaller than a few points of the picture. */
 const starMaterial = () =>
   new THREE.ShaderMaterial({

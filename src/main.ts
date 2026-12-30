@@ -3885,21 +3885,21 @@ export class GameManager {
     const from = this.rig.eye,
       F = this.rig.sight(),
       s = this.skiff,
-      wide = this.touch.on || this.pad.on ? TOUCH.cone : 0.04;
+      wide = this.touch.on || this.pad.on ? TOUCH.cone : 0.04,
+      sight = this.land?.sight ?? 1;
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || ('turned' in c && c.turned > 0)) continue; // nobody aims at a friend
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange)) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange) * sight) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
       if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
-      if (q < bs) {
-        bs = q;
-        best = c;
-      }
+      if (q >= bs || (sight > 1 && !this.world.sight(s.pos, c.pos))) continue; // from as far off as that there may be a world in between
+      bs = q;
+      best = c;
     }
     this.lock = best;
   }
@@ -4019,7 +4019,9 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      this.ways.loaded(this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over));
+      const bolt = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
+      bolt.life *= this.land?.sight ?? 1;
+      this.ways.loaded(bolt);
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -4067,7 +4069,8 @@ export class GameManager {
     this.heat = clamp(this.heat + (this.lock ? dt / 1.7 : -dt * 0.6), 0, 1);
     const from = _from.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5),
       dir = this.aimFrom(from, _dir);
-    let L = this.world.span(from, dir, CFG.sunReach),
+    const reach = CFG.sunReach * (this.land?.sight ?? 1);
+    let L = this.world.span(from, dir, reach),
       hit: Target | null = null;
     for (const c of this.targets) {
       if (!c.alive) continue;
@@ -4084,7 +4087,7 @@ export class GameManager {
     b.from.copy(from);
     b.to.set(x, y, z);
     const next = this.leapsOn(hit, dir);
-    if ((hit || L < CFG.sunReach - 1) && Math.random() < dt * (14 + this.heat * 26)) this.bay.salvo.scald(b.to, this.heat);
+    if ((hit || L < reach - 1) && Math.random() < dt * (14 + this.heat * 26)) this.bay.salvo.scald(b.to, this.heat);
     if (s.fireT > 0) return;
     s.fireT = this.over ? s.st.overGap : s.st.fireGap;
     this.shots++;
@@ -4095,7 +4098,7 @@ export class GameManager {
       this.shotDir.copy(dir);
       this.smite(hit, x, y, z, -dir.x, -dir.z, s.st.dmg * (0.55 + this.heat * 1.35));
       for (const c of next) if (c.alive) this.smite(c, c.pos.x, c.pos.y, c.pos.z, -dir.x, -dir.z, s.st.dmg * this.heat);
-    } else if (L < CFG.sunReach - 1) this.fx.hit(x, y, z, -dir.x, -dir.z, 3, 1.8, 0.6);
+    } else if (L < reach - 1) this.fx.hit(x, y, z, -dir.x, -dir.z, 3, 1.8, 0.6);
     const near = (p: THREE.Vector3, r: number) => {
       const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
       return _v1.copy(from).addScaledVector(dir, q).distanceToSquared(p) < r * r;
@@ -4333,7 +4336,8 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     const from = _nose.clone(),
       dir = _aim.clone(),
-      L = this.world.span(from, dir, CFG.lanceReach),
+      reach = CFG.lanceReach * (this.land?.sight ?? 1),
+      L = this.world.span(from, dir, reach),
       off = (p: THREE.Vector3) => {
         const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
         return _v1.copy(from).addScaledVector(dir, q).distanceTo(p);
@@ -4370,7 +4374,7 @@ export class GameManager {
       );
     }
     this.fx.flash(from.x, from.y, from.z, 2 + k * 3, 0.12, 1.2, 0.6, 2.2);
-    if (L < CFG.lanceReach - 1)
+    if (L < reach - 1)
       this.fx.hit(from.x + dir.x * L, from.y + dir.y * L, from.z + dir.z * L, -dir.x, -dir.z, 2, 1.2, 3.6);
     s.recoil = 1 + k * 3;
     s.vel.addScaledVector(dir, -6 * k);
@@ -5569,7 +5573,36 @@ export class GameManager {
     let seenX = NaN,
       seenY = NaN;
     // how each value reaches the page; runs only when the value changed
-    const bossPips = getEl('bossPips').children,
+    const bossPips = getEl('bossPips'),
+      /** One light for each part of a boss that is still on. The one that goes jumps as it does. */
+      lights = (n: number) =>
+        [...bossPips.children].forEach((e, i) => {
+          if (e.classList.contains('live') && i >= n) hop(e);
+          e.classList.toggle('live', i < n);
+        }),
+      hop = (e: Element) => {
+        e.classList.add('pop');
+        setTimeout(() => e.classList.remove('pop'), 260);
+      },
+      /** A row of shards, one for each crystal there is to break, of which some may be gone already. */
+      row = (left: number, of = left) => {
+        gems = Array.from({ length: of }, (_, i) => {
+          const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+            use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          e.classList.add('gem');
+          e.classList.toggle('live', i >= of - left);
+          use.setAttribute('href', '#gem');
+          e.append(use);
+          return e;
+        });
+        getEl('gems').replaceChildren(...gems);
+      },
+      pop = (left: number) => {
+        const e = gems[gems.length - 1 - left];
+        if (!e) return;
+        e.classList.remove('live');
+        hop(e);
+      },
       levers = [getEl('lever'), getEl('thrust')],
       bombs = [getEl('bomb'), getEl('btnBomb')], // the same gauge on the dash and on the thumb button
       powers = [getEl('power'), getEl('btnPower')];
@@ -5589,8 +5622,25 @@ export class GameManager {
       },
       bh: (v: number) => (getEl('bossBar').style.transform = `scaleX(${v / 200})`),
       bn: (v: number) => {
-        for (let i = 0; i < 4; i++) bossPips[i].classList.toggle('live', i < v);
+        lights(v);
         getEl('boss').classList.toggle('open', v === 0);
+      },
+      /** How many parts a boss has. */
+      bo: (v: number) => {
+        bossPips.replaceChildren(
+          ...Array.from({ length: v }, (_, i) => {
+            const e = document.createElement('div');
+            e.className = i < +(was.bn ?? v) ? 'pip live' : 'pip';
+            return e;
+          }),
+        );
+      },
+      /** The crystals of a world: how many it has, times a hundred, and how many of them stand. */
+      gm: (v: number) => {
+        const left = v % 100,
+          of = (v - left) / 100;
+        if (gems.length === of && gems.filter(e => e.classList.contains('live')).length === left + 1) pop(left);
+        else row(left, of);
       },
       bc: (v: number) => {
         for (const e of bombs) e.style.setProperty('--v', String(v / 60));
@@ -5714,13 +5764,7 @@ export class GameManager {
     this.shown = 0;
     const self = this;
     return {
-      pop(left: number) {
-        const e = gems[gems.length - 1 - left];
-        if (!e) return;
-        e.classList.remove('live');
-        e.classList.add('pop');
-        setTimeout(() => e.classList.remove('pop'), 260);
-      },
+      pop,
       reset() {
         self.shown = 0;
         if (toastA) toastA.cancel();
@@ -5732,15 +5776,8 @@ export class GameManager {
       },
       /** One shard per crystal in this half of the run. */
       count(n: number) {
-        gems = Array.from({ length: n }, () => {
-          const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-            use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-          e.classList.add('gem', 'live');
-          use.setAttribute('href', '#gem');
-          e.append(use);
-          return e;
-        });
-        getEl('gems').replaceChildren(...gems);
+        delete was.gm;
+        row(n);
       },
       /** What the bomb button says, and the one of what a freed boss lent. */
       arm() {
@@ -5904,15 +5941,20 @@ export class GameManager {
         );
         if (keeper.active) {
           set('bh', Math.round(keeper.health * 200));
+          set('bo', 4);
           set('bn', keeper.platesLeft);
           set('bs', keeper.stun > 0);
         } else if (self.land) {
-          const [health, parts, open] = self.land.bar;
+          const [health, parts, open, of = 4] = self.land.bar,
+            [left, all] = self.land.shards ?? [0, 0];
+          set('gm', all * 100 + left);
+          set('bo', of);
           set('bh', Math.round(health * 200));
           set('bn', parts);
           set('bs', open);
         } else if (w.active) {
           set('bh', Math.round(w.health * 200));
+          set('bo', 4);
           set('bn', w.nodesLeft);
           set('bs', w.stagger > 0);
         }

@@ -4,15 +4,13 @@
    as large as a small moon, with a crust of the void round it that five crystals hold on, and thorns that shoot out of that wherever a ship is about to be. */
 import * as THREE from 'three';
 import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
+import { Crowned } from './crowned';
 import { folds } from './stream';
 import { TIME } from './textures';
-import { gem, gemMaterial } from './titan';
-import { PropBatch } from './world';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Orb } from './orbit';
 import type { SandMark } from './types';
-import type { Prop } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Where it all is: far from every world, which nobody sees from in here. */
@@ -105,7 +103,7 @@ export class Belly {
   };
   private readonly ribs: THREE.InstancedMesh;
   private readonly webs: Web[];
-  private readonly gems: Prop[];
+  private readonly gems: Crowned;
   private readonly thorns: Thorn[] = Array.from({ length: 16 }, () => ({ way: V(0, 1, 0), t: -1 }));
   private readonly spikes: THREE.InstancedMesh;
   private readonly thornT = new THREE.InstancedBufferAttribute(new Float32Array(16), 1);
@@ -175,8 +173,7 @@ export class Belly {
     sky.frustumCulled = false;
     sky.renderOrder = 5;
     this.root.add(sky, this.heart());
-    const gems = new PropBatch(this.root, gem(2.2, 6, 11, 5), gemMaterial(), CRYSTALS.length, { tint: true, still: false });
-    this.gems = CRYSTALS.map(() => gems.add());
+    this.gems = new Crowned(this.root, CRYSTALS.length);
     this.marks = CRYSTALS.map(c => ({ kind: 'sand', role: 'boss', pos: c.clone().multiplyScalar(HEART.R + 16).add(HEART.at), vel: V(), r2: 15 * 15, alive: false, sh: 0, hp: 0, hit: 0 }));
     const spike = new THREE.ConeGeometry(1, 1, 7, 6).translate(0, 0.5, 0);
     spike.setAttribute('aT', this.thornT);
@@ -480,16 +477,11 @@ export class Belly {
     });
     this.lampAt.needsUpdate = true;
     this.marks.forEach((c, i) => {
-      const g = this.gems[i];
       c.hit = Math.max(0, c.hit - dt * 5);
-      g.visible = c.hp > 0;
       const bump = 1 + own.uBeat.value * 0.03;
       c.pos.copy(CRYSTALS[i]).multiplyScalar((HEART.R + 8) * bump).add(HEART.at);
-      g.position.copy(c.pos);
-      g.quaternion.setFromUnitVectors(_y.set(0, 1, 0), CRYSTALS[i]);
-      g.scale.setScalar(5.6 * (1 + 0.14 * c.hit));
-      const k = (0.8 + 0.4 * own.uBeat.value) * (1 + 1.6 * c.hit);
-      g.tint.setRGB(3 * k, 0.55 * k, 1.9 * k);
+      if (c.hp > 0) this.gems.show(i, dt, c.pos, _q.setFromUnitVectors(_y.set(0, 1, 0), CRYSTALS[i]), 3.6, c.hp / HP, c.hit);
+      else this.gems.hide(i);
     });
     this.prick(dt, ship, playing && home);
     const dark = smooth(0.9, 0.1, t);

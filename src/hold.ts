@@ -472,6 +472,9 @@ export class Hold {
   get left() {
     return this.roses.filter(r => r.gone < 0).length;
   }
+  get many() {
+    return this.roses.length;
+  }
   get broken() {
     return this.roses.flatMap((r, i) => (r.gone < 0 ? [] : i));
   }

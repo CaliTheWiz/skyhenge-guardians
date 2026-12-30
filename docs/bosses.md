@@ -161,7 +161,7 @@ materials and the shapes they share.
   drawn in before a volley, limp when it is stunned.
 - **Three signs tie the family together:** the mask, the crown of horns, and the broken wheel. The sentinel is an eye in the wheel,
   the flanker the mask with wings, the turret a crowned head whose jaw drops to fire, and the brute carries the mask as a shield. A
-  crystal sits in the crown.
+  crystal sits in the crown (`src/crowned.ts`), in every world, so that whoever has broken one knows the next. The crown opens and loses plates as the crystal is hurt.
 - **Only the Titan has hands.** A brute's arms end in blocks of stone, and nothing holds a crystal in a fist.
 - Hit areas, health and timing are not tied to the models. The enemies are drawn a little larger than their carving so that
   they show at phone size.

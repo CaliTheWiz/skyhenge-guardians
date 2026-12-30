@@ -14,6 +14,8 @@ import type { Orb } from './orbit';
 import type { V3 } from './orbs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** How far down a world's ground has gone for whoever is so near: only once there is cloud to go down behind. */
+export const lowered = (near: number) => near ** 2;
 export interface Weather {
   readonly orb: Orb;
   /** How high its air reaches. */
@@ -76,7 +78,7 @@ class Volume {
   private pages = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   private readonly from = V();
   private turns = 0;
-  private readonly own = { ...AIR, ...WAKE, uHeaps: { value: null as THREE.Texture | null }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uWas: { value: null as THREE.Texture | null }, uThen: { value: new THREE.Matrix4() }, uKeep: { value: 0 }, uDice: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
+  private readonly own = { ...AIR, ...WAKE, uHeaps: { value: null as THREE.Texture | null }, /** The world as it is seen from space, and how much of that its cloud wears. */ uFace: { value: null as THREE.Texture | null }, uWorn: { value: 1 }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uWas: { value: null as THREE.Texture | null }, uThen: { value: new THREE.Matrix4() }, uKeep: { value: 0 }, uDice: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
   private readonly show = { uPage: { value: this.pages[0].texture }, uSize: { value: new THREE.Vector2(1, 1) } };
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly sheet: THREE.Mesh;
@@ -100,7 +102,7 @@ class Volume {
         depthWrite: false,
         vertexShader: 'varying vec3 vD; uniform mat4 uFar, uWay; void main(){ vec4 p = uFar * vec4(position.xy, 1., 1.); vD = mat3(uWay) * (p.xyz / p.w); gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: /* glsl */ `
-          varying vec3 vD; uniform samplerCube uHeaps; uniform sampler2D uFolds; uniform float uTime, uTop, uFloor, uTurn, uRise, uKeep, uDice; uniform sampler2D uWas; uniform mat4 uThen; ${GL_AIR} ${GL_WAKE}
+          varying vec3 vD; uniform samplerCube uHeaps, uFace; uniform sampler2D uFolds; uniform float uWorn, uTime, uTop, uFloor, uTurn, uRise, uKeep, uDice; uniform sampler2D uWas; uniform mat4 uThen; ${GL_AIR} ${GL_WAKE}
           vec2 ball(vec3 o, vec3 d, float r){ float b = dot(o, d), h = b * b - dot(o, o) + r * r; return h < 0. ? vec2(1e9, -1e9) : vec2(-b - sqrt(h), -b + sqrt(h)); }
           void main(){
             vec3 d = normalize(vD), o = cameraPosition - uAt.xyz; vec2 in2 = ball(o, d, uAt.w + uTop), end = ball(o, d, uFloor);
@@ -121,16 +123,18 @@ class Volume {
                 u = (y ? p.xz : x ? p.yz : p.xy) * .0042 + h * vec2(.0052, .0031) + uTime * .002; us = (y ? uSun.xz : x ? uSun.yz : uSun.xy) * .0042 + s * vec2(.0052, .0031);
                 grain = dot(textureLod(uFolds, u, blur).gba, vec3(.35, .4, .25));
               }
-              float top = high + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ if (near > 0. && h < high + 90.) top += furrow(p) * near; float soft = 10. + t * .022, in1 = top - h;
+              float top = high + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * uRise * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ if (near > 0. && h < high + 90.) top += furrow(p) * near; float soft = 10. + t * .022, in1 = top - h;
               // far from it the steps are long, in it they are short
               float dt = in1 < -soft ? max(min((-in1 - soft * .6) * .42, 22. + t * .07 + max(h - 105., 0.)), 5. + t * .012) : 8. + t * .024;
               dt = min(dt * (.72 + .56 * j), max(t1 - t, .1));
-              float m = smoothstep(-soft, soft, in1) * .075 * uThick, thin = haze(h + dot(d, p) / r * dt * .5) * uThick;
+              float m = smoothstep(-soft, soft, in1) * .075 * uThick * uThick * uThick * uThick * uThick, thin = haze(h + dot(d, p) / r * dt * .5) * uThick;
               vec3 light = hazy(s, to, h) * thin;
               if (m > 0.) {
                 float sunward = near > 0. ? dot(textureLod(uFolds, u + us * 15., blur).gba, vec3(.35, .4, .25)) : grain; // is there more cloud toward the sun?
                 float l = clamp(.5 + (heap.r - heap.g) * 8. + ((grain - sunward) * 3. + (grain - .5) * .5) * near, 0., 1.) * mix(.3, 1., smoothstep(-125., 25., h)) * mix(1., .55, smoothstep(0., 45., in1));
-                vec3 b = p - uBolt.xyz; light += (cloud(l, s) + uUnder * .7 * smoothstep(40., -120., h) + vec3(1.5, 1.35, 2.7) * uBolt.w * (exp(-dot(b, b) / 2600.) * 2.2 + exp(-dot(b, b) / 26000.) * (.25 + .75 * grain))) * m; thin += m;
+                // the same storms and seas of colour that could be seen from space, now standing up as cloud
+                vec3 face = textureLod(uFace, p, log2(max((4. + t * .002) * float(textureSize(uFace, 0).x) / (uAt.w * 1.6), 1.))).rgb; face *= face * 4. * mix(1., .3 + 1.4 * l, uRise);
+                vec3 b = p - uBolt.xyz; light += (mix(cloud(l, s), face, uWorn) + uUnder * .7 * smoothstep(40., -120., h) + vec3(1.5, 1.35, 2.7) * uBolt.w * (exp(-dot(b, b) / 2600.) * 2.2 + exp(-dot(b, b) / 26000.) * (.25 + .75 * grain))) * m; thin += m;
               }
               float keep = exp(-thin * dt);
               sum += T * light * (1. - keep) / max(thin, 1e-7); float mine = T * (1. - exp(-m * dt)); seen += t * mine; much += mine; T *= keep; t += dt;
@@ -170,14 +174,16 @@ class Volume {
     this.inner = side(THREE.FrontSide, 1.5);
     this.outer = side(THREE.BackSide, 1.6);
   }
-  update(w: Weather, near: number, high: number, turn: number) {
+  update(w: Weather, near: number, high: number, turn: number, face: THREE.Texture | undefined) {
     this.root.visible = near > 0.001;
     if (!this.root.visible) return;
     const { orb } = w,
-      ground = orb.R - w.sunk * near;
+      ground = orb.R - w.sunk * lowered(near);
     this.own.uTop.value = w.top * 1.25;
     this.own.uFloor.value = ground;
     this.own.uTurn.value = turn;
+    this.own.uFace.value = face ?? null;
+    this.own.uWorn.value = 1 - 0.45 * smooth(w.top * 3, 0, high);
     this.own.uRise.value = smooth(w.top * 3.2, w.top * 1.1, high);
     this.root.position.copy(orb.at);
     this.inner.scale.setScalar(Math.max(orb.R - 92, ground + 2));
@@ -222,6 +228,11 @@ export class Airs {
   /** How near the lens is to each world, from 0 to 1: what makes its ground sink and its clouds show. */
   readonly near: number[];
   readonly volume: Volume;
+  /** Each world as it was painted for whoever sees it from space. */
+  readonly faces: THREE.Texture[] = [];
+  /** How much of its air each world still has, and how brightly what is under the cloud breaks through, both 0 to 1. */
+  readonly left: number[];
+  stir = 0;
   private readonly glow = { uHeat: { value: 0 }, uTime: TIME, uFolds: { value: null as THREE.Texture | null } };
   private readonly shell: THREE.Mesh;
   private was = Infinity;
@@ -240,6 +251,7 @@ export class Airs {
     this.chart = new Chart(gl, heaps);
     this.at = weathers[0];
     this.near = weathers.map(() => 0);
+    this.left = weathers.map(() => 1);
     const cloth = (this.glow.uFolds.value = folds());
     this.volume = new Volume(heaps, cloth);
     this.root.add(this.volume.root);
@@ -320,8 +332,8 @@ export class Airs {
     let best = Infinity;
     this.weathers.forEach((w, i) => {
       const high = lens.distanceTo(w.orb.at) - w.orb.R;
-      this.near[i] = smooth(900, 330, high);
-      if (high / w.top < best) {
+      this.near[i] = smooth(900, 330, high) * this.left[i];
+      if (this.left[i] && high / w.top < best) {
         best = high / w.top;
         this.at = w;
       }
@@ -329,12 +341,13 @@ export class Airs {
     const w = this.at,
       s = _a.subVectors(lens, w.orb.at).normalize().dot(SUN),
       day = smooth(-0.25, 0.25, s);
-    this.deep = smooth(1, 0.12, best);
     const i = this.weathers.indexOf(w);
+    this.deep = smooth(1, 0.12, best) * this.left[i];
     AIR.uAt.value.set(w.orb.at.x, w.orb.at.y, w.orb.at.z, w.orb.R);
     AIR.uThick.value = this.near[i];
-    this.volume.update(w, this.near[i], best * w.top, i * 2);
+    this.volume.update(w, this.near[i], best * w.top, i * 2, this.faces[i]);
     for (const [k, v] of [['uLit', w.lit], ['uShade', w.shade], ['uNight', w.night], ['uAir', w.air], ['uDusk', w.dusk], ['uUnder', w.under ?? [0, 0, 0]]] as const) AIR[k].value.set(...v);
+    AIR.uUnder.value.multiplyScalar(1 + 9 * this.stir * (0.8 + 0.2 * Math.sin(this.stir * 70)));
     const low = smooth(0.4, 0, Math.abs(s)) * 0.7;
     this.veil.value.set(0, 0, 0, this.deep * (0.38 + 0.32 * day));
     [w.air, w.dusk].forEach((c, i) => {
