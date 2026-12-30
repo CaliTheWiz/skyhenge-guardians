@@ -97,18 +97,18 @@ export default async ({ browser, url }) => {
   r = await page.evaluate(() => {
     const L = land();
     L.out();
-    pass(4);
+    pass(1);
     const race = now(),
       back = L.reached()?.at;
-    L.home();
-    L.hole.end();
+    const secs = pass(12, () => L.stage === 'free'),
+      moon = game.skiff.pos.distanceTo(L.deep.orbit.orbs[2].at);
     pass(3);
-    const born = now();
-    pass(16);
-    return { race, back, born, end: now(), state: game.state, left: L.reached() };
+    return { race, back, secs, moon, end: now(), state: game.state, left: L.reached() };
   });
   check(r.race.stage === 'race' && r.back === 'belly' && !r.race.world, 'out of the top of its head, and the world it ate is gone ' + say(r.race));
-  check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.end.shadow && !r.race.shadow && r.state === 'PLAYING', 'then the world is free and the Shadow won, with islands where the other one stood, and flying goes on ' + say(r.end));
+  check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.end.shadow && !r.race.shadow && r.state === 'PLAYING', 'a few seconds on the world is free and the Shadow won, with islands where the other one stood, and flying goes on ' + say(r.end));
+
+  check(r.secs >= 0 && r.moon < 500 && !r.race.stuck, `the ship is thrown to the moon, past the islands ${say([r.secs, r.moon])}`);
 
   // up into the hollow island from below, from all round
   r = await page.evaluate(() => {
