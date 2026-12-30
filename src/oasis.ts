@@ -733,7 +733,7 @@ export class Oasis {
         y = this.y + 7 + f * 7 + 70 * (1 - full) + this.fled * (20 + f * 6) + 3 * Math.sin(t * 0.4 + f + n * 0.25) + (n % 3) * 1.3,
         x = this.mid.x + Math.cos(a) * (R + (n % 2 ? 1 : -1) * n * 0.75) + Math.sin(t * 0.09 + f) * 12,
         z = this.mid.z + Math.sin(a) * (R + (n % 2 ? 1 : -1) * n * 0.75);
-      _e.set(0, Math.atan2(Math.sin(a) * dir, -Math.cos(a) * dir), dir * 0.28);
+      _e.set(0, Math.atan2(Math.sin(a) * dir, -Math.cos(a) * dir), dir * -0.28); // head first, and leaning into the turn
       this.birds.setMatrixAt(i, _m.compose(_p.set(x, y, z), _o.setFromEuler(_e), _s.setScalar(this.t < 4 ? 0 : 0.85)));
     }
     this.birds.instanceMatrix.needsUpdate = true;
