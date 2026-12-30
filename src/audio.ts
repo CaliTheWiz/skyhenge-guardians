@@ -957,28 +957,6 @@ export class AudioEngine {
     this.tone('sine', 540 * k, 130, 0.09, 0.3 * vol, { attack: 0.002, pan });
     this.hiss('bandpass', 1900 * k, 700, 0.1, 0.34 * vol, 1.2, wet, pan);
   }
-  /** A bolt bouncing on: a bright ping off stone, a step higher each time. */
-  skip(x: number, z: number, n: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z),
-      f = 1320 * 2 ** ((n * 5) / 12) * rand(0.98, 1.02);
-    this.tone('triangle', f, f * 1.5, 0.12, 0.13 * vol, { attack: 0.001, wet: wet + 0.2, pan });
-    this.hiss('highpass', 4200, 6000, 0.03, 0.12 * vol, 2, 0, pan);
-  }
-  /** The darts taking their places beside the ship: eight small clicks, from the inside out, over one soft open fifth. */
-  formUp() {
-    if (!this.ctx) return;
-    for (let i = 0; i < 8; i++) this.tone('triangle', 520 + i * 40, 780 + i * 60, 0.05, 0.07, { at: i * 0.045, wet: 0.25, pan: ((i % 2 ? 1 : -1) * (i + 2)) / 14 });
-    this.tone('sine', 262, 262, 0.7, 0.1, { attack: 0.12, wet: 0.4 });
-    this.tone('sine', 392, 392, 0.7, 0.07, { attack: 0.2, wet: 0.4 });
-  }
-  /** One of them leaving. */
-  dartOff() {
-    if (!this.ctx) return;
-    const k = rand(0.94, 1.06);
-    this.tone('triangle', 620 * k, 1250 * k, 0.09, 0.08, { attack: 0.004, wet: 0.2 });
-    this.hiss('bandpass', 1500, 4200, 0.12, 0.13, 1.5, 0.2);
-  }
   /** The great arrow let fly: a heavy string, and the air torn along after it. */
   greatArrow() {
     if (!this.ctx) return;
@@ -1074,8 +1052,13 @@ export class AudioEngine {
     this.hiss('bandpass', 2300, 1100, 0.14, 0.12 * vol, 1, wet, pan);
   }
   /** The Arrow going through the sound barrier: two thumps close together, then air rushing back in. */
-  sonicBoom() {
+  sonicBoom(wide = false) {
     if (!this.ctx) return;
+    if (wide) {
+      // thunder: it rolls on after the crack
+      this.tone('sine', 84, 26, 1.1, 0.42, { at: 0.05, attack: 0.01, wet: 0.5 });
+      for (let i = 0; i < 3; i++) this.hiss('lowpass', 620 - i * 130, 90, 0.34, 0.3 - i * 0.07, 0.8, 0.5, 0, 0.16 + i * 0.17);
+    }
     for (const at of [0, 0.07]) {
       this.tone('sine', 150, 34, 0.28, 0.5, { at, attack: 0.002, wet: 0.2 });
       this.hiss('lowpass', 1900, 240, 0.12, 0.5, 0.7, 0.2, 0, at);

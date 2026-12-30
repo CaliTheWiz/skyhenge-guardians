@@ -94,6 +94,9 @@
       <div id="trick" class="nuke">
         <b id="trickName">Roll</b><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><span class="cells"><i></i><i></i><i></i></span>
       </div>
+      <div id="power">
+        <b id="powerName"></b><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg>
+      </div>
       <div id="bomb" class="nuke">
         <b id="bombName">Bomb</b><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
       </div>
@@ -306,6 +309,8 @@
             <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
             <dt>Space</dt>
             <dd>Your ship's move; timed right, it returns shots</dd>
+            <dt class="boon">G or middle click</dt>
+            <dd class="boon">What a freed boss lent you</dd>
             <dt>T</dt>
             <dd>Turn to face the next target</dd>
             <dt>In menus</dt>
@@ -326,6 +331,8 @@
             <dd>Your ship's move; timed right, it returns shots</dd>
             <dt>BOMB</dt>
             <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold and slide to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dt class="boon">Boss power</dt>
+            <dd class="boon">What a freed boss lent you</dd>
             <dt data-plane="Lever">Wind columns</dt>
             <dd data-plane="Above FIRE; sets your speed and stays there, all the way down is a hover">Carry you up; dive to drop through</dd>
           </dl>
@@ -345,7 +352,7 @@
             <dt>A, B</dt>
             <dd data-plane="Faster, slower; all the way down is a hover">Straight up, straight down</dd>
             <dt>Y</dt>
-            <dd>Turn to face the next target</dd>
+            <dd><span class="plain">Turn to face the next target</span><span class="boon">What a freed boss lent you</span></dd>
             <dt>Menu</dt>
             <dd>Pause</dd>
             <dt>In menus</dt>
@@ -528,6 +535,7 @@
       <button id="btnBomb" class="nuke" tabindex="-1">
         <svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
       </button>
+      <button id="btnPower" tabindex="-1"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b id="powerTap"></b></button>
       <button id="btnBoost" tabindex="-1"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b>BOOST</b><span id="trickTap">ROLL</span></button>
       <div id="stick" class="stick"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#disc" class="bg" /><use href="#disc" class="tr" /><use href="#disc" class="fl" /></svg><i></i></div>
       <div id="aim" class="stick"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#disc" class="bg" /><use href="#disc" class="tr" /><use href="#disc" class="fl" /></svg><i></i></div>

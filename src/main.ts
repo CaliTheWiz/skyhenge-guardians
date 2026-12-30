@@ -60,7 +60,7 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { MEDAL_PAY, PARTS, PAY, Workshop, plain, upgradesOf, waysOf } from './upgrades';
+import { MEDAL_PAY, PAY, POWERS, Workshop, plain, tiersOf, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { HOW, Ways } from './ways';
 import { SkinLocker } from './skins';
@@ -600,6 +600,9 @@ export class GameManager {
   bombBuffer = 0;
   /** The bomb is being aimed: it goes when the button is let go. */
   bombHeld = false;
+  /** Seconds until what a freed boss lent can be used again, and what is left of a press on its button. */
+  powerT = 0;
+  powerBuffer = 0;
   /** What is hitting things right now came out of a bomb. */
   private bombing = false;
   /** Seconds since the dragon in its chains showed itself at the end of the tunnel, or 0. */
@@ -982,6 +985,7 @@ export class GameManager {
       aim: getEl('aim'),
       fire: getEl('btnFire'),
       bomb: getEl('btnBomb'),
+      power: getEl('btnPower'),
       lever: getEl('lever'),
       toggle: getEl('btnTouch'),
     });
@@ -1468,6 +1472,7 @@ export class GameManager {
       if (!['Escape', 'KeyM', 'KeyR'].includes(e.code) && this.stir()) return;
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF') this.holdBomb();
+      if (e.code === 'KeyG') this.usePower();
       if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'Enter' && !btn && this.fsm.inControl && this.skippable) {
         e.preventDefault(); // or the button that has the focus next is pressed as well
@@ -1509,6 +1514,10 @@ export class GameManager {
       this.holdMouse();
       if (e.button === 0) this.mouse = true;
       if (e.button === 2) this.holdBomb();
+      if (e.button === 1) {
+        e.preventDefault(); // or the page starts to scroll by itself
+        this.usePower();
+      }
     });
     this.listenTo(window, 'mousemove', e => {
       this.cursor.x = (e.clientX / this.W) * 2 - 1;
@@ -2033,7 +2042,7 @@ export class GameManager {
     this.ways?.reset();
     this.cuts.clear();
     this.sky.t = 9;
-    this.bombT = this.bombGap = this.bombBuffer = 0;
+    this.bombT = this.bombGap = this.bombBuffer = this.powerT = this.powerBuffer = 0;
     this.bombHeld = false;
     this.charges = 0;
     for (const c of this.world.colliders) c.nm = 0;
@@ -2976,6 +2985,8 @@ export class GameManager {
   /** The freed Dragon is gone up through the cloud layer: the clouds tear open, and the second half begins. */
   keeperDown() {
     this.shop.lend('fire');
+    this.fit();
+    this.hud.arm();
     const h = this.keeper.pos,
       s = this.skiff;
     this.stage = 'islands';
@@ -3984,9 +3995,10 @@ export class GameManager {
   up(id: UpgradeId) {
     return this.shop.of(id);
   }
-  /** How many steps of each of this ship's three upgrades are done. A part that is a choice is done once it is open. */
+  /** How many steps of each of this ship's three upgrades are done. A tier of two ways is done once both are owned. */
   private steps() {
-    if (waysOf(this.ship, 'gun')) return PARTS.map(p => (this.shop.way(this.ship, p) ? 3 : 0));
+    const tiers = tiersOf(this.ship);
+    if (tiers.length) return tiers.map(([t]) => this.shop.share(this.ship, t));
     return upgradesOf(this.ship).map(([id]) => this.shop.step(id));
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
@@ -4042,7 +4054,7 @@ export class GameManager {
   }
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {
-    this.skiff.fit(PARTS.map(p => this.shop.way(this.ship, p)), this.shop.power);
+    this.skiff.fit(Object.fromEntries(tiersOf(this.ship).map(([t]) => [t, this.shop.way(this.ship, t)])), this.shop.power);
     this.skiff.plateBig = this.up('ram');
     this.skiff.lineMore = this.up('line') - CFG.slingLine;
   }
@@ -4101,7 +4113,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else this.audio.pew(1 + this.ways.racing * 0.45);
+    else this.audio.pew(1 + this.ways.load * 0.45);
   }
   /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -4436,6 +4448,10 @@ export class GameManager {
     if (this.bombHeld && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
     this.bombHeld = false;
   }
+  /** The button of what a freed boss lent, on any controls. One press does all of it, so the thumb or finger is free to aim. */
+  usePower() {
+    if (this.fsm.inControl && this.ways.lent) this.powerBuffer = INPUT_BUFFER.bomb;
+  }
   /** A bomb held near something for a moment locks on to it, and then the crosshair is free to look elsewhere. Holding it on something
       else moves the lock. It lasts until the bomb is thrown, or the target is gone, too far off or well out of view. */
   private hunt(dt: number) {
@@ -4446,7 +4462,7 @@ export class GameManager {
         q.on = false;
       };
     if (this.bombBuffer > 0) return; // about to be thrown
-    if (!this.bombHeld || this.ways.fire || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return drop();
+    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return drop();
     const F = this.rig.sight(),
       from = this.rig.eye,
       off = (c: Target) => {
@@ -4484,7 +4500,7 @@ export class GameManager {
   bomb() {
     if (this.bombBuffer <= 0 || this.bombGap > 0) return;
     this.bombBuffer = 0;
-    if (!this.tunnel.may('bomb') || this.ways.fire || this.ways.sendAll()) return;
+    if (!this.tunnel.may('bomb')) return;
     const s = this.skiff;
     if (this.bombT > 0 && !this.charges) {
       this.audio.empty();
@@ -4502,7 +4518,7 @@ export class GameManager {
     if (s.st.bomb === 'split') {
       if (q.on && q.t) _aim.copy(q.t.pos).sub(_nose).normalize();
       this.splitSky(_aim, n);
-    } else if (!this.ways.throw(_nose, _aim, q.on ? q.t : this.lock, n)) this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
+    } else this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
     q.t = null;
     q.k = 0;
     q.on = false;
@@ -4675,10 +4691,6 @@ export class GameManager {
     for (const m of this.bay.missiles.items) {
       if (m.life <= 0) continue;
       m.life -= dt;
-      if (m.wing >= 0) {
-        this.ways.escort(m, dt);
-        continue;
-      }
       // a big swarm has more seekers than there are enemies: those whose target is gone go after the next one
       if (m.body.scale.x > 1.3 && m.t && !m.t.alive) m.t = this.nextPrey(m.p);
       const t = m.t?.alive ? m.t : null;
@@ -5049,9 +5061,8 @@ export class GameManager {
         uy = b.v.y / L,
         uz = b.v.z / L,
         seg = L * dt;
-      let hit = false;
       for (const c of this.targets) {
-        if (!c.alive || c === b.on) continue;
+        if (!c.alive) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
           dx = ax + ux * t - c.pos.x,
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
@@ -5062,12 +5073,10 @@ export class GameManager {
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
-          else if (b.skips) this.ways.bounce(b, _far.set(ax + ux * t, ay + uy * t, az + uz * t), c);
-          hit = true;
           break;
         }
       }
-      if (hit || b.life <= 0) continue;
+      if (b.life <= 0) continue;
       for (const q of this.bay.barrels)
         if (q.alive && q.p.distanceToSquared(b.p) < 4.5) {
           this.bay.light(q, 0.03);
@@ -5083,7 +5092,6 @@ export class GameManager {
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z)) {
         b.life = 0;
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
-        this.ways.bounce(b, _far.set(ax, ay, az), null);
         continue;
       }
       for (const c of this.world.colliders) {
@@ -5094,7 +5102,6 @@ export class GameManager {
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
           b.life = 0;
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
-          this.ways.bounce(b, _far.set(ax, ay, az), null);
           break;
         }
       }
@@ -5309,6 +5316,8 @@ export class GameManager {
       this.bombT = Math.max(0, this.bombT - dt);
       this.bombGap -= dt;
       this.bombBuffer -= dt;
+      this.powerT = Math.max(0, this.powerT - dt);
+      this.powerBuffer -= dt;
       this.missT = this.missT - dt;
       this.flowT -= dt;
       if (this.flowT <= 0 && this.flowPts > 0)
@@ -5630,7 +5639,8 @@ export class GameManager {
     // how each value reaches the page; runs only when the value changed
     const bossPips = getEl('bossPips').children,
       levers = [getEl('lever'), getEl('thrust')],
-      bombs = [getEl('bomb'), getEl('btnBomb')]; // the same gauge on the dash and on the thumb button
+      bombs = [getEl('bomb'), getEl('btnBomb')], // the same gauge on the dash and on the thumb button
+      powers = [getEl('power'), getEl('btnPower')];
     const put = {
       t: (v: number) =>
         (el.clock.textContent = `${Math.floor(v / 600)}:${String(Math.floor(v / 10) % 60).padStart(2, '0')}.${v % 10}`),
@@ -5668,6 +5678,12 @@ export class GameManager {
         getEl('trick')
           .querySelectorAll('i')
           .forEach((pip, i) => pip.classList.toggle('on', i < v));
+      },
+      pc: (v: number) => {
+        for (const e of powers) e.style.setProperty('--v', String(v / 60));
+      },
+      pr: (v: boolean) => {
+        for (const e of powers) e.classList.toggle('ready', v);
       },
       br: (v: boolean) => {
         for (const e of bombs) e.classList.toggle('ready', v);
@@ -5795,13 +5811,15 @@ export class GameManager {
         });
         getEl('gems').replaceChildren(...gems);
       },
-      /** Bomb key pressed with nothing to fire. */
-      /** What the bomb button says. */
+      /** What the bomb button says, and the one of what a freed boss lent. */
       arm() {
-        getEl('bombName').textContent = getEl('bombTap').textContent = self.charges >= CFG.chargeMax ? 'MAX' : (self.shop.tap(self.ship) ?? self.skiff.st.bombName);
+        document.body.classList.toggle('lent', !!self.shop.power);
+        getEl('powerName').textContent = getEl('powerTap').textContent = self.shop.power ? POWERS[self.shop.power].tap : '';
+        getEl('bombName').textContent = getEl('bombTap').textContent = self.charges >= CFG.chargeMax ? 'MAX' : self.skiff.st.bombName;
       },
-      dry() {
-        for (const e of bombs)
+      /** A button pressed that has nothing to give yet. */
+      dry(power = false) {
+        for (const e of power ? powers : bombs)
           e.animate(
             [{ translate: '0' }, { translate: '-6px' }, { translate: '5px' }, { translate: '-3px' }, { translate: '0' }],
             260,
@@ -5993,12 +6011,14 @@ export class GameManager {
           set('bn', w.nodesLeft);
           set('bs', w.stagger > 0);
         }
-        const { breath, waiting } = self.ways;
-        set('bc', Math.round((breath ?? (waiting ? 1 : 1 - self.bombT / s.st.bombCool)) * 60));
+        const { breath } = self.ways;
+        set('bc', Math.round((1 - self.bombT / s.st.bombCool) * 60));
+        set('pc', Math.round((breath ?? 1 - self.powerT / HOW.fireRest) * 60));
+        set('pr', self.powerT <= 0 || breath !== null);
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.refit) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
-        const ready = self.bombT <= 0 || self.charges > 0 || waiting || breath !== null;
+        const ready = self.bombT <= 0 || self.charges > 0;
         set('br', ready);
         set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
         set('fl', self.flow);

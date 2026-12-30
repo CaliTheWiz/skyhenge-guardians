@@ -44,8 +44,6 @@ const DART = () => {
     right = [0.75, 0, -0.95],
     g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([nose, left, top, nose, top, right, nose, keel, left, nose, right, keel, top, left, keel, top, keel, right].flat(), 3));
-  // a shade for each side, so that one that waits beside the ship has a shape and is not a flat cut-out
-  g.setAttribute('color', new THREE.Float32BufferAttribute([1, 0.72, 0.3, 0.45, 0.6, 0.6].flatMap(k => Array(9).fill(k)), 3));
   return g;
 };
 /** The longest seam there can be: fully upgraded, with every charge in it. */
@@ -71,7 +69,7 @@ export class BombBay {
   private readonly holes: BlackHole[];
   private readonly sun: () => LittleSun;
   private readonly hole: () => BlackHole;
-  /** Set once the game is up: the darts beside the ship are held in place by it, and the great arrow's ribbons are drawn with these. */
+  /** Set once the game is up: what an upgraded ship trails is drawn with these ribbons too. */
   ways: Ways | null = null;
   /** Lines of light, fire and lightning, for the three bombs that strike at once. */
   readonly salvo: Salvo;
@@ -94,7 +92,7 @@ export class BombBay {
       seekers = CFG.missiles * 3 + CFG.missilesMore * CFG.chargeMax,
       cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size * (1 + CFG.chargeMax), { tint: true }),
       bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * SEAM * 3, { tint: true }),
-      darts = new PropBatch(scene, DART(), new THREE.MeshBasicMaterial({ fog: false, vertexColors: true }), seekers, { tint: true }),
+      darts = new PropBatch(scene, DART(), glow(), seekers, { tint: true }),
       // light laid over the picture, so it can fade to nothing instead of to black
       light = () => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
       // the loops of fire that climb off a little sun: half a hoop each
@@ -145,8 +143,6 @@ export class BombBay {
       body: prop(darts, SEEK),
       trail: new Float32Array(TRAIL * 3),
       n: 0,
-      wing: -1,
-      at: new THREE.Vector3(),
     }));
     this.pickups = new Pickups(scene, world, fx);
     ({ barrels: this.barrels, shells: this.shells, charges: this.charges } = this.pickups);
@@ -181,8 +177,6 @@ export class BombBay {
     m.t = target;
     m.life = life;
     m.n = 0;
-    m.wing = -1;
-    m.body.tint.copy(SEEK);
     m.body.visible = true;
     m.body.scale.setScalar(1.3 * big);
     return m;
@@ -316,12 +310,6 @@ export class BombBay {
     }
     this.missiles.items.forEach((m, i) => {
       if (m.life <= 0) return;
-      if (m.wing >= 0) {
-        // waiting beside the ship: dimmer than in flight, as it is always there, and with no ribbon to hang in the view
-        m.body.position.copy(m.p).addScaledVector(m.v, ahead);
-        m.body.tint.setRGB(0.24, 0.72, 0.68);
-        return;
-      }
       // a seeker: a small dart corkscrewing in, wider as it gets going, so eight of them braid their ribbons
       const turn = m.life * 13 + i * 2.4,
         wide = smooth(1.9, 1.6, m.life) * 1.1;

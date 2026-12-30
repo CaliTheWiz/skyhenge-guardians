@@ -1,13 +1,11 @@
 /* SKYHENGE GUARDIANS / forge.ts
-   The forge's screen: what a ship's runes can do for it. A ship whose parts are choices shows the two ways of each side by side,
-   and a tap changes over. The others show their three upgrades, step by step. After them come the powers that freed bosses have
+   The forge's screen: what a ship's runes can do for it. A ship with tiers shows the two ways of each side by side:
+   a tap buys one, and changes over between those that are owned. The others show their three upgrades, step by step. After them come the powers that freed bosses have
    lent, which any ship can carry. Everything on it is a real button, so thumbs, keys and a controller all work it the same way. */
 import { CHASSIS_CONFIGS } from './config';
-import { PARTS, POWERS, upgradesOf, waysOf } from './upgrades';
-import type { Part, Workshop } from './upgrades';
+import { POWERS, tiersOf, upgradesOf } from './upgrades';
+import type { WayId, Workshop } from './upgrades';
 import type { ChassisId } from './types';
-
-const HEADS: Readonly<Record<Part, string>> = { gun: 'Gun', bomb: 'Bomb', move: 'Move' };
 
 export class ForgeScreen {
   /** The ship on it. */
@@ -38,19 +36,19 @@ export class ForgeScreen {
         this.works(b, () => this.shop().buy(id));
         return b;
       }),
-      ...PARTS.flatMap(p => {
-        const two = waysOf(ship, p);
-        return two ? [this.part(HEADS[p], two.map(([id, way]) => this.way(id, way, () => this.shop().choose(ship, p, id))), p)] : [];
-      }),
+      ...tiersOf(ship).map(([t, { name, ways }]) =>
+        this.part(
+          name,
+          Object.entries(ways).map(([id, way]) => this.way(id, way, () => this.shop().choose(ship, t, id as WayId))),
+          t,
+        ),
+      ),
       ...(powers.length
         ? [
             this.part(
               'Boss power',
               powers.map(id =>
-                this.way(id, POWERS[id], () => {
-                  this.shop().carry(this.shop().power === id ? null : id);
-                  return true;
-                }),
+                this.way(id, POWERS[id], () => this.shop().carry(id)),
               ),
             ),
           ]
@@ -68,17 +66,15 @@ export class ForgeScreen {
       this.onBuy(done);
     };
   }
-  /** One part of a ship under its name, with the ways it can work. */
-  private part(head: string, ways: HTMLElement[], p?: Part) {
+  /** One tier under its name, with the ways to go. */
+  private part(head: string, ways: HTMLElement[], tier?: string) {
     const box = document.createElement('div'),
       top = document.createElement('p'),
-      name = document.createElement('span'),
-      cost = document.createElement('span');
+      name = document.createElement('span');
     box.className = 'part';
-    if (p) box.dataset.part = p;
+    if (tier) box.dataset.part = tier;
     name.textContent = head;
-    cost.className = 'cost';
-    top.append(name, cost);
+    top.append(name);
     box.append(top, ...ways);
     return box;
   }
@@ -86,7 +82,7 @@ export class ForgeScreen {
     const b = document.createElement('button');
     b.className = 'way';
     b.dataset.id = id;
-    b.innerHTML = '<strong></strong><span class="line"></span>';
+    b.innerHTML = '<strong></strong><span class="cost"></span><span class="line"></span>';
     b.querySelector('strong')!.textContent = name;
     b.querySelector('.line')!.textContent = line;
     this.works(b, go);
@@ -103,17 +99,14 @@ export class ForgeScreen {
         b.classList.toggle('able', able);
         b.setAttribute('aria-pressed', String(used));
       };
-    for (const p of PARTS) {
-      const ways = waysOf(this.ship, p);
-      if (!ways) continue;
-      const used = shop.way(this.ship, p),
-        afford = price !== null && price <= shop.runes,
-        box = this.el.list.querySelector(`[data-part="${p}"]`)!;
-      box.classList.toggle('shut', !used);
-      box.querySelector('.cost')!.textContent = used ? '' : `${price} runes`;
-      for (const [id, { name, line }] of ways) {
-        mark(at(id), used === id && !(p === 'bomb' && shop.power), !used && afford);
-        at(id).setAttribute('aria-label', `${name}. ${line}.${used ? '' : ` ${price} runes.`}`);
+    for (const [t, { ways }] of tiersOf(this.ship)) {
+      for (const [id, { name, line }] of Object.entries(ways)) {
+        const own = shop.owns(this.ship, id as WayId),
+          b = at(id);
+        mark(b, shop.way(this.ship, t) === id, !own && price !== null && price <= shop.runes);
+        b.classList.toggle('shut', !own);
+        b.querySelector('.cost')!.textContent = own ? '' : String(price);
+        b.setAttribute('aria-label', `${name}. ${line}.${own ? '' : ` ${price} runes.`}`);
       }
     }
     for (const id of shop.powers) mark(at(id), shop.power === id, false);

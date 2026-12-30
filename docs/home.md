@@ -180,30 +180,35 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's choices and the powers do in flight; `src/fittings.ts` how those
-show on the hull. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's upgrades and the powers do in flight; `src/fittings.ts` how upgrades
+show on a ship, and `src/hawkwork.ts` what the Arrow wears. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
 - **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
-- **An upgrade should change how you fly, not only how strong you are.** The Arrow is the first ship done that way (`CHOICES`): each of its three parts, gun, bomb and move, is
-  opened once with runes and then works in one of two ways, changed over for nothing, so nobody is punished for trying one. The two of a pair ask for different flying: bolts that
-  bounce want a crowd, bolts that go by speed want a straight run. A way that only raised a number would be the old kind again.
-- **A freed boss lends a power** (`POWERS`), which any ship can carry, one at a time. It takes the place of the bomb, so phones need no new button, and it uses the bomb's cooldown and
-  charges. Choosing a bomb at the forge puts the power down. It is never switched on by itself: the forge offers it. A save that had already won Skyhenge has the fire too (`owed`).
-- **What is fitted shows on the ship**, where the camera behind it can see: prongs or barrels on the wings, darts or feathers, plates or fins, horns for the Dragon's fire on any ship, and
-  a strand of gold in the trail once all three parts are open. A skin whose wings flap wears only the horns and the strand.
+- **Every ship's upgrades grow out of one idea that only it has**, and change how you fly it. No two ships share a list, or the same kinds of upgrade with other
+  names. The Arrow is the first done that way (`CHOICES`), and its idea is the held Dive: it builds up until it breaks the sound barrier. That much is in every Arrow for nothing, so the
+  idea is met before anything is bought. Its three tiers follow the Dive from start to end: what keeps it going, what its boom does, and what comes of letting go.
+  Each has two ways to go that ask for different flying: a ring wants you in the middle of a crowd, a wake wants to be chased. A way that only raised a number would be the old kind again.
+- **Every way is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
+  nobody is punished for trying one. One world's worth of runes pays for one or two.
+- **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
+- **A freed boss lends a power** (`POWERS`), free of charge, which any ship can carry, one at a time. It has a button of its own, with its own cooldown, and takes nothing away from the ship: the bomb
+  stays the bomb. One press does all of it, so the thumb is free to aim. The button is not there until there is something for it. A save that had already won Skyhenge has the fire too (`owed`).
+- **What is bought shows on the ship.** An upgraded craft turns piece by piece into a machine in the shape of its guardian, and the guardian skin into the greatest form of
+  itself. The Arrow's three tiers are its tail, wings and head, and with all of them there is light besides. Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
+  judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:through+ring+great node tests/hulls.mjs` takes their picture.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
 - Everything here is off in the tutorial, which teaches the plain ship.
 - **The other six ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
   is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
-  A new ship needs either three of these in `UPGRADES` or three pairs in `CHOICES`. Read each number through `up`, never from `CFG`.
+  A new ship needs either three of these in `UPGRADES` or tiers of its own in `CHOICES`. Read each number through `up`, never from `CFG`.
 - **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
-- One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
+- One clear pays about 200 runes and a ship takes about 1,000, so there is one upgrade or two in each world, and which to take first is a choice.
 - The forge opens by flying into it, and has to be left before it will open again, or it would trap you.
 - **It is an obelisk split down the middle, 47 meters tall, that you fly in through.** It has to be the biggest thing on its island and read as an
   obelisk from where you come in, beside portals and a volcano; a low hearth between two horns did not. The split is wide enough for every ship from the front and from

@@ -32,8 +32,10 @@ One ship is not won on the way through the worlds. Something at home knows where
 ## Runes and upgrades
 
 Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
-the Upgrades button after a run or on the ship page. The Arrow's gun, bomb and move each open up two ways to work, and you can change between them
-for nothing. The other ships have three upgrades each, with three steps. A freed Sky Dragon lends its fire, which any ship can carry in place of its bomb.
+the Upgrades button after a run or on the ship page. The Arrow's all come out of its Dive: hold it long enough and it breaks the sound barrier.
+There are six of them in three pairs. You buy each one, use one of each pair, and change between those you own for nothing. The other ships have three
+upgrades each, with three steps. As it is upgraded the Arrow turns into a hawk built as a machine, and its hawk skin into something grander still.
+A freed Sky Dragon lends its fire to any ship, on a button of its own.
 
 ## Play with a controller
 
@@ -46,7 +48,8 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | RB | Your ship's bomb: hold to aim, let go to throw |
 | LB | Your ship's move |
 | A, B | Straight up, straight down |
-| Y, or click the right stick | Face the next target |
+| Click the right stick | Face the next target |
+| Y | What a freed boss lent you; until then it faces the next target too |
 | Menu | Pause |
 
 In menus the D-pad or left stick moves, A selects and B goes back. Where you pick a ship, LB and RB change it and the right stick
@@ -154,7 +157,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
-| `src/ways.ts`, `src/fittings.ts` | What the Arrow's choices and the Dragon's fire do in flight, and how they show on the hull |
+| `src/ways.ts` | What the Arrow's upgrades and the Dragon's fire do in flight |
+| `src/fittings.ts`, `src/hawkwork.ts` | How upgrades show on a ship, and what the Arrow and its skin wear |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |

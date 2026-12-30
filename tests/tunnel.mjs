@@ -159,7 +159,7 @@ const past = async (page, name, phone) => {
       a = box(past),
       out = [];
     const cross = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    for (const e of document.querySelectorAll('#btnPause, #btnTouch, #btnFire, #btnBoost, #btnBomb, #stick, #aim, #hull, #reticle, #lockHint')) if (box(e).width && getComputedStyle(e).display !== 'none' && cross(a, box(e))) out.push(e.id);
+    for (const e of document.querySelectorAll('#btnPause, #btnTouch, #btnFire, #btnBoost, #btnBomb, #btnPower, #stick, #aim, #hull, #reticle, #lockHint')) if (box(e).width && getComputedStyle(e).display !== 'none' && cross(a, box(e))) out.push(e.id);
     for (const l of game.tunnel.lessons)
       for (const text of [...l.say, ...(l.plane ?? [])]) {
         game.hud.hold('');
@@ -281,7 +281,7 @@ export default async ({ browser, url }) => {
       const hits = await page.evaluate(() => {
         const box = e => e.getBoundingClientRect(),
           a = box(document.getElementById('toast')),
-          seen = [...document.querySelectorAll('#btnPause, #btnFire, #btnBoost, #btnBomb, #stick, #past, #hull')].filter(e => box(e).width && getComputedStyle(e).display !== 'none');
+          seen = [...document.querySelectorAll('#btnPause, #btnFire, #btnBoost, #btnBomb, #btnPower, #stick, #past, #hull')].filter(e => box(e).width && getComputedStyle(e).display !== 'none');
         return [
           ...seen.filter(e => { const b = box(e); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map(e => e.id),
           ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? ['off screen'] : []),

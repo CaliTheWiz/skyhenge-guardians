@@ -95,10 +95,13 @@ function arrowCraft(mats: HullMaterials): Hull {
       blade(b.gold, 1.15, 0.36, 0.06, 0xffffff, M(k * 0.3, 0.04, -3.1, 0, k * 1.05, 0)); // canards
       b.gold.add(cyl(0.06, 0.06, 0.9, 5), M(k * 0.84, 0.0, 1.62, 0, 0, Math.PI / 2), 0xffffff);
     }
-    // a raked dorsal sail on a gold mast
+    b.paint.add(box(0.16, 0.2, 1.0), M(0, 0.48, 0.9, 0.06), CORAL);
+  });
+  // a raked dorsal sail on a gold mast, which comes down once it has a tail to steer with (hawkwork.ts)
+  const sail = y.hinge();
+  y.piece(sail, b => {
     blade(b.film, 2.3, 1.05, 0.03, 0xffffff, M(0, 0.5, 0.75, -0.52, 0, Math.PI / 2), 0, 0.55);
     blade(b.gold, 2.7, 0.12, 0.08, 0xffffff, M(0, 0.42, 0.55, -0.72), 0, 0.2);
-    b.paint.add(box(0.16, 0.2, 1.0), M(0, 0.48, 0.9, 0.06), CORAL);
   });
   const drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, CORAL)),
     wings = sides.map(k => {
@@ -145,7 +148,7 @@ function arrowCraft(mats: HullMaterials): Hull {
       w.g.rotation.z = w.k * (0.07 + lean * 0.1 - m.rise * 0.05 + Math.sin(m.t * 1.7) * 0.012);
     }
   });
-  return { ...hull, wings: wings.map(w => w.g) };
+  return { ...hull, joints: { wings: wings.map(w => w.g), sail } };
 }
 
 /* ---------- Shadow ---------- */

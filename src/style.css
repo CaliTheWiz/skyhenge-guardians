@@ -576,7 +576,8 @@ body.touch #hud::after {
 /* mouse and keyboard: four gauges in one line along the bottom */
 #dash,
 #trick,
-#bomb {
+#bomb,
+#power {
   position: absolute;
   bottom: calc(30px + var(--b));
   height: 34px;
@@ -641,7 +642,12 @@ body.touch #hud::after {
 #bomb {
   left: calc(50% + 312px);
 }
+#power {
+  right: calc(50% + 312px);
+  margin-bottom: 40px; /* over the ship's move */
+}
 #trick .ring,
+#power .ring,
 #bomb .ring {
   position: relative;
   z-index: 0;
@@ -649,10 +655,12 @@ body.touch #hud::after {
   height: 30px;
 }
 #trick .ring .tr,
+#power .ring .tr,
 #bomb .ring .tr {
   stroke-width: 4;
 }
 #trick .ring .fl,
+#power .ring .fl,
 #bomb .ring .fl {
   stroke-width: 9;
 }
@@ -663,8 +671,11 @@ body.touch #hud::after {
 #bomb.ready .bg {
   fill: rgb(var(--tint) / 0.4);
 }
+#power.ready .bg {
+  fill: rgb(var(--gold) / 0.5);
+}
 /* the thumb buttons carry their own gauges, all but the hull: that goes up by the clock, named, where no thumb covers it */
-body.touch :is(#bomb, #trick, #boostName, #boost, #hullName span),
+body.touch :is(#bomb, #trick, #power, #boostName, #boost, #hullName span),
 body.touch.home:not(.fight) #dash {
   display: none;
 }
@@ -692,7 +703,8 @@ body.touch #hull {
     right: 7vw;
     bottom: calc(68px + var(--b));
   }
-  #trick {
+  #trick,
+  #power {
     left: 7vw;
     right: auto;
     bottom: calc(68px + var(--b));
@@ -2152,8 +2164,67 @@ body.skips.flying #past {
     stroke: #fff;
   }
 }
-#btnBomb:not(.ready) b {
+:is(#btnBomb, #btnPower):not(.ready) b {
   opacity: 0.6;
+}
+/* what a freed boss lent: over FIRE, once there is one. The faint stick that waits there makes room, since whoever has come this far knows it */
+#btnPower {
+  right: calc(var(--near) + 20px);
+  bottom: calc(var(--low) + 120px);
+  width: 72px;
+  height: 72px;
+}
+#btnPower b {
+  font-size: 13px;
+  text-transform: uppercase;
+}
+body:not(.lent) :is(#btnPower, #power, .boon),
+body.lent .plain:has(+ .boon),
+body.below :is(#btnPower, #power),
+body.lent:not(.below) #aim:not(.on) {
+  display: none;
+}
+/* the speed lever is over FIRE there, so it goes over the bomb instead */
+body.plane #btnPower {
+  right: calc(var(--near) + 92px);
+  bottom: calc(var(--low) + 190px);
+  width: 64px;
+  height: 64px;
+}
+@media (orientation: landscape) {
+  body.plane #btnPower {
+    right: calc(var(--near) + 194px);
+    bottom: calc(var(--low) + 82px);
+  }
+}
+/* the smallest phones: clear of the crosshair, over the stick when upright */
+@media (orientation: portrait) and (max-height: 620px) {
+  body.plane #btnPower {
+    right: calc(var(--near) + 180px);
+    bottom: calc(var(--low) + 117px);
+    width: 60px;
+    height: 60px;
+  }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  #btnPower {
+    width: 66px;
+    height: 66px;
+  }
+  body.plane #btnPower {
+    width: 56px;
+    height: 56px;
+  }
+}
+#btnPower.ready .bg {
+  fill: rgb(var(--gold) / 0.4);
+}
+#btnPower .fl,
+#power .fl {
+  stroke: rgb(var(--gold));
+}
+#btnPower .tr {
+  fill: rgb(var(--ink) / 0.4);
 }
 #touch button.down .bg {
   fill: rgb(var(--tint) / 0.78);
@@ -2659,7 +2730,7 @@ body.plane #aim:not(.on) {
 body.pad .up:focus {
   border-radius: 26px 7px;
 }
-/* a part of the ship: its name, what opening it costs, and the two ways it can work */
+/* a part of the ship: its name, and the two ways it can work, each with its price until it is owned */
 .part {
   display: grid;
   grid-template-rows: auto;
@@ -2671,24 +2742,18 @@ body.pad .up:focus {
   align-content: start;
 }
 .part p {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 10px;
   font-family: var(--names);
   font-size: 19px;
   color: rgb(var(--soft));
 }
-.part:has(.able) .cost {
-  color: rgb(var(--gold));
-}
 .way {
   position: relative;
   display: grid;
+  grid-template: 'name cost' auto 'line line' auto / minmax(0, 1fr) auto;
   align-content: start;
+  align-items: baseline;
   justify-items: start;
-  gap: 5px;
+  gap: 5px 8px;
   min-height: 112px;
   padding: 14px 16px;
   border: 1.5px solid var(--hair);
@@ -2703,11 +2768,30 @@ body.pad .up:focus {
   font-weight: 400;
   font-size: 20px;
 }
+.way .cost {
+  font-family: var(--names);
+  font-size: 18px;
+  color: rgb(var(--soft));
+}
+.way.able .cost {
+  color: rgb(var(--gold));
+}
+/* the same rune that stands before the count at the top */
+.way .cost:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.75em;
+  margin-right: 0.25em;
+  background: currentColor;
+  clip-path: polygon(0 0, 22% 0, 22% 26%, 86% 4%, 100% 18%, 22% 46%, 22% 60%, 86% 34%, 100% 48%, 22% 78%, 22% 100%, 0 100%);
+}
 .way .line {
+  grid-area: line;
   font-size: 15.5px;
   color: rgb(var(--soft));
 }
-.part.shut .way:not(.able) {
+.way.shut:not(.able) {
   opacity: 0.62;
 }
 .way.able {
@@ -3205,6 +3289,7 @@ body.ready #fail.on {
   }
   #dash,
   #trick,
+  #power,
   #bomb {
     font-size: 14px;
   }
@@ -3243,11 +3328,14 @@ body.ready #fail.on {
   }
   .way {
     min-height: 0;
-    gap: 2px;
+    gap: 2px 6px;
     padding: 8px 12px;
   }
   .way strong {
     font-size: 17px;
+  }
+  .way .cost {
+    font-size: 15px;
   }
   .way .line {
     font-size: 14px;
@@ -3572,11 +3660,14 @@ body.ready #fail.on {
   }
   .way {
     min-height: 0;
-    gap: 1px;
+    gap: 1px 6px;
     padding: 7px 12px;
   }
   .way strong {
     font-size: 15px;
+  }
+  .way .cost {
+    font-size: 14px;
   }
   .way .line {
     font-size: 13px;
@@ -3843,10 +3934,12 @@ body.ready #fail.on {
     font-size: 14px;
   }
   #trick,
+  #power,
   #bomb {
     bottom: calc(8px + var(--b));
   }
-  #trick {
+  #trick,
+  #power {
     left: var(--pl);
     right: auto;
   }

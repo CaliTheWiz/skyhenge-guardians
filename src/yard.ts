@@ -258,6 +258,7 @@ export class Yard {
     return () => {
       if (!todo) return;
       todo = false;
+      if (!soups.length) return; // it is made of light alone
       const all = new Float32Array(soups.reduce((n, s) => n + s.length, 0));
       let o = 0;
       for (const s of soups) {

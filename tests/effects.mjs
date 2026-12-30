@@ -152,14 +152,23 @@ export default async ({ browser, url }) => {
     await shot(page, `effects-${ship}-7-boost`);
   }
   // what the forge makes of the Arrow's, and the Dragon's fire on another ship, as they are met in play
-  for (const [id, wait] of [['skip', 14], ['race', 14], ['wing', 40], ['great', 16], ['shave', 25], ['fire', 40]]) {
+  for (const [id, hold, wait] of [['boom', 82, 8], ['ring', 82, 10], ['wake', 150, 30], ['loaded', 100, 16], ['great', 100, 16], ['shave', 0, 25], ['fire', 0, 40]]) {
     await fresh(id === 'fire' ? 'vanguard' : 'interceptor');
     await page.evaluate(id => {
-      const g = game,
-        F = g.rig.sight().clone();
+      const g = game;
       g.shop.runes = 9999;
-      for (const p of ['gun', 'bomb', 'move']) g.shop.choose('interceptor', p, id);
+      for (const t of ['dive', 'boom', 'strike']) g.shop.choose('interceptor', t, id);
       if (id === 'fire') g.shop.lend('fire'), g.shop.carry('fire');
+      else {
+        // the Dive needs open air
+        g.checkpoint = { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
+        g.start(true);
+        for (let i = 0; i < 30; i++) g.tick(1 / 60);
+        g.skiff.pos.y += 62;
+        g.skiff.settle();
+      }
+      g.fit();
+      const F = g.rig.sight().clone();
       g.drones.list.slice(0, 3).forEach((d, i) => {
         if (!d.alive) d.reset(g.crystals.list[i]);
         d.sh = 0;
@@ -168,16 +177,30 @@ export default async ({ browser, url }) => {
         d.pos.x += (i - 1) * 13;
         d.pos.y += 6;
       });
-      if (id === 'race') g.skiff.vel.copy(F).multiplyScalar(88);
-      if (id === 'skip' || id === 'race') g.mouse = true;
-      if (id === 'wing' || id === 'great') g.bombBuffer = 1;
-      if (id === 'fire') g.holdBomb();
+      if (id === 'fire') g.usePower();
       if (id === 'shave') g.ways.missed({ p: g.skiff.pos.clone().addScaledVector(F, 4) });
     }, id);
+    if (hold) {
+      // a held Dive past the sound barrier, kept from running out or into anything
+      await page.evaluate(() => game.keys.add('ShiftLeft'));
+      for (let i = 0; i < hold; i += 10) {
+        await page.evaluate(() => ((game.skiff.boost = 1), (game.skiff.safe = 9)));
+        await run(page, 10);
+      }
+      await page.evaluate(id => {
+        const s = game.skiff,
+          F = game.rig.sight().clone();
+        if (id !== 'boom' && id !== 'ring') game.keys.delete('ShiftLeft');
+        game.drones.list.slice(0, 3).forEach((d, i) => (d.pos.copy(s.pos).addScaledVector(F, 60 + i * 5), (d.pos.x += (i - 1) * 13)));
+        if (id === 'loaded') game.mouse = true;
+        if (id === 'wake') game.rig.yaw += 2.6; // to look back at it
+      }, id);
+    }
     await run(page, wait);
     await shot(page, `effects-way-${id}`);
     await page.evaluate(() => {
       game.mouse = false;
+      game.keys.clear();
       game.shop.ways.clear();
       game.shop.carry(null);
     });

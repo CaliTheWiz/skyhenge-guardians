@@ -25,12 +25,11 @@
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
-  | Skipping bolts | A bolt that turns gold and goes off at an angle, with a flat little star where it bounced | As a bolt does | `skip`, a step higher each time |
-  | Racing bolts | Long, thick bolts that each punch a ring out of the air at speed | As a bolt does | `pew`, higher the faster you fly |
-  | Wingmen | Two lines of darts that hold still over the wings, dim and with no ribbon until they leave | A streak into an enemy shot, or as a seeker | `formUp`, `dartOff` |
+  | Sonic boom | A disc of cloud that snaps open ahead of the nose, square to the way you fly | It thins out as it spreads | `sonicBoom` |
+  | Thunder ring | The same, far wider and gold, with twelve teeth that run on ahead of it, again and again | As above | `sonicBoom`, with thunder rolling after it |
+  | Long wake | One broken hoop after another left hanging behind the ship, as wide as it cuts, with a jagged crack through them all | It fades from the far end, and cuts whatever touches it with a sheaf of splinters | As the boom does |
+  | Loaded bolts | Long, thick white gold bolts that each punch a ring out of the air | As a bolt does | `pew`, higher the fuller they are |
   | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
-  | Break through | The ship itself, and a disc of cloud clapping shut where the enemy was | The wreck | `sonicBoom` |
-  | Close shave | Dust hanging still in the air, and the picture going to old gold at its edges. The Halo's has a sphere and keeps its colours | The colour coming back | `shaved` |
   | Dragon's fire | Billows of fire rolling down one stream that bends as you turn | It is let go and flies on, or splashes up off rock | `flame`, held |
 
   | Enemy | Attack | Shape | Moves | Sound |

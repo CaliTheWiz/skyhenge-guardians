@@ -3,6 +3,7 @@
    node tests/hulls.mjs                     every ship and skin, into shots/hulls/
    HULL_OUT=before BUILD_DIR=/some/build HULL_KEEP=1 node tests/hulls.mjs   the same pictures of another build
    HULL_ONLY=interceptor,orrery:relic       only these
+   HULL_ONLY=interceptor:craft:ring+great   with these upgrades on, from the lists in src/upgrades.ts
    HULL_VIEWS=chase,bow                     only these views: chase (the game's own camera), bow, stern and top
    HULL_SIZE=640x400                        at this size */
 import fs from 'node:fs';
@@ -31,12 +32,13 @@ await page.evaluate(() => {
   for (let i = 0; i < 60; i++) game.tick(1 / 60);
 });
 for (const who of only) {
-  const [kind, skin] = who.split(':');
-  await page.evaluate(([k, s]) => {
-    game.skiff.setChassis(k, s ?? 'craft');
+  const [kind, skin = 'craft', ways] = who.split(':');
+  await page.evaluate(([k, s, on]) => {
+    game.skiff.setChassis(k, s);
+    game.skiff.fit(Object.fromEntries(['dive', 'boom', 'strike'].map((t, i) => [t, on[i] || null])), null);
     game.skiff.reset(14, 88, 0.25, 60);
     game.skiff.pos.y = game.skiff.mark.y = 34;
-  }, [kind, skin]);
+  }, [kind, skin, ['through|shave', 'ring|wake', 'loaded|great'].map(p => (ways ?? '').match(p)?.[0])]);
   for (const v of views) {
     await page.evaluate(eye => {
       const s = game.skiff,
@@ -66,7 +68,7 @@ for (const who of only) {
       game.draw();
       game.draw();
     }, VIEWS[v]);
-    await page.screenshot({ path: path.join(out, `${kind}${skin ? '-skin' : ''}-${v}.png`) });
+    await page.screenshot({ path: path.join(out, `${kind}${skin === 'relic' ? '-skin' : ''}${ways ? '-' + ways : ''}-${v}.png`) });
   }
   console.log('  ' + who);
 }

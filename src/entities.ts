@@ -487,11 +487,11 @@ export class PlayerSkiff {
   private crowned = false;
   private power: PowerId | null = null;
   /** Puts on what the forge has given this ship. */
-  fit(ways: readonly (WayId | null)[], power: PowerId | null) {
-    const on = ways.filter(w => w !== null);
-    this.crowned = on.length === ways.length;
+  fit(ways: Readonly<Record<string, WayId | null>>, power: PowerId | null) {
+    this.crowned = Object.values(ways).some(Boolean) && Object.values(ways).every(Boolean);
     this.power = power;
-    this.fittings.wear(this.body, `${this.kind}-${this.skin}`, on, power);
+    this.fittings.wear(this.body, `${this.kind}-${this.skin}`, ways);
+    this.spans.delete(this.body);
   }
   /** Drapes the projector grid over the ground under the hull. */
   project() {
@@ -1512,6 +1512,7 @@ export class PlayerSkiff {
     m.flung = this.flung;
     m.shown = !!this.stand?.shown;
     this.body.flex(m);
+    this.fittings.flex(m);
     const g0 = this.g;
     this.project();
     const pu = this.pool.material.uniforms;

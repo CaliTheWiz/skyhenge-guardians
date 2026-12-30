@@ -1,41 +1,49 @@
 /* SKYHENGE GUARDIANS / ways.ts
-   What the choices at the forge do in flight (the list and the prices are in upgrades.ts), and the powers that freed bosses lend.
-     Arrow   gun    skip    its bolts bounce off rock and enemies, on to the next enemy
-                    race    they hit harder and come quicker the faster it flies
-             bomb   wing    darts fly beside it, stop shots, and go one by one for whatever it fires at
-                    great   one big dart goes through what it hits, turns round and comes back
-             move   through its Dive goes straight through enemies and is filled up again by each
-                    shave   time slows when a shot just misses it
-     Any     bomb   fire    the Sky Dragon's breath, for as long as the bomb button is held
+   What the upgrades do in flight (the list and the prices are in upgrades.ts), and the powers that freed bosses lend.
+     Arrow   Its held Dive builds up until it breaks the sound barrier, with a boom that hurts what is near. That much is in every Arrow,
+             and all it can be given comes out of it:
+             dive    through  it goes straight through enemies and is filled up again by each
+                     shave    a shot that just misses slows time and fills it up
+             boom    ring     far wider, and again and again for as long as the Dive is held
+                     wake     it stays in the air behind the ship and cuts what touches it
+             strike  loaded   what the Dive built up goes into the bolts fired after it
+                     great    letting go sends an arrow on ahead, which goes through what it hits, turns round and comes back
+     Any     power   fire     the Sky Dragon's breath, on a button of its own
    GameManager asks this at the places where each of them matters. In the tutorial every ship flies plain. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, damp, rand } from './config';
+import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Jet } from './dragonfire';
-import { waysOf } from './upgrades';
 import { Fire } from './salvo';
 import { PropBatch, weld } from './world';
 import type { GameManager } from './main';
 import type { Prop } from './world';
-import type { Part, WayId } from './upgrades';
-import type { Bolt, Missile, PlasmaOrb, Target } from './types';
+import type { Tier, WayId } from './upgrades';
+import type { Bolt, PlasmaOrb, Target } from './types';
 
 export const HOW = {
-  // bolts that bounce
-  skips: 2, // times each may go on
-  skipFar: 52, // metres it looks for the next enemy
-  skipKeep: 0.6, // share of its force it keeps each time
-  skipLife: 0.32, // seconds it flies on
-  // bolts that go by speed
-  raceFrom: 24, // metres a second at which they start to gain
-  raceHit: [0.7, 1.7], // force, slow and in a full Dive
-  raceGap: [1.1, 0.74], // time between shots, against the plain gun's
-  // darts that fly along
-  wingLife: 30, // seconds they stay
-  wingGap: 0.16, // seconds from one going to the next
-  wingGuard: 15, // metres at which one gives itself up to stop a shot
+  // the held Dive and its boom
+  machIn: 1.3, // seconds of Dive to the sound barrier
+  machOut: 0.45, // and back to nothing once it is let go
+  boomFar: 17,
+  boomHit: 5,
+  bossHit: 0.6, // share of any of this that a boss takes, for the boom and the wake
+  // over and over, and wider
+  ringFar: 46,
+  ringHit: 8,
+  ringGap: 1.15,
+  // left in the air
+  wakeLife: 4.5, // seconds it hangs there
+  wakeStep: 0.07, // seconds of flight between two places on it
+  wakeWide: 7,
+  wakeHit: 6,
+  wakeGap: 0.5, // seconds until it cuts the same enemy again
+  // what is left in the guns
+  loadFor: 3.6, // seconds
+  loadHit: 0.7, // how much harder at most
+  loadPace: 0.82, // time between shots, against the plain gun's
   // the great arrow
   greatSpeed: 128,
-  greatPass: 4, // times it goes through something, and one more for each charge
+  greatPass: 3, // times it goes through something
   greatHit: 8, // what each does...
   greatCore: 12, // ...and to the Titan's core
   greatOn: 0.18, // seconds it flies straight on before it turns round
@@ -46,25 +54,23 @@ export const HOW = {
   shaveRest: 3.5, // seconds from the end of one to the next
   shaveSlow: 0.22, // how fast everything else runs
   // the Dragon's fire
-  fireFor: 2.2, // seconds in one breath...
-  fireMore: 0.55, // ...and what each charge adds
-  fireLeast: 0.4, // a tap breathes this long
+  fireFor: 3.2, // seconds in one breath
+  fireRest: 25, // and from the end of it to the next
   fireFar: 56,
   fireWide: 0.1, // metres it opens for each metre it goes
   fireEvery: 0.1,
-  fireHit: 1.6, // each time it burns: a plain breath stays short of breaking one of the Dragon's shackles...
-  fireCore: 2.2, // ...and the Titan's core
+  fireHit: 1.6, // each time it burns...
+  fireCore: 3, // ...and the Titan's core
+  firePart: 36, // the most one breath does to the Dragon's shackles, which is short of breaking one
 } as const;
 
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _c = new THREE.Vector3(),
-  _q = new THREE.Quaternion(),
   _turn = new THREE.Quaternion(),
-  Z = new THREE.Vector3(0, 0, 1),
-  SIDES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
-/** Which part of its ship each way belongs to. */
-const PART: Readonly<Record<WayId, Part>> = { skip: 'gun', race: 'gun', wing: 'bomb', great: 'bomb', through: 'move', shave: 'move' };
+  Z = new THREE.Vector3(0, 0, 1);
+/** Which tier each way belongs to. */
+const TIER: Readonly<Record<WayId, Tier>> = { through: 'dive', shave: 'dive', ring: 'boom', wake: 'boom', loaded: 'strike', great: 'strike' };
 
 /** The great arrow: a broad barbed head, a shaft, and three long feathers, nose along +z. */
 const ARROW = () => {
@@ -75,6 +81,26 @@ const ARROW = () => {
   return weld([...head, ...feathers, shaft].map(g => [g] as const), ['position']);
 };
 const PATH = 26;
+/** A boom on its way out: a ring in the air ahead of the nose, square to the way the ship was going, that keeps ahead of it. */
+interface Ring {
+  readonly p: THREE.Vector3;
+  readonly v: THREE.Vector3;
+  readonly u: THREE.Vector3;
+  readonly w: THREE.Vector3;
+  readonly wide: boolean;
+  age: number;
+}
+const LOOP = 72;
+/** One place on the wake: where the ship was, which way was across it, and how long ago. */
+interface Slice {
+  readonly p: THREE.Vector3;
+  readonly side: THREE.Vector3;
+  age: number;
+  /** Which one it is, counted from the first. */
+  readonly n: number;
+  /** The Dive it belongs to. Two of them are two wakes. */
+  readonly of: number;
+}
 interface Great {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -95,22 +121,32 @@ export class Ways {
       stream alone is next to nothing. */
   private readonly jet: Jet;
   private readonly fumes: Fire;
-  /** Seconds into a breath, or below 0; how long this one may last, and the charges in it. */
+  /** Seconds into a breath, or below 0. */
   private burning = -1;
-  private most = 1;
-  private charged = 0;
   private burnT = 0;
   /** What this breath has done to the Titan's core and to the nearest shackle. */
   private spent = 0;
   private quiet: (() => void) | null = null;
   private readonly mouth = new THREE.Vector3();
   private readonly face = new THREE.Vector3(0, 0, -1);
-  private wasHeld = false;
   /** Seconds of slowed time left, or below 0 the rest before the next. */
   private slowT = -9;
   /** How far the picture has gone over to slowed time, 0 to 1. */
   slowed = 0;
-  private goT = 0;
+  /** How near the ship is to the sound barrier, 0 to 1, and whether this Dive has broken it. */
+  mach = 0;
+  private over = false;
+  private beatT = 0;
+  private dives = 0;
+  /** Seconds the guns stay loaded, and how far. */
+  private loadT = 0;
+  private loadK = 0;
+  private readonly rings: Ring[] = [];
+  /** Newest first. */
+  private readonly wake: Slice[] = [];
+  private wakeT = 0;
+  private slices = 0;
+  private readonly cuts = new Map<Target, number>();
   private readonly greats: Great[];
 
   constructor(
@@ -130,203 +166,201 @@ export class Ways {
   /** Whether the ship being flown works this way. */
   has(id: WayId) {
     const g = this.game;
-    return !g.below && !!waysOf(g.ship, PART[id]) && g.shop.way(g.ship, PART[id]) === id;
+    return !g.below && g.shop.way(g.ship, TIER[id]) === id;
   }
-  /** The bomb button breathes fire. */
-  get fire() {
-    return !this.game.below && this.game.shop.power === 'fire';
+  /** A freed boss has lent something, and its button is there. */
+  get lent() {
+    return !this.game.below && !!this.game.shop.power;
   }
   reset() {
     this.hush();
     this.jet.clear();
     this.fumes.clear();
     this.slowT = -9;
-    this.slowed = this.goT = 0;
-    this.wasHeld = false;
+    this.slowed = this.mach = this.loadT = this.loadK = 0;
+    this.over = false;
+    this.wake.length = this.rings.length = 0;
+    this.cuts.clear();
     for (const a of this.greats) {
       a.life = a.n = 0;
       a.body.visible = false;
     }
   }
 
-  /* ---------- the gun ---------- */
-  /** How far the ship's speed has brought the bolts on, 0 to 1. */
-  get racing() {
-    const s = this.game.skiff;
-    return this.has('race') ? clamp((s.speed - HOW.raceFrom) / (s.st.boost - HOW.raceFrom), 0, 1) : 0;
-  }
-  /** Seconds between shots, against the plain gun's. */
-  get pace() {
-    return this.has('race') ? HOW.raceGap[0] + (HOW.raceGap[1] - HOW.raceGap[0]) * this.racing : 1;
-  }
-  /** A bolt as it leaves the gun. */
-  loaded(b: Bolt) {
-    b.skips = this.has('skip') ? HOW.skips : 0;
-    if (!this.has('race')) return;
-    const k = this.racing;
-    b.dmg *= HOW.raceHit[0] + (HOW.raceHit[1] - HOW.raceHit[0]) * k;
-    b.l *= 1 + k * 1.5;
-    b.w *= 1 + k * 0.9;
-    if (k > 0.55 && Math.random() < 0.5) {
-      // fast enough, each one punches a little ring out of the air as it goes
-      const d = _a.copy(b.v).normalize(),
-        u = _b.set(d.z, 0, -d.x).normalize(),
-        w = _c.crossVectors(d, u),
-        v = this.game.skiff.vel;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU,
+  /* ---------- the held Dive ---------- */
+  private dive(dt: number, playing: boolean) {
+    const g = this.game,
+      s = g.skiff,
+      on = playing && !g.below && s.st.drive === 'afterburner' && s.boosting && s.speed > CFG.hitSpeed;
+    this.loadT -= dt;
+    this.loadK = on ? this.mach : this.loadT > 0 ? this.loadK : damp(this.loadK, 0, 9, dt);
+    if (on) {
+      this.mach = Math.min(1, this.mach + dt / HOW.machIn);
+      this.loadT = HOW.loadFor;
+      this.beatT -= dt;
+      const { pos: p, vel: v } = s;
+      // the air packs up in front of it: a thin cone of streaks closing in on the nose
+      if (!this.over && Math.random() < this.mach * 1.4) {
+        const a = rand(0, TAU),
+          d = _a.copy(v).normalize(),
+          u = _b.set(d.z, 0, -d.x).normalize(),
+          w = _c.crossVectors(d, u),
+          r = 7 - this.mach * 3.4,
           x = u.x * Math.cos(a) + w.x * Math.sin(a),
           y = u.y * Math.cos(a) + w.y * Math.sin(a),
           z = u.z * Math.cos(a) + w.z * Math.sin(a);
-        this.game.fx.spark(b.p.x + d.x * 6, b.p.y + d.y * 6, b.p.z + d.z * 6, x * 13 + v.x + d.x * 20, y * 13 + v.y + d.y * 20, z * 13 + v.z + d.z * 20, 0.16, 0.06, 1.9, 2.3, 2.3, 0, 3);
+        g.fx.spark(p.x + d.x * 8 + x * r, p.y + d.y * 8 + y * r, p.z + d.z * 8 + z * r, v.x * 0.72 + x * 9, v.y * 0.72 + y * 9, v.z * 0.72 + z * 9, 0.2, 0.05, 1.5, 2, 2.1, 0, 0);
       }
+      if (this.mach >= 1 && (!this.over || (this.has('ring') && this.beatT <= 0))) {
+        this.boom(this.over);
+        this.over = true;
+        this.beatT = HOW.ringGap;
+      }
+    } else {
+      this.mach = Math.max(0, this.mach - dt / HOW.machOut);
+      if (this.over && playing && !s.dead && this.has('great')) this.loose();
+      this.over = false;
     }
+    this.tear(dt, on && this.over && this.has('wake'));
   }
-  /** A bolt has hit `on`, or rock when that is null, at `at`. If it has a bounce left it goes on: to the nearest enemy it can see from
-      there, or off the rock as a ball would. True if it did. */
-  bounce(b: Bolt, at: THREE.Vector3, on: Target | null) {
-    if (b.skips <= 0) return false;
+  /** Through the sound barrier: a disc of cloud snaps open just ahead of the nose, square to the way the ship is going. Ahead,
+      because round the hull it would sweep through the view. */
+  private boom(again: boolean) {
     const g = this.game,
-      sp = b.v.length(),
-      out = _c.copy(b.v).multiplyScalar(-1 / sp); // away from what it hit
-    if (!on) {
-      // which way the rock faces: where there is air round the spot
-      _a.set(0, 0, 0);
-      for (const s of SIDES) if (!g.world.solid(at.x + s.x * 1.6, at.y + s.y * 1.6, at.z + s.z * 1.6)) _a.add(s);
-      if (_a.lengthSq() > 0.1) out.copy(_a.normalize());
+      { pos: p, vel: v } = g.skiff,
+      wide = this.has('ring'),
+      R = wide ? HOW.ringFar : HOW.boomFar,
+      d = _a.copy(v).normalize(),
+      u = _b.set(d.z, 0, -d.x).normalize(),
+      w = _c.crossVectors(d, u),
+      n = wide ? 84 : 44;
+    this.dives += again ? 0 : 1;
+    this.rings.push({ p: p.clone().addScaledVector(d, 12), v: v.clone().multiplyScalar(1.12), u: u.clone(), w: w.clone(), wide, age: 0 });
+    g.audio.sonicBoom(wide);
+    g.rig.shake(wide ? 0.3 : 0.16);
+    g.rig.punch(wide ? 7 : 4);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU,
+        // a thunder ring has teeth: every seventh part of it runs on ahead of the rest
+        tooth = wide && i % 7 === 0 ? 1.3 : 1,
+        c = Math.cos(a),
+        q = Math.sin(a),
+        x = u.x * c + w.x * q,
+        y = u.y * c + w.y * q,
+        z = u.z * c + w.z * q,
+        out = (wide ? 118 : 56) * rand(0.92, 1.06) * tooth;
+      g.fx.puff(p.x + d.x * 11 + x * 4, p.y + d.y * 11 + y * 4, p.z + d.z * 11 + z * 4, x * out + v.x * 1.25, y * out + v.y * 1.25, z * out + v.z * 1.25, rand(0.24, 0.4), rand(1, 1.7) * (wide ? 1.5 : 1), 1.3, 1.35, 1.4);
+      if (i % 2 || tooth > 1) g.fx.spark(p.x + d.x * 12 + x * 5, p.y + d.y * 12 + y * 5, p.z + d.z * 12 + z * 5, x * out * 1.25 + v.x * 1.25, y * out * 1.25 + v.y * 1.25, z * out * 1.25 + v.z * 1.25, 0.3, tooth > 1 ? 0.16 : 0.08, wide ? 2.9 : 1.6, 2.4, wide ? 1.3 : 2.7, 0, 2);
     }
-    const from = _b.copy(at).addScaledVector(out, on ? 0 : 1.8),
-      near = g.targets
-        .filter(c => c !== on && c.alive && c.kind !== 'seal' && c.pos.distanceToSquared(from) < HOW.skipFar ** 2)
-        .sort((p, q) => p.pos.distanceToSquared(from) - q.pos.distanceToSquared(from))
-        .slice(0, 4)
-        .find(c => g.world.sight(from, c.pos, 3));
-    if (!near && on) return false;
-    b.skips--;
-    b.on = on;
-    b.t = near ?? null;
-    b.p.copy(from);
-    b.life = HOW.skipLife;
-    b.dmg *= HOW.skipKeep;
-    if (near) b.v.copy(near.pos).sub(from).normalize().multiplyScalar(sp);
-    else b.v.addScaledVector(out, -2 * b.v.dot(out)).setLength(sp);
-    g.bolts.warm(b, HOW.skips - b.skips);
-    // a little star flat against what it came off, and a ping that climbs with each bounce
-    g.fx.flash(at.x, at.y, at.z, 2, 0.1, 2.4, 1.9, 0.7);
-    _a.copy(b.v).multiplyScalar(1 / sp);
-    for (let i = 0; i < 6; i++) g.fx.spark(at.x, at.y, at.z, _a.x * 30 + rand(-16, 16), _a.y * 30 + rand(-16, 16), _a.z * 30 + rand(-16, 16), rand(0.12, 0.24), 0.08, 3.4, 2.4, 0.7, 6, 2);
-    g.audio.skip(at.x, at.z, HOW.skips - b.skips);
-    return true;
+    const near = (q: THREE.Vector3) => q.distanceToSquared(p) < R * R,
+      part = this.nearest(c => c.kind === 'part');
+    for (const c of [...g.targets]) {
+      if (!c.alive || c.pos.distanceTo(p) - Math.sqrt(g.reachOf(c)) > R || (c.kind === 'part' && c !== part)) continue;
+      const boss = c.kind === 'part' || c.kind === 'core';
+      g.shotDir.copy(c.pos).sub(p).normalize();
+      if (c.kind === 'flanker' || c.kind === 'brute') c.vel.addScaledVector(g.shotDir, c.kind === 'brute' ? 14 : 34);
+      g.smite(c, c.pos.x, c.pos.y, c.pos.z, -g.shotDir.x, -g.shotDir.z, (wide ? HOW.ringHit : HOW.boomHit) * (boss ? HOW.bossHit : 1));
+    }
+    for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && near(o.p)) g.drones.fizz(o);
+    for (const h of g.bay.shells) if (h.hp > 0 && near(h.p)) g.chip(h, 3);
+    for (const q of g.bay.barrels) if (q.alive && near(q.p)) g.bay.light(q, 0.05);
+  }
+  private nearest(ok: (c: Target) => boolean) {
+    const { pos } = this.game.skiff;
+    let best: Target | null = null;
+    for (const c of this.game.targets) if (c.alive && ok(c) && (!best || c.pos.distanceToSquared(pos) < best.pos.distanceToSquared(pos))) best = c;
+    return best;
   }
 
-  /* ---------- the bomb ---------- */
-  /** Darts that wait beside the ship. */
-  private get wings() {
-    return this.game.bay.missiles.items.filter(m => m.life > 0 && m.wing >= 0);
-  }
-  /** There are darts to send, so the bomb button has something to do whatever its clock says. */
-  get waiting() {
-    return this.has('wing') && this.game.bay.missiles.items.some(m => m.life > 0 && m.wing >= 0);
-  }
-  /** The bomb button, for a bomb that is one of these. With darts waiting it sends them all off together. False if there were none. */
-  sendAll() {
-    const all = this.wings,
-      g = this.game;
-    if (!all.length) return false;
-    const prey = this.prey(g.lock);
-    all.forEach((m, i) => this.go(m, prey.length ? prey[i % prey.length] : null));
-    g.audio.fan(all.length);
-    return true;
-  }
-  /** Throws whichever bomb the ship has been given, with `n` charges in it. False if it is the plain one. */
-  throw(from: THREE.Vector3, dir: THREE.Vector3, target: Target | null, n: number) {
-    const g = this.game;
-    if (this.has('wing')) {
-      const s = g.skiff;
-      for (let i = 0; i < CFG.missiles + CFG.missilesMore * n; i++) {
-        const m = g.bay.seek(s.pos, s.vel, null, 1 + n * 0.05, HOW.wingLife);
-        m.wing = i;
-        m.at.set(0, 0, 0);
-      }
-      g.audio.formUp();
-      return true;
+  /* ---------- the wake ---------- */
+  /** Lays the wake while `on`, ages it, and cuts whatever it touches. */
+  private tear(dt: number, on: boolean) {
+    const g = this.game,
+      l = this.wake,
+      { pos, vel } = g.skiff;
+    this.wakeT -= dt;
+    if (on && this.wakeT <= 0) {
+      this.wakeT = HOW.wakeStep;
+      l.unshift({ p: pos.clone(), side: new THREE.Vector3(vel.z, 0, -vel.x).normalize(), age: 0, n: ++this.slices, of: this.dives });
     }
-    if (!this.has('great')) return false;
-    const a = this.greats.find(q => q.life <= 0) ?? this.greats[0];
-    a.p.copy(from);
-    a.v.copy(dir).multiplyScalar(HOW.greatSpeed);
-    a.t = target?.alive ? target : (this.prey(null)[0] ?? null);
-    a.life = 5 + n * 0.7;
-    a.left = HOW.greatPass + n;
+    if (!l.length) return;
+    for (const q of l) q.age += dt;
+    while (l.length && l[l.length - 1].age > HOW.wakeLife) l.pop();
+    for (const [c, t] of this.cuts)
+      if (t > dt) this.cuts.set(c, t - dt);
+      else this.cuts.delete(c);
+    const at = (p: THREE.Vector3, r: number) => l.find(q => q.age > 0.05 && q.p.distanceToSquared(p) < (this.gape(q) + r) ** 2);
+    for (const c of [...g.targets]) {
+      if (!c.alive || this.cuts.has(c)) continue;
+      const q = at(c.pos, Math.sqrt(g.reachOf(c)));
+      if (!q) continue;
+      this.cuts.set(c, HOW.wakeGap);
+      g.shotDir.copy(c.pos).sub(q.p).normalize();
+      const { x, y, z } = c.pos;
+      g.bay.salvo.split(c.pos, _a.copy(q.side).multiplyScalar(60), 7, 0.25, 12);
+      g.smite(c, x, y, z, -g.shotDir.x, -g.shotDir.z, HOW.wakeHit * (c.kind === 'part' || c.kind === 'core' ? HOW.bossHit : 1));
+    }
+    for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && at(o.p, 0.5)) g.drones.fizz(o);
+  }
+  /** How far the wake has opened at one place on it, each way from the middle. */
+  private gape(q: Slice) {
+    return HOW.wakeWide * (1 - Math.exp(-q.age * 5));
+  }
+
+  /* ---------- the strike ---------- */
+  /** How much of the Dive is in the guns, 0 to 1. */
+  get load() {
+    return this.has('loaded') ? this.loadK : 0;
+  }
+  /** Seconds between shots, against the plain gun's. */
+  get pace() {
+    return 1 + (HOW.loadPace - 1) * this.load;
+  }
+  /** A bolt as it leaves the gun. */
+  loaded(b: Bolt) {
+    const k = this.load;
+    if (k < 0.08) return;
+    b.dmg *= 1 + HOW.loadHit * k;
+    b.l *= 1 + k * 1.5;
+    b.w *= 1 + k * 0.9;
+    this.game.bolts.warm(b, k);
+    if (k < 0.7 || Math.random() < 0.5) return;
+    // a full load punches a little ring out of the air as it goes
+    const d = _a.copy(b.v).normalize(),
+      u = _b.set(d.z, 0, -d.x).normalize(),
+      w = _c.crossVectors(d, u),
+      v = this.game.skiff.vel;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU,
+        x = u.x * Math.cos(a) + w.x * Math.sin(a),
+        y = u.y * Math.cos(a) + w.y * Math.sin(a),
+        z = u.z * Math.cos(a) + w.z * Math.sin(a);
+      this.game.fx.spark(b.p.x + d.x * 6, b.p.y + d.y * 6, b.p.z + d.z * 6, x * 13 + v.x + d.x * 20, y * 13 + v.y + d.y * 20, z * 13 + v.z + d.z * 20, 0.16, 0.06, 2.6, 2.1, 1.1, 0, 3);
+    }
+  }
+  /** The ship pulls out of the Dive, and a great arrow goes on where it was going. */
+  private loose() {
+    const g = this.game,
+      s = g.skiff,
+      a = this.greats.find(q => q.life <= 0) ?? this.greats[0];
+    a.p.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
+    g.aimFrom(a.p, a.v);
+    a.v.multiplyScalar(HOW.greatSpeed);
+    a.t = g.lock?.alive ? g.lock : this.prey();
+    a.life = 4.6;
+    a.left = HOW.greatPass;
     a.on = a.n = 0;
     a.last = null;
     a.body.visible = true;
-    a.body.scale.setScalar(1.5 + n * 0.12);
+    a.body.scale.setScalar(1.6);
     g.audio.greatArrow();
-    return true;
   }
-  /** Enemies ahead of the ship, nearest first, with `first` before all of them. */
-  private prey(first: Target | null) {
+  /** The nearest enemy ahead of the ship. */
+  private prey() {
     const g = this.game,
       { pos } = g.skiff,
-      F = g.rig.sight(),
-      list = g.targets
-        .filter(c => c !== first && c.alive && c.pos.distanceToSquared(pos) < 120 ** 2 && _a.copy(c.pos).sub(pos).normalize().dot(F) > 0.3)
-        .sort((p, q) => p.pos.distanceToSquared(pos) - q.pos.distanceToSquared(pos));
-    return first?.alive ? [first, ...list] : list;
-  }
-  /** One dart leaves the ship's side for good, and from here on flies as any seeker does. */
-  private go(m: Missile, t: Target | null) {
-    const s = this.game.skiff,
-      side = m.wing % 2 ? 1 : -1;
-    m.wing = -1;
-    m.life = 1.9;
-    m.n = 0;
-    m.t = t;
-    m.v.copy(this.game.rig.sight()).multiplyScalar(70).addScaledVector(_a.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw)), side * 26);
-    m.v.y += 8;
-  }
-  /** Holds one dart in its place beside the ship: two lines that rise and sweep back over the wings, clear of the crosshair. */
-  escort(m: Missile, dt: number) {
-    const s = this.game.skiff,
-      row = m.wing >> 1,
-      side = m.wing % 2 ? 1 : -1,
-      line = row % 4,
-      deep = Math.floor(row / 4);
-    _a.set(side * (2.6 + line * 0.95), 1.5 + line * 0.42 + deep * 0.9 + Math.sin(m.wing * 1.7 + m.life * 3) * 0.14, -2.4 + line * 0.9);
-    m.at.lerp(_a, 1 - Math.exp(-7 * dt));
-    m.p.copy(m.at).applyQuaternion(_q.setFromAxisAngle(_b.set(0, 1, 0), s.yaw)).add(s.pos);
-    m.v.copy(s.vel);
-    m.body.quaternion.setFromUnitVectors(Z, this.game.rig.sight()); // it points where it will go
-    if (m.life <= 0 || s.dead) this.game.bay.spend(m);
-  }
-  /** Sends the next dart after what is being fired at, and one into the way of any shot that has come close. */
-  private guard(dt: number, playing: boolean) {
-    const g = this.game,
-      s = g.skiff;
-    this.goT -= dt;
-    if (!playing || !this.waiting) return;
-    for (const o of g.drones.orbs.items) {
-      if (o.life <= 0 || o.back || o.held !== null || o.p.distanceToSquared(s.pos) > HOW.wingGuard ** 2) continue;
-      _a.copy(o.v).sub(s.vel);
-      if (_a.dot(_b.copy(s.pos).sub(o.p)) <= 0) continue; // it is on its way out
-      const m = this.wings.sort((p, q) => p.p.distanceToSquared(o.p) - q.p.distanceToSquared(o.p))[0];
-      if (!m) return;
-      // a streak from its place to the shot, and both are gone
-      const d = _a.copy(o.p).sub(m.p);
-      for (let i = 0; i < 10; i++) g.fx.spark(m.p.x + (d.x * i) / 10, m.p.y + (d.y * i) / 10, m.p.z + (d.z * i) / 10, d.x * 2 + s.vel.x * 0.6, d.y * 2, d.z * 2 + s.vel.z * 0.6, 0.12 + i * 0.012, 0.13, 0.8, 3, 2.7, 0, 3);
-      g.bay.spend(m);
-      m.wing = -1;
-      g.bay.salvo.split(o.p, d, 4, 0.9, 7);
-      g.audio.seeker(o.p.x, o.p.z);
-      g.drones.fizz(o);
-    }
-    if (!g.inp.fire || !g.lock?.alive || this.goT > 0) return;
-    const m = this.wings.sort((p, q) => q.wing - p.wing)[0]; // from the back, so the lines stay whole
-    if (!m) return;
-    this.goT = HOW.wingGap;
-    this.go(m, g.lock);
-    g.audio.dartOff();
+      F = g.rig.sight();
+    return this.nearest(c => c.pos.distanceToSquared(pos) < 120 ** 2 && _a.copy(c.pos).sub(pos).normalize().dot(F) > 0.3);
   }
   /** One step of the great arrow. */
   private soar(a: Great, dt: number) {
@@ -383,7 +417,7 @@ export class Ways {
     this.game.audio.seeker(a.p.x, a.p.z);
   }
 
-  /* ---------- the move ---------- */
+  /* ---------- the two Dives ---------- */
   /** The ship is diving in a way that goes through enemies. */
   get through() {
     return this.game.skiff.boosting && this.has('through');
@@ -413,6 +447,8 @@ export class Ways {
     const g = this.game;
     if (!this.has('shave') || this.slowT > -HOW.shaveRest) return;
     this.slowT = HOW.shaveFor;
+    if (g.skiff.boosting) this.mach = 1; // it goes through the barrier there and then
+    g.skiff.boost = g.skiff.st.cell;
     g.audio.shaved(HOW.shaveFor);
     g.fx.shock(o.p.x, o.p.y, o.p.z, 5, 0.5, 2.2, 1.9, 1.2, false);
   }
@@ -424,7 +460,7 @@ export class Ways {
   /* ---------- the Dragon's fire ---------- */
   /** How much of the breath in hand is left, for the button's gauge, or null when there is none. */
   get breath() {
-    return this.burning >= 0 ? clamp(1 - this.burning / this.most, 0, 1) : null;
+    return this.burning >= 0 ? clamp(1 - this.burning / HOW.fireFor, 0, 1) : null;
   }
   /** The mouth shuts. Its sound dies away and what has left it flies on. */
   private hush() {
@@ -436,23 +472,18 @@ export class Ways {
   private breathe(dt: number, playing: boolean) {
     const g = this.game,
       s = g.skiff,
-      held = playing && !s.dead && this.fire && g.bombHeld,
-      fresh = held && !this.wasHeld;
-    this.wasHeld = held;
+      asked = playing && !s.dead && g.powerBuffer > 0 && g.shop.power === 'fire';
     this.mouth.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     g.aimFrom(this.mouth, _a);
     this.mouth.addScaledVector(_a, 1.5);
     if (this.burning < 0) {
       this.face.copy(_a);
-      if (!held || (g.bombT > 0 && !g.charges)) {
-        if (fresh) {
-          g.audio.empty();
-          g.hud.dry();
-        }
-      } else {
-        this.charged = g.charges;
-        g.charges = 0;
-        this.most = HOW.fireFor + HOW.fireMore * this.charged;
+      if (asked && g.powerT > 0) {
+        g.powerBuffer = 0;
+        g.audio.empty();
+        g.hud.dry(true);
+      } else if (asked) {
+        g.powerBuffer = 0;
         this.burning = this.burnT = this.spent = 0;
         this.quiet = g.audio.flame();
         this.jet.start(this.face, HOW.fireFar, 130, HOW.fireWide, false);
@@ -481,9 +512,8 @@ export class Ways {
         _b.copy(this.mouth).addScaledVector(this.face, far - 1);
         g.bay.salvo.fire.add(_b.x, _b.y, _b.z, rand(-14, 14), rand(2, 16), rand(-14, 14), rand(0.25, 0.5), 1.2, rand(2, 3.4), 1);
       }
-      if (this.burning >= this.most || (!held && this.burning > HOW.fireLeast)) {
-        // half a breath takes half as long to come back
-        g.bombT = s.st.bombCool * clamp(this.burning / this.most, 0.3, 1);
+      if (this.burning >= HOW.fireFor || !playing || s.dead) {
+        g.powerT = HOW.fireRest;
         this.hush();
       }
     }
@@ -507,8 +537,8 @@ export class Ways {
     for (const { c } of hit) {
       if (c.kind === 'part' && c !== part) continue; // one shackle at a time, or a long breath would take all four
       const boss = c.kind === 'core' || c.kind === 'part',
-        dmg = c.kind === 'core' ? HOW.fireCore * (1 + this.charged * 0.12) : HOW.fireHit;
-      if (boss && this.spent >= (c.kind === 'core' ? CFG.bombMost : 60)) continue;
+        dmg = c.kind === 'core' ? HOW.fireCore : HOW.fireHit;
+      if (boss && this.spent >= (c.kind === 'core' ? CFG.bombMost : HOW.firePart)) continue;
       if (boss) this.spent += dmg;
       g.shotDir.copy(this.face);
       const { x, y, z } = c.pos;
@@ -531,7 +561,12 @@ export class Ways {
   }
   update(dt: number, playing: boolean) {
     const g = this.game;
-    this.guard(dt, playing);
+    this.dive(dt, playing);
+    for (const q of this.rings) {
+      q.age += dt;
+      q.p.addScaledVector(q.v, dt);
+    }
+    while (this.rings.length && this.rings[0].age > (this.rings[0].wide ? 0.75 : 0.5)) this.rings.shift();
     this.breathe(dt, playing);
     if (this.slowT > 0) {
       this.slowT = playing ? this.slowT - dt : 0;
@@ -560,8 +595,42 @@ export class Ways {
       } else if (a.n) a.n--;
     }
   }
-  /** The great arrow's two ribbons, which wind round the way it came. */
-  trails(r: { start(): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
+  /** A boom: one hard edge with a soft one running after it. A thunder ring is jagged like lightning, and throws spikes out ahead. */
+  private hoop(q: Ring, r: Parameters<Ways['trails']>[0]) {
+    const k = q.age / (q.wide ? 0.75 : 0.5),
+      out = 1 - (1 - k) ** 2.4,
+      from = q.wide ? 8 : 4.5, // open from the start, so that the crosshair is never behind it
+      left = (1 - k) ** 1.3 * (q.wide ? 0.72 : 0.9),
+      flick = Math.floor(q.age * 30), // lightning jumps from one shape to the next
+      to = (a: number, R: number, wide: number, hot: number, solid: number) => {
+        const c = Math.cos(a) * R,
+          n = Math.sin(a) * R;
+        r.to(q.p.x + q.u.x * c + q.w.x * n, q.p.y + q.u.y * c + q.w.y * n, q.p.z + q.u.z * c + q.w.z * n, wide, q.wide ? 2.6 : 1.5, q.wide ? 1.9 : 2, q.wide ? 0.75 : 2.2, hot, solid);
+      };
+    for (const [lag, wide, hot] of [
+      [1, 0.5, 1],
+      [0.86, 1.5, 0.15],
+      [0.7, 0.9, 0],
+    ]) {
+      r.start(4);
+      for (let i = 0; i <= LOOP + 2; i++) {
+        const n = i % LOOP,
+          tooth = q.wide ? (n % 2 ? 0.045 : -0.03) * (1 + hash2(n, flick) * 1.6) + (n % 6 === 0 ? 0.09 : 0) : Math.sin(n * 1.7 + lag * 9) * 0.012;
+        to((n / LOOP) * TAU, (from + ((q.wide ? HOW.ringFar : HOW.boomFar) - from) * out) * lag * (1 + tooth), wide * (q.wide ? 1.5 : 1) * (0.5 + out), hot, left * (hot ? 1 : 0.55));
+      }
+      r.end();
+    }
+    if (!q.wide) return;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU,
+        R = from + (HOW.ringFar - from) * out;
+      r.start(4);
+      for (let j = 0; j < 5; j++) to(a + (hash2(i * 5 + j, flick) - 0.5) * 0.09, R * (1.02 + j * 0.085), 0.7 * (1 - j / 5), 1, left);
+      r.end();
+    }
+  }
+  /** The great arrow's two ribbons, which wind round the way it came, and the wake. */
+  trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
     for (const a of this.greats) {
       if (a.n < 2) continue;
       for (const s of [0, Math.PI]) {
@@ -575,5 +644,31 @@ export class Ways {
         r.end();
       }
     }
+    for (const q of this.rings) this.hoop(q, r);
+    // the boom left standing in the air: one broken hoop after another, as wide as it cuts, and a crack that runs through them all
+    const l = this.wake;
+    for (const q of l) {
+      if (q.n % 2 || q.age < 0.22) continue; // the camera has to be past it, or it would ring the ship
+      const left = Math.min(1, (1 - q.age / HOW.wakeLife) * 1.5) * Math.min(1, (q.age - 0.22) * 8),
+        w = this.gape(q);
+      r.start(2.5);
+      for (let j = 0; j <= 26; j++) {
+        const a = q.n * 1.9 + (j / 26) * 5.4,
+          R = w * (1 + (hash2(j, q.n) - 0.5) * 0.16);
+        r.to(q.p.x + q.side.x * Math.cos(a) * R, q.p.y + Math.sin(a) * R, q.p.z + q.side.z * Math.cos(a) * R, 0.34, 0.9, 1.9, 2.1, 0.6, left * 0.85);
+      }
+      r.end();
+    }
+    for (let i = 1; i < l.length; i++) {
+      if (i === 1 || l[i].of !== l[i - 1].of) {
+        if (i > 1) r.end();
+        r.start(2);
+      }
+      const q = l[i],
+        left = Math.min(1, (1 - q.age / HOW.wakeLife) * 1.5),
+        jag = (hash2(i, q.of) - 0.5) * 1.8;
+      r.to(q.p.x + q.side.x * jag, q.p.y - 0.5 + (hash2(q.of, i) - 0.5) * 1.4, q.p.z + q.side.z * jag, 0.4, 2, 2.6, 2.6, 1, left);
+    }
+    if (l.length > 1) r.end();
   }
 }

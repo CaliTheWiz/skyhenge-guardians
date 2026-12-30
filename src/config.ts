@@ -421,7 +421,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       ['Pulse cannon', 'Rapid bolts that curve toward your target'],
       ['Swarm', 'Splits into eight seeking missiles'],
       ['Double roll', 'Dodges sideways twice in a row and returns shots'],
-      ['Dive', 'Sweeps its wings back and leaps to full speed; every kill refills a third'],
+      ['Dive', 'Leaps to full speed. Hold it to break the sound barrier; every kill refills a third'],
     ],
     cruise: 54,
     boost: 88,
