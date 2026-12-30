@@ -709,6 +709,7 @@ export class Home {
     this.stray.sleep();
     for (const s of this.stands) this.clear(s);
     for (const g of this.gongs) g.alive = false;
+    this.flock.still();
   }
   /** Does one piece of what coming home would have to build, ahead of time: a won run turns into it with no moment to hide that in. True if it
       was the fox, and null once there is nothing left. The skin of the ship you fly is won with the run, so its place gets the real one. */
@@ -919,8 +920,9 @@ export class Home {
     }
     return rang;
   }
-  /** A gong takes a hit from the way `d` points. Returns true when that breaks it. */
+  /** A gong takes a hit from the way `d` points, or one of the stone fliers does. Returns true when that breaks it. */
   strike(c: Gong, dmg: number, d: THREE.Vector3) {
+    if (this.flock.has(c)) return this.flock.strike(c, dmg);
     const g = this.gongs.find(q => q === c);
     if (!g?.alive) return false;
     g.hp -= dmg;

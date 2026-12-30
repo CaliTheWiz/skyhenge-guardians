@@ -1,15 +1,15 @@
-/* The stone fliers at home: asleep until somebody flies up to them, then a fight that costs nothing, and back in their places afterwards.
+/* The stone fliers at home: in the middle of their island, asleep until somebody shoots at them, then a fight that costs nothing, and back in their places afterwards.
    With keys, thumbs upright and sideways, and a controller. */
 import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
 const HOME = () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
-/** Out in the air in front of them, looking at them, `far` metres off. */
+/** Out in the air in front of them, looking at the nearest, `far` metres off. */
 const face = (page, far) =>
   page.evaluate(d => {
     const { skiff: s, rig, inp, home } = game,
-      { at } = home.flock,
-      a = 0.3;
-    s.pos.set(at.x + Math.sin(a) * d, at.y + 13, at.z + Math.cos(a) * d);
+      a = 0.3,
+      at = home.flock.sleepers.map(q => q.heart).sort((p, q) => Math.sin(a) * (q.x - p.x) + Math.cos(a) * (q.z - p.z))[0];
+    s.pos.set(at.x + Math.sin(a) * d, at.y, at.z + Math.cos(a) * d);
     s.vel.set(0, 0, 0);
     s.yaw = rig.yaw = inp.yaw = a;
     rig.pitch = inp.pitch = 0;
@@ -51,17 +51,63 @@ const desk = async ({ browser, url }) => {
   });
   check(hung.every(g => g.out > 15 && g.room > 5 && g.off > 45 && !g.rock), 'the gongs hang off the outer side of the island, with room round them ' + JSON.stringify(hung));
 
+  // they have the middle of it to themselves
+  const mid = await page.evaluate(() => {
+    const w = game.world,
+      { at, post } = game.home.flock,
+      isl = w.islands[7];
+    return {
+      off: Math.hypot(at.x - isl.x, at.z - isl.z),
+      room: Math.min(...[...w.colliders, ...w.trees].filter(c => c !== post && c.top > at.y && c.low < at.y + 20).map(c => Math.hypot(c.x - at.x, c.z - at.z) - c.r - post.r)),
+      dragon: Math.min(...game.keeper.day.ledges.map(t => Math.hypot(t.c.x - at.x, t.c.z - at.z))),
+      fox: Math.min(...game.home.stray.way.map(q => Math.hypot(q.p.x - at.x, q.p.z - at.z))) - post.r,
+    };
+  });
+  check(mid.off < 0.01 && mid.room > 5 && mid.dragon > 100 && mid.fox > 2, 'they stand in the very middle of the island, clear of the stones and the way of the fox, and the Dragon never lies down there ' + JSON.stringify(mid));
+
   await face(page, 60);
   await run(page, 240);
   let s = await now(page);
-  check(s.state === 'asleep' && s.asleep === 3 && !s.all, 'nothing is up and nothing shoots until somebody flies up to them ' + JSON.stringify(s));
+  check(s.state === 'asleep' && s.asleep === 3 && !s.all, 'nothing is up and nothing shoots ' + JSON.stringify(s));
   await shot(page, 'flock-asleep');
+  // flying up to them, over them and round them does nothing
   await page.keyboard.down('KeyW');
-  const woke = await until(page, q => q.state !== 'asleep');
+  await run(page, 200);
   await page.keyboard.up('KeyW');
+  const round = await page.evaluate(() => {
+    const { skiff: k, home } = game,
+      f = home.flock;
+    for (let i = 0; i < 600; i++) {
+      const a = i / 40;
+      k.pos.set(f.at.x + Math.sin(a) * 12, f.at.y + 6 + i / 20, f.at.z + Math.cos(a) * 12);
+      k.vel.set(0, 0, 0);
+      game.tick(1 / 60);
+    }
+    return f.state;
+  });
+  check(round === 'asleep', 'they sleep on, however near anybody flies: ' + round);
+  // nor does a stray shot or two, whichever of them it hits, and the cracks close again
+  const stray = await page.evaluate(() => {
+    const f = game.home.flock;
+    for (let n = 0; n < 6; n++) {
+      for (const { mark } of f.sleepers) for (let i = 0; i < 3; i++) game.strike(mark, mark.pos.x, mark.pos.y, mark.pos.z, 0, 1, 1);
+      for (let i = 0; i < 200; i++) game.tick(1 / 60);
+    }
+    return f.state;
+  });
+  check(stray === 'asleep', 'a few stray shots do not wake them: ' + stray);
+  await face(page, 45);
+  await run(page, 5);
+  await page.keyboard.press('KeyT');
+  check(await page.evaluate(() => game.home.flock.sleepers.some(q => q.heart === game.face.at)), 'T turns to one of them, to shoot at');
+  await face(page, 45);
+  await run(page, 5);
+  await page.evaluate(() => (game.mouse = true));
+  const woke = await until(page, q => q.state !== 'asleep', 200);
+  await page.evaluate(() => (game.mouse = false));
   await until(page, q => q.state === 'up', 150);
   s = await now(page);
-  check(woke && s.up === 'flanker,drone,flanker' && s.all === 3 && !s.asleep && !s.says, 'flying up to them wakes all three, and nothing is written over it ' + JSON.stringify(s));
+  check(woke && s.up === 'flanker,drone,flanker' && s.all === 3 && !s.asleep && !s.says, 'shooting one of them wakes all three, and nothing is written over it ' + JSON.stringify(s));
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.flock.flying.some(q => q.pos === game.face.at)), 'T turns to one of them, not to a gong');
 
@@ -116,34 +162,39 @@ const desk = async ({ browser, url }) => {
   s = await now(page);
   check(s.asleep === 3 && !s.all, 'all three ' + JSON.stringify(s));
 
-  // whoever stays beside them is left alone until coming back
+  // back in stone, they wait to be shot at again, by a bomb as well
   const again = await page.evaluate(() => {
     const { skiff: k, home } = game,
       f = home.flock,
-      at = d => (k.pos.set(f.at.x, f.at.y + 14, f.at.z + d), k.vel.set(0, 0, 0), game.tick(1 / 60)),
-      wait = (d, n) => { for (let i = 0; i < n; i++) at(d); return f.state; };
-    const first = wait(10, 200),
-      all = [first];
+      wait = n => {
+        for (let i = 0; i < n; i++) (k.pos.set(f.at.x, f.at.y + 14, f.at.z + 16), k.vel.set(0, 0, 0), game.tick(1 / 60));
+        return f.state;
+      },
+      all = [wait(400)];
+    game.blastHit(f.sleepers[1].mark, true, f.at, 1);
+    all.push(f.state, wait(200));
     for (const q of f.flying) game.wreck(q);
-    all.push(wait(10, 500), wait(10, 200)); // back, and still there
-    wait(60, 5);
-    all.push(wait(10, 200));
+    all.push(wait(600), wait(300));
+    game.blastHit(f.sleepers[2].mark, true, f.at, 1);
+    all.push(wait(200));
     // far off they give up
     for (let i = 0; i < 400; i++) (k.pos.set(-150, 80, 150), k.vel.set(0, 0, 0), game.tick(1 / 60));
     all.push(f.flying.length, [...game.foes.list, ...game.drones.list].filter(q => q.alive).length);
-    for (let i = 0; i < 400; i++) (k.pos.set(-150, 80, 150), k.vel.set(0, 0, 0), game.tick(1 / 60));
+    for (let i = 0; i < 500; i++) (k.pos.set(-150, 80, 150), k.vel.set(0, 0, 0), game.tick(1 / 60));
     return [...all, f.state].join();
   });
-  check(again === 'up,asleep,asleep,up,0,0,asleep', 'they wake once each time you come, and go back to sleep when you are far away: ' + again);
+  check(again === 'asleep,waking,up,asleep,asleep,up,0,0,asleep', 'they wake each time they are shot at and never by themselves, and go back to sleep when you are far away: ' + again);
 
   // going off into a run with them up leaves none of them in it
   await page.evaluate(() => {
     const f = game.home.flock;
-    for (let i = 0; i < 200; i++) (game.skiff.pos.set(f.at.x, f.at.y + 14, f.at.z + 10), game.tick(1 / 60));
+    game.blastHit(f.sleepers[0].mark, true, f.at, 1);
+    for (let i = 0; i < 200; i++) (game.skiff.pos.set(f.at.x, f.at.y + 14, f.at.z + 16), game.tick(1 / 60));
+    if (f.flying.length !== 3) throw new Error('not up');
     game.start();
     for (let i = 0; i < 30; i++) game.tick(1 / 60);
   });
-  check(await page.evaluate(() => game.foes.list.every(f => !f.post) && !game.home.flock.spot.parent.visible), 'none of it is in a run');
+  check(await page.evaluate(() => game.foes.list.every(f => !f.post) && !game.home.flock.spot.parent.visible && game.home.flock.sleepers.every(q => !q.mark.alive)), 'none of it is in a run');
   await page.evaluate(() => (game.goHome(), 0));
   await run(page, 10);
   s = await now(page);
@@ -152,8 +203,8 @@ const desk = async ({ browser, url }) => {
   // a controller
   const pad = await controller(page);
   await face(page, 40);
-  await pad({ l: [0, -1] });
-  check(await until(page, q => q.state !== 'asleep'), 'a controller flies up to them as well');
+  await pad({ b: [7] });
+  check(await until(page, q => q.state !== 'asleep', 200), 'the trigger of a controller wakes them as well');
   await pad({});
   await pad(null);
   check(!errors.length, 'no errors ' + errors);
@@ -167,15 +218,13 @@ const thumbs = async ({ browser, url }, [name, w, h]) => {
   await face(page, 40);
   await run(page, 5);
   const touch = await fingers(page),
-    box = await page.locator('#stick .ring').boundingBox(),
-    c = [box.x + box.width / 2, box.y + box.height / 2];
-  await touch('touchStart', [[1, ...c]]);
-  await touch('touchMove', [[1, c[0], c[1] - 45]]);
-  const woke = await until(page, q => q.state !== 'asleep');
+    box = await page.locator('#btnFire').boundingBox();
+  await touch('touchStart', [[1, box.x + box.width / 2, box.y + box.height / 2]]);
+  const woke = await until(page, q => q.state !== 'asleep', 200);
   await touch('touchEnd', []);
   await until(page, q => q.state === 'up', 150);
   const s = await now(page);
-  check(woke && s.up === 'flanker,drone,flanker' && !s.says && s.hull === 1, `${name}: a thumb on the stick flies up to them and wakes them ` + JSON.stringify(s));
+  check(woke && s.up === 'flanker,drone,flanker' && !s.says && s.hull === 1, `${name}: a thumb on FIRE wakes them ` + JSON.stringify(s));
   await run(page, 120);
   await shot(page, 'flock-' + name);
   check(!errors.length, `${name}: no errors ` + errors);
