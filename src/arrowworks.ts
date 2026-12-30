@@ -16,11 +16,11 @@ import type { HullMaterials, HullMotion } from './types';
 
 const WHITE = 0xffffff,
   IVORY = 0xf4e6cb,
-  CORAL = 0xe0603f,
-  TEAL = 0x1f6f78,
+  RED = 0xc9281f,
+  WINE = 0x6e1620,
   STONE = 0xd8ccbd,
   STONE2 = 0xb9aa9a,
-  DARK = 0x2b3a42,
+  DARK = 0x33161a,
   SOLID = ['paint', 'gold'] as const,
   V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 type Batches = Record<keyof HullMaterials, GeoBatch>;
@@ -73,7 +73,7 @@ function edge(b: GeoBatch, k: number, line: readonly Chord[], thick: number) {
 }
 
 /* ---------- the nose ---------- */
-/** A long needle with a gold spine and a pair of small coral fins. Loaded guns give it four rune-lit barrels, the great arrow a barbed head. */
+/** A long needle with a gold spine and a pair of small red fins. Loaded guns give it four rune-lit barrels, the great arrow a barbed head. */
 const nose: Build = (y, _k, way) => {
   const great = way === 'great',
     far = great ? 0.7 : 0,
@@ -88,13 +88,13 @@ const nose: Build = (y, _k, way) => {
         { z: -2.6, w: 0.56, h: 0.38, y: 0.07, p: 2.6 },
       ],
       12,
-      (c, i, j) => c.setHex(i === 0 ? CORAL : j > 6 && j < 11 ? TEAL : IVORY),
+      (c, i, j) => c.setHex(i === 0 ? RED : j > 6 && j < 11 ? WINE : IVORY),
     );
     b.gold.add(box(0.07, 0.07, 4.2), M(0, 0.28, -4.9, 0.045), WHITE);
     // bands of gold where the needle is joined
     for (const [z, r] of [[-3.5, 0.4], [-5.5, 0.27]]) b.gold.add(new THREE.TorusGeometry(r, 0.04, 6, 20), M(0, 0.05, z, 0, 0, 0, 1.12, 0.92, 1), WHITE); // prettier-ignore
     for (const k of sides) {
-      plate(b, [[0.3, -3.6], [1.5, -2.5], [1.75, -1.7], [0.5, -2.3]], k, 0.0, 0.1, CORAL); // prettier-ignore
+      plate(b, [[0.3, -3.6], [1.5, -2.5], [1.75, -1.7], [0.5, -2.3]], k, 0.0, 0.1, RED); // prettier-ignore
       b.glow.add(box(0.05, 0.06, 2.6), M(k * 0.3, 0.14, -5.2, 0, k * -0.07), WHITE);
       if (great) {
         plate(b, [[0.04, -8.9], [0.3, -7.7], [0.62, -6.5], [0.2, -6.9], [0.06, -6.8]], k, 0.05, 0.12, STONE, true); // prettier-ignore
@@ -140,8 +140,8 @@ const DAGGER: readonly Chord[] = [
       const g = y.hinge(k * 0.1, up * 0.08, 0.6),
         lid = y.hinge(0, 0.15, 0.3, g);
       y.piece(g, b => {
-        const under = up > 0 ? TEAL : DARK;
-        [IVORY, up > 0 ? CORAL : TEAL, IVORY].forEach((hex, i) => panel(b.paint, k, DAGGER[i], DAGGER[i + 1], hex, under));
+        const under = up > 0 ? WINE : DARK;
+        [IVORY, up > 0 ? RED : WINE, IVORY].forEach((hex, i) => panel(b.paint, k, DAGGER[i], DAGGER[i + 1], hex, under));
         edge(b.gold, k, DAGGER, 0.11);
         // what shows once the lid is up
         for (let i = 0; i < 3; i++) b.glow.add(box(0.9, 0.05, 0.12), M(k * 0.92, 0.2, 0.95 + i * 0.38, 0, k * -0.2), WHITE);
@@ -227,12 +227,12 @@ const engine: Build = (y, _k, way) => {
         { z: 3.0, w: 0.2, h: 0.2, y: 0.12 },
       ],
       12,
-      (c, _i, j) => c.setHex(j > 6 && j < 11 ? TEAL : IVORY),
+      (c, _i, j) => c.setHex(j > 6 && j < 11 ? WINE : IVORY),
     );
     for (let i = 0; i < 4; i++) {
       const a = Math.PI / 4 + (i * Math.PI) / 2,
         put = (r: number, z: number) => M(Math.cos(a) * r, 0.12 + Math.sin(a) * r, z, 0, 0, a - Math.PI / 2),
-        hex = i < 2 ? CORAL : TEAL;
+        hex = i < 2 ? RED : WINE;
       b.gold.add(box(0.13, 0.8, 0.4), put(0.62, 2.75), WHITE);
       if (skim) {
         blade(b.paint, 4.6, 0.3, 0.14, hex, put(1.24, 1.5), 0.1, 0.5);

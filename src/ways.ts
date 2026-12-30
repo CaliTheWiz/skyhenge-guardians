@@ -254,7 +254,7 @@ export class Ways {
           x = u.x * Math.cos(a) + w.x * Math.sin(a),
           y = u.y * Math.cos(a) + w.y * Math.sin(a),
           z = u.z * Math.cos(a) + w.z * Math.sin(a);
-        g.fx.spark(p.x + d.x * 8 + x * r, p.y + d.y * 8 + y * r, p.z + d.z * 8 + z * r, v.x * 0.72 + x * 9, v.y * 0.72 + y * 9, v.z * 0.72 + z * 9, 0.2, 0.05, 1.5, 2, 2.1, 0, 0);
+        g.fx.spark(p.x + d.x * 8 + x * r, p.y + d.y * 8 + y * r, p.z + d.z * 8 + z * r, v.x * 0.72 + x * 9, v.y * 0.72 + y * 9, v.z * 0.72 + z * 9, 0.2, 0.05, ...this.own(2.1, 0.45), 0, 0);
       }
       if (this.mach >= 1 && (!this.over || (this.has('ring') && this.beatT <= 0))) {
         this.boom(this.over);
@@ -296,7 +296,7 @@ export class Ways {
         z = u.z * c + w.z * q,
         out = (wide ? 118 : 56) * rand(0.92, 1.06) * tooth;
       g.fx.puff(p.x + d.x * 11 + x * 4, p.y + d.y * 11 + y * 4, p.z + d.z * 11 + z * 4, x * out + v.x * 1.25, y * out + v.y * 1.25, z * out + v.z * 1.25, rand(0.24, 0.4), rand(1, 1.7) * (wide ? 1.5 : 1), 1.3, 1.35, 1.4);
-      if (i % 2 || tooth > 1) g.fx.spark(p.x + d.x * 12 + x * 5, p.y + d.y * 12 + y * 5, p.z + d.z * 12 + z * 5, x * out * 1.25 + v.x * 1.25, y * out * 1.25 + v.y * 1.25, z * out * 1.25 + v.z * 1.25, 0.3, tooth > 1 ? 0.16 : 0.08, wide ? 2.9 : 1.6, 2.4, wide ? 1.3 : 2.7, 0, 2);
+      if (i % 2 || tooth > 1) g.fx.spark(p.x + d.x * 12 + x * 5, p.y + d.y * 12 + y * 5, p.z + d.z * 12 + z * 5, x * out * 1.25 + v.x * 1.25, y * out * 1.25 + v.y * 1.25, z * out * 1.25 + v.z * 1.25, 0.3, tooth > 1 ? 0.16 : 0.08, ...(wide ? ([2.9, 2.4, 1.3] as const) : this.own(2.7, 0.3)), 0, 2);
     }
     const near = (q: THREE.Vector3) => q.distanceToSquared(p) < R * R,
       part = this.nearest(c => c.kind === 'part');
@@ -400,6 +400,13 @@ export class Ways {
     a.body.visible = true;
     a.body.scale.setScalar(1.6);
     g.audio.greatArrow();
+  }
+  /** The ship's own colour, this bright, and this far toward white. */
+  private own(bright: number, pale = 0): readonly [number, number, number] {
+    const { glow } = this.game.skiff.st,
+      top = Math.max(...glow),
+      c = (i: number) => bright * (pale + ((1 - pale) * glow[i]) / top);
+    return [c(0), c(1), c(2)];
   }
   /** The nearest enemy ahead of the ship. */
   private prey() {
@@ -819,11 +826,12 @@ export class Ways {
       out = 1 - (1 - k) ** 2.4,
       from = q.wide ? 8 : 4.5, // open from the start, so that the crosshair is never behind it
       left = (1 - k) ** 1.3 * (q.wide ? 0.72 : 0.9),
+      tone = q.wide ? ([2.6, 1.9, 0.75] as const) : this.own(2.2, 0.4), // the thunder ring is gold, whatever flies it
       flick = Math.floor(q.age * 30), // lightning jumps from one shape to the next
       to = (a: number, R: number, wide: number, hot: number, solid: number) => {
         const c = Math.cos(a) * R,
           n = Math.sin(a) * R;
-        r.to(q.p.x + q.u.x * c + q.w.x * n, q.p.y + q.u.y * c + q.w.y * n, q.p.z + q.u.z * c + q.w.z * n, wide, q.wide ? 2.6 : 1.5, q.wide ? 1.9 : 2, q.wide ? 0.75 : 2.2, hot, solid);
+        r.to(q.p.x + q.u.x * c + q.w.x * n, q.p.y + q.u.y * c + q.w.y * n, q.p.z + q.u.z * c + q.w.z * n, wide, ...tone, hot, solid);
       };
     for (const [lag, wide, hot] of [
       [1, 0.5, 1],
@@ -857,14 +865,16 @@ export class Ways {
           const k = 1 - i / a.n,
             w = Math.min(1.1, i * 0.3) * (0.4 + k * 0.6),
             t = s + i * 0.7;
-          r.to(a.trail[i * 3] + Math.cos(t) * w, a.trail[i * 3 + 1] + Math.sin(t) * w, a.trail[i * 3 + 2] + Math.sin(t) * w * 0.4, 0.2 + 0.6 * k, 0.5 + 1 * k, 0.7 + 0.5 * k, 0.5, k * k, 0.3 + 0.7 * k);
+          r.to(a.trail[i * 3] + Math.cos(t) * w, a.trail[i * 3 + 1] + Math.sin(t) * w, a.trail[i * 3 + 2] + Math.sin(t) * w * 0.4, 0.2 + 0.6 * k, ...this.own(0.7 + k, 0.2), k * k, 0.3 + 0.7 * k);
         }
         r.end();
       }
     }
     for (const q of this.rings) this.hoop(q, r);
     // the boom left standing in the air: one broken hoop after another, as wide as it cuts, and a crack that runs through them all
-    const l = this.wake;
+    const l = this.wake,
+      rim = this.own(2.1, 0.12),
+      crack = this.own(2.7, 0.6);
     for (const q of l) {
       if (q.n % 2 || q.age < 0.22) continue; // the camera has to be past it, or it would ring the ship
       const left = Math.min(1, (1 - q.age / HOW.wakeLife) * 1.5) * Math.min(1, (q.age - 0.22) * 8),
@@ -873,7 +883,7 @@ export class Ways {
       for (let j = 0; j <= 26; j++) {
         const a = q.n * 1.9 + (j / 26) * 5.4,
           R = w * (1 + (hash2(j, q.n) - 0.5) * 0.16);
-        r.to(q.p.x + q.side.x * Math.cos(a) * R, q.p.y + Math.sin(a) * R, q.p.z + q.side.z * Math.cos(a) * R, 0.34, 0.9, 1.9, 2.1, 0.6, left * 0.85);
+        r.to(q.p.x + q.side.x * Math.cos(a) * R, q.p.y + Math.sin(a) * R, q.p.z + q.side.z * Math.cos(a) * R, 0.34, ...rim, 0.6, left * 0.85);
       }
       r.end();
     }
@@ -885,7 +895,7 @@ export class Ways {
       const q = l[i],
         left = Math.min(1, (1 - q.age / HOW.wakeLife) * 1.5),
         jag = (hash2(i, q.of) - 0.5) * 1.8;
-      r.to(q.p.x + q.side.x * jag, q.p.y - 0.5 + (hash2(q.of, i) - 0.5) * 1.4, q.p.z + q.side.z * jag, 0.4, 2, 2.6, 2.6, 1, left);
+      r.to(q.p.x + q.side.x * jag, q.p.y - 0.5 + (hash2(q.of, i) - 0.5) * 1.4, q.p.z + q.side.z * jag, 0.4, ...crack, 1, left);
     }
     if (l.length > 1) r.end();
   }
