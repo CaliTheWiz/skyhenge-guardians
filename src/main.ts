@@ -282,10 +282,25 @@ export class CameraRig {
     this.over = spring(o, 0, LOOP.roll * smooth(0.1, 0.4, cp), dt); // pointing straight up there is no right way up
     if (Math.abs(o.x) < 4e-3 && Math.abs(o.v) < 0.04) this.over = o.v = 0;
   }
+  /** What counts as level here, if that is not simply up. */
+  get tilt() {
+    const { deep } = this.game.world;
+    return deep?.on ? deep.orbit.tilt : null;
+  }
+  /** A way in the world, as it is told from what counts as level here. */
+  flat(v: THREE.Vector3) {
+    return this.tilt ? v.applyQuaternion(this.game.world.deep!.orbit.back) : v;
+  }
+  /** How far a point is to the left of where the view is level, and how far up, in radians. */
+  angles(at: THREE.Vector3) {
+    this.flat(_v1.subVectors(at, this.eye));
+    return { yaw: Math.atan2(-_v1.x, -_v1.z), pitch: Math.atan2(_v1.y, len(_v1.x, _v1.z)) };
+  }
   /** Refreshes `aim` from the view angles. */
   sight() {
     const cp = Math.cos(this.pitch);
-    return this.aim.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    this.aim.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    return this.tilt ? this.aim.applyQuaternion(this.tilt) : this.aim;
   }
 
   /** One spring step, or a jump straight to the target after a cut. */
@@ -337,10 +352,11 @@ export class CameraRig {
       lead = s.lead.x + over * lerp(C.perchAside[0], C.perchAside[1], tall),
       aside = lead * co + up * so;
     let rise = up * co - lead * so; // above the ship and to the side of it in the picture, which may be upside down
+    const { tilt } = this;
     const W = g.world;
     // over the ground an upside-down lens would be under it, and is drawn up level with the ship instead
     let short = 0;
-    if (co < 0 && cp > 0.15 && rise < 0) {
+    if (!tilt && co < 0 && cp > 0.15 && rise < 0) {
       const under = Math.max(k.g, W.ground(p.x - F.x * arm, p.z - F.z * arm, p.y));
       short = clamp((under + 2.2 - (p.y - F.y * arm + cp * rise)) / cp, 0, 2 - rise);
     }
@@ -353,6 +369,10 @@ export class CameraRig {
     for (; reach > 0.3; reach -= deep ? 0.04 : 0.1) {
       const a = arm * reach;
       P.set(p.x - F.x * a + S * F.y * rise - Z * aside, p.y - F.y * a + cp * rise, p.z - F.z * a + Z * F.y * rise + S * aside);
+      if (tilt) {
+        const y = Math.sin(this.pitch); // the same place behind the ship, turned to what is level here
+        P.set(S * y * rise - Z * aside, cp * rise, Z * y * rise + S * aside).applyQuaternion(tilt).addScaledVector(F, -a).add(p);
+      }
       // over a dune the lens is lifted, further down, and need not come closer as well
       if (!W.solid(P.x, Math.max(P.y - 0.6, deep ? W.ground(P.x, P.z, p.y) + 0.9 : -1e9), P.z) && P.y < W.roof(P.x, P.z, p.y) - 0.7) break;
     }
@@ -443,6 +463,7 @@ export class CameraRig {
     const cp = Math.cos(this.pitch);
     if (cp < 0.3 && !orbit) cam.up.set(Math.sin(this.yaw) * Math.sin(this.pitch), cp, Math.cos(this.yaw) * Math.sin(this.pitch));
     else cam.up.set(0, 1, 0);
+    if (this.tilt) cam.up.applyQuaternion(this.tilt);
     cam.lookAt(L.x + wobble(t, 3) * q * 1.6, L.y + wobble(t, 4) * q * 1.6, L.z);
     cam.rotateZ((this.s.roll.x + this.over) * (1 - orbit) + wobble(t, 5) * q * 0.07);
     this.kick = damp(this.kick, 0, 5, rdt);
@@ -1789,11 +1810,9 @@ export class GameManager {
     const f = this.face,
       rig = this.rig;
     if (!f.at) return;
-    const dx = f.at.x - rig.eye.x,
-      dy = f.at.y - rig.eye.y,
-      dz = f.at.z - rig.eye.z,
-      ey = wrapAngle(Math.atan2(-dx, -dz) - rig.yaw),
-      ep = clamp(Math.atan2(dy, len(dx, dz)), LOOK.down, LOOK.up) - rig.pitch,
+    const to = rig.angles(f.at),
+      ey = wrapAngle(to.yaw - rig.yaw),
+      ep = clamp(to.pitch, LOOK.down, LOOK.up) - rig.pitch,
       share = 1 - Math.exp(-FACE.turn * dt),
       most = FACE.most * dt;
     rig.yaw = wrapAngle(rig.yaw + clamp(ey * share, -most, most));
@@ -2864,10 +2883,14 @@ export class GameManager {
       }
     }
   }
+  /** How deep in cloud a point is, 0 to 1, whoever's cloud it is. */
+  private cloudAt(p: THREE.Vector3) {
+    return this.land?.cloud ? this.land.cloud(p) : this.world.cloudAt(p);
+  }
   /** Through the clouds, either way: they tear round the ship and close behind it, and mist clings to the hull a moment longer. */
   clouds(dt: number) {
     const s = this.skiff,
-      thick = s.dead || this.phase === STATE.TITLE ? -1 : Math.max(this.world.cloudAt(s.pos), this.world.cloudAt(_nose.copy(s.pos).addScaledVector(s.vel, 0.12))); // its nose is in first
+      thick = s.dead || this.phase === STATE.TITLE ? -1 : Math.max(this.cloudAt(s.pos), this.cloudAt(_nose.copy(s.pos).addScaledVector(s.vel, 0.12))); // its nose is in first
     if (this.mist.update(dt, s.pos, s.vel, this.camera.position, thick, this.fx.density * (CALM ? 0.5 : 1))) this.audio.cloud();
   }
   /** Steam and smoke part round the ship. The plumes do the drawing; this lays the wake they part along, and is what you hear. */
@@ -4786,6 +4809,7 @@ export class GameManager {
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
     this.audio.bombBurst(p.x, p.z, b.kind, b.n);
+    this.land?.blown?.(p, R);
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
@@ -6007,7 +6031,7 @@ export class GameManager {
     this.world.dive(this.camera.position.y);
     this.world.wood?.follow(this.camera.position);
     this.grade.uniforms.uVeil.value = this.haze;
-    this.mist.veil(sdt, this.world.cloudAt(this.camera.position), CALM ? 0 : this.skiff.speed);
+    this.mist.veil(sdt, this.cloudAt(this.camera.position), CALM ? 0 : this.skiff.speed);
     (this.grade.uniforms.uMist.value as THREE.Vector2).copy(this.mist.lens);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
     (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);
@@ -6092,7 +6116,7 @@ export class GameManager {
   draw() {
     this.camera.updateMatrixWorld();
     this.turned();
-    this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value) * (this.prelude?.on ? 0.3 : 1)); // low over water the sun is in every wave
+    this.shafts.aim(this.camera, SUN, this.world.deep?.on ? 0 : (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value) * (this.prelude?.on ? 0.3 : 1)); // low over water the sun is in every wave
     lookFrom(this.camera, this.world.sun, this.world.wells);
     this.world.hide();
     this.keeper.body.hide();

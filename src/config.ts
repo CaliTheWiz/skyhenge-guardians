@@ -369,7 +369,7 @@ export const CAMERA = {
 };
 
 /** What players call the bosses. `keeper` and `warden` are the names the first two were built under. */
-export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion' } as const;
+export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion', whale: 'Void Whale' } as const;
 /** The same in short, and as they are without the void. */
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 

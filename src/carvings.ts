@@ -105,6 +105,19 @@ export const SCALES = 'KEEPER OF THE SKY ';
 export const FALLS = 'MOVE ON ';
 /** The stones round the fox's clearing, four runes at the most to each. */
 export const CLEARING = ['YOU', 'FOUND', 'THE', 'WAY', 'SO', 'COME', 'AND', 'PLAY'] as const;
+/** Among the stars. A ring that is flown through has nine stones from the gap at its top on and six from the other gap, a word of four at the most to each.
+    A gateway has two words over the way and two down each post, a standing stone a word down each side, and the stones round the cracked world a line on the
+    side toward it and one on each edge. Round the hidden court, seven words up to the gap at the top and six down from it, and from behind two and three. */
+export const STARS = {
+  ring: ['NO ONE IS LOST WHO CAN SEE THE SUN', 'THE DARK IS FULL OF SUNS'],
+  gate: [['FLY', 'FREE', 'EVERY', 'DOOR', 'OPENS', 'TWICE'], ['COME', 'BACK', 'WHO', 'LEFT', 'IS', 'LOVED']],
+  stone: ['LITTLE', 'WORLDS', 'SHINE', 'TOO'],
+  kerb: { inner: 'STILL A WORLD', edge: 'WE HOLD HANDS' },
+  court: ['THE SUN HID ITS BEST FRIEND HERE', 'UNTIL YOU CAME TO THE DOOR', 'LOOK BACK', 'YOU FLEW FAR'],
+  pillars: [['LIGHT', 'MADE', 'THE', 'SHADOW'], ['SHADOW', 'LOVES', 'THE', 'LIGHT']],
+} as const;
+/** In gold down either flank of the creatures that are too large for anything smaller. */
+export const BEASTS = { whale: 'STARS SLEEP IN ME' } as const;
 /** Hulls: the drive stones, the lids on the upgraded Arrow's blades, left and right, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
 export const HULLS = { drive: 'FLIGHT', lids: ['OUR', 'SKY'], flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
 /** Under the lava. Round the great room from the left, between its ribs: 8, 10 and 8 at the most, and the same again past the door. */

@@ -11,12 +11,12 @@ const N = 56,
   SHUT = -2.2, // the edge is ragged by this much, so it is only shut when it is this far in
   TAIL = 26; // and how long the gap can get
 
-const wispMaterial = (ship: THREE.Vector3) =>
+const wispMaterial = (ship: THREE.Vector3, tint: THREE.Color) =>
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     fog: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: TIME, uShip: { value: ship } },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: TIME, uShip: { value: ship }, uTint: { value: tint } },
     vertexShader: `
       uniform float uTime;
       uniform vec3 uShip;
@@ -46,6 +46,7 @@ const wispMaterial = (ship: THREE.Vector3) =>
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform vec3 uTint;
       varying vec2 vP;
       varying vec3 vLook;
       ${GL_NOISE}
@@ -58,7 +59,7 @@ const wispMaterial = (ship: THREE.Vector3) =>
         float a=smoothstep(.15+vLook.y*.25,.95,(1.-r)*1.1+(n-.5)*1.1)*smoothstep(0.,.3,1.-r);
         vec3 c=mix(vec3(.72,.60,.86),vec3(1.08,.98,.93),smoothstep(-.7,.6,vP.y+(n-.5)*1.4)); // lit from above, like the clouds it came off
         c=mix(c,c*vec3(.42,.34,.60),fogColor.r);
-        gl_FragColor=vec4(c,a*vLook.x*.62);
+        gl_FragColor=vec4(c*uTint,a*vLook.x*.62);
       #include <fog_fragment>
       }
     `,
@@ -67,11 +68,17 @@ const wispMaterial = (ship: THREE.Vector3) =>
 export class Mist {
   /** How much of it still clings to the hull, 0 to 1. */
   cling = 0;
+  /** What it is torn off: its colour, and how much larger than at home it all is. */
+  readonly tint = new THREE.Color(1, 1, 1);
+  big = 1;
+  /** How much of it there is over the lens. Less where the air itself is already in the way. */
+  near = 1;
   /** How thick it is over the lens, and how far it has streamed past. */
   readonly lens = new THREE.Vector2();
   private inside = false;
   private hush = 0;
   private owed = 0;
+  private sprayed = 0;
   private next = 0;
   private until = 0;
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -88,7 +95,7 @@ export class Mist {
     g.setAttribute('aGo', this.go);
     g.setAttribute('aLook', this.look);
     g.instanceCount = N;
-    this.mesh = new THREE.Mesh(g, wispMaterial(this.ship));
+    this.mesh = new THREE.Mesh(g, wispMaterial(this.ship, this.tint));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
     scene.add(this.mesh);
@@ -111,9 +118,21 @@ export class Mist {
     const i = this.next++ % N;
     this.from.setXYZW(i, x, y, z, TIME.value);
     this.go.setXYZW(i, vx, vy, vz, life);
-    this.look.setXY(i, size, Math.random());
+    this.look.setXY(i, size * this.big, Math.random());
     this.from.needsUpdate = this.go.needsUpdate = this.look.needsUpdate = true;
     this.until = Math.max(this.until, TIME.value + life);
+  }
+  /** Low over cloud, or through its top: it is thrown up and out to both sides. `k` is how many a second. */
+  spray(dt: number, p: THREE.Vector3, v: THREE.Vector3, up: THREE.Vector3, k: number) {
+    this.sprayed += dt * k;
+    this.side.crossVectors(v, up).normalize();
+    for (; this.sprayed > 1; this.sprayed--) {
+      const s = Math.random() < 0.5 ? -1 : 1,
+        o = s * rand(3, 6.5),
+        out = s * rand(9, 20),
+        rise = rand(5, 17);
+      this.wisp(p.x + this.side.x * o - up.x * 3, p.y + this.side.y * o - up.y * 3, p.z + this.side.z * o - up.z * 3, v.x * 0.42 + this.side.x * out + up.x * rise, v.y * 0.42 + this.side.y * out + up.y * rise, v.z * 0.42 + this.side.z * out + up.z * rise, rand(0.7, 1.4), rand(1, 1.9));
+    }
   }
   /** A ring of wisps thrown out round the ship's path. */
   private crown(p: THREE.Vector3, v: THREE.Vector3, many: number, out: number, on: number) {
@@ -175,7 +194,7 @@ export class Mist {
   }
   /** The lens in the cloud: `thick` where it is now. It clears in about half a second. */
   veil(dt: number, thick: number, speed: number) {
-    this.lens.x = Math.max(thick, this.lens.x - dt / 0.6);
+    this.lens.x = Math.max(thick * this.near, this.lens.x - dt / 0.6);
     this.lens.y = (this.lens.y + dt * (0.35 + clamp(speed / 45, 0, 1.6) * 0.9)) % 512;
   }
 }

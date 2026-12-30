@@ -75,6 +75,10 @@ export interface Land {
   lens?(at: THREE.Vector3): void;
   /** A cut or a slash reaches as far as here. */
   hear?(at: THREE.Vector3, far?: number): void;
+  /** A place with clouds of its own: how deep in them a point is, 0 to 1. */
+  cloud?(at: THREE.Vector3): number;
+  /** A bomb has gone off, and how far it reached. */
+  blown?(at: THREE.Vector3, R: number): void;
   /** How loud the wind is. */
   wind?(): number;
   /** And how near a storm is that is after the ship. */
@@ -94,4 +98,5 @@ export const READY: Partial<Record<LevelId, Maker>> = { foxwood: Foxwood.make };
 /** The others come in a file of their own, so that the game opens without waiting for them. They load while you are at home and their portal is open. */
 export const LOADS: Partial<Record<LevelId, { readonly name: string; readonly load: () => Promise<Maker> }>> = {
   sandhenge: { name: 'Sandhenge', load: () => import('./sand').then(m => m.Sandhenge.make) },
+  starhenge: { name: 'Starhenge', load: () => import('./starhenge').then(m => m.Starhenge.make) },
 };

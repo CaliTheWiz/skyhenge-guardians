@@ -818,7 +818,8 @@ export class PlayerSkiff {
     this.parryT = st.rollSafe;
     this.rollCd = 0.34;
     const C = Math.cos(this.yaw),
-      S = Math.sin(this.yaw);
+      S = Math.sin(this.yaw),
+      deep = this.world.deep?.on ? this.world.deep.orbit : null;
     if (to) {
       const c = Math.cos(inp.yaw),
         n = Math.sin(inp.yaw),
@@ -828,6 +829,7 @@ export class PlayerSkiff {
         x = to.x * co - to.y * so,
         y = to.x * so + to.y * co;
       _side.set(c * x + n * sp * y, Math.cos(inp.pitch) * y, -n * x + c * sp * y);
+      if (deep) _side.applyQuaternion(deep.tilt);
     }
     // only the Arrow's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
@@ -836,8 +838,8 @@ export class PlayerSkiff {
       this.rollDir = dir;
       if (!to) {
         const far = Math.cos(this.over) < 0 ? -66 : 66; // upside down, right is the other way
-        this.vel.x -= C * dir * far;
-        this.vel.z += S * dir * far;
+        _v3.set(-C * dir * far, 0, S * dir * far);
+        this.vel.add(deep ? _v3.applyQuaternion(deep.tilt) : _v3);
       }
       this.bubble.raise();
       this.audio.roll();
@@ -878,7 +880,8 @@ export class PlayerSkiff {
       f = idle ? 1 : inp.throttle;
     const across = side * Math.cos(inp.over),
       down = side * Math.sin(inp.over);
-    return _v3.set(-S * cp * f - C * across - S * sp * down, sp * f - cp * down + inp.lift, -C * cp * f + S * across - C * sp * down).normalize();
+    _v3.set(-S * cp * f - C * across - S * sp * down, sp * f - cp * down + inp.lift, -C * cp * f + S * across - C * sp * down).normalize();
+    return this.world.deep?.on ? _v3.applyQuaternion(this.world.deep.orbit.tilt) : _v3;
   }
   /** Steps back to where it was two seconds ago, with the hull it had then. */
   private rewind() {
@@ -944,6 +947,7 @@ export class PlayerSkiff {
       p = this.pos,
       w = this.world,
       jet = st.trait === 'stoop',
+      deep = w.deep?.on ? w.deep.orbit : null, // in space, level is wherever the nearest world says it is
       plane = inp.plane, // the stick has turned the view already, and only the lever is thrust
       co = Math.cos(inp.over),
       so = Math.sin(inp.over),
@@ -953,6 +957,7 @@ export class PlayerSkiff {
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
     v.sub(this.gust).sub(this.hop);
+    if (deep) deep.into(v);
     this.hop.multiplyScalar(Math.exp(-PLANE.fade * dt));
     v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
@@ -1210,6 +1215,7 @@ export class PlayerSkiff {
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
+    if (deep) deep.out(v);
     v.add(this.gust).add(this.hop);
     // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
     const rest = far < 0.05 && !push && !braking,
@@ -1239,6 +1245,11 @@ export class PlayerSkiff {
     this.yaw += this.yawRate * dt;
     this.nose = inp.pitch;
     this.over = inp.over;
+    if (deep) {
+      deep.fly(this, dt);
+      this.g = -1e5;
+      return this.after(dt, S, C, sp, cp);
+    }
     p.x += v.x * dt;
     p.z += v.z * dt;
     const own = under ?? (w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null);
@@ -1334,7 +1345,8 @@ export class PlayerSkiff {
   }
   /** The end of every step, wherever it was flown: what the ship's speed is in its own view, and its timers. */
   private after(dt: number, S: number, C: number, sp: number, cp: number) {
-    const v = this.vel,
+    const deep = this.world.deep?.on ? this.world.deep.orbit : null,
+      v = deep ? _v3.copy(this.vel).applyQuaternion(deep.back) : this.vel,
       p = this.pos,
       st = this.st;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
@@ -1534,6 +1546,7 @@ export class PlayerSkiff {
       _set.setFromEuler(_tip);
       this.root.quaternion.setFromEuler(_tip.set(up, way, this.over)).multiply(_set);
     }
+    if (this.world.deep?.on) this.root.quaternion.premultiply(this.world.deep.orbit.tilt);
     this.rocked = damp(this.rocked, 0, 3, dt);
     if (this.rocked > 0.01) this.root.rotateZ(Math.sin(this.rocked * 15) * 0.42 * this.rocked);
     this.root.scale.setScalar(1 + 0.2 * smooth(0.55, 1, this.rocked));

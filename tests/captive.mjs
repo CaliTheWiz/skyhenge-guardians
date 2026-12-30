@@ -223,7 +223,7 @@ export default async ({ browser, url }) => {
   const rule = await page.evaluate(() => {
     const L = game.locker.constructor,
       l = new L(false, [], true);
-    return { level: l.earn('dragonfly'), found: l.earn('dragonfly', 'found'), other: l.earn('phantom', 'found'), same: l.earn('vanguard') };
+    return { level: l.earn('dragonfly'), found: l.earn('dragonfly', 'found'), other: l.earn('orrery', 'found'), same: l.earn('vanguard') };
   });
   check(!rule.level && rule.found && !rule.other && rule.same, 'beating a level in the Spark does not win it, and the other ships go by their own ways ' + JSON.stringify(rule));
   check(!errors.length, `no errors (${errors.slice(0, 2)})`);

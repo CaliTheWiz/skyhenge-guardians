@@ -110,7 +110,7 @@ const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number
     cp = Math.cos(rig.pitch),
     co = Math.cos(rig.over),
     so = Math.sin(rig.over),
-    { x, y, z } = _to.copy(at).sub(rig.eye),
+    { x, y, z } = rig.flat(_to.copy(at).sub(rig.eye)),
     across = x * C - z * S,
     rise = x * S * sp + y * cp + z * C * sp;
   out.set(across * co + rise * so, rise * co - across * so);

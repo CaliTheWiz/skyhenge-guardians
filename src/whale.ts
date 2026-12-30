@@ -1,0 +1,220 @@
+/* SKYHENGE GUARDIANS / whale.ts
+   What the Void Whale does. Its head goes where it likes, and the rest of it follows through the same places, so it bends the way anything that long has to.
+   What it looks like is in leviathan.ts. */
+import * as THREE from 'three';
+import { clamp, damp, lerp } from './config';
+import { BIG, BONES, CHIN, Leviathan, S, TAIL, finned, girth, within } from './leviathan';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** How far apart the places are that it remembers having been at, and how many of them it needs. */
+const STRIDE = 24,
+  KEPT = Math.ceil((CHIN - TAIL) / STRIDE) + 6;
+/** The middle of its throat: how far behind its chin, and how far under its spine. */
+const THROAT = { back: 25 * S, low: 4 * S } as const;
+
+export class Whale {
+  readonly root = new THREE.Group();
+  readonly body = new Leviathan();
+  /** Out in open space: where its head is, which way it goes, which way its back is turned, how fast it is, and where it is going. */
+  readonly at = V();
+  readonly way = V(1, 0, 0);
+  readonly up = V(0, 1, 0);
+  speed = 90;
+  readonly to = V();
+  /** And which way its back should come to be turned, and how fast it should come to be. */
+  readonly back = V(0, 1, 0);
+  pace = 90;
+  /** How fast it may turn, in radians a second. */
+  nimble = 0.16;
+  /** How fast it rolls, to turn its back where it is wanted. */
+  wring = 0.35;
+  /** How fast its jaw goes. */
+  jaw = 1.8;
+  /** How far open its mouth should be, and where its fins should be. */
+  readonly wants = { gape: 0.05, flap: 0.1, back: 0.25 };
+  /** How loud it sings, and how wide it opens its mouth for whoever comes, 0 to 1. */
+  song = 0;
+  welcome = 0;
+  /** Where in a stroke of its tail it is. */
+  private beat = 0;
+  /** Where its head has been, the newest first, and which way its back was turned there. */
+  private readonly been = Array.from({ length: KEPT }, () => ({ p: V(), up: V(0, 1, 0) }));
+  private gone = 0;
+  /** The moment it makes up its mind. */
+  onCall: (p: THREE.Vector3) => void = () => {};
+
+  constructor() {
+    this.root.add(this.body.root);
+  }
+  get head() {
+    return this.body.bones[BONES - 1];
+  }
+  /** Where the middle of its throat is. */
+  throat(to: THREE.Vector3, q?: THREE.Quaternion) {
+    return this.body.place(CHIN - THROAT.back, 0, -THROAT.low, to, q);
+  }
+  /** Puts it out in space, headed that way, as if it had come from there. */
+  float(at: THREE.Vector3, way: THREE.Vector3, back: THREE.Vector3) {
+    this.at.copy(at);
+    this.way.copy(way).normalize();
+    this.back.copy(back).addScaledVector(this.way, -back.dot(this.way)).normalize();
+    this.up.copy(this.back);
+    this.gone = 0;
+    this.been.forEach((b, i) => {
+      b.p.copy(at).addScaledVector(this.way, -i * STRIDE);
+      b.up.copy(this.up);
+    });
+    this.pose();
+  }
+  /** Lays it along a way it has come: where that was, and which way its back was turned, so many metres ago. */
+  trace(at: (back: number) => THREE.Vector3, up: (back: number) => THREE.Vector3) {
+    const { been } = this;
+    been.forEach((b, i) => {
+      const k = i * STRIDE;
+      b.p.copy(at(k));
+      b.up.copy(up(k));
+    });
+    // the places are further apart than its strides
+    for (let n = 0; n < 6; n++) for (let i = 1; i < KEPT - 1; i++) been[i].p.multiplyScalar(2).add(been[i - 1].p).add(been[i + 1].p).multiplyScalar(0.25);
+    this.pose();
+  }
+  /** Its hide as something to fly round, wherever on it the ship is. */
+  readonly hull = { at: V(), R: 1, reach: 430 };
+  private readonly was = { z: 0, x: 0, y: 0, p: V(), on: false };
+  /** How far whatever is at a ship's place on it has gone since the last time anybody asked. */
+  carry(n: Near, to: THREE.Vector3) {
+    const { was, body, hull } = this;
+    if (was.on) body.place(was.z, was.x, was.y, to).sub(was.p);
+    else to.set(0, 0, 0);
+    Object.assign(was, { z: n.z, x: n.x, y: n.y, on: true });
+    body.place(n.z, n.x, n.y, was.p);
+    body.place(n.z, 0, 0, hull.at);
+    return to;
+  }
+  /** Swims for `to`, bending no faster than it can, with its back coming round to where it should be. */
+  private roam(dt: number) {
+    const { way, up, at } = this;
+    _a.subVectors(this.to, at).normalize();
+    const off = way.angleTo(_a);
+    if (off > 1e-3) {
+      _b.crossVectors(way, _a).normalize();
+      _q.setFromAxisAngle(_b, Math.min(off * 0.8, this.nimble) * dt);
+      way.applyQuaternion(_q).normalize();
+      up.applyQuaternion(_q);
+    }
+    _b.copy(this.back).addScaledVector(way, -this.back.dot(way));
+    if (_b.lengthSq() > 0.02) up.lerp(_b.normalize(), 1 - Math.exp(-this.wring * dt));
+    up.addScaledVector(way, -up.dot(way)).normalize();
+    this.speed = damp(this.speed, this.pace, 0.9, dt);
+    const step = this.speed * dt;
+    at.addScaledVector(way, step);
+    this.gone += step;
+    while (this.gone > STRIDE) {
+      this.gone -= STRIDE;
+      const b = this.been.pop()!;
+      b.p.copy(at).addScaledVector(way, -this.gone);
+      b.up.copy(up);
+      this.been.unshift(b);
+    }
+  }
+  update(dt: number) {
+    if (!this.root.visible || dt <= 0) return;
+    this.body.song = this.song;
+    this.beat += dt * (0.7 + this.speed / 190);
+    this.roam(dt);
+    this.limber(dt, this.wants);
+  }
+  /** Its mouth and its fins, and all of it laid out. */
+  private limber(dt: number, { gape, flap, back }: Whale['wants']) {
+    const { body } = this,
+      { fins } = body;
+    body.gape = damp(body.gape, gape, this.jaw, dt);
+    flap += body.gape * 0.6; // clear of its throat, which swells to where they hang
+    fins.x = damp(fins.x, flap, 1.6, dt);
+    fins.y = damp(fins.y, back, 1.6, dt);
+    fins.z = damp(fins.z, flap, 1.4, dt);
+    fins.w = damp(fins.w, back, 1.4, dt);
+    this.pose();
+  }
+  /** Lays its spine through where its head has been. */
+  private pose() {
+    const { body, been } = this,
+      { bones, ways } = body;
+    bones.forEach((b, i) => {
+      const k = i / (BONES - 1),
+        d = (1 - k) * (CHIN - TAIL),
+        x = Math.max(0, d - this.gone) / STRIDE,
+        j = Math.min(KEPT - 2, Math.floor(x));
+      if (d < this.gone) b.copy(this.at).lerp(been[0].p, d / Math.max(1e-3, this.gone));
+      else b.lerpVectors(been[j].p, been[j + 1].p, Math.min(1, x - j));
+      // it swims from the middle back, with all of its tail
+      b.addScaledVector(_ups[i].copy(been[j].up), BIG * 0.4 * (5 + 72 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4));
+    });
+    // nothing this large bends in one place
+    for (let n = 0; n < 10; n++) {
+      _b.copy(bones[0]);
+      for (let i = 1; i < BONES - 1; i++) {
+        _c.copy(bones[i]);
+        bones[i].multiplyScalar(2).add(_b).add(bones[i + 1]).multiplyScalar(0.25);
+        _b.copy(_c);
+      }
+    }
+    bones.forEach((b, i) => {
+      _z.subVectors(bones[Math.min(BONES - 1, i + 1)], bones[Math.max(0, i - 1)]).normalize();
+      _x.crossVectors(_ups[i], _z).normalize();
+      ways[i].setFromRotationMatrix(_m.makeBasis(_x, _y.crossVectors(_z, _x), _z));
+    });
+    body.lay();
+  }
+  /** The nearest place in its body to a point: how far along it that is, how far off to the side and over, and how deep in its skin (less than nothing outside). */
+  near(p: THREE.Vector3, to: Near) {
+    const { bones } = this.body;
+    let best = Infinity,
+      z = 0,
+      way = 0;
+    for (let i = 0; i < BONES - 1; i++) {
+      _a.subVectors(bones[i + 1], bones[i]);
+      _b.subVectors(p, bones[i]);
+      const f = clamp(_b.dot(_a) / _a.lengthSq(), 0, 1),
+        d = _b.addScaledVector(_a, -f).lengthSq();
+      if (d < best) [best, z, way] = [d, TAIL + ((i + f) / (BONES - 1)) * (CHIN - TAIL), Math.round(i + f)];
+    }
+    this.body.place(z, 0, 0, _c, _q);
+    _b.subVectors(p, _c).applyQuaternion(_r.copy(_q).invert());
+    const g = girth(z),
+      h = _b.y > 0 ? g.over : g.under,
+      k = within(z, _b.x, _b.y);
+    to.z = z;
+    to.x = _b.x;
+    to.y = _b.y;
+    to.off.set(_b.x / g.side ** 2, _b.y / h ** 2, 0).normalize().applyQuaternion(_q);
+    to.deep = (1 - k) * lerp(g.side, h, Math.abs(_b.y) / (Math.hypot(_b.x, _b.y) || 1)) - Math.abs(_b.z);
+    // the fin on its back has sides of its own
+    const fin = finned(z, _b.x, _b.y);
+    if (fin > -12 && fin > to.deep) {
+      to.deep = fin;
+      to.off.set(Math.sign(_b.x) || 1, 0, 0).applyQuaternion(_q);
+    }
+    to.bone = way;
+    return to;
+  }
+}
+export interface Near {
+  z: number;
+  x: number;
+  y: number;
+  deep: number;
+  bone: number;
+  /** Straight off its skin there. */
+  readonly off: THREE.Vector3;
+}
+const _ups = Array.from({ length: BONES }, () => V()),
+  _a = V(),
+  _b = V(),
+  _c = V(),
+  _x = V(),
+  _y = V(),
+  _z = V(),
+  _q = new THREE.Quaternion(),
+  _r = new THREE.Quaternion(),
+  _m = new THREE.Matrix4();

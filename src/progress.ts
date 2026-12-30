@@ -11,6 +11,7 @@ export const FIRST: ChassisId = 'interceptor';
 export const LEVELS: readonly { id: LevelId; wins: ChassisId | null; aside?: true }[] = [
   { id: 'skyhenge', wins: null },
   { id: 'sandhenge', wins: 'dragonfly' },
+  { id: 'starhenge', wins: 'phantom' },
   { id: 'foxwood', wins: 'shard', aside: true },
 ];
 /** The worlds, each of which opens the portal to the next. */
@@ -18,7 +19,7 @@ export const WAY = LEVELS.filter(l => !l.aside);
 /** What wins a ship's skin: beating any level in the ship, or picking it up where it is held in some world. Every ship not named here goes by the first.
     No menu or sign says which. */
 export type SkinFrom = 'level' | 'found';
-const FROM: Partial<Record<ChassisId, SkinFrom>> = { interceptor: 'found', dragonfly: 'found' };
+const FROM: Partial<Record<ChassisId, SkinFrom>> = { interceptor: 'found', dragonfly: 'found', phantom: 'found' };
 export const skinFrom = (k: ChassisId): SkinFrom => FROM[k] ?? 'level';
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
@@ -27,7 +28,7 @@ export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k)
 export const PIECES: readonly PieceId[] = ['sandhenge', 'starhenge', 'icehenge', 'wildhenge', 'stormhenge'];
 /** Those that are in the game by now, which are all it takes. A world goes in here with its own piece, and never before that hangs somewhere, or nobody new
     could get to the fox. */
-export const HUNG: readonly PieceId[] = ['sandhenge'];
+export const HUNG: readonly PieceId[] = ['sandhenge', 'starhenge'];
 
 /** Left by the intro there used to be. */
 const STORY = 'skyhenge-story',

@@ -575,7 +575,7 @@ export interface SandMark {
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 /** `home` is no run at all: flying free, with nothing that can hurt you. `away` is any world past Skyhenge: which one is in `land`. */
 export type Stage = RunStage | 'home' | 'away';
-export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood';
+export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood' | 'starhenge';
 /** The worlds that each hide a piece of the broken mirror (mirror.ts), also those that are not made yet. */
 export type PieceId = 'sandhenge' | 'starhenge' | 'icehenge' | 'wildhenge' | 'stormhenge';
 /** What a save remembers having found or freed that nothing else in it tells. The wells of the free desert have a list of their own. */
@@ -591,8 +591,8 @@ export interface RunSave {
   /** The best Flow so far. */
   readonly flow: number;
 }
-/** Where a save can come back to in the desert: its crystals, the start of the chase, and the scorpion's den. */
-export type LandStage = 'crystals' | 'chase' | 'den';
+/** Where a save can come back to in the desert: its crystals, the start of the chase, and the scorpion's den. And among the stars: inside the whale. */
+export type LandStage = 'crystals' | 'chase' | 'den' | 'belly';
 /** The same as a `RunSave` for a world past Skyhenge. A save can have one of each. */
 export interface LandSave {
   readonly land: LevelId;

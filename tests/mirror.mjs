@@ -2,7 +2,9 @@
    it is taken once, in silence, and kept, that it is only there when the desert is free, and that the fox stays away from home until every piece there is so far is held. */
 import { check, openGame, reopen } from './lib.mjs';
 
-const SAVE = (o = {}) => JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly', 'manta'], beaten: ['skyhenge', 'sandhenge'], ...o });
+/** The pieces that hang in other worlds so far. The one in Starhenge is looked at by whale.mjs. */
+const OTHERS = ['starhenge'];
+const SAVE = (o = {}) => JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly', 'manta'], beaten: ['skyhenge', 'sandhenge'], pieces: OTHERS, ...o });
 
 export default async ({ browser, url }) => {
   const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 7, desert: true, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${SAVE()}')` });
@@ -70,7 +72,7 @@ export default async ({ browser, url }) => {
       const { piece, gorge: g } = game.sand,
         R = g.robbed;
       game.pick(ship, true);
-      if (game.progress.pieces.length) (piece.set(true, ...R.heart.toArray()), (game.sand.taken = 0));
+      if (game.progress.pieces.includes('sandhenge')) (piece.set(true, ...R.heart.toArray()), (game.sand.taken = 0));
       face(R.mouth(150, 16), R.heart);
       fly(R.mouth(88, 12), 9, 14); // down off the last dune first
       const into = fly(R.heart, 14, 14, () => piece.t >= 0),
@@ -83,7 +85,7 @@ export default async ({ browser, url }) => {
         back = fly(R.mouth(135, 18), 14, 14);
       return { into, got, home, seen, turn, back, taken: piece.taken };
     }, ship);
-    check(r.got && r.into.there && r.taken && r.home?.join() === 'sandhenge', `${ship}: in through the back in ${r.into.t.toFixed(1)} s, and it has the piece at once`);
+    check(r.got && r.into.there && r.taken && r.home?.join() === [...OTHERS, 'sandhenge'].join(), `${ship}: in through the back in ${r.into.t.toFixed(1)} s, and it has the piece at once`);
     check(r.turn.there && r.back.there, `and it finds its way out again, in ${(r.turn.t + r.back.t).toFixed(1)} s`);
     const deep = Math.min(r.into.ship, r.turn.ship, r.back.ship),
       lens = Math.min(r.into.lens, r.turn.lens, r.back.lens);

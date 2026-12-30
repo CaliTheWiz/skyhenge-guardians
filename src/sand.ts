@@ -65,7 +65,7 @@ const BREAK = 0.9;
 const LATE = 9330, // where you are put for the scorpion alone
   PAST = GATE + 30; // and for the crystals
 /** What the pause screen says of each place that is kept. */
-const BACK: Readonly<Record<LandStage, string>> = {
+const BACK: Readonly<Partial<Record<LandStage, string>>> = {
   crystals: 'to the void crystals',
   chase: 'to the start of the chase',
   den: 'to the Void Scorpion',

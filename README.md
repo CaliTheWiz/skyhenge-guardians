@@ -13,7 +13,7 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
+The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge, and once in Starhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
 the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
 replaces one. Load game can also delete one. Each can have a name: press the pencil on its ship page. They stay on that device, and clearing the browser's data
 clears them.
@@ -22,7 +22,8 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs and stone fliers to practise on, places for
 your ships, and a great ring to each world. A great dark crystal behind the crater plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
-finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. For most
+finish, and the Void Scorpion to chase into its den and beat. That wins the Spark, and opens the way to Starhenge: open space, with rivers of stars to ride round
+its worlds, and a whale so large that it can swallow one. Free it from the void to win the Shadow. Every other world to come wins a ship of its own. For most
 ships, winning a level in one wins its skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and that crystal takes you back to
 that run. A save from before this keeps every ship and skin.
@@ -179,6 +180,11 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/oasis.ts`, `src/daybreak.ts`, `src/pools.ts`, `src/critters.ts` | The desert once it is free: the oasis, the light it comes back in, the lie of its rock and water, and the small life there |
 | `src/remnants.ts` | What still sticks out of the sand where the course ran |
+| `src/starhenge.ts`, `src/deep.ts` | Starhenge from end to end, and the part of space it is in |
+| `src/orbit.ts`, `src/stream.ts`, `src/pikes.ts` | Flying round worlds, the rivers of stars, and what hunts in them |
+| `src/orbs.ts`, `src/air.ts`, `src/wake.ts`, `src/icering.ts`, `src/henges.ts`, `src/sunrock.ts` | Worlds and the night behind them, their air and clouds, the ring of ice, what was built out there, and the rock in the sun |
+| `src/leviathan.ts`, `src/whale.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, and the hunt |
+| `src/feast.ts`, `src/sunder.ts`, `src/belly.ts`, `src/spout.ts`, `src/collapse.ts`, `src/wreck.ts` | How it eats a world and the ship, the inside of it, the way out, the black hole, and what is left where the world stood |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
