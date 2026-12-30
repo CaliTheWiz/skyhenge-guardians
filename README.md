@@ -148,10 +148,10 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/home.ts`, `src/obelisk.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs and the portals, the great obelisk that is the forge, and the one that plays the tutorial |
 | `src/hurl.ts` | What the Void Titan throws down while it hangs over the islands, out of reach |
 | `src/tethers.ts` | The cords that tie the crystals on the islands to it up there |
-| `src/flock.ts` | The stone fliers at home that wake for a practice fight |
 | `src/exodus.ts` | The Void Titan's end: how it shatters and flees into the sealed portals |
 | `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
+| `src/flock.ts` | The stone fliers at home that wake for a practice fight |
 | `src/encore.ts` | The shard of the Titan's crystal at home that Skyhenge is begun again from |
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
