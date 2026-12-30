@@ -64,8 +64,9 @@ export class Foe {
   view = false;
   glance = 0;
   born = 0;
-  /** Seconds it stays caught in a Spark's net. */
+  /** Seconds its own mind does nothing, and that it fights for the Shadow. */
   held = 0;
+  turned = 0;
   /** Counters for how it is posed: how far into an attack, its wingbeat, its arms. */
   act = 0;
   beat = 0;
@@ -275,7 +276,7 @@ export class FoePack {
     f.cool = rand(1.2, 2.4);
     f.ang = rand(TAU);
     f.side = Math.random() < 0.5 ? -1 : 1;
-    f.born = f.act = f.lift = f.held = 0;
+    f.born = f.act = f.lift = f.held = f.turned = 0;
     f.pos.copy(at);
     f.vel.set(rand(-12, 12), 10, rand(-12, 12));
     f.face.set(Math.sin(f.ang), 0, Math.cos(f.ang));
@@ -355,7 +356,7 @@ export class FoePack {
         f.vel.set(0, 0, 0);
         if (f.kind === 'turret') this.rays[f.i].visible = false;
         this.pose(f, dt);
-        for (const p of f.parts) p.position.add(_a.set(rand(-0.12, 0.12), rand(-0.12, 0.12), rand(-0.12, 0.12)));
+        if (f.turned <= 0) for (const p of f.parts) p.position.add(_a.set(rand(-0.12, 0.12), rand(-0.12, 0.12), rand(-0.12, 0.12)));
         continue;
       }
       f.cool -= dt;
@@ -604,7 +605,8 @@ export class FoePack {
     hollow.quaternion.copy(body.quaternion);
     hollow.scale.setScalar(size);
     const glow = 0.85 + Math.sin(t * 5 + f.i) * 0.15 + f.hit * 1.8 + (aiming ? 0.9 : 0);
-    eye.tint.setRGB(2.3 * glow, 0.28 * glow, 0.95 * glow);
+    if (f.turned > 0) eye.tint.setRGB(1.1 * glow, 0.55 * glow, 2.9 * glow);
+    else eye.tint.setRGB(2.3 * glow, 0.28 * glow, 0.95 * glow);
     eye.position.copy(f.pos);
     eye.quaternion.copy(body.quaternion);
     eye.scale.setScalar(size);

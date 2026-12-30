@@ -30,34 +30,6 @@ const MEASURE = {
       return d.alive ? 0 : 1;
     },
   },
-  phantom: {
-    quick: () => {
-      let n = 0;
-      game.mouse = true;
-      while (game.lanceK < 1 && n++ < 200) game.tick(1 / 60);
-      game.mouse = false;
-      return -n;
-    },
-    pull: () => {
-      const s = game.skiff,
-        d = foes(1)[0],
-        b = { p: s.pos.clone(), n: 0, well: 1, age: 0 };
-      d.pos.copy(s.pos).x += 45;
-      const was = d.pos.distanceTo(b.p);
-      game.drag(b, 0.1);
-      return was - d.pos.distanceTo(b.p);
-    },
-    decoy: () => {
-      const s = game.skiff,
-        d = foes(1)[0];
-      d.sh = 0;
-      d.hp = 3;
-      s.lure.copy(s.pos);
-      d.pos.copy(s.pos).x += 14;
-      s.onFade();
-      return d.alive ? 0 : 1;
-    },
-  },
   orrery: {
     fork: () => {
       const [a, b, c] = foes(3);
@@ -180,7 +152,7 @@ const air = () => {
     const g = game;
     g.shop.runes = 9999;
     g.shop.ways.clear();
-    for (const id of list) for (const t of ['dive', 'boom', 'strike', 'swarm', 'net', 'storm']) g.shop.choose(ship, t, id);
+    for (const id of list) for (const t of ['dive', 'boom', 'strike', 'dart', 'chain', 'clap', 'hide', 'turn', 'rise']) g.shop.choose(ship, t, id);
     g.shop.lend('fire');
     g.shop.carry(power);
     g.pick(ship);
@@ -215,7 +187,7 @@ const air = () => {
 };
 
 export default async ({ browser, url }) => {
-  await Promise.all([upgrades(browser, url), ways(browser, url), nets(browser, url), runes(browser, url)]);
+  await Promise.all([upgrades(browser, url), ways(browser, url), chains(browser, url), dark(browser, url), runes(browser, url)]);
 };
 
 async function upgrades(browser, url) {
@@ -240,7 +212,7 @@ async function upgrades(browser, url) {
       );
       if (!(most > plain)) same.push(`${id}: ${plain} and ${most}`);
     }
-  check(!same.length, 'each of the 15 upgrades of the older kind does what it says ' + same.join(', '));
+  check(!same.length, 'each of the 12 upgrades of the older kind does what it says ' + same.join(', '));
   check(!errors.length, 'no errors while measuring them ' + errors);
   await context.close();
 }
@@ -401,147 +373,316 @@ async function ways(browser, url) {
   await context.close();
 }
 
-/** The net that the Spark's Dart leaves, and each way it can be given. */
-async function nets(browser, url) {
+/** The Shadow's shades, and each way it can be given. */
+async function dark(browser, url) {
   const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, seed: 5 });
   await page.evaluate(helpers);
   await page.evaluate(air);
   await page.evaluate(() => {
-    /** Three hops to one side, and then `n` enemies held just where the first two sparks are joined. */
-    window.plant = (list, { n = 1, hp = 200, power = null } = {}) => {
-      const row = fresh(list, { ship: 'dragonfly', n: Math.max(n, 1), far: 400, hp, power }),
-        s = game.skiff;
-      game.inp.fire = false;
-      for (let i = 0; i < 3; i++) {
-        s.tricks = 1;
-        s.rollCd = 0;
-        s.trick(1, game.inp);
-        fly(22);
-      }
+    window.shades = () => game.ways.shades;
+    window.set = (list, o = {}) => {
+      const row = fresh(list, { ship: 'phantom', n: 2, far: 50, ...o });
+      game.inp.fire = game.mouse = false;
       return row;
     };
-    window.net = () => game.ways.swarm;
-    window.between = () => net().out[0].p.clone().add(net().out[1].p).multiplyScalar(0.5);
+    window.beat = d => game.smite(d, d.pos.x, d.pos.y, d.pos.z, 0, 0, 999);
+    window.hop = () => ((game.skiff.tricks = 1), (game.skiff.rollCd = 0), game.skiff.trick(1, game.inp));
+  });
+  const rise = await page.evaluate(() =>
+    [0, 1].map(hidden => {
+      const row = set([]);
+      if (hidden) hop();
+      beat(row[0]);
+      fly(30);
+      const n = shades().out.length;
+      fly(300);
+      const hurt = harm(row)[1];
+      fly(400);
+      return [n, hurt, shades().out.length];
+    }),
+  );
+  check(!rise[0][0] && !rise[0][1] && rise[1][0] === 1 && rise[1][1] >= 4 && !rise[1][2], 'what is beaten while the decoy is out rises, fights for a while and is gone [risen, harm, left] ' + JSON.stringify(rise));
+  const stalk = await page.evaluate(() =>
+    [[], ['stalk']].map(w => {
+      const row = set(w, { n: 1 });
+      fly(150);
+      const s = game.skiff,
+        hid = shades().unseen,
+        was = s.mark.clone();
+      go(60);
+      fly(40);
+      const lost = s.mark.distanceTo(s.pos) > 20 && s.mark.distanceTo(was) < 2;
+      s.vel.set(0, 0, 0);
+      fly(1);
+      const before = harm(row)[0],
+        F = game.rig.sight().clone();
+      row[0].pin = s.pos.clone().addScaledVector(F, 40);
+      fly(1);
+      game.lance(1);
+      const hit = harm(row)[0] - before,
+        still = shades().unseen;
+      const { smite } = game,
+        c = { kind: 'part', alive: true, pos: null, sh: 0, r2: 9, hit: 0 };
+      fly(150);
+      c.pos = s.pos.clone().addScaledVector(game.rig.sight(), 30);
+      let most = 0;
+      game.targets.push(c);
+      game.smite = (t, x, y, z, nx, nz, dmg) => (t === c ? (most = dmg) : 0);
+      game.lance(1);
+      game.smite = smite;
+      game.targets.pop();
+      return [hid, lost, Math.round(hit), still, Math.round(most)];
+    }),
+  );
+  check(!stalk[0][0] && !stalk[0][1] && stalk[1][0] && stalk[1][1] && stalk[1][2] > stalk[0][2] * 2 && !stalk[1][3], 'a Stalker that holds its fire is lost to its enemies, until a Lance twice as hard ' + JSON.stringify(stalk));
+  check(stalk[1][4] > 8 && stalk[1][4] < 40, 'which is short of breaking a shackle ' + stalk[1][4]);
+  const double = await page.evaluate(() =>
+    [[], ['double']].map(w => {
+      const row = set(w, { n: 1 });
+      hop();
+      fly(10);
+      game.lock = row[0];
+      const was = harm(row)[0];
+      row[0].pin.y += 14; // out of the way of the ship's own
+      fly(1);
+      game.lock = row[0];
+      game.aimFrom = (from, out) => out.copy(game.rig.sight());
+      game.lance(1);
+      delete game.aimFrom;
+      const hit = harm(row)[0] - was;
+      fly(200);
+      return [hit > 0, game.skiff.lureT > 0];
+    }),
+  );
+  check(!double[0][0] && !double[0][1] && double[1][0] && double[1][1], 'the Double fires with the ship and stays longer ' + JSON.stringify(double));
+  const haunt = await page.evaluate(() =>
+    [[], ['haunt']].map(w => {
+      const row = set(w, { n: 2 }),
+        s = game.skiff;
+      hop();
+      fly(3);
+      const o = orbNear(0);
+      o.p.copy(s.lure);
+      o.src = row[0];
+      fly(2);
+      const took = row[0].turned > 0;
+      row[1].pin = row[0].pos.clone().add({ x: 26, y: 0, z: 0 });
+      fly(200);
+      const hurt = harm(row)[1],
+        shot = game.drones.orbs.items.some(o => o.life > 0 && o.src === row[0]);
+      game.aim();
+      const aimed = game.lock === row[0];
+      fly(420);
+      return [took, hurt, shot, aimed, row[0].turned, shades().turned];
+    }),
+  );
+  check(!haunt[0][0] && !haunt[0][1] && haunt[1][0] && haunt[1][1] >= 4 && !haunt[1][2] && !haunt[1][3] && !haunt[1][4] && !haunt[1][5], 'an enemy that hits the decoy is taken over, and shoots at the others until it is let go ' + JSON.stringify(haunt));
+  const feud = await page.evaluate(() =>
+    [[], ['feud']].map(w => {
+      const row = set(w, { n: 3, gap: 10 }),
+        b = { p: row[1].pos.clone(), n: 0, well: 9, age: 0 };
+      for (let i = 0; i < 100; i++) (game.drag(b, 1 / 60), fly(1));
+      return [harm(row), shades().turned];
+    }),
+  );
+  check(feud[0][0].every(h => !h) && !feud[0][1] && feud[1][0].filter(h => h > 0).length >= 2 && feud[1][1] === 3, 'with Bad blood, what the Vortex holds fights itself ' + JSON.stringify(feud));
+  const guard = await page.evaluate(() =>
+    [[], ['guard']].map(w => {
+      const row = set(w, { n: 3, far: 70 });
+      beat(row[0]);
+      beat(row[1]);
+      for (let i = 0; i < 90; i++) (go(40), fly(1));
+      const near = shades().out.map(q => Math.round(q.p.distanceTo(game.skiff.pos)));
+      game.skiff.vel.set(0, 0, 0);
+      row[2].pin = game.skiff.pos.clone().addScaledVector(game.rig.sight(), 60);
+      row[2].pin.y += 14;
+      fly(2);
+      game.lock = row[2];
+      const was = harm(row)[2];
+      game.ways.shades.fired(1, 16, game.rig.sight().clone());
+      game.lock = row[2];
+      fly(20, () => (game.lock = row[2]));
+      return [near.length, Math.max(0, ...near), harm(row)[2] - was];
+    }),
+  );
+  check(!guard[0][0] && !guard[0][2] && guard[1][0] === 2 && guard[1][1] < 32 && guard[1][2] >= 9, 'the Night guard flies beside the ship and fires with it [shades, furthest, harm] ' + JSON.stringify(guard));
+  const wraith = await page.evaluate(() =>
+    [[], ['wraith']].map(w => {
+      const row = set(w, { n: 3, gap: 16 });
+      row[1].hp = row[2].hp = 5;
+      row[1].sh = row[2].sh = 0;
+      beat(row[0]);
+      fly(260);
+      return row.map(d => d.alive);
+    }),
+  );
+  check(wraith[0].join() === 'false,true,true' && wraith[1].join() === 'false,false,false', 'Restless ones throw themselves at the next enemy, and what that beats rises too ' + JSON.stringify(wraith));
+  const clean = await page.evaluate(() => {
+    set(['stalk', 'guard'], { n: 1 });
+    fly(150);
+    const hid = shades().unseen;
+    game.pick('interceptor');
+    game.start();
+    game.tick(1 / 60);
+    const s = game.skiff;
+    let same = true;
+    s.body.group.traverse(o => o.material && o.material.type === 'MeshMatcapMaterial' && (same = false));
+    return [hid, shades().unseen, s.shrouded, same];
+  });
+  check(clean[0] && !clean[1] && !clean[2] && clean[3], 'another ship is never left unseen ' + clean);
+  check(!errors.length, 'no errors while flying it ' + errors);
+  await context.close();
+}
+
+/** The Spark's Dart as chain lightning, and each way it can be given. */
+async function chains(browser, url) {
+  const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, seed: 5 });
+  await page.evaluate(helpers);
+  await page.evaluate(air);
+  await page.evaluate(() => {
+    window.bolt = () => game.ways.chain;
+    window.set = (list, o = {}) => {
+      const row = fresh(list, { ship: 'dragonfly', n: 3, far: 45, gap: 18, ...o });
+      game.inp.fire = game.mouse = false;
+      game.drones.orbs.items.forEach(o => (o.life = 0));
+      fly(4); // for the camera to catch up
+      return row;
+    };
+    /** One press, and time enough to get there. */
+    window.dart = (wait = 20) => {
+      const s = game.skiff;
+      s.rollCd = 0;
+      s.trick(1, game.inp);
+      fly(wait);
+    };
   });
   const plain = await page.evaluate(() => {
-    const row = plant([]),
-      seen = [net().out.length, net().strung];
-    row[0].pin = between();
-    fly(60);
-    const hurt = harm(row)[0],
-      held = row[0].held;
-    fly(420);
-    return [...seen, hurt, held, net().out.length, net().strung];
+    const row = set([]),
+      s = game.skiff,
+      from = s.pos.clone(),
+      had = s.tricks;
+    dart();
+    const one = [harm(row).filter(h => h > 0).length, Math.max(...harm(row)), Math.round(s.pos.distanceTo(from)), s.tricks === had, bolt().row];
+    dart();
+    dart();
+    const three = harm(row).sort((p, q) => p - q);
+    fly(110);
+    const end = harm(row).sort((p, q) => p - q);
+    return { one, three, end, row: bolt().row };
   });
-  check(plain[0] === 3 && plain[1] >= 2 && plain[2] > 2 && plain[2] < 6 && plain[3] === 0 && plain[4] === 0 && plain[5] === 0, 'three hops leave three sparks, joined by lightning that burns, and they are gone in the end ' + plain);
-  const other = await page.evaluate(() =>
-    ['interceptor', 'phantom'].map(ship => {
-      fresh([], { ship, n: 0 });
-      game.skiff.tricks = 1;
-      game.skiff.trick(1, game.inp);
-      fly(20);
-      return net().out.length;
+  const [n, first, far, kept, row] = plain.one;
+  check(n === 1 && first === 6 && far > 20 && far < 50 && kept && row === 1, 'a Dart with an enemy ahead goes to it, strikes it and can be used again at once ' + JSON.stringify(plain));
+  check(plain.three.join() === '6,8,10', 'and on to the next and the next, each harder than the last ' + plain.three);
+  check(plain.end.some((h, i) => h - plain.three[i] === 9) && plain.row === 0, 'until the row ends in a thunderclap ' + plain.end);
+  const hop = await page.evaluate(() =>
+    ['empty', 'back', 'behind', 'far'].map(how => {
+      const row = set([], { n: how === 'empty' ? 0 : 1, far: how === 'far' ? 90 : 45 }),
+        s = game.skiff,
+        from = s.pos.clone(),
+        { spots } = game.world;
+      if (how === 'back') game.keys.add('KeyS');
+      if (how === 'behind') game.world.spots = () => false;
+      game.tick(1 / 60);
+      dart();
+      game.keys.delete('KeyS');
+      game.world.spots = spots;
+      return [Math.round(s.pos.distanceTo(from)), harm(row)[0] ?? 0];
     }),
   );
-  check(!other[0] && !other[1], 'no other ship leaves any ' + other);
-  const hatch = await page.evaluate(() =>
-    [[], ['hatch']].map(w => {
-      const row = fresh(w, { ship: 'dragonfly', n: 1, far: 50, hp: 1 });
-      game.wreck(row[0]);
-      return net().out.length;
+  check(hop.every(([d, h]) => d > 4 && d < 28 && !h), 'with nobody there, pulled back, behind rock or too far off it is the plain hop ' + JSON.stringify(hop));
+  const lone = await page.evaluate(() =>
+    [[], ['rebound']].map(w => {
+      const row = set(w, { n: 1 });
+      dart();
+      dart();
+      dart();
+      return harm(row)[0];
     }),
   );
-  check(hatch[0] === 0 && hatch[1] === 1, 'with New sparks, what is beaten leaves one ' + hatch);
-  const cling = await page.evaluate(() =>
-    [[], ['cling']].map(w => {
-      const row = plant(w, { n: 1 });
-      row[0].pin = between().add({ x: 0, y: 22, z: 0 });
-      fly(80);
-      const at = net().out.filter(q => q.landed).length;
-      row[0].pin.y += 12;
-      fly(20);
-      return [at, harm(row)[0], Math.min(...net().out.map(q => q.p.distanceTo(row[0].pos)))];
+  check(lone[0] === 6 && lone[1] === 24, 'only Back and forth strikes the same enemy again in a row ' + lone);
+  const fork = await page.evaluate(() =>
+    [[], ['fork']].map(w => {
+      const row = set(w, { n: 2 });
+      dart(30);
+      return harm(row).sort((p, q) => p - q);
     }),
   );
-  check(cling[0][0] === 0 && cling[0][1] === 0 && cling[1][0] === 1 && cling[1][1] > 1 && cling[1][2] < 8, 'Riders fly to an enemy, burn it and go where it goes ' + JSON.stringify(cling));
-  const hold = await page.evaluate(() =>
-    [[], ['hold']].map(w => {
-      const row = plant(w);
-      row[0].pin = between();
-      fly(25);
-      const was = row[0].pos.clone();
-      row[0].pin = null;
-      row[0].state = 'charge';
-      fly(20);
-      const o = orbNear(0);
-      o.p.copy(net().out[0].p).lerp(net().out[1].p, 0.35);
-      fly(2);
-      return [row[0].held > 0, Math.round(row[0].pos.distanceTo(was) * 10) / 10, row[0].state, o.life > 0];
+  check(fork[0].join() === '0,6' && fork[1][0] > 3 && fork[1][1] === 6, 'a Forked bolt jumps to a second enemy ' + JSON.stringify(fork));
+  const charged = await page.evaluate(() =>
+    [[], ['static']].map(w => {
+      const row = set(w);
+      dart();
+      dart();
+      fly(130);
+      const was = harm(row),
+        hit = was.findIndex(h => h > 0);
+      bolt().stung(row[hit], 2);
+      return harm(row).map((h, i) => Math.round((h - was[i]) * 10) / 10).filter(h => h > 0);
     }),
   );
-  check(!hold[0][0] && hold[0][3] && hold[1][0] && hold[1][1] < 0.5 && hold[1][2] === 'patrol' && !hold[1][3], 'the Sticky net holds an enemy still, spoils its shot and stops others ' + JSON.stringify(hold));
-  const tow = await page.evaluate(() =>
-    [[], ['tow']].map(w => {
-      const row = plant(w);
-      for (let i = 0; i < 120; i++) (go(60), fly(1));
-      const far = net().out.map(q => Math.round(q.p.distanceTo(game.skiff.pos))),
-        out = net().out[0];
-      if (out) for (let i = 0; i < 40; i++) ((row[0].pin = out.p.clone().addScaledVector(game.skiff.vel, 1 / 60)), fly(1));
-      return [Math.max(0, ...far), far.length, harm(row)[0]];
+  check(!charged[0].length && charged[1].length === 1 && charged[1][0] > 2, 'with Static a shot into one that was struck shocks the others that were ' + JSON.stringify(charged));
+  const rider = await page.evaluate(() =>
+    [[], ['rider']].map(w => {
+      const row = set(w, { n: 1, far: 100 }),
+        s = game.skiff,
+        o = orbNear(0);
+      o.src = row[0];
+      o.p.copy(s.pos).lerp(row[0].pos, 0.35);
+      dart(30);
+      return [harm(row)[0], o.life > 0];
     }),
   );
-  check(tow[0][0] > 60 && tow[1][0] < 34 && tow[1][1] === 3 && tow[1][2] > 1, 'the Towed net keeps beside the ship and burns what it is swept through ' + JSON.stringify(tow));
-  const rods = await page.evaluate(() =>
-    [[], ['rods']].map(w => {
-      const row = plant(w);
-      row[0].pin = net().out[2].p.clone().add({ x: 0, y: 9, z: 0 });
-      const was = harm(row)[0];
-      net().struck(1);
-      fly(40);
-      const one = harm(row)[0] - was,
-        { smite } = game,
-        c = { kind: 'core', alive: true, pos: null, sh: 0, r2: [9, 9], hit: 0 },
-        done = { core: 0, part: 0 };
-      for (const kind of ['core', 'part']) {
-        plant(w);
-        for (let i = 0; i < 5; i++) net().drop(game.skiff.pos);
-        Object.assign(c, { kind, r2: kind === 'part' ? 9 : [9, 9], pos: game.skiff.pos.clone() });
-        game.targets.push(c);
-        game.ways.swarm.burn = () => {};
-        game.smite = (t, x, y, z, nx, nz, dmg) => (t === c ? (done[kind] += dmg) : 0);
-        net().struck(3);
-        for (let i = 0; i < 70; i++) (c.pos.copy(game.skiff.pos), fly(1));
-        game.smite = smite;
-        delete game.ways.swarm.burn;
-        game.targets.pop();
-      }
-      return [one > 6, Math.round(done.core), Math.round(done.part)];
+  check(rider[0][0] === 0 && rider[1][0] === 6 && !rider[1][1], 'the Shot rider goes through a shot to whoever fired it, further than a Dart reaches ' + JSON.stringify(rider));
+  const toll = await page.evaluate(() =>
+    [[], ['toll']].map(w => {
+      const row = set(w, { n: 1 });
+      dart();
+      fly(150);
+      return Math.max(...harm(row));
     }),
   );
-  check(!rods[0][0] && !rods[0][1] && rods[1][0] && rods[1][1] > 20 && rods[1][1] <= 84 && rods[1][2] > 8 && rods[1][2] <= 16, 'with Lightning rods the bomb strikes at every spark, and no harder than allowed on a boss [near one, core, shackle] ' + JSON.stringify(rods));
-  const wire = await page.evaluate(() =>
-    [[], ['wire'], ['wire', 'tow']].map(w => {
-      const row = plant(w, { n: 1 }),
-        a = between(),
-        s = game.skiff;
-      if (!w.includes('tow')) {
-        row[0].pin = a.clone().add({ x: 0, y: 20, z: 0 });
-        fly(1);
-        const from = a.clone().add({ x: 0, y: -3, z: 0 }),
-          b = { p: a.clone().add({ x: 0, y: 3, z: 0 }), dmg: 2 };
-        const took = net().caught(b, from);
-        return [took, harm(row)[0]];
-      }
-      fly(60);
-      for (let i = 0; i < 3; i++) {
-        row[0].pin = s.pos.clone().add({ x: 0, y: 22, z: 0 });
-        fly(1);
-        net().fired({ p: s.pos.clone(), dmg: 2, life: 1 });
-      }
-      return [true, harm(row)[0]];
+  check(toll[0] === 6 && toll[1] > 11, 'the Last strike comes down on whoever was in the row ' + toll);
+  const store = await page.evaluate(() =>
+    [[], ['store']].map(w => {
+      const row = set(w, { n: 2 });
+      dart();
+      dart();
+      fly(110);
+      const was = harm(row),
+        kept = bolt().stored;
+      bolt().bombed(row[0].pos);
+      fly(30);
+      return [kept, Math.round(harm(row)[0] - was[0]), bolt().stored];
     }),
   );
-  check(!wire[0][0] && !wire[0][1] && wire[1][0] && wire[1][1] >= 3 && wire[2][1] >= 3, 'with Live wires a shot into the net shocks an enemy near it, and does towed as well ' + JSON.stringify(wire));
+  check(store[0].join() === '0,0,0' && store[1].join() === '2,6,0', 'Stored thunder waits for the next bomb and goes off where that does [kept, harm, left] ' + JSON.stringify(store));
+  const boss = await page.evaluate(() => {
+    set(['rebound', 'toll'], { n: 0 });
+    const g = game,
+      s = g.skiff,
+      { smite } = g,
+      done = {};
+    for (const kind of ['core', 'part']) {
+      const c = { kind, alive: true, pos: s.pos.clone().addScaledVector(g.rig.sight(), 45), sh: 0, r2: kind === 'part' ? 9 : [9, 9], hit: 0 };
+      s.tricks = 3;
+      done[kind] = 0;
+      g.targets.push(c);
+      g.smite = (t, x, y, z, nx, nz, dmg) => (t === c ? (done[kind] += dmg) : 0);
+      for (let i = 0; i < 6; i++) dart(8);
+      done[kind + 'Left'] = s.tricks;
+      fly(150);
+      g.smite = smite;
+      g.targets.pop();
+    }
+    return done;
+  });
+  check(boss.core > 8 && boss.core < 60 && boss.part < 40 && boss.coreLeft === 0, 'a boss gives no Dart back, and three of them with all that follows break no shackle ' + JSON.stringify(boss));
+  const other = await page.evaluate(() => {
+    const row = set([], { ship: 'phantom', n: 1 });
+    dart();
+    return [harm(row)[0], bolt().row];
+  });
+  check(!other[0] && !other[1], 'no other ship does any of it ' + other);
   check(!errors.length, 'no errors while flying it ' + errors);
   await context.close();
 }

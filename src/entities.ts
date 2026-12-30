@@ -96,6 +96,20 @@ const _tip = new THREE.Euler(0, 0, 0, 'YXZ'),
 /** A look that is still to be won: one flat dark all over, so that its outline shows and nothing of how it is made. */
 export const VEIL = new THREE.MeshBasicMaterial({ color: 0x0b0912, side: THREE.DoubleSide, fog: false });
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
+/** The Shadow out of sight: clear glass that shows a little along its edges, and very little, since from behind a hull is nearly all edge. It is added to the picture, so its black middle is nothing. */
+const SHROUD = (() => {
+  const N = 64,
+    px = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N * N; i++) {
+    const r = Math.hypot(((i % N) + 0.5) / N - 0.5, (Math.floor(i / N) + 0.5) / N - 0.5) * 2,
+      k = Math.min(1, r) ** 9;
+    px.set([2 + 15 * k, 1 + 9 * k, 6 + 32 * k, 255], i * 4);
+  }
+  const map = new THREE.DataTexture(px, N, N);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return new THREE.MeshMatcapMaterial({ matcap: map, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+})();
 
 /* =====================================================================
    PLAYER SKIFF
@@ -305,10 +319,10 @@ export class PlayerSkiff {
   onBoost: () => void = () => {};
   onBulwark: () => void = () => {};
   onBlink: () => void = () => {};
-  /** The decoy has run out. */
-  onFade: () => void = () => {};
   onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
+  /** The Dart is about to go: true if it went at something instead of only hopping. `back` is with the stick pulled toward you. */
+  onBolt: (back: boolean) => boolean = () => false;
   onSling: () => void = () => {};
   /** The Needle's Space move: seconds of whirl left, and how far round its lines have come. */
   slingT = 0;
@@ -560,15 +574,24 @@ export class PlayerSkiff {
   private readonly veiled: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
   /** Turns the hull on show into nothing but its outline, for a look that is still to be won, or gives it back what it wears. */
   veil(on: boolean) {
+    this.cover(on ? VEIL : null);
+  }
+  /** Out of sight, or back in it. */
+  shroud(on: boolean) {
+    if (on !== this.shrouded) this.cover(on ? SHROUD : null);
+  }
+  shrouded = false;
+  private cover(look: THREE.Material | null) {
     for (const [o, m] of this.veiled) o.material = m;
     this.veiled.length = 0;
-    if (!on) return;
+    this.shrouded = look === SHROUD;
+    if (!look) return;
     this.body.group.traverse(o => {
       if (!(o instanceof THREE.Mesh || o instanceof THREE.Sprite || o instanceof THREE.Points || o instanceof THREE.Line)) return;
       this.veiled.push([o, o.material]);
       // light has no outline
       const lit = !(o instanceof THREE.Mesh) || [o.material].flat().some(m => m instanceof THREE.ShaderMaterial || m.blending === THREE.AdditiveBlending);
-      o.material = lit ? UNSEEN : VEIL;
+      o.material = lit ? UNSEEN : look;
     });
   }
   setChassis(kind: ChassisId, skin: Skin = 'craft') {
@@ -774,6 +797,7 @@ export class PlayerSkiff {
     } else if (st.trick === 'swirl') this.onSwirl();
     else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
+      if (this.onBolt(to ? to.y < -0.7 : inp.throttle < -0.6 && !inp.plane)) return true;
       // a short hop the way you are steering, up and down included
       if (to) this.leap(_side);
       else this.vel.addScaledVector(this.heading(inp), 74);
@@ -1283,15 +1307,16 @@ export class PlayerSkiff {
       this.past[i + 3] = this.hull;
       this.pastN++;
     }
-    const lured = this.lureT > 0;
     this.lureT = Math.max(0, this.lureT - dt);
-    if (lured && !this.lureT) this.onFade();
     if (this.lureT > 0) {
       this.mark.copy(this.lure);
       this.markV.set(0, 0, 0);
     } else {
-      this.mark.copy(this.pos);
-      this.markV.copy(this.vel);
+      if (this.shrouded) this.markV.set(0, 0, 0); // they go on thinking it is where they lost it
+      else {
+        this.mark.copy(this.pos);
+        this.markV.copy(this.vel);
+      }
       this.decoy.visible = false;
     }
   }
@@ -1593,6 +1618,9 @@ export class PlayerSkiff {
 /* =====================================================================
    ENERGY SHIELD
    ===================================================================== */
+/** A sentinel's shield, and the same once it fights for the Shadow. */
+const SHELL: RGB = [1.9, 0.62, 0.22],
+  TAKEN: RGB = [0.62, 0.36, 1.9];
 export class EnergyShield {
   size: THREE.Vector3;
   head: number;
@@ -1620,6 +1648,13 @@ export class EnergyShield {
     this.hits = [this.mesh.data.aImp0, this.mesh.data.aImp1, this.mesh.data.aImp2, this.mesh.data.aImp3];
     for (const h of this.hits) h.set([0, 1, 0, -99]);
     this.mesh.scale.copy(this.size);
+  }
+  /** The colour it has from now on. `aTint`'s last number belongs to its strength. */
+  dye([r, g, b]: RGB) {
+    const t = this.mesh.data.aTint;
+    t[0] = r;
+    t[1] = g;
+    t[2] = b;
   }
   /** World-space impact point -> direction on the shell, so the flare stays glued to the hit even while the target moves. */
   hit(x: number, y: number, z: number) {
@@ -2001,8 +2036,9 @@ export class SentinelDrone {
   state!: 'patrol' | 'charge';
   cool = 0;
   pan = 0;
-  /** Seconds it stays caught in a Spark's net. */
+  /** Seconds its own mind does nothing, and that it fights for the Shadow. */
   held = 0;
+  turned = 0;
 
   constructor(scene: THREE.Scene, kit: DroneKit, home: number, i: number, orbit: Orbit) {
     this.i = i;
@@ -2029,7 +2065,7 @@ export class SentinelDrone {
     this.laser.visible = false;
     this.laser.renderOrder = 2;
     scene.add(this.laser);
-    this.shield = new EnergyShield(kit.shields, [1.9, 0.62, 0.22], 2.7);
+    this.shield = new EnergyShield(kit.shields, SHELL, 2.7);
   }
   /** What it circles: its crystal, but for the one at home. */
   private post: { readonly pos: THREE.Vector3 } | null = null;
@@ -2041,7 +2077,7 @@ export class SentinelDrone {
     this.sh = CFG.droneShield;
     this.hit = 0;
     this.t = 0;
-    this.open = this.held = 0;
+    this.open = this.held = this.turned = 0;
     this.ang = this.i * 1.9;
     this.locked = false;
     this.grp.visible = true;
@@ -2070,12 +2106,18 @@ export class SentinelDrone {
   update(dt: number, skiff: PlayerSkiff | null, live: boolean, squad: SentinelSquad) {
     this.shield.update(dt);
     if (!this.alive) return;
+    this.shield.dye(this.turned > 0 ? TAKEN : SHELL);
     if (this.held > 0) {
       // caught: it hangs where it is and shakes, and what it was about to fire is lost
       this.held -= dt;
       if (this.state === 'charge') this.relax(1.2);
       this.hit = damp(this.hit, 0, 10, dt);
-      this.grp.position.copy(this.pos).add(_v1.set(rand(-0.16, 0.16), rand(-0.16, 0.16), rand(-0.16, 0.16)));
+      this.grp.position.copy(this.pos);
+      if (this.turned > 0) {
+        this.rotor.rotation.z += dt * 5 * this.dir;
+        this.eye.rotation.z = -this.rotor.rotation.z;
+        this.eye.tint.setRGB(1.2, 0.6, 3.2);
+      } else this.grp.position.add(_v1.set(rand(-0.16, 0.16), rand(-0.16, 0.16), rand(-0.16, 0.16)));
       this.shield.mesh.position.copy(this.pos);
       return;
     }
@@ -2521,8 +2563,10 @@ export class SentinelSquad {
       _v1.copy(o.p).sub(skiff.pos);
       const D = _v1.length(),
         close = -((o.v.x - skiff.vel.x) * _v1.x + (o.v.y - skiff.vel.y) * _v1.y + (o.v.z - skiff.vel.z) * _v1.z) / (D || 1);
-      if (skiff.lureT > 0 && o.p.distanceToSquared(skiff.lure) < 9) {
+      if (skiff.lureT > 0 && o.p.distanceToSquared(skiff.lure) < game.ways.shades.draws) {
+        game.ways.shades.fooled(o.src);
         this.fizz(o); // spent itself on the decoy
+        if (skiff.lureT > CFG.decoy) skiff.lureT -= 1; // which wears a lasting one out
         continue;
       }
       if (skiff.parryT > 0 && (D < skiff.parry || o.p.distanceTo(skiff.guard) < skiff.parry)) {

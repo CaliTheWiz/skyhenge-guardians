@@ -1,8 +1,8 @@
 /* SKYHENGE GUARDIANS / upgrades.ts
    Runes, and what they pay for: three upgrades to each ship, all of them to what only that ship has.
-   The Arrow's and the Spark's grow out of one idea that only that ship has (`CHOICES`): the held Dive, and the net of sparks. There are
-   three tiers, each with two ways to go. Every way is bought by itself, and those that are owned are swapped freely. What each does is
-   in ways.ts and swarm.ts. The other ships still have the older kind (`UPGRADES`), whose numbers are here; what each one does with its
+   The Arrow's, the Spark's and the Shadow's grow out of one idea that only that ship has (`CHOICES`): the held Dive, the
+   chain of Darts, and the shades. There are three tiers, each with two ways to go. Every way is bought by itself, and those that are owned are
+   swapped freely. What each does is in ways.ts, chain.ts and shades.ts. The other ships still have the older kind (`UPGRADES`), whose numbers are here; what each one does with its
    number is in GameManager, beside the thing it changes.
    Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing. */
 import { CFG, CHASSIS_IDS } from './config';
@@ -24,11 +24,6 @@ export const UPGRADES = {
     pellets: { name: 'Packed shells', line: 'The scatter cannon throws more pellets', ...counted([7, 8, 9, 10], n => `${n} pellets`) },
     shock: { name: 'Aftershock', line: 'The Siege bomb goes off a second time', at: [0, 0.5, 0.65, 0.8], says: ['One blast', 'Half the size', 'Two thirds the size', 'Nearly the same size'] },
     ram: { name: 'Bigger Ram', line: 'A wider plate hits more and guards your sides', at: [1, 1.3, 1.6, 2], says: ['Plain plate', '30% wider', '60% wider', 'Twice as wide'] },
-  },
-  phantom: {
-    quick: { name: 'Quick Lance', line: 'The Lance charges faster', ...counted([CFG.lance, 0.64, 0.57, 0.5], n => `${n} seconds`) },
-    pull: { name: 'Deep Vortex', line: 'The Vortex drags enemies in from further away', ...counted([34, 41, 48, 56], n => `${n} meters`) },
-    decoy: { name: 'Bursting decoy', line: 'The decoy a Blink leaves blows up when it fades', at: [0, 12, 15, 19], says: ['No burst', 'Small burst', 'Wide burst', 'Huge burst'] },
   },
   orrery: {
     fork: { name: 'Leaping Sunbeam', line: 'A hot Sunbeam leaps on to enemies nearby', at: [0, 1, 2, 3], says: ['No leap', '1 more enemy', '2 more enemies', '3 more enemies'] },
@@ -97,25 +92,48 @@ export const CHOICES = {
     },
   },
   dragonfly: {
-    swarm: {
-      name: 'Sparks',
+    dart: {
+      name: 'Dart',
       ways: {
-        hatch: { name: 'New sparks', line: 'Every enemy you beat leaves a spark where it fell' },
-        cling: { name: 'Riders', line: 'Your sparks land on enemies and carry the net with them' },
+        fork: { name: 'Forked bolt', line: 'Every Dart strike jumps to a second enemy' },
+        static: { name: 'Static', line: 'Enemies you Dart into stay charged. Shoot one to shock them all' },
       },
     },
-    net: {
-      name: 'Net',
+    chain: {
+      name: 'Chain',
       ways: {
-        hold: { name: 'Sticky net', line: 'Enemies in the net can\'t move or shoot, and it stops shots' },
-        tow: { name: 'Towed net', line: 'The net flies at your sides, so sweep it through enemies' },
+        rider: { name: 'Shot rider', line: 'Dart at an enemy shot to ride it back to whoever fired it' },
+        rebound: { name: 'Back and forth', line: 'Dart into the same enemy again and again' },
       },
     },
-    storm: {
-      name: 'Lightning',
+    clap: {
+      name: 'Thunder',
       ways: {
-        rods: { name: 'Lightning rods', line: 'Your bomb also strikes every spark, and each one bursts' },
-        wire: { name: 'Live wires', line: 'Shoot the net and it shocks the enemies near it' },
+        toll: { name: 'Last strike', line: 'When your chain ends, lightning hits everyone in it again' },
+        store: { name: 'Stored thunder', line: 'The thunderclap waits and goes off with your next bomb' },
+      },
+    },
+  },
+  phantom: {
+    hide: {
+      name: 'Vanish',
+      ways: {
+        stalk: { name: 'Stalker', line: 'Stop shooting and you vanish, and your next Lance hits far harder' },
+        double: { name: 'Double', line: 'Your decoy stays longer and fires whenever you do' },
+      },
+    },
+    turn: {
+      name: 'Turncoats',
+      ways: {
+        haunt: { name: 'Possession', line: 'Enemies that shoot your decoy fight for you' },
+        feud: { name: 'Bad blood', line: 'Enemies caught in your Vortex fight each other' },
+      },
+    },
+    rise: {
+      name: 'Shades',
+      ways: {
+        guard: { name: 'Night guard', line: 'Enemies you beat rise, fly with you and fire when you do' },
+        wraith: { name: 'Restless', line: 'Enemies you beat rise and throw themselves at the next one' },
       },
     },
   },
@@ -139,7 +157,7 @@ export const POWERS = {
 export type PowerId = keyof typeof POWERS;
 export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 /** Upgrades there used to be. What a save spent on them comes back as runes. */
-const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail'];
+const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy'];
 /** What beating things pays. */
 export const PAY = {
   drone: 2,

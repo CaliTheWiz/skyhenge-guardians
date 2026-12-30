@@ -62,6 +62,7 @@ import type { TrackId } from './tracks';
 import { Runes } from './runes';
 import { MEDAL_PAY, PAY, POWERS, Workshop, tiersOf, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
+import { DARK } from './shades';
 import { HOW, Ways } from './ways';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
@@ -794,13 +795,13 @@ export class GameManager {
     this.foes = new FoePack(this.scene, this.world, this.crystals, this.drones, this.fx, this.audio);
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
-    this.skiff.onFade = () => this.decoyBurst();
     if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
     if (this.world.chimneys) this.world.chimneys.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
     this.skiff.onSnap = (k, plunged) => this.snapped(k, plunged);
     this.skiff.onSwirl = () => this.swirled();
+    this.skiff.onBolt = back => this.ways.chain.go(back);
     this.skiff.onDart = () => {
       // no shell and no ring. Each of the four vane tips leaves a pinwheel spinning where it was, and a hard dashed line
       // is drawn down the hop at once, so the ship flies along it
@@ -811,7 +812,6 @@ export class GameManager {
         fx = a.x / fl,
         fz = a.z / fl;
       this.audio.hop();
-      this.ways.swarm.drop(p);
       for (let i = 0; i < 16; i++) {
         const k = 1.5 + i * 1.1;
         this.fx.spark(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k, d.x * 46, d.y * 46, d.z * 46, 0.2 + i * 0.012, 0.3 - i * 0.008, 1.2, 3.4, 0.7, 0, 9);
@@ -3401,7 +3401,7 @@ export class GameManager {
       pay = returned ? worth * 2 : worth;
     if (d.kind === 'drone') this.drones.kill(d);
     else this.foes.kill(d);
-    this.ways.swarm.fell(d);
+    this.ways.fell(d);
     this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2);
     if (d.kind === 'brute') {
       this.fx.flash(d.pos.x, d.pos.y, d.pos.z, 17, 0.25, 3, 1.4, 0.5);
@@ -3446,7 +3446,7 @@ export class GameManager {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
       if (this.land?.struck(c, dmg, this.bombing ? 'blast' : 'shot')) {
         this.hud.mark('kill');
-        this.ways.swarm.fell(c);
+        this.ways.fell(c);
       }
       return;
     }
@@ -3841,6 +3841,7 @@ export class GameManager {
     const { lure, pos } = this.skiff,
       [r, g, b] = this.skiff.st.glow;
     this.audio.blink();
+    this.skiff.lureT = this.ways.shades.lure ?? this.skiff.lureT;
     this.rig.punch(7);
     // a slit in the air at each end, the one it left and the one it came out of, and a straight thread between. No shells
     for (const p of [lure, pos]) {
@@ -3868,30 +3869,6 @@ export class GameManager {
         2,
       );
     }
-  }
-  /** Upgraded, the decoy a blink leaves goes off as it fades: it comes apart into slivers of itself, all flying out flat. */
-  private decoyBurst() {
-    const R = this.up('decoy'),
-      p = this.skiff.lure,
-      [r, g, b] = CHASSIS_CONFIGS.phantom.glow;
-    if (!R || this.skiff.dead) return;
-    this.audio.decoyBurst(p.x, p.z);
-    this.fx.flash(p.x, p.y, p.z, R * 0.5, 0.16, r, g, b + 0.6);
-    this.fx.light(p.x, p.y, p.z, 0xa070ff, 260, 0.4);
-    for (let i = 0; i < 44; i++) {
-      const a = (i / 44) * TAU + rand(-0.06, 0.06),
-        v = R * rand(1.7, 2.5),
-        up = rand(-0.12, 0.12);
-      this.fx.shard(p.x + Math.cos(a) * 1.5, p.y, p.z + Math.sin(a) * 1.5, Math.cos(a) * v, up * v, Math.sin(a) * v, rand(0.4, 0.65), rand(0.5, 1), r * 0.7, g * 0.5, b * 0.7);
-      this.fx.spark(p.x, p.y, p.z, Math.cos(a) * v * 2, up * v * 2, Math.sin(a) * v * 2, rand(0.3, 0.5), 0.2, r + 0.6, g + 0.4, b + 1, 0, 2.2);
-    }
-    for (const c of this.targets) {
-      const d = c.alive ? c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0) : R;
-      if (d >= R) continue;
-      this.shotDir.copy(c.pos).sub(p).normalize();
-      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, 7);
-    }
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
   }
   closeCall(o: PlasmaOrb) {
     this.ways.missed(o);
@@ -3975,7 +3952,7 @@ export class GameManager {
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
-      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || ('turned' in c && c.turned > 0)) continue; // nobody aims at a friend
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange)) continue;
@@ -4365,7 +4342,7 @@ export class GameManager {
   /** The Shadow's lance: hold to charge, let go to fire. Held at full charge it goes off by itself, so auto fire works too. */
   charge(dt: number) {
     const s = this.skiff,
-      full = this.up('quick') * (this.over ? 0.65 : 1);
+      full = CFG.lance * (this.over ? 0.65 : 1);
     if (this.inp.fire && s.fireT <= 0) {
       this.lanceK = Math.min(1, this.lanceK + dt / full);
       if (this.lanceK >= 1) this.lanceHold += dt;
@@ -4397,9 +4374,11 @@ export class GameManager {
   /** Fires along a line at once, through everything soft, until it meets rock. */
   lance(k: number) {
     const s = this.skiff,
-      power = Math.max(1, s.st.dmg * k * k),
-      wide = 0.4 + k * 1.1;
+      power = Math.max(1, s.st.dmg * k * k);
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
+    this.aimFrom(_nose, _aim);
+    const more = this.ways.shades.fired(k, power, _aim.clone()),
+      wide = (0.4 + k * 1.1) * more.wide;
     this.aimFrom(_nose, _aim);
     const from = _nose.clone(),
       dir = _aim.clone(),
@@ -4414,12 +4393,13 @@ export class GameManager {
       if (!c.alive || off(c.pos) > Math.sqrt(reachOf(c)) + wide) continue;
       hit = true;
       this.shotDir.copy(dir);
-      this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, power);
+      const hard = power * more.hit;
+      this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, c.kind === 'part' ? Math.min(hard, Math.max(power, DARK.stalkMost)) : hard);
     }
     if (hit) this.hits++;
     for (const b of this.bay.barrels) if (b.alive && off(b.p) < 1.3 + wide) this.bay.light(b, 0.04);
     for (const h of this.bay.shells) if (h.hp > 0 && off(h.p) < 3 + wide) this.chip(h, 1 + k * 5);
-    this.bay.salvo.ray(from, _v1.copy(from).addScaledVector(dir, L), k);
+    this.bay.salvo.ray(from, _v1.copy(from).addScaledVector(dir, L), k * more.wide);
     for (let i = 0; i < 6 + k * 16; i++) {
       const q = rand(L);
       this.fx.spark(
@@ -4515,6 +4495,7 @@ export class GameManager {
       return;
     }
     if (this.bombT <= 0) this.bombT = s.st.bombCool;
+    this.ways.shades.heard();
     const n = this.charges;
     this.charges = 0;
     this.bombGap = CFG.bombGap;
@@ -4759,13 +4740,14 @@ export class GameManager {
   drag(b: Bomb, dt: number) {
     b.well -= dt;
     b.age += dt;
-    const R = this.up('pull') * wider(b.n);
+    const R = CFG.wellFar * wider(b.n);
     for (const c of this.targets) {
       if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
       const D = _v1.copy(b.p).sub(c.pos).length();
       if (D > R || D < 1) continue;
       c.pos.addScaledVector(_v1, Math.min(1, ((38 * (1 - D / R) + 14) * dt) / D));
       if (isFoe(c)) c.vel.multiplyScalar(0.94);
+      this.ways.shades.drawn(c);
       // it is being pulled apart: a thread of its own matter runs ahead of it into the dark
       if (Math.random() < dt * 26) {
         const v = rand(46, 80) / D;
@@ -4878,10 +4860,8 @@ export class GameManager {
     this.audio.bombBurst(p.x, p.z, b.kind, b.n);
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
-    if (b.kind === 'storm') {
-      this.chain(p, b.n);
-      this.ways.swarm.struck(harder(b.n));
-    }
+    if (b.kind === 'storm') this.chain(p, b.n);
+    this.ways.chain.bombed(p);
     const again = b.kind === 'siege' ? this.up('shock') : 0;
     if (again) this.aftershock(p.clone(), R * again, harder(b.n) * again);
     this.hitstop = CFG.hitstop * (1.6 + b.n * 0.25);
@@ -5071,11 +5051,6 @@ export class GameManager {
         uy = b.v.y / L,
         uz = b.v.z / L,
         seg = L * dt;
-      if (this.ways.swarm.caught(b, _v1.set(ax, ay, az))) {
-        b.life = 0;
-        this.hits++;
-        continue;
-      }
       for (const c of this.targets) {
         if (!c.alive) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
@@ -5087,7 +5062,10 @@ export class GameManager {
           this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
-          if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
+          if (this.skiff.st.gun === 'sting') {
+            this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
+            this.ways.chain.stung(c, b.dmg);
+          }
           break;
         }
       }
@@ -5361,6 +5339,7 @@ export class GameManager {
         if (playing && (this.thread() || s.trick(flick.x < 0 ? 1 : -1, this.inp, flick))) flick.t = 0;
       }
       s.step(h, this.inp);
+      this.ways.chain.carry(h);
       if (alive) {
         this.contacts();
         this.hazards.contacts(s, this);
@@ -5396,8 +5375,9 @@ export class GameManager {
     s.ahead = this.acc;
     s.settle(); // draw between ticks by carrying the leftover time forward
     this.crystals.update(dt);
-    this.drones.update(them, s, playing && this.elapsed > 2.5);
-    this.foes.update(them, s, playing && this.elapsed > 2.5, this);
+    const seen = playing && this.elapsed > 2.5 && !this.ways.shades.unseen; // enemies that have lost the ship go back to their rounds
+    this.drones.update(them, s, seen);
+    this.foes.update(them, s, seen, this);
     this.hazards.update(them);
     this.warden.update(them, s, this, playing);
     this.inTunnel(dt);

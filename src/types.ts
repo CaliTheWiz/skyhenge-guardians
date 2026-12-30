@@ -606,8 +606,6 @@ export interface SandMark {
   readonly sh: 0;
   hp: number;
   hit: number;
-  /** Seconds it stays caught in a Spark's net. Only the small ones can be. */
-  held?: number;
 }
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';

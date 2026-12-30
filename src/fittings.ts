@@ -4,7 +4,9 @@
    them there is one more. What each ship wears is in a file of its own.
    A piece is a small hull: built with a Yard, moved by the same motion, made the first time it is worn. */
 import * as THREE from 'three';
+import { ABYSSWING } from './abysswing';
 import { CROSSED } from './arrowworks';
+import { STARLIT } from './nightworks';
 import { OPENED } from './sparkworks';
 import { STORMWING } from './stormwing';
 import { SUNHAWK } from './sunhawk';
@@ -26,7 +28,7 @@ export type Suit = Partial<Readonly<Record<Tier | 'whole', readonly Piece[]>>> &
 };
 
 /** By ship and look. The ships that are not here have none of this yet. */
-const SUITS: Readonly<Record<string, Suit>> = { 'interceptor-craft': CROSSED, 'interceptor-relic': SUNHAWK, 'dragonfly-craft': OPENED, 'dragonfly-relic': STORMWING };
+const SUITS: Readonly<Record<string, Suit>> = { 'interceptor-craft': CROSSED, 'interceptor-relic': SUNHAWK, 'phantom-craft': STARLIT, 'phantom-relic': ABYSSWING, 'dragonfly-craft': OPENED, 'dragonfly-relic': STORMWING };
 interface Worn {
   readonly meshes: readonly THREE.Object3D[];
   readonly flex: readonly ((m: HullMotion) => void)[];

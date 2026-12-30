@@ -8,7 +8,7 @@ import { Pickups } from './pickups';
 import { Meteor, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
 import { ObjectPool, PropBatch } from './world';
-import { most, plain } from './upgrades';
+import { most } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import type { Ways } from './ways';
 import type { VFXPool, WorldBuilder } from './world';
@@ -389,7 +389,7 @@ export class BombBay {
     } else if (b.kind === 'well' && b.hole) {
       // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
       const hole = b.hole;
-      hole.set(p, a, b.well, big * (0.5 + (0.5 * this.up('pull')) / plain('pull')), CFG.wellTime + CFG.wellLonger * b.n);
+      hole.set(p, a, b.well, big, CFG.wellTime + CFG.wellLonger * b.n);
       // one bright stream for each charge, winding in from well outside the disc
       if (b.well > 0)
         for (let i = 0; i < b.n; i++) {

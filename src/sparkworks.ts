@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / sparkworks.ts
    What the Spark wears as it is upgraded (fittings.ts). It is the same ship, opened up by its own lightning:
-     swarm  the crystal at the stern, grown out of its claws
-     net    the four vanes, broken at their joints into stones that hang in line, with lightning between them
-     storm  rods let into the hull
-     whole  lightning from the tip of every vane back to the crystal, so that the ship trails a net of its own
+     dart   the crystal at the stern, grown out of its claws
+     chain  the four vanes, broken at their joints into stones that hang in line, with lightning between them
+     clap   rods let into the hull
+     whole  lightning from the tip of every vane back to the crystal, so that the ship trails a cage of it
    The vanes keep their X and the cut they have on the plain ship, so that it is known at a glance. */
 import * as THREE from 'three';
 import { TAU } from './config';
@@ -23,7 +23,7 @@ const WHITE = 0xffffff,
 
 /** The crystal at full size, in four claws that stand open round it. */
 const crystal: Build = (y, _k, way) => {
-  const rides = way === 'cling',
+  const rides = way === 'static',
     long = rides ? 2.4 : 1.8;
   y.piece(y.group, b => {
     b.gold.add(new THREE.TorusGeometry(0.42, 0.1, 4, 4), M(0, 0.1, 1.42), WHITE);
@@ -80,8 +80,8 @@ const apart: Build = (y, _k, way, n) => {
         if (i < 2) return;
         panel(b.gem, k, q, tip, WHITE, WHITE);
         rod(b.gold, V(k * q[0], q[4], q[1]), V(k * tip[0], tip[4], tip[1]), 0.07, 0.035);
-        // the towed net hangs from hooks
-        const hook = way === 'tow';
+        // long hooks to come back on
+        const hook = way === 'rebound';
         blade(b.gold, hook ? 1.9 : 1.1, 0.24, 0.13, WHITE, along(V(k * 3.45, tip[4], 2.1), V(k * (hook ? 0.5 : 0.2), -h * 0.3, 0.75)), hook ? -0.3 : 0, 0.3);
       }, SOLID);
       return g;
@@ -106,7 +106,7 @@ const apart: Build = (y, _k, way, n) => {
     stones.forEach((g, i) => g.position.set(k * i * m.boost * -0.12, Math.sin(m.t * 2.1 + i * 1.7 + n) * 0.03 * i, 0));
   };
 };
-/** A place on the blade at a vane's tip, as the vane has it, with either net. */
+/** A place on the blade at a vane's tip, as the vane has it, with either way. */
 const END = V(3.7, 0.3, 2.75);
 /** Lightning between moving places. `ends` puts the two of each gap where they are now. */
 const strung = (y: Yard, n: number, thick: number, wild: number, ends: (i: number, p: THREE.Vector3, q: THREE.Vector3) => void) => {
@@ -136,7 +136,7 @@ const gap: Build = (y, _k, _way, _n, h) => strung(y, 2, 0.04, 0.12, (i, p, q) =>
 
 /** Gold rods in stone sockets, laid back along the hull, with lightning jumping from one to the next. */
 const rods: Build = (y, _k, way) => {
-  const tall = way === 'rods',
+  const tall = way === 'toll',
     ends: THREE.Vector3[][] = [[], []];
   y.piece(y.group, b => {
     sides.forEach((k, s) => {
@@ -162,9 +162,9 @@ const lines: Build = (y, _k, _way, _n, h) => strung(y, 4, 0.02, 0.09, (i, p, q) 
 
 export const OPENED: Suit = {
   surface: 'facet',
-  swarm: [['core', crystal]],
-  net: [['wings', apart], ['sail', gap]],
-  storm: [['head', rods]],
+  dart: [['core', crystal]],
+  chain: [['wings', apart], ['sail', gap]],
+  clap: [['head', rods]],
   whole: [['sail', lines]],
-  sheds: { net: ['wings', 'sail'] },
+  sheds: { chain: ['wings', 'sail'] },
 };

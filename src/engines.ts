@@ -343,7 +343,9 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
 const WIND: Record<ChassisId, number> = { interceptor: 0.1, vanguard: 0.16, phantom: 0.02, orrery: 0.12, dragonfly: 0.14, needle: 0.22, shard: 0.12 };
 
 /** How loud a ship revs when it is chosen on the menu, against 1 in flight. */
-const REV = 0.25;
+const REV = 0.25,
+  /** The Shard comes in gusts, and a good one stands well over the rest of it, so it is turned down further. */
+  REV_GUSTS = 0.21;
 
 /** The ship you are flying, as a sound. Only one is ever plugged in, and changing ship crossfades to the next. */
 export class Engines {
@@ -401,6 +403,6 @@ export class Engines {
     if (live) this.revT = 0;
     const rev = Math.sin(Math.PI * this.revT ** 1.6); // up quickly, down slowly
     this.drive(rev ? { ...s, go: Math.max(s.go, rev * 0.72) } : s, up);
-    this.bench?.to(this.bench.out.gain, lerp(alive, REV, alive && rev), 0.08);
+    this.bench?.to(this.bench.out.gain, lerp(alive, kind === 'shard' ? REV_GUSTS : REV, alive && rev), 0.08);
   }
 }

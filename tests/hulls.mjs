@@ -19,7 +19,7 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
   out = path.join(SHOTS, process.env.HULL_OUT ?? 'hulls'),
   [w, h] = (process.env.HULL_SIZE ?? '640x400').split('x').map(Number);
 /** The tiers of the ship these ways belong to, and which way each is given. */
-const TIERS = [{ dive: 'through shave', boom: 'ring wake', strike: 'loaded great' }, { swarm: 'hatch cling', net: 'hold tow', storm: 'rods wire' }],
+const TIERS = [{ dive: 'through shave', boom: 'ring wake', strike: 'loaded great' }, { dart: 'fork static', chain: 'rider rebound', clap: 'toll store' }, { hide: 'stalk double', turn: 'haunt feud', rise: 'guard wraith' }],
   worn = ways => {
     const on = ways.split('+'),
       of = TIERS.find(t => Object.values(t).some(w => w.split(' ').some(id => on.includes(id)))) ?? {};

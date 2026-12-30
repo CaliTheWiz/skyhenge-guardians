@@ -268,6 +268,7 @@ export const CFG = {
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
   wellTime: 1.4,
+  wellFar: 34, // metres from which the Vortex drags things in
   wellLonger: 0.2, // seconds each charge adds to that
   stitchRun: 5, // needles in one run of the Needle's gun...
   stitchStep: 0.045, // ...seconds from one to the next...
@@ -616,7 +617,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     kit: [
       ['Stingers', 'Quick darts that stick; the fifth in one target bursts them all'],
       ['Storm', 'Lightning that leaps from enemy to enemy, seven times'],
-      ['Dart', 'Three quick hops. Each leaves a spark, and sparks near each other link into a net of lightning'],
+      ['Dart', 'Three quick hops. Aim at an enemy and it strikes like lightning, then you can Dart to the next one'],
       ['Live wake', 'Leaves a crackling trail that burns enemies and stops shots'],
     ],
     trait: 'hover',

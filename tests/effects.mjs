@@ -206,14 +206,14 @@ export default async ({ browser, url }) => {
       game.shop.carry(null);
     });
   }
-  // the Spark's net, planted among enemies ahead of it
-  for (const list of [[], ['hold', 'hatch'], ['tow'], ['cling'], ['rods'], ['wire']]) {
+  // the Spark's chain lightning: a strike, the thunderclap after it, and what the ways add
+  for (const [name, list, wait] of [['bolt', [], 5], ['clap', [], 100], ['fork', ['fork'], 11], ['static', ['static'], 30], ['toll', ['toll'], 104], ['store', ['store'], 118]]) {
     await fresh('dragonfly');
-    await page.evaluate(list => {
+    await page.evaluate(([list, wait]) => {
       const g = game,
         s = g.skiff;
       g.shop.runes = 9999;
-      for (const id of list) for (const t of ['swarm', 'net', 'storm']) g.shop.choose('dragonfly', t, id);
+      for (const id of list) for (const t of ['dart', 'chain', 'clap']) g.shop.choose('dragonfly', t, id);
       g.checkpoint = { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
       g.start(true);
       for (let i = 0; i < 30; i++) g.tick(1 / 60);
@@ -221,20 +221,79 @@ export default async ({ browser, url }) => {
       s.settle();
       const F = g.rig.sight().clone(),
         R = F.clone().set(-F.z, 0, F.x).normalize(),
-        at = (x, y, z) => s.pos.clone().addScaledVector(F, z).addScaledVector(R, x).setY(s.pos.y + y);
-      g.drones.list.slice(0, 3).forEach((d, i) => {
+        row = g.drones.list.slice(0, 4);
+      row.forEach((d, i) => {
         if (!d.alive) d.reset(g.crystals.list[i]);
         d.sh = 0;
         d.hp = 200;
-        d.pos.copy(at((i - 1) * 12, 5, 34 + i * 4));
+        d.pin = s.pos.clone().addScaledVector(F, 50 + (i % 2) * 14).addScaledVector(R, (i - 1.5) * 17);
       });
-      for (const [x, y, z] of [[-15, 0, 30], [6, 13, 26], [18, 3, 48]]) g.ways.swarm.drop(list.includes('tow') ? s.pos : at(x, y, z)); // prettier-ignore
-      if (list.includes('wire')) g.mouse = true;
-    }, list);
-    await run(page, 30);
-    if (list.includes('rods')) (await page.evaluate(() => game.ways.swarm.struck(1)), await run(page, 12));
-    await shot(page, `effects-way-${list[0] ?? 'net'}`);
-    await page.evaluate(() => ((game.mouse = false), game.shop.ways.clear()));
+      const hold = n => {
+        for (let i = 0; i < n; i++) {
+          for (const d of row) d.pos.copy(d.pin);
+          g.tick(1 / 60);
+        }
+      };
+      hold(2);
+      for (let i = 0; i < 3; i++) {
+        s.rollCd = 0;
+        s.trick(1, g.inp);
+        hold(i < 2 ? 16 : wait);
+      }
+      if (list.includes('static')) (g.ways.chain.stung(row[1], 2), hold(1));
+      if (list.includes('store')) (g.ways.chain.bombed(row[1].pos), hold(12));
+    }, [list, wait]);
+    await shot(page, `effects-way-${name}`);
+    await page.evaluate(() => game.shop.ways.clear());
+  }
+  // the Shadow among enemies ahead of it: out of sight, beside its decoy, with enemies turned and with what it beat fighting for it
+  for (const id of ['stalk', 'double', 'haunt', 'guard', 'wraith']) {
+    await fresh('phantom');
+    await page.evaluate(id => {
+      const g = game,
+        s = g.skiff;
+      g.shop.runes = 9999;
+      for (const t of ['hide', 'turn', 'rise']) g.shop.choose('phantom', t, id);
+      g.checkpoint = { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
+      g.start(true);
+      for (let i = 0; i < 30; i++) g.tick(1 / 60);
+      s.pos.y += 62;
+      s.settle();
+      const F = g.rig.sight().clone(),
+        R = F.clone().set(-F.z, 0, F.x).normalize(),
+        row = g.drones.list.slice(0, 4);
+      row.forEach((d, i) => {
+        if (!d.alive) d.reset(g.crystals.list[i]);
+        d.sh = 0;
+        d.hp = 60;
+        d.pin = s.pos.clone().addScaledVector(F, 34 + i * 7).addScaledVector(R, (i - 1.5) * 13);
+      });
+      const hold = n => {
+        for (let i = 0; i < n; i++) {
+          s.vel.multiplyScalar(0.9);
+          s.safe = 9;
+          for (const d of row) if (!d.turned) d.pos.copy(d.pin);
+          g.tick(1 / 60);
+        }
+      };
+      hold(1);
+      if (id === 'haunt') for (const d of [row[1], row[2]]) g.ways.shades.take(d, 8, true);
+      if (id === 'guard' || id === 'wraith') for (const d of [row[0], row[3]]) g.smite(d, d.pos.x, d.pos.y, d.pos.z, 0, 0, 99);
+      if (id === 'double') {
+        s.tricks = 1;
+        s.rollCd = 0;
+        s.trick(1, g.inp);
+      }
+      hold({ stalk: 135, double: 20, haunt: 75, guard: 105, wraith: 50 }[id]);
+      if (id === 'guard' || id === 'double') {
+        g.lock = row[1];
+        g.lance(1);
+        hold(4);
+      }
+    }, id);
+    await run(page, 2);
+    await shot(page, `effects-way-${id}`);
+    await page.evaluate(() => game.shop.ways.clear());
   }
   // the lava: its heat from 8 m up, then a burn and what it leaves on the hull. Every run starts over the river
   await fresh('vanguard');

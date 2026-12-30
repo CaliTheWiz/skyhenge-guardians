@@ -515,7 +515,7 @@ export class Salvo {
     this.crackle(to, 2.6, 5, 0.4, false);
   }
 
-  /** One thin arc from here to there, gone in a blink: the net's lines letting go at what they touch. */
+  /** One thin arc from here to there, gone in a blink. */
   jolt(from: THREE.Vector3, to: THREE.Vector3) {
     this.arc(from, to, 16, 0.55, 0.22, 0.12);
   }
