@@ -242,8 +242,8 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:through+ring+great node tests/hulls.mjs` takes their picture.
 - **An upgraded ship has to be known at a glance as the ship it was.** So it starts from the plain hull and keeps its outline: the Spark's four vanes keep their X and their cut, and come apart into stones with
   lightning between them. A new hull in the old colours looked like one of the other ships every time. Lightning between parts that move is strung from where they are each frame (`strung`), or it hangs beside them.
-  The Shadow turns to deep space (`src/nightworks.ts`): the stone of its wings floats in loose plates over a torn sheet of stars, and it gains fins and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
-  only made it busier, so what it is made of changes instead. The stars are placed by where you look, not by where they are on the wing: they stand still while the ship moves over them, which is what makes it a hole and not a pattern.
+  The Shadow catches fire (`src/nightworks.ts`): black fire with deep space inside it, in place of most of its wings, then a crest and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
+  only made it busier, so what it is made of changes instead. The stars are placed by where you look, not by where they are on the ship: they stand still while the flames move over them, which is what makes it a hole and not a pattern.
 - Long crystal in the Spark's green reads as leaves. On its skin the barbs and horns are gold, and only the small lights on them are green.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
 - Everything here is off in the tutorial, which teaches the plain ship.
