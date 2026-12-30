@@ -330,6 +330,14 @@ const phone = async (browser, url, w, h, blocked) => {
   check(await fits(), `${name}: and all of it fits`);
   await page.waitForTimeout(600); // it fades in
   await shot(page, `place-pause-${name}`);
+  // the smallest screens there are, with the longest line
+  for (const [sw, sh] of w < h ? [[375, 548]] : [[667, 325], [812, 326]]) {
+    await page.setViewportSize({ width: sw, height: sh });
+    await page.waitForTimeout(100);
+    check(await fits(), `${name}: also at ${sw}x${sh}`);
+    await shot(page, `place-pause-${sw}x${sh}`);
+  }
+  await page.setViewportSize({ width: w, height: h });
   await page.tap('#quit');
   await run(page, 2);
   check(await page.isVisible('#goOn'), `${name}: Continue is on the menu`);
