@@ -73,6 +73,10 @@ interface Billow {
   quit: number;
   /** Rides on the very front of it. */
   front: boolean;
+  /** Which way is out of the fire it is part of: it is lit from the other side. */
+  ox: number;
+  oy: number;
+  oz: number;
   /** How far from the lens, squared. */
   far: number;
 }
@@ -86,15 +90,17 @@ export class Blaze {
   private readonly at: THREE.InstancedBufferAttribute;
   private readonly look: THREE.InstancedBufferAttribute;
   private readonly way: THREE.InstancedBufferAttribute;
+  private readonly out: THREE.InstancedBufferAttribute | null;
   private readonly eye = new THREE.Vector3();
   private head = 0;
   /** Share of what is asked for that is really made: lowered on phones that can't keep up. */
   share = 1;
 
-  /** `clear` is how close to the lens it begins to show, and where it is all there. */
-  constructor(scene: THREE.Object3D, n: number, clear: readonly [number, number] = [9, 30]) {
+  /** `clear` is how close to the lens it begins to show, and where it is all there. In one that is `round` every billow is a ball lit by the
+      fire it is part of: bright on the side turned to the middle of it, and dark on the outside. */
+  constructor(scene: THREE.Object3D, n: number, clear: readonly [number, number] = [9, 30], round = false) {
     brew();
-    this.all = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 1, rate: 1, size: 0, big: 0, heat: 1, seed: 0, roll: 0, sky: 0, d: -1, turn: 0, out: 0, quit: 0, front: false, far: 0 }));
+    this.all = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 1, rate: 1, size: 0, big: 0, heat: 1, seed: 0, roll: 0, sky: 0, d: -1, turn: 0, out: 0, quit: 0, front: false, ox: 0, oy: 1, oz: 0, far: 0 }));
     this.order = [];
     const g = new THREE.InstancedBufferGeometry(),
       c = new THREE.CircleGeometry(1.06, 8); // a square one would draw a fifth more of nothing
@@ -108,13 +114,19 @@ export class Blaze {
     this.at = add('aAt'); // where, and how wide
     this.look = add('aLook'); // how burnt out, a number of its own, how hot, sky light
     this.way = add('aWay'); // how fast it goes, and which way it rolls
+    this.out = round ? add('aOut') : null;
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
         ...LAID,
+        defines: round ? { ROUND: 1 } : {},
         uniforms: { uFume: FUME, uClear: { value: new THREE.Vector2(...clear) } },
         vertexShader: `
           attribute vec4 aAt,aLook,aWay;
+          #ifdef ROUND
+          attribute vec4 aOut;
+          varying vec3 vI; // the way to the middle of the fire, as seen on screen
+          #endif
           uniform vec2 uClear;
           varying vec2 v;
           varying vec4 vL;
@@ -125,11 +137,21 @@ export class Blaze {
             vec4 mv=viewMatrix*vec4(aAt.xyz,1.);
             vec3 w=(viewMatrix*vec4(aWay.xyz,0.)).xyz;
             // drawn out along the way it goes, as far as that shows from here
+            #ifdef ROUND
+            vI=-(viewMatrix*vec4(aOut.xyz,0.)).xyz;
+            w.xy-=mv.xy*(w.z/min(mv.z,-1.)); // what goes away from you closes in on the point it goes to
+            float s=length(w.xy), go=clamp(s*.008,0.,.45);
+            #else
             float s=length(w.xy), go=clamp(s*.008,0.,1.);
+            #endif
             vec2 e=s>.01?w.xy/s:vec2(0.,1.);
             vec2 q=position.xy*aAt.w;
             mv.xy+=e*q.x*(1.+go)+vec2(-e.y,e.x)*q.y*(1.-go*.32);
             vB=vec4(e,aWay.w,smoothstep(uClear.x,uClear.y,-mv.z));
+            #ifdef ROUND
+            // thinner round the crosshair further out, or what it is aimed at would be hidden in it
+            vB.w*=mix(1.,mix(.34,1.,smoothstep(.015,.13,length(mv.xy/mv.z))),smoothstep(28.,46.,-mv.z));
+            #endif
             gl_Position=projectionMatrix*mv;
           }`,
         fragmentShader: `
@@ -137,6 +159,9 @@ export class Blaze {
           varying vec4 vL;
           varying vec4 vB;
           uniform sampler2D uFume;
+          #ifdef ROUND
+          varying vec3 vI;
+          #endif
           ${BURN}
           void main(){
             float r=length(v), t=vL.x;
@@ -154,7 +179,15 @@ export class Blaze {
             // hot where it is thick, dark in the creases between the lumps
             vec2 lean=(big.ba*2.-1.)*.6+(fine.ba*2.-1.)*.4;
             float lump=clamp(.62+dot(lean,normalize(v+.001))*.35-n*.55+left*.75,0.,1.3);
+            #ifdef ROUND
+            // a ball, not a card: the side of it turned to the middle of the fire is lit, the outside is crust with fire in its creases
+            vec2 e=vB.xy, w=e*v.x+vec2(-e.y,e.x)*v.y;
+            vec3 N=normalize(vec3(w+lean*.55,sqrt(max(0.,1.-r*r))+.12));
+            float lamp=clamp(dot(N,vI)*.6+.42,0.,1.), seam=smoothstep(.5,.22,n);
+            float h=clamp((lamp*lamp*1.25+seam*.42-n*.62+left*.3+.02)*vL.z*(1.2-t*1.05)-r*r*.14,0.,1.);
+            #else
             float h=clamp((lump*1.25-.12)*vL.z*(1.2-t*1.55)-r*r*.2,0.,1.);
+            #endif
             // it burns out to smoke, and gold runs through the smoke in veins until it is cold
             float cold=smoothstep(.2,.02,h), vein=smoothstep(.3,.95,big.g+fine.g*.35)*smoothstep(.95,.4,t);
             float lit=.5+.5*dot(lean,normalize(vec2(-.4,.9)));
@@ -171,7 +204,8 @@ export class Blaze {
     this.mesh.onBeforeRender = (_r, _s, cam) => void this.eye.setFromMatrixPosition(cam.matrixWorld);
     scene.add(this.mesh);
   }
-  private next() {
+  /** The next one free, with nothing about it set but what is its own. */
+  next() {
     const b = this.all[this.head];
     this.head = (this.head + 1) % this.all.length;
     b.seed = Math.random();
@@ -179,6 +213,8 @@ export class Blaze {
     b.sky = 0;
     b.d = -1;
     b.t = 0;
+    b.ox = b.oz = 0;
+    b.oy = 1;
     return b;
   }
   /** One that flies by itself. A `heat` well below 1 starts as smoke. */
@@ -250,7 +286,9 @@ export class Blaze {
       this.at.setXYZW(i, b.x, b.y, b.z, b.size);
       this.look.setXYZW(i, b.t, b.seed, b.heat, b.sky);
       this.way.setXYZW(i, b.vx, b.vy, b.vz, b.roll);
+      this.out?.setXYZW(i, b.ox, b.oy, b.oz, 0);
     }
+    if (this.out) this.out.needsUpdate = true;
     this.mesh.geometry.instanceCount = list.length;
     this.at.needsUpdate = this.look.needsUpdate = this.way.needsUpdate = true;
   }

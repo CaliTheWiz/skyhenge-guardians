@@ -16,7 +16,7 @@
    GameManager asks this at the places where each of them matters. In the tutorial every ship flies plain. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, hash2, rand } from './config';
-import { Jet } from './dragonfire';
+import { Torrent } from './torrent';
 import { Shades } from './shades';
 import { Chain } from './chain';
 import { BLOW, Tail, VENOM } from './tail';
@@ -65,8 +65,8 @@ export const HOW = {
   fireDraw: 0.7, // seconds it draws in first
   fireFor: 3, // seconds it pours out
   fireFar: 150,
-  firePace: 210, // metres a second its front goes
-  fireWide: 0.4, // metres it opens for each metre it goes
+  firePace: 170, // metres a second its front goes
+  fireLick: [5, 0.22], // metres past its edge that it reaches out for what it can burn, and how much more for each metre it has gone
   fireEvery: 0.1,
   fireHit: 3, // each time it burns...
   fireCore: 8, // ...and the Titan's core...
@@ -150,7 +150,7 @@ interface Great {
 
 export class Ways {
   /** The breath: a stream that bends as the ship turns. Whatever it leaves burning is of the same fire. */
-  private readonly jet: Jet;
+  private readonly jet: Torrent;
   /** Seconds into a breath, or below 0. */
   private burning = -1;
   private burnT = 0;
@@ -201,7 +201,7 @@ export class Ways {
     scene: THREE.Scene,
     private readonly game: GameManager,
   ) {
-    this.jet = new Jet(scene, [10, 34], 220);
+    this.jet = new Torrent(scene, [10, 26], 240);
     this.tail = new Tail(scene);
     this.chain = new Chain(game, id => this.has(id));
     this.shades = new Shades(scene, game, id => this.has(id));
@@ -600,6 +600,7 @@ export class Ways {
       }
     }
     this.smoulder(dt, playing);
+    g.rig.perch = +(this.drawT > 0 || this.burning >= 0);
     this.jet.blaze.share = g.fx.density;
     this.jet.update(dt, this.mouth, this.face);
   }
@@ -618,7 +619,7 @@ export class Ways {
     if ((this.drawT -= dt) > 0) return;
     this.drawT = this.burnT = this.spent = this.burning = 0;
     this.quiet = g.audio.flame();
-    this.jet.start(this.face, HOW.fireFar, HOW.firePace, HOW.fireWide, false);
+    this.jet.start(this.face, HOW.fireFar, HOW.firePace);
     g.rig.shake(0.7);
     g.rig.punch(11);
     g.fx.flash(m.x + this.face.x * 6, m.y + this.face.y * 6, m.z + this.face.z * 6, 13, 0.25, 3.4, 1.8, 0.6);
@@ -673,7 +674,9 @@ export class Ways {
         size = Math.sqrt(g.reachOf(c)) + (c.kind === 'core' ? 2 : 0);
       if (d < -size || d - size > far) continue;
       const off = _c.copy(this.mouth).addScaledVector(this.jet.aim(d), d).distanceTo(c.pos) - size;
-      if (off < 1.6 + d * HOW.fireWide * 1.3) hit.push({ c, off });
+      if (off > this.jet.wide(d) + HOW.fireLick[0] + d * HOW.fireLick[1]) continue;
+      hit.push({ c, off });
+      if (off > this.jet.wide(d) * 0.6) this.jet.lick(c.pos, Math.max(0, d - 8));
     }
     hit.sort((p, q) => p.off - q.off);
     const part = hit.find(h => h.c.kind === 'part')?.c;
@@ -690,7 +693,7 @@ export class Ways {
     }
     const inside = (p: THREE.Vector3) => {
       const d = _b.copy(p).sub(this.mouth).dot(this.face);
-      return d > 0 && d < far && _c.copy(this.mouth).addScaledVector(this.jet.aim(d), d).distanceTo(p) < 2.4 + d * HOW.fireWide;
+      return d > 0 && d < far && _c.copy(this.mouth).addScaledVector(this.jet.aim(d), d).distanceTo(p) < this.jet.wide(d) + HOW.fireLick[0] + d * HOW.fireLick[1];
     };
     for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && inside(o.p)) g.drones.fizz(o);
     for (const q of g.bay.barrels) if (q.alive && inside(q.p)) g.bay.light(q, 0.05);
