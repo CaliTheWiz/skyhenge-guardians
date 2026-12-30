@@ -78,6 +78,11 @@ export default async ({ browser, url }) => {
           fits: parts.length > 0 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
         };
       }, size.insets ?? {});
+    if (name === 'desktop')
+      await page.evaluate(() => {
+        game.progress.won = { ...game.progress.won, had: ['interceptor', 'vanguard'] };
+        game.pick('vanguard', true);
+      });
     await page.evaluate(() => titan());
     check(!(await say()).on, `${name}: nothing is said of a win before there is one`);
     await page.evaluate(() => {
@@ -94,9 +99,9 @@ export default async ({ browser, url }) => {
     await shot(page, `ending-${name}`);
     await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.finish()));
     check(!(await say()).on, `${name}: and go again by themselves`);
-    // the skin is won as well, and nothing is made of it: it is put on at home
-    const skin = await page.evaluate(() => (fly(9), { won: game.locker.has(game.ship), on: game.skinOn }));
-    check(skin.won && skin.on === 'craft' && !(await say()).on, `${name}: its skin is won too, and the ship keeps its own look ${JSON.stringify(skin)}`);
+    // a skin that a win gives is won as well, and nothing is made of it: it is put on at home. The Arrow's is not one of those
+    const skin = await page.evaluate(() => (fly(9), { ship: game.ship, won: game.locker.has(game.ship), on: game.skinOn }));
+    check(skin.ship === (name === 'desktop' ? 'vanguard' : 'interceptor') && skin.won === (name === 'desktop') && skin.on === 'craft' && !(await say()).on, `${name}: ${skin.won ? 'its skin is won too' : 'no skin is won in the Arrow'}, and the ship keeps its own look ${JSON.stringify(skin)}`);
     check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
     await context.close();
   };

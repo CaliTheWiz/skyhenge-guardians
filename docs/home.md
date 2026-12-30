@@ -6,8 +6,8 @@
 
 - **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for. Skyhenge, the first
   one, wins the home and the way on instead.
-  Beating any level in a ship wins that ship's skin (`skinTask` says so in words), except for the Spark's, which is out in a world to be found (`skinFrom` in
-  `src/progress.ts`). Nothing at home or in a menu hints at that one.
+  Beating any level in a ship wins that ship's skin (`skinTask` says so in words), except for the Arrow's and the Spark's, which are out in a world to be found (`skinFrom` in
+  `src/progress.ts`, docs/warren.md). Nothing at home or in a menu hints at those two.
   Nothing is shown for one won in a level: skins are put on at home, and a win already has the top of the screen.
   - **A skin that is found is picked up in flight** (`src/joining.ts`): it swirls round the ship, shrinks and goes in. The ship and what it wears stay as they are, since whoever finds it may be flying another. Each creature has its own way of coming (`Manner`).
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one

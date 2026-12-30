@@ -341,7 +341,8 @@ export class CameraRig {
     this.squeeze = this.snap ? short : damp(this.squeeze, short, 14, sdt);
     rise += this.squeeze;
     // the arm shortens rather than let the lens sink into rock
-    const deep = !!g.land?.lens;
+    const under = !!W.warren?.has(p.x, p.y, p.z),
+      deep = !!g.land?.lens || under;
     let reach = 1;
     for (; reach > 0.3; reach -= deep ? 0.04 : 0.1) {
       const a = arm * reach;
@@ -828,7 +829,7 @@ export class GameManager {
     this.keeper = new SkyDragon(this.scene, this.world, this.fx, this.audio, this.drones);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new VoidTitan(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
-    this.targets.push(...this.warden.targets, ...this.tunnel.seals);
+    this.targets.push(...this.warden.targets, ...this.tunnel.seals, ...this.world.warren!.seals);
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.warden.dens = this.home.dens;
     this.passage = new Passage(this.scene, this.home.portals.page);
@@ -1956,6 +1957,7 @@ export class GameManager {
     useSlot(n);
     this.checkpoint = this.place = null;
     this.progress = new Progress(n);
+    this.world.warren!.mend();
     this.shop = new Workshop(n);
     this.owed();
     this.locker = new SkinLocker(this.progress.all);
@@ -1987,6 +1989,7 @@ export class GameManager {
     this.warden.reset();
     if (!stay) this.keeper.reset();
     this.tunnel.end();
+    this.world.warren!.update(0, this, false);
     this.sighted = 0;
     this.stage = 'canyon';
     this.lavaLast = false;
@@ -2763,8 +2766,12 @@ export class GameManager {
   lava(dt: number, playing: boolean) {
     const s = this.skiff,
       p = s.pos,
-      up = p.y - CFG.lavaY,
-      over = s.g < CFG.lavaY + 0.3 && !s.dead;
+      { warren } = this.world,
+      below = !!warren?.has(p.x, p.y, p.z),
+      bed = below ? warren!.lava(p) : CFG.lavaY, // in the tunnels under the canyon it lies at any height
+      level = bed ?? CFG.lavaY,
+      up = p.y - level,
+      over = (below ? bed !== null : s.g < CFG.lavaY + 0.3 && !warren?.over(p.x, p.z)) && !s.dead;
     this.lavaHeat = over ? smooth(CFG.lavaWarn, CFG.lavaBurn, up) : 0;
     this.burnT -= dt;
     // the hull stays alight for a moment after a burn: fat flames that lag behind it, then smoke as it cools
@@ -2788,9 +2795,9 @@ export class GameManager {
       this.emberT--;
       const a = rand(TAU),
         R = rand(1, 9);
-      this.fx.spark(p.x + s.vel.x * 0.25 + Math.cos(a) * R, CFG.lavaY + rand(0.2, 1.2), p.z + s.vel.z * 0.25 + Math.sin(a) * R, rand(-2.5, 2.5), rand(3, 8), rand(-2.5, 2.5), rand(0.9, 1.8), rand(0.09, 0.2), 3.4, rand(0.8, 1.9), 0.2, -1.5, 0.5);
+      this.fx.spark(p.x + s.vel.x * 0.25 + Math.cos(a) * R, level + rand(0.2, 1.2), p.z + s.vel.z * 0.25 + Math.sin(a) * R, rand(-2.5, 2.5), rand(3, 8), rand(-2.5, 2.5), rand(0.9, 1.8), rand(0.09, 0.2), 3.4, rand(0.8, 1.9), 0.2, -1.5, 0.5);
     }
-    if (!playing || up >= CFG.lavaBurn || this.burnT > 0 || !s.burn(CFG.lavaHurt)) return;
+    if (!playing || up >= (below ? CFG.lavaBurn * 0.6 : CFG.lavaBurn) || this.burnT > 0 || !s.burn(CFG.lavaHurt)) return;
     this.burnT = CFG.lavaEvery;
     this.lavaToll += CFG.lavaHurt;
     this.lavaLast = true;
@@ -2810,7 +2817,7 @@ export class GameManager {
       const k = i / 26,
         a = k * 9 + rand(0.5),
         R = 0.4 + k * 1.5;
-      this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
+      this.fx.spark(p.x + Math.cos(a) * R, lerp(level + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
     }
   }
   /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
@@ -2932,10 +2939,10 @@ export class GameManager {
     this.won = null;
   }
   /** Something hidden has been found. It pays once in a save, and that is all: nothing is said of it, and nothing on any screen tells that there is something to find. */
-  find(id: FindId) {
-    if (this.drill || !this.progress.find(id)) return;
-    this.shop.gain(PAY.secret);
-    this.runes.spawn(this.skiff.pos, PAY.secret);
+  find(id: FindId, pay: number = PAY.secret, at = this.skiff.pos) {
+    if (this.drill || !this.progress.find(id) || !pay) return;
+    this.shop.gain(pay);
+    this.runes.spawn(at, pay);
   }
   /** What was beaten last, which the picture turns to. */
   get fallen() {
@@ -3363,7 +3370,8 @@ export class GameManager {
     }
     if (c.kind === 'seal') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
-      this.tunnel.hurt(c, dmg, this, this.bombing);
+      if (c.by === 'wall') this.world.warren!.hurt(c, dmg, this, x, y, z);
+      else this.tunnel.hurt(c, dmg, this, this.bombing);
       return;
     }
     if (c.kind === 'part') {
@@ -4880,7 +4888,8 @@ export class GameManager {
     }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
-      this.tunnel.hurt(c, full ? 24 : 12, this, true);
+      if (c.by === 'wall') this.world.warren!.hurt(c, full ? 24 : 12, this);
+      else this.tunnel.hurt(c, full ? 24 : 12, this, true);
       return !c.alive;
     }
     if (c.kind === 'part') {
@@ -4990,7 +4999,7 @@ export class GameManager {
       if (b.life <= 0) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z)) {
         b.life = 0;
-        this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
+        if (!this.world.warren!.met(b.p.x, b.p.y, b.p.z, b.dmg, this)) this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
       for (const c of this.world.colliders) {
@@ -5973,12 +5982,14 @@ export class GameManager {
       }
     }
     this.rig.chase(rdt, sdt);
+    this.world.warren!.update(sdt, this, this.stage === 'home');
     this.present(rdt, sdt);
     this.skiff.trail(sdt, this.camera.position);
     if (this.prelude?.on) this.world.followSun(this.rig.eye, 0, -0.6);
     else this.world.followSun(this.skiff.view, -Math.sin(this.rig.yaw), -Math.cos(this.rig.yaw));
     this.world.lightAt(this.skiff.pos);
     this.world.followRim(this.camera);
+    this.world.warren!.shine();
     this.world.dive(this.camera.position.y);
     this.world.wood?.follow(this.camera.position);
     this.grade.uniforms.uVeil.value = this.haze;
@@ -6022,7 +6033,7 @@ export class GameManager {
     if (phase === STATE.TITLE) return ['title'];
     if (phase === STATE.FINALE || this.triumph) return ['home'];
     if (this.land) return this.land.tune;
-    if (stage === 'home') return ['home'];
+    if (stage === 'home') return [this.world.warren!.dark ? 'tunnel' : 'home'];
     if (stage === 'warden') return ['titan', 0.74];
     if (stage === 'keeper') return ['dragon', 0.74];
     return stage === 'islands' ? ['islands'] : [this.below ? 'tunnel' : 'canyon'];

@@ -19,7 +19,7 @@ export const WAY = LEVELS.filter(l => !l.aside);
 export const levelOf = (k: ChassisId): LevelId | null => LEVELS.find(l => l.wins === k)?.id ?? null;
 /** What wins a ship's skin: beating any level in the ship, or picking it up where it is held in some world. Every ship not named here goes by the first. */
 export type SkinFrom = 'level' | 'found';
-const FROM: Partial<Record<ChassisId, SkinFrom>> = { dragonfly: 'found' };
+const FROM: Partial<Record<ChassisId, SkinFrom>> = { interceptor: 'found', dragonfly: 'found' };
 export const skinFrom = (k: ChassisId): SkinFrom => FROM[k] ?? 'level';
 /** The same in words, for whoever has the ship and not yet its skin. Nothing for one that is out there: no menu or sign may hint at that. */
 export const skinTask = (k: ChassisId) => (skinFrom(k) === 'level' ? `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name}` : '');
@@ -51,7 +51,7 @@ const STORY = 'skyhenge-story',
 export const inUse = (n: SaveSlot) => savedShip(n) !== null || savedRun(n) !== null || oldClear(n) || earned(n).length > 0 || (n === 1 && has(STORY));
 
 /** The secrets of the worlds. A save keeps which it has found, so that each pays once, and no screen shows it. */
-const FINDS: readonly FindId[] = ['crater', 'climb', 'sleeper', 'racer'];
+const FINDS: readonly FindId[] = ['crater', 'climb', 'sleeper', 'racer', 'hawk', 'vein0', 'vein1', 'vein2', 'vein3', 'vein4', 'vein5'];
 /** What is kept under `levels`. */
 export interface Won {
   /** Every ship on the way and every skin is open, as they were when this save was begun. */
@@ -192,6 +192,10 @@ export class Progress {
   }
   done(id: LevelId) {
     return this.won.beaten.includes(id);
+  }
+  /** Whether something was found before. */
+  knows(id: FindId) {
+    return this.won.found.includes(id);
   }
   /** Notes something found. Returns true the first time. */
   find(id: FindId) {

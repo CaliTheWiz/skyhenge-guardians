@@ -1161,12 +1161,13 @@ export class PlayerSkiff {
     }
     this.climb = damp(this.climb, wu, st.trait === 'fall' && !wu ? FLIGHT.halted : 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
+      under = w.warren?.has(p.x, p.y, p.z) ? w.warren : null,
       sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
     // Inside the volcano it carries a ship along the vent, round its bends. One that means to go down it is let down instead, all the
     // way out at the door: once it has set off against the stream it only has to keep going, whichever way the next bend points it.
     // Letting go, or turning to go up, puts it back in the stream
     const vents = w.airways,
-      flow = vents && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
+      flow = vents && !under && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
       strong = flow.length();
     if (strong > 1) {
       const along = ((-S * cp * wf + C * ws * co) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws * co) * flow.z) / strong;
@@ -1228,7 +1229,7 @@ export class PlayerSkiff {
     this.over = inp.over;
     p.x += v.x * dt;
     p.z += v.z * dt;
-    const own = w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null;
+    const own = under ?? (w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null);
     if (own) {
       p.y += v.y * dt;
       this.g = own.hold(this, dt);

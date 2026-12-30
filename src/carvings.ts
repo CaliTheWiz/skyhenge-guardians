@@ -106,6 +106,10 @@ export const FALLS = 'MOVE ON ';
 export const CLEARING = ['YOU', 'FOUND', 'THE', 'WAY', 'SO', 'COME', 'AND', 'PLAY'] as const;
 /** Hulls: the drive stones, the lids on the upgraded Arrow's blades, left and right, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
 export const HULLS = { drive: 'FLIGHT', lids: ['OUR', 'SKY'], flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
+/** Under the lava. Round the great room from the left, between its ribs: 8, 10 and 8 at the most, and the same again past the door. */
+export const NEST = ['THE HAWK', 'LOVES FIRE', 'AND SKY', 'FLY WITH', 'US AND SEE', 'THE SUN'] as const;
+/** The five slabs that hang in each dead end. */
+export const DEAD_ENDS = ['FOUND', 'LUCKY', 'EMBER', 'SHINE', 'MAGMA', 'GUEST'] as const;
 /** Sandhenge. Down the four sides of the tall stones that show the way, a word to a side and eight runes at the most. */
 export const WAYSTONES = ['FOLLOW THE GOLDEN WIND', 'WATER SLEEPS BELOW US', 'THE DUNES REMEMBER RAIN', 'RACE FAIR FLY FAR', 'EVERY ROAD FINDS SHADE', 'THE SCORPION IS KIND', 'SAND WAS ONCE STONE', 'GOLD WINGS LOVE DAWN', 'REST IN OUR SHADE'] as const;
 /** The posts of its arches, left and right, on the near face and on the far one: three runes down each. Those of a sunk one show their top two. */

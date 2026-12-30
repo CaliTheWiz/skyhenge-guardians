@@ -168,7 +168,7 @@ const arriving = async ({ browser, url }) => {
     await reopen(page);
     await hangar(page);
     await run(page, 2);
-    check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, with the one skin that was won');
+    check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => !game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, and the run won no skin in the Arrow, whose skin is won elsewhere');
     check(!errors.length, 'no errors' + errors);
     await context.close();
   }
@@ -1086,7 +1086,7 @@ const leaving = async ({ browser, url }) => {
     await q.evaluate(() => (game.goHome(), 0));
     await run(q, 10);
     let w = await pass('interceptor');
-    check(w.ship === 'interceptor' && w.skins === 'craft' && /^Beat the Void Titan in the Arrow/.test(w.says), `flying through its own place says how the skin is won: "${w.says}"`);
+    check(w.ship === 'interceptor' && w.skins === 'craft' && w.says === '', `flying through its own place says nothing of a skin that is out in a world: "${w.says}"`);
     check(await q.evaluate(() => game.home.stands.filter(s => s.spirit.visible).map(s => s.ship).join() === 'phantom'), 'a spirit circles the one ship whose skin is won');
     w = await pass('phantom');
     check(w.ship === 'phantom' && w.skins === 'craft', 'one slow pass takes the ship and leaves its skin');
@@ -1105,6 +1105,10 @@ const leaving = async ({ browser, url }) => {
     w = await pass('phantom');
     check(w.skins === 'relic,craft' && w.kept === '', 'and one more turns it back');
     check(await q.evaluate(() => Object.values(game.skiff.bodies).filter(h => h.group.parent === game.skiff.root && h.group.visible).length === 1), 'with one hull on the ship');
+    await pass('orrery');
+    w = await pass('orrery');
+    check(w.ship === 'orrery' && w.skins === 'craft' && /^Beat the Void Titan in the Halo/.test(w.says), `flying through its own place says how the skin is won: "${w.says}"`);
+    await pass('phantom');
     // no other ship is held back until the world that wins it is built, so this one is made to be
     await q.evaluate(() => {
       const p = game.progress,

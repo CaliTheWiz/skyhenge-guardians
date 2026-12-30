@@ -36,6 +36,7 @@ export const TESTS = {
   lava: { s: 110, of: 'lava surge volcano' },
   water: { s: 25, of: 'water elements springs pools seep' },
   clouds: { s: 85, of: 'mist edges' },
+  warren: { s: 150, of: 'warren burrow grotto walls aerie brink ooze hewn joining cave lava skins progress making peak' },
   vents: { s: 220, of: 'vents volcano peak uprush dragon dragonday keeper crags course' },
   cover: { s: 22, of: 'foes shots layout stones sight' },
   flock: { s: 60, of: 'flock home foes titan layout' },
