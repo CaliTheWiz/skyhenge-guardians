@@ -739,7 +739,7 @@ export class Quills {
         put('blade', 1.25 * near, WHITE, 1.9);
       } else if (q.shape === 'quill') {
         q.spin += 0.16;
-        put('quill', 1.05, WHITE, 1.7);
+        put('quill', 1.05 * near, WHITE, 1.7);
       } else if (q.shape === 'claw') {
         _q.multiply(_turn.setFromAxisAngle(Z, q.spin));
         put('claw', (0.95 + q.k * 0.45) * near, WHITE, 1.9, 1 + q.k * 0.6);
