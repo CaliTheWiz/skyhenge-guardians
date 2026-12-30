@@ -14,7 +14,8 @@ import { gem, gemMaterial } from './titan';
 import { MOUTH } from './layout';
 import { Vault } from './vault';
 import { Vents } from './vents';
-import { ROW, carved, inscribe, over } from './runes';
+import { ROW, carved, over } from './runes';
+import { engraved } from './engrave';
 import { ARCHES as WAY, MOUTHS, SHELL as SHELL_SAYS } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf, staticBatch } from './world';
 import type { Prop, WorldBuilder } from './world';
@@ -55,8 +56,8 @@ const STEP = 4,
   BOLD = 5; // metres between two rings of the drawn rock
 /** Where things are, in metres along the line. */
 const START = 22,
-  /** The back wall of the vault: how big its runes are, how far behind the middle it stands and how far up. */
-  WALL = { size: 0.85, z: 24, y: 1 },
+  /** The back wall of the vault: how big its runes are, how far behind the middle it stands and how far up, and how far apart the runes and the rows are. */
+  WALL = { size: 0.85, z: 24, y: 1, step: 1.78, row: 3.2 },
   DOOR = 66,
   /** What bars the way: where, its middle, what breaks it, how much it takes, how wide a hit counts, and how near the ship gets. */
   SEALS: readonly { s: number; a: number; b: number; by: CaveSeal['by']; hp: number; r: number; near: number }[] = [
@@ -697,7 +698,6 @@ export class Cave {
     const c = this.at(DOOR);
     this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, '', '', 3.4, 5);
     this.vault.masonry(b);
-    const [wall, row] = this.wall();
     for (const [s, a, up, r] of [...PIERS.map(q => [...q, 3.1]), [SHELL.s, SHELL.a, SHELL.b - 1.4, 3.6]]) {
       const q = { ...this.at(s) },
         deep = this.half(q, a) + 3,
@@ -712,28 +712,36 @@ export class Cave {
       g.add(new THREE.TorusGeometry(r * 0.96, 0.16, 4, 32), put(up + 0.05).multiply(M(0, 0, 0, Math.PI / 2)), 0xffffff);
       for (let k = 0; k < 8; k++) carved(g, SHELL_SAYS[k], put(up - 2.9).multiply(M(0, 0, 0, 0, ((k + 0.5) / 8) * TAU)).multiply(M(0, 0, r * 0.86, 0, 0, 0, 0.72, 0.72, 1)), 0xffffff, 0.3);
     }
-    const stones = [b.build(), wall, ...more];
+    const stones = [b.build(), ...more];
     for (const g of stones) dressGeometry(isleOf(g, -1), { edge: 0.3, gold: g.userData.gold });
-    const walls = staticBatch(this.world.scene, stones, this.world.ruinMat, true),
-      runes = staticBatch(this.world.scene, [g.build(), row], this.world.glyphMat, false);
+    const walls = staticBatch(this.world.scene, [...stones, isleOf(this.wall(), -1)], this.world.ruinMat, true),
+      runes = staticBatch(this.world.scene, [g.build()], this.world.glyphMat, false);
     this.inside.push(walls, runes);
   }
-  /** The vault's back wall: two courses of dressed stone, a rune to each block. */
+  /** The vault's back wall: a slab of the mountain dressed smooth, with two rows of runes cut into it. Nothing on it shines. */
   private wall() {
-    const b = new GeoBatch(seeded(26)),
-      g = new GeoBatch(seeded(27)),
-      n = ROW.length / 2,
-      { size, z, y } = WALL,
-      [w, h] = [size * 1.95, size * 3.9],
-      at = this.frame(START).multiply(M(0, y, z, 0, Math.PI));
-    b.patina = true;
-    for (const k of [0, 1]) {
-      const up = (0.5 - k) * h;
-      for (let i = 0; i < n; i++) b.add(box(w * 0.965, h * 0.975, 5), at.clone().multiply(M((i - (n - 1) / 2) * w, up, -2.5 + b.rng() * 0.08)), CARVED.stone[(b.rng() * 4) | 0], { rough: 0.05 });
-      inscribe(g, ROW.slice(k * n, (k + 1) * n), at.clone().multiply(M(0, up, 0.12)), { size });
-    }
-    for (const k of [-1, 1]) b.add(box(n * w + 0.7, 0.5, 5.3), at.clone().multiply(M(0, k * (h + 0.25), -2.5)), 0xe0a356, { gold: 1 });
-    return [b.build(), g.build()] as const;
+    const n = ROW.length / 2,
+      { size, z, y, step, row } = WALL,
+      runes = [...ROW].map((rune, i) => ({ rune, x: ((i % n) - (n - 1) / 2) * step, y: (i < n ? 0.5 : -0.5) * row })),
+      w = (n / 2) * step + 0.35,
+      h = row + 0.35;
+    return engraved(
+      {
+        face: [[-w - 0.9, -h - 0.2], [-w + 3.1, -h - 0.85], [w - 5.4, -h - 1.2], [w + 0.7, -h - 0.75], [w + 1.5, -h + 2.2], [w + 0.9, h + 0.3], [w - 2.6, h + 0.95], [1.8, h + 1.35], [-w + 4.7, h + 1.25], [-w - 0.8, h + 0.5], [-w - 1.6, 0.8]],
+        lines: [-1, 1].map(k => [[-w, k * h], [w, k * h], 0.22] as const),
+        // they run between the runes, so that none of them can be misread
+        cracks: [
+          [[-4.7, 9], [-4.45, h], [-4.45, -h], [-3.6, -9]],
+          [[2.2, -9], [2.7, -h], [2.68, 0], [5.4, 0.04], [8.6, -0.04]],
+          [[14, 0.9], [w - 0.9, h + 0.45], [w - 3.4, h + 0.75]],
+        ],
+        runes,
+        size,
+        colour: new THREE.Color(0xaeb0ba).multiplyScalar(1.75),
+      },
+      this.frame(START).multiply(M(0, y, z, 0, Math.PI)),
+      seeded(26),
+    );
   }
   /** The way out as the canyon sees it. The arch is always there; the canyon's own rock fills it unless someone is coming through. */
   private mouth() {

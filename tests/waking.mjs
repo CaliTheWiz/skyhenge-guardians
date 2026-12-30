@@ -88,7 +88,7 @@ export default async ({ browser, url }) => {
         game.draw();
         const c = { ...tunnel.at(22) },
           at = (x, y, z) => c && game.skiff.pos.clone().set(c.x + Math.cos(c.yaw) * x + Math.sin(c.yaw) * z, c.y + y, c.z - Math.sin(c.yaw) * x + Math.cos(c.yaw) * z).project(camera);
-        return [[-11, 4.5], [11, 4.5], [-11, -2.5], [11, -2.5]].map(([x, y]) => at(x, y, 24)).map(v => [v.x, v.y, v.z].map(n => +n.toFixed(2)));
+        return [[-13.4, 6], [13.4, 6], [-13.4, -3.8], [13.4, -3.8]].map(([x, y]) => at(x, y, 24)).map(v => [v.x, v.y, v.z].map(n => +n.toFixed(2)));
       });
       check(wall.every(([x, y, z]) => Math.abs(x) < 0.95 && Math.abs(y) < 0.9 && z < 1), `${name}: turned round, the wall behind it is all in the picture ${JSON.stringify(wall)}`);
 

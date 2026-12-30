@@ -168,7 +168,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | What the Arrow's upgrades and the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
 | `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts`, `src/sparkworks.ts`, `src/stormwing.ts`, `src/nightworks.ts`, `src/abysswing.ts` | How upgrades show on a ship, and what the Arrow, the Spark and the Shadow wear, each with its skin's |
-| `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it |
+| `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it, and `src/engrave.ts` where it is a groove in the stone and gives no light |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
