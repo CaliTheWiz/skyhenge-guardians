@@ -1795,13 +1795,6 @@ export class AudioEngine {
     this.tone('sine', 52, 30, 0.36, 0.44 * k, { attack: 0.012, wet: 0.35, at: 0.28 });
     this.hiss('lowpass', 210, 60, 0.3, 0.2 * k, 0.8, 0.3);
   }
-  /** What a hole in space sounds like from as near as `k`: hardly a sound at all, that comes and goes. */
-  maw(k: number) {
-    if (!this.ctx) return;
-    this.tone('sine', 46, 31, 2.2, 0.5 * k, { attack: 0.7, wet: 0.5 });
-    this.tone('sawtooth', 62, 38, 2.1, 0.05 * k, { attack: 0.8, wet: 0.7 });
-    this.hiss('bandpass', 260, 90, 2, 0.16 * k, 2, 0.5);
-  }
   /** A web of the void tears. */
   rend() {
     if (!this.ctx) return;

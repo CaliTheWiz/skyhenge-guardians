@@ -19,7 +19,7 @@ its size.
 | The hunt | `src/hunt.ts` | It swims round both worlds. Nine crystals hold the void on it: six hang about the worlds, some of them hidden, three are in its back |
 | Swallowed | `src/feast.ts`, `src/sunder.ts` | It breaks the cracked world, eats it, turns and comes for the ship |
 | Inside | `src/belly.ts` | A hall of ribs that squeezes, webs with one hole each, and the heart |
-| The way out | `src/spout.ts`, `src/collapse.ts` | Out of the top of its head, with a black hole behind you where the world was |
+| The way out | `src/spout.ts` | Out of the top of its head, past the islands, to the moon |
 | After that | `src/wreck.ts` | It lives there. The world does not come back: there is broken crust, and islands |
 
 - **Its hide is not round.** `within` and `finned` in `src/leviathan.ts` say how far a point is from it, with the ridge and the fin. An ellipse let ships fly under the skin.
@@ -28,12 +28,13 @@ its size.
   takes it back (`watch`). The feast waits for that for about 20 seconds at most (`watched`).
 - **The world breaks by one number** (`src/sunder.ts`), the seconds since it began. The debris that stays is that number stopped late, so it costs nothing to come back to.
 - **`CRACKED.at` moves.** When the world is gone its middle is put far away, so nothing pulls or stops a ship there. `feast.home` keeps where it was.
-- **Out of the blowhole the pull waits a few seconds** (`begin(thrown)` in `src/collapse.ts`), or it took the climb away.
+- **Nothing chases the ship once it is out.** There was a black hole where the world had stood, to be outrun by flying through a line of stars. Whoever lost the line was pulled in again and again
+  with no way to tell what to do about it, and it stood where the islands should be seen.
 - **A save keeps one place here, inside the whale** (`belly` in `src/saves.ts`). It is kept when you are swallowed, and lasts until the win.
 - **Flying into its open mouth later starts it all again.** The world is back for as long as that takes, because the whale has to have something to eat.
 
 ## The islands in the debris
-The hole gives them back as it goes out (`src/wreck.ts`). They are few and large, and their solid parts turn with them, so `Wreck.solid` asks in each island's own measure instead of `Deep`'s list.
+They are there from the moment the ship is out (`src/wreck.ts`). They are few and large, and their solid parts turn with them, so `Wreck.solid` asks in each island's own measure instead of `Deep`'s list.
 The world's piece of the mirror ([why](fox.md)) is there.
 
 ## What hides in the sun
