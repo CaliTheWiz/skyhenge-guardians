@@ -242,6 +242,10 @@ export class Squall {
   get front() {
     return this.k > 0.5 && this.how !== 'rise' ? this.s : -1e9;
   }
+  /** How thick its sand is round the ship. It has no edge: whoever flies back into it sees less and less, and at the end nothing. */
+  get thick() {
+    return this.how && !this.g.inside ? this.k * smooth(42, 8, this.gap) : 0;
+  }
   /** The same for the ear, which has it from further off. */
   get loud() {
     return this.how && !this.g.inside ? this.k * (0.16 + 0.84 * smooth(360, 40, this.gap) ** 1.5) : 0;
@@ -332,7 +336,7 @@ export class Squall {
     this.yaw += Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) * (1 - Math.exp(-2.4 * dt));
     this.wall.position.set(c.x + Math.cos(c.yaw) * a, c.y, c.z - Math.sin(c.yaw) * a);
     this.wall.rotation.y = this.yaw + Math.PI;
-    u.uK.value = this.k;
+    u.uK.value = this.k * (1 - smooth(0.25, 0.8, this.thick)); // from within there is nothing to see but the sand in the air
     u.uLit.value = lerp(1, 0.42, this.roof); // no sun gets in there with it
     u.uBack.value = Math.max(chase ? 16 : 3, this.gap);
     u.uDrop.value = clamp(from.y - c.y, -60, 60);
