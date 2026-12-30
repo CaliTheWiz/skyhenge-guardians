@@ -48,6 +48,7 @@ import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entiti
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { glyphOf } from './glyphs';
+import { FLARE } from './quills';
 import type { Win } from './glyphs';
 import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, LAPS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
@@ -4004,7 +4005,7 @@ export class GameManager {
     const row = this.up('run');
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
-      t = st.tint;
+      t = this.ways.quills.on ? FLARE : st.tint;
     for (let k = 0, n = scatter ? this.up('pellets') : 1; k < n; k++) {
       const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
       if (stitch) {

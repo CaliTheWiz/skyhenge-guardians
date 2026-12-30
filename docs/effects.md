@@ -21,7 +21,7 @@
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
-  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
+  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts` with `src/featherwork.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
@@ -29,6 +29,12 @@
   | Thunder ring | The same, far wider and gold, with twelve teeth that run on ahead of it, again and again | As above | `sonicBoom`, with thunder rolling after it |
   | Long wake | One broken hoop after another left hanging behind the ship, as wide as it cuts, with a jagged crack through them all | It fades from the far end, and cuts whatever touches it with a sheaf of splinters | As the boom does |
   | Loaded bolts | Long, thick white gold bolts that each punch a ring out of the air | As a bolt does | `pew`, higher the fuller they are |
+  | Gun: side shots | A dart of white heat that draws a whole feather of fire behind it as it bows out and in | Eight petals of flame, and a few small feathers knocked loose that burn away as they fall | `quill` |
+  | Gun: second pass | A crescent of hammered gold with a toothed inner side, wheeling, with one hard bright lip of light behind it. It flares where it turns round | A thin gold ring at the slant it bit, filings and chips | `quill`, `veered` |
+  | Gun: ring of feathers | Barred red feathers standing point inward round the target, joined by fire until the hoop is whole. They draw back, then strike | Petals and burning feathers thrown out on every side | `perched`, a step higher each, then `volley` |
+  | Gun: headwind | A dart behind a red cone of pressed air, longer and hotter the faster the ship | A torn ring, flat on to the way it came | `spear` |
+  | Gun: punch through | A gold spear with a head of split stone. The air shuts behind it in a row of long diamonds between two crossing threads | A ring torn open, and a tongue of fire and chips out of the far side | `spear`, `pierced` |
+  | Gun: rake | Three hooked talons of horn that tear the air open down to molten light, with burnt crust cracking outward from the cuts | The cuts close from where they began and drip embers | `talons` |
   | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
   | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
   | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
@@ -107,6 +113,13 @@
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
     narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
+  - **The Arrow's upgraded guns are lit and torn, not flat.** Their first shapes were plain coloured polygons with one thin ribbon each, and looked like
+    paper beside everything else. Now each says what it is made of, corner by corner, and one shader (`forged`) does the barbs, the hammered gold and
+    the cracks. What was learned:
+    - An edge that glows all the way round turns anything into a sticker. Let it burn in places.
+    - A line wound round a path that runs away from you is a tangle on screen. Draw the winding across the band instead (`WAKE`).
+    - Barbs need the vane's own slant and a round end. Straight ones look like a ladder.
+    - What repeats several times a second on one enemy has to be small, or that enemy is never seen again.
 - **What a ship leaves in the air is the colour of its hull**: the ribbons behind it, the fire in its engines, and the light its boost
   starts with and lays down. Every ship used to draw the same cyan ribbon, gold and then pink as Flow rose, so six ships looked alike from
   behind just when they were going fastest.

@@ -7,11 +7,12 @@
             2  at the pace of a boost they go through an enemy and on to the next, and punch rings out of the air
             3  a boosting ship rakes the air in front of it with three talons instead of shooting
    The bolts are the pool's own (BoltPool in world.ts), and what they meet is worked out where every bolt's is (stepBolts in main.ts).
-   How they get there, and what they look like, is here. */
+   How they get there and what follows them is here. What they are made of is featherwork.ts. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, rand, smooth } from './config';
-import { FUME, FUMES } from './fumes';
-import { GeoBatch } from './world';
+import { Blaze } from './dragonfire';
+import { Bells, CONE, HOOP, PETALS, PLUME, PUNCH, SHAPES, SLASH, STROKES, Streams, WAKE, WIND, forged, gashMaterial, gashes, stroke } from './featherwork';
+import type { Shape } from './featherwork';
 import type { GameManager } from './main';
 import type { Bolt, RGB, Target } from './types';
 
@@ -48,7 +49,6 @@ export const QUILL = {
 } as const;
 
 type Mode = 'plain' | 'arc' | 'hang' | 'strike';
-type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw';
 const PATH = 14;
 /** What a bolt of these carries besides what every bolt has. */
 export interface Quill {
@@ -81,13 +81,34 @@ export interface Quill {
   /** What is left of its trail once it is gone, 1 to 0. */
   fade: number;
   live: boolean;
+  /** Where it was last drawn, and a number of its own from 0 to 1. */
+  readonly head: THREE.Vector3;
+  own: number;
 }
-interface Hoop {
+/** Something that opens round a point, once. */
+interface Burst {
+  of: number;
   readonly p: THREE.Vector3;
+  /** The way it faces. */
   readonly d: THREE.Vector3;
-  /** Half the ship's own pace, so that it is not flown through at once. */
   readonly v: THREE.Vector3;
+  /** How wide it gets, and how deep for its width. */
+  size: number;
+  deep: number;
   age: number;
+  life: number;
+  own: number;
+}
+/** A small feather knocked loose, that burns away as it comes down. */
+interface Down {
+  readonly p: THREE.Vector3;
+  readonly v: THREE.Vector3;
+  readonly turn: THREE.Quaternion;
+  readonly axis: THREE.Vector3;
+  size: number;
+  age: number;
+  life: number;
+  own: number;
 }
 interface Rake {
   readonly p: THREE.Vector3;
@@ -100,8 +121,12 @@ interface Rake {
   lean: number;
   age: number;
   readonly done: Set<Target>;
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** From the strokes' own measure into the world. */
+  readonly at: THREE.Matrix4;
 }
+/** The light at the muzzle. */
+export const FLARE: RGB = [3.2, 1, 0.3];
 export type Line = { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void };
 
 const _a = new THREE.Vector3(),
@@ -115,178 +140,15 @@ const _a = new THREE.Vector3(),
   _q = new THREE.Quaternion(),
   _turn = new THREE.Quaternion(),
   _m = new THREE.Matrix4(),
-  _ink = new THREE.Color(),
   Z = new THREE.Vector3(0, 0, 1);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-const RED: RGB = [2.9, 0.42, 0.26],
-  GOLD: RGB = [2.9, 1.75, 0.42],
+const GOLD: RGB = [2.9, 1.75, 0.42],
   PALE: RGB = [2.9, 2.5, 1.7],
-  WHITE: RGB = [1, 1, 1];
-const IVORY = 0xf6e9cf,
-  CORAL = 0xe0452c,
-  DARK = 0x7a1a14,
-  TIP = 0xffc65a;
-
-/** A flat piece with a ridge down it, from rows of [x of the middle, y, z, half its width], dark on one side of the ridge so it reads. */
-function bladed(b: GeoBatch, rows: readonly (readonly [number, number, number, number])[], inks: readonly number[], thick: number) {
-  const at = rows.map(([x, y, z, w], i) => {
-    const [px, , pz] = rows[Math.max(0, i - 1)],
-      [qx, , qz] = rows[Math.min(rows.length - 1, i + 1)],
-      L = Math.hypot(qx - px, qz - pz) || 1,
-      nx = (qz - pz) / L,
-      nz = -(qx - px) / L;
-    return [V(x + nx * w, y, z + nz * w), V(x, y + thick * Math.min(1, w * 3), z), V(x - nx * w, y, z - nz * w), V(x, y - thick * Math.min(1, w * 3), z)];
-  });
-  for (let i = 0; i < at.length - 1; i++)
-    for (let k = 0; k < 4; k++) {
-      const n = (k + 1) % 4;
-      _ink.setHex(inks[Math.min(i, inks.length - 1)]).multiplyScalar(k === 0 || k === 3 ? 1 : 0.62);
-      b.tri(at[i][k], at[i + 1][k], at[i][n], _ink);
-      b.tri(at[i][n], at[i + 1][k], at[i + 1][n], _ink);
-    }
-}
-const done = (b: GeoBatch) => {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-  return g;
-};
-/** All of them fly along +z, and are measured from the point. */
-const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
-  // a long bolt with a bright head
-  bolt: () => {
-    const b = new GeoBatch(null);
-    bladed(b, [[0, 0, 1.7, 0.02], [0, 0, 0.9, 0.24], [0, 0, -0.4, 0.17], [0, 0, -2.6, 0.02]], [IVORY, IVORY, CORAL], 0.16);
-    return done(b);
-  },
-  // a bent blade, thick at the elbow and drawn out to two points
-  blade: () => {
-    const b = new GeoBatch(null),
-      rows = Array.from({ length: 13 }, (_, i): readonly [number, number, number, number] => {
-        const a = (i / 12 - 0.5) * 2.5,
-          s = Math.sin((i / 12) * Math.PI);
-        return [Math.sin(a) * 1.5, 0, Math.cos(a) * 1.5 - 0.9, 0.02 + 0.36 * s ** 0.8];
-      });
-    bladed(b, rows, [CORAL, CORAL, TIP, TIP, IVORY, IVORY, IVORY, IVORY, TIP, TIP, CORAL, CORAL], 0.12);
-    return done(b);
-  },
-  // the same feather the hawk is made of, point first, with a barred vane
-  quill: () => {
-    const b = new GeoBatch(null),
-      len = 4.6,
-      N = 22;
-    // the vane: barbs that lie back from the shaft, each its own, with gaps torn between some of them, and dark bars across
-    for (const k of [-1, 1])
-      for (let i = 0; i < N; i++) {
-        const s0 = i / N,
-          s1 = (i + 1) / N,
-          wide = (q: number) => 0.62 * Math.min(1, 0.35 + q * 3.2) * (q > 0.72 ? Math.sqrt(Math.max(0, 1 - ((q - 0.72) / 0.3) ** 2)) : 1) * (k > 0 ? 1 : 0.8),
-          z = (q: number) => -1.15 - q * (len - 1.2),
-          torn = (i + (k > 0 ? 0 : 4)) % 9 === 6,
-          back = 0.62,
-          bar = s1 > 0.9 ? IVORY : s1 > 0.76 ? DARK : i % 5 === 3 ? DARK : CORAL;
-        _ink.setHex(bar).multiplyScalar(i % 2 ? 1 : 0.82);
-        const a = V(0, 0.05, z(s0)),
-          c = V(0, 0.05, z(s1)),
-          d = V(k * wide(s0) * (torn ? 0.55 : 1), 0, z(s0) - back * wide(s0)),
-          e = V(k * wide(s1) * (torn ? 0.55 : 1), 0, z(s1) - back * wide(s1) + (torn ? 0.12 : 0));
-        b.tri(a, d, c, _ink);
-        b.tri(c, d, e, _ink);
-      }
-    bladed(b, [[0, 0.06, 0.3, 0.01], [0, 0.06, -0.5, 0.09], [0, 0.06, -1.3, 0.075], [0, 0.06, -5, 0.02]], [TIP, IVORY, IVORY], 0.07);
-    return done(b);
-  },
-  // a long point with four fins swept back from it
-  spear: () => {
-    const b = new GeoBatch(null);
-    bladed(b, [[0, 0, 3.1, 0.01], [0, 0, 1.7, 0.27], [0, 0, 0.7, 0.13], [0, 0, -3.4, 0.02]], [IVORY, IVORY, TIP], 0.22);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * TAU + Math.PI / 4,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        at = (r: number, z: number) => V(c * r, s * r, z);
-      _ink.setHex(i % 2 ? TIP : 0xffa030);
-      b.tri(at(0.05, 1.5), at(1.0, -1.3), at(0.05, 0.1), _ink);
-      b.tri(at(0.05, 0.1), at(1.0, -1.3), at(0.42, -0.65), _ink.multiplyScalar(0.7));
-    }
-    return done(b);
-  },
-  // a hooked talon, horn out of a gold sheath
-  claw: () => {
-    const b = new GeoBatch(null),
-      rows = Array.from({ length: 9 }, (_, i): readonly [number, number, number, number] => {
-        const s = i / 8,
-          a = s * 1.5;
-        return [Math.sin(a) * 1.5 - 0.7, 0, Math.cos(a) * -2.2 + 1.4 + s * 0.2, 0.03 + 0.42 * (1 - s) ** 0.75 * Math.min(1, 0.55 + s * 3)];
-      });
-    bladed(b, rows, [TIP, TIP, 0xffa030, IVORY, IVORY, IVORY, IVORY, 0xffffff], 0.26);
-    return done(b);
-  },
-};
-
-/** Three strokes torn across the air, each bowed and drawn to a point at both ends. x and y run from -1 to 1. */
-const STROKES = [-1, 0, 1] as const,
-  ACROSS = 34;
-/** Where a stroke is, `u` running from 0 to 1 along it. */
-const stroke = (i: number, u: number, out: THREE.Vector3) => {
-  const x = u * 2 - 1;
-  return out.set(x * (1 - Math.abs(i) * 0.07), i * 0.3 + 0.17 + (1 - x * x) * 0.24 - 0.1, (1 - x * x) * 0.2);
-};
-function torn() {
-  const pos: number[] = [],
-    at: number[] = [],
-    idx: number[] = [];
-  for (const i of STROKES)
-    for (let j = 0; j <= ACROSS; j++) {
-      const u = j / ACROSS,
-        w = 0.13 * Math.sin(Math.PI * u ** 0.75) ** 0.8;
-      stroke(i, u, _a);
-      const n = pos.length / 3;
-      pos.push(_a.x, _a.y - w, _a.z, _a.x, _a.y + w, _a.z);
-      at.push(u, -1, i, u, 1, i);
-      if (j < ACROSS) idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aAt', new THREE.Float32BufferAttribute(at, 3));
-  g.setIndex(idx);
-  return g;
-}
-const TORN = () =>
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uFume: FUME, uGo: { value: 0 }, uOut: { value: 0 }, uSeed: { value: 0 } },
-    vertexShader: `
-      attribute vec3 aAt;
-      varying vec3 vAt;
-      void main(){ vAt=aAt; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    // uGo is how far across the talons are, and uOut how far it has closed behind them
-    fragmentShader: `
-      uniform float uGo,uOut,uSeed;
-      varying vec3 vAt;
-      ${FUMES}
-      void main(){
-        float u=vAt.x, v=abs(vAt.y), lag=(vAt.z+1.)*.05;
-        float s=fume(vec2(u*9.+uSeed,vAt.y*.7+vAt.z*3.)), t=fume(vec2(u*26.-uSeed,vAt.y*1.6+vAt.z*5.));
-        float here=smoothstep(uGo-lag,uGo-lag-.05,u);
-        float shut=clamp(uOut*1.5-u*.45,0.,1.);              // it closes from where it began
-        float w=(1.-shut*shut)*(.62+.5*s);                    // ragged along both lips
-        float in_=smoothstep(w,w-.22,v)*here;
-        if(in_<.01) discard;
-        float deep=smoothstep(w*.52,w*.2,v);
-        vec3 lip=mix(vec3(.62,.05,.03),vec3(1.5,.5,.08),smoothstep(w,w*.5,v+t*.12));
-        vec3 c=mix(lip,vec3(1.55,1.25,.72),deep*(1.-uOut*.7));
-        c=mix(c,vec3(.34,.03,.02),smoothstep(.45,1.,uOut)*(1.-deep*.4));
-        float a=in_*(1.-smoothstep(.72,1.,uOut));
-        gl_FragColor=vec4(c*a,a);
-      }`,
-  });
+  EMBER: RGB = [3.4, 1.1, 0.28];
+const DOWNS = 48;
+/** A direction picked evenly from all of them. */
+const ball = (out: THREE.Vector3) => out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
 
 export class Quills {
   /** What the gun is. Null is the plain one. */
@@ -294,7 +156,12 @@ export class Quills {
   private readonly all: Quill[] = [];
   private at = 0;
   private readonly ms = new Map<Shape, THREE.InstancedMesh>();
-  private readonly hoops: Hoop[] = [];
+  private readonly bursts: Burst[] = [];
+  private readonly downs: Down[] = [];
+  /** Its fire, the bands behind it and what opens round a point. None of it is made until a ship has the gun. */
+  private blaze: Blaze | null = null;
+  private streams!: Streams;
+  private bells!: Bells;
   private readonly rakes: Rake[] = [];
   private raked = 0;
   /** What has to break in two goes gets the other half of a volley a moment later. */
@@ -310,30 +177,40 @@ export class Quills {
   fit(arm: Arm | null) {
     this.arm = arm;
     if (!arm) return;
-    if (!this.all.length)
+    if (!this.blaze) {
       for (let i = 0; i < 110; i++)
-        this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false });
-    this.mesh(this.shape(arm));
-    if (arm.way === 'claw' && arm.level === 3 && !this.rakes.length) {
-      const g = torn();
-      for (let i = 0; i < 2; i++) {
-        const mesh = new THREE.Mesh(g, TORN());
-        mesh.frustumCulled = false;
-        mesh.renderOrder = 5;
-        mesh.visible = false;
+        this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (i * 0.618) % 1 });
+      this.blaze = new Blaze(this.scene, 120, [7, 22]);
+      this.streams = new Streams();
+      this.bells = new Bells();
+      for (const { mesh } of [this.streams, this.bells]) {
         this.scene.add(mesh);
         this.game.ahead(mesh);
-        this.rakes.push({ p: V(0, 0, 0), v: V(0, 0, 0), d: V(0, 0, 0), u: V(0, 0, 0), w: V(0, 0, 0), way: 1, lean: 0, age: 9, done: new Set(), mesh });
+      }
+    }
+    this.mesh(this.shape(arm));
+    this.mesh(arm.way === 'plume' ? 'quill' : 'bolt');
+    if (arm.way === 'claw' && arm.level === 3 && !this.rakes.length) {
+      const g = gashes();
+      for (let i = 0; i < 2; i++) {
+        const mesh = new THREE.Mesh(g, gashMaterial());
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 5;
+        mesh.visible = mesh.matrixAutoUpdate = false;
+        this.scene.add(mesh);
+        this.game.ahead(mesh);
+        this.rakes.push({ p: V(0, 0, 0), v: V(0, 0, 0), d: V(0, 0, 0), u: V(0, 0, 0), w: V(0, 0, 0), way: 1, lean: 0, age: 9, done: new Set(), mesh, at: new THREE.Matrix4() });
       }
     }
   }
   private shape({ way, level }: Arm): Shape {
     return way === 'plume' ? (['bolt', 'blade', 'quill'] as const)[level - 1] : (['bolt', 'spear', 'claw'] as const)[level - 1];
   }
+  private skin: THREE.ShaderMaterial | null = null;
   private mesh(s: Shape) {
     let m = this.ms.get(s);
     if (m) return m;
-    m = new THREE.InstancedMesh(SHAPES[s](), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), 120);
+    m = new THREE.InstancedMesh(SHAPES[s](), (this.skin ??= forged()), 120);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(360).fill(1), 3);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceMatrix.array.fill(0);
@@ -346,7 +223,7 @@ export class Quills {
     return m;
   }
   /** The gun this ship fires now, or null for the plain one. The tutorial is flown plain. */
-  private get on(): Arm | null {
+  get on(): Arm | null {
     const g = this.game;
     return this.arm && !g.below && g.skiff.st.gun === 'pulse' ? this.arm : null;
   }
@@ -356,10 +233,11 @@ export class Quills {
       q.n = q.fade = 0;
       q.mode = 'plain';
     }
-    this.hoops.length = this.after.length = 0;
+    this.bursts.length = this.downs.length = this.after.length = 0;
+    this.blaze?.clear();
     for (const r of this.rakes) {
       r.age = 9;
-      r.mesh!.visible = false;
+      r.mesh.visible = false;
     }
   }
 
@@ -376,6 +254,7 @@ export class Quills {
     if (arm.way === 'claw') {
       q.k = Math.max(k, clamp((s.speed - QUILL.calm) / (QUILL.full - QUILL.calm), 0, 1));
       b.dmg *= 1 + QUILL.hard * q.k;
+      if (q.k < 0.35) q.shape = 'bolt'; // seen from straight behind, a slow spear or talon is only a gold flower
       // from out under the wings, so that they close in from both sides and are not all one line in front of the hull
       this.flip = -this.flip;
       _d.copy(b.v).normalize();
@@ -383,6 +262,7 @@ export class Quills {
       const pace = b.v.length();
       b.v.copy(g.aimFrom(b.p, _d)).multiplyScalar(pace);
       if (arm.level > 1 && s.speed > QUILL.brisk) q.left = QUILL.through;
+      this.burn(b.p, _d, 2, 14 + 20 * q.k, 0.5, 0.18, s.vel);
       g.audio.spear(q.k, arm.level);
       return;
     }
@@ -392,6 +272,7 @@ export class Quills {
     if (!b.t) q.to.copy(b.p).addScaledVector(d, D);
     this.send(b, q, d, D, this.flip, b.t ? 1 : 0.5);
     if (arm.level === 3 && b.t) this.place(q, b.t);
+    this.burn(b.p, d, 2, 16, 0.45, 0.2, s.vel);
     g.audio.quill(arm.level, this.flip);
   }
   /** Sets it off along a bow: out to one side, and in again from there. */
@@ -444,17 +325,19 @@ export class Quills {
       q.t = 0;
     } else q.slot = -1;
   }
-  /** Where a feather of the ring is, how far out, and which way is out. */
-  private seat(q: Quill, out: number, to: THREE.Vector3) {
-    const c = q.t0!,
-      d = _d.copy(c.pos).sub(this.game.skiff.pos).normalize(),
-      a = (q.slot / QUILL.ring) * TAU + this.turnT * 0.5,
+  /** A place on the ring round `c`, `slot` feathers round it and `out` further off than it stands. Which way is out is left in `_s`. */
+  private rim(c: Target, slot: number, out: number, to: THREE.Vector3) {
+    const d = _d.copy(c.pos).sub(this.game.skiff.pos).normalize(),
+      a = (slot / QUILL.ring) * TAU + this.turnT * 0.5,
       R = Math.sqrt(this.game.reachOf(c)) + QUILL.gap + out;
     _u.set(d.z, 0, -d.x);
     if (_u.lengthSq() < 1e-4) _u.set(1, 0, 0);
     _w.crossVectors(d, _u.normalize());
     _s.copy(_u).multiplyScalar(Math.cos(a)).addScaledVector(_w, Math.sin(a));
     return to.copy(c.pos).addScaledVector(_s, R);
+  }
+  private seat(q: Quill, out: number, to: THREE.Vector3) {
+    return this.rim(q.t0!, q.slot, out, to);
   }
 
   /* ---------- in the air ---------- */
@@ -492,7 +375,7 @@ export class Quills {
         q.gone += b.v.length() * dt;
         if (q.gone > QUILL.every) {
           q.gone -= QUILL.every;
-          this.hoops.push({ p: b.p.clone(), d: b.v.clone().normalize(), v: g.skiff.vel.clone(), age: 0 });
+          this.open(PUNCH, b.p, b.v, 2.4, 0.4, 0.12, g.skiff.vel);
         }
       }
       return true;
@@ -523,6 +406,7 @@ export class Quills {
       b.life = 1;
       q.mode = 'hang';
       q.t = 0;
+      this.burn(b.p, _s, 1, 4, 1.1, 0.3);
       g.audio.perched(this.round(c).filter(o => o.mode === 'hang').length);
       return false;
     }
@@ -548,6 +432,8 @@ export class Quills {
     q.T += 0.14; // it has to come round first
     b.life = q.T + 0.1;
     if (near && this.arm?.way === 'plume' && this.arm.level === 3 && g.inp.fire) this.place(q, near);
+    this.open(PUNCH, b.p, d, 1.7, 0.26, 0.2);
+    this.grit(b.p, d, 9, 26, 0.7);
     g.audio.veered(b.p.x, b.p.z);
     return true;
   }
@@ -570,13 +456,74 @@ export class Quills {
       // on to the next that lies ahead of it, or straight on
       b.t = next && _a.copy(next.pos).sub(b.p).normalize().dot(d) > 0.35 ? next : null;
       b.life = 0.34;
-      g.bay.salvo.split(_a.set(x, y, z), b.v, 8, 0.28, 6);
-      this.hoops.push({ p: _a.set(x, y, z).clone(), d: d.clone(), v: g.skiff.vel.clone().multiplyScalar(0.5), age: -0.02 });
+      // out on the far side of it: the ring it punches, a tongue of fire through the hole, and splinters of the hull
+      _p.set(x, y, z);
+      this.open(PUNCH, _p, d, 3.7, 0.34, 0.3, _c.copy(g.skiff.vel).multiplyScalar(0.5));
+      this.burn(_p, d, 5, 46, 1.5, 0.42);
+      this.grit(_p, d, 12, 60, 0.35);
+      this.chips(_p, d, 5, 30);
+      g.bay.salvo.split(_p, d, 9, 0.24, 5);
       g.audio.pierced(x, z, 3 + q.left);
       return;
     }
     q.live = false;
-    if (q.shape !== 'bolt') g.bay.salvo.split(_a.set(x, y, z), b.v, 4.5, 0.8, 4);
+    const d = _d.copy(b.v).normalize();
+    _p.set(x, y, z);
+    if (q.shape === 'blade') {
+      // it bites: a gold ring at the slant it came in, and filings thrown off along the cut
+      this.open(PUNCH, _p, _c.crossVectors(d, q.side).addScaledVector(d, 0.8), 3.2, 0.3, 0.1);
+      this.grit(_p, d, 14, 46, 0.35);
+      this.chips(_p, d, 4, 24);
+      this.burn(_p, d, 2, 14, 1.1, 0.3);
+      this.shed(_p, 1);
+    } else if (this.arm?.way === 'claw') {
+      this.open(q.k > 0.4 ? PUNCH : PETALS, _p, d, 2.4 + q.k * 1.6, 0.28, 0.3);
+      this.burn(_p, _c.copy(d).multiplyScalar(-1), 1 + Math.round(q.k), 12 + 14 * q.k, 0.9, 0.28);
+      this.grit(_p, d, 8, 50, 0.5);
+      if (q.shape !== 'bolt') this.chips(_p, d, 4, 24);
+    } else {
+      this.open(PETALS, _p, null, 3.4, 0.36, 0);
+      this.burn(_p, d, 2, 10, 1.1, 0.34);
+      this.grit(_p, d, 7, 30, 0.9);
+      this.shed(_p, 2);
+    }
+  }
+
+  /* ---------- fire and bits ---------- */
+  /** Something that opens at `p`, facing along `d`, or the lens if that is null. `deep` is how far it is drawn back for its width. */
+  private open(of: number, p: THREE.Vector3, d: THREE.Vector3 | null, size: number, life: number, deep: number, v?: THREE.Vector3) {
+    if (this.bursts.length > 40) this.bursts.shift();
+    this.bursts.push({ of, p: p.clone(), d: (d ? d.clone() : this.game.rig.eye.clone().sub(p)).normalize(), v: v?.clone() ?? V(0, 0, 0), size, deep, age: 0, life, own: rand() });
+  }
+  /** `n` tongues of fire out of `p`, along `d`. */
+  private burn(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number, big: number, life: number, v?: THREE.Vector3) {
+    for (let i = 0; i < n; i++) {
+      ball(_a).multiplyScalar(0.34).add(d).multiplyScalar(pace * rand(0.35, 1));
+      if (v) _a.add(v);
+      this.blaze!.add(p.x, p.y, p.z, _a.x, _a.y, _a.z, life * rand(0.75, 1.25), big * 0.3, big * rand(0.75, 1.2), rand(0.95, 1.2));
+    }
+  }
+  /** Sparks thrown along `d`, further to the side the more `wild` they are. */
+  private grit(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number, wild: number) {
+    for (let i = 0; i < n; i++) {
+      ball(_a).multiplyScalar(wild).add(d).multiplyScalar(pace * rand(0.3, 1));
+      const c = i % 3 ? EMBER : GOLD;
+      this.game.fx.spark(p.x, p.y, p.z, _a.x, _a.y, _a.z, rand(0.18, 0.5), rand(0.07, 0.17), c[0], c[1], c[2], 16, 2.2);
+    }
+  }
+  private chips(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number) {
+    for (let i = 0; i < n; i++) {
+      ball(_a).multiplyScalar(0.7).add(d).multiplyScalar(pace * rand(0.3, 1));
+      this.game.fx.shard(p.x, p.y, p.z, _a.x, _a.y + 4, _a.z, rand(0.4, 0.8), rand(0.18, 0.42), 0.85, 0.42, 0.12);
+    }
+  }
+  /** Knocks loose `n` small feathers. */
+  private shed(p: THREE.Vector3, n: number, pace = 12) {
+    for (let i = 0; i < n; i++) {
+      if (this.downs.length >= DOWNS) this.downs.shift();
+      ball(_a);
+      this.downs.push({ p: p.clone(), v: _a.clone().multiplyScalar(pace * rand(0.5, 1)), turn: new THREE.Quaternion().setFromUnitVectors(Z, _a), axis: ball(V(0, 0, 0)), size: rand(0.26, 0.44), age: 0, life: rand(0.6, 1.1), own: rand() });
+    }
   }
 
   /* ---------- the ring strikes ---------- */
@@ -599,7 +546,14 @@ export class Quills {
     g.audio.volley(x, z, n);
     if (n < 3) return;
     g.rig.shake(0.05 + n * 0.014);
-    g.fx.flash(x, y, z, 2 + n * 0.3, 0.12, 2.6, 1.7, 0.7);
+    g.fx.flash(x, y, z, 1.6 + n * 0.22, 0.1, 2.4, 1.3, 0.5);
+    this.open(PUNCH, c.pos, null, 4 + n * 0.45, 0.46, 0.06);
+    this.open(PETALS, c.pos, null, 3.4 + n * 0.42, 0.5, 0);
+    for (const q of all) {
+      this.seat(q, 0, _p).sub(c.pos).normalize();
+      this.burn(c.pos, _p, 1, 34, 1.8, 0.45);
+    }
+    this.shed(c.pos, Math.min(12, n), 20);
     for (const q of all) g.bay.salvo.split(c.pos, this.seat(q, 0, _p).sub(c.pos), 7, 0.22, 2); // out again on the far side of where each went in
   }
   /** From every side at once, so there is no plate in the way. */
@@ -628,7 +582,7 @@ export class Quills {
     r.lean = rand(0.24, 0.42) * r.way;
     r.age = 0;
     r.done.clear();
-    r.mesh!.material.uniforms.uSeed.value = rand(16);
+    r.mesh.material.uniforms.uSeed.value = rand(16);
     g.shots++;
     g.rig.shake(0.12);
     g.audio.talons(r.way);
@@ -639,6 +593,10 @@ export class Quills {
       was = r.age;
     r.age += dt;
     r.p.addScaledVector(r.v, dt);
+    _u.copy(r.u).multiplyScalar(r.way * Math.cos(r.lean)).addScaledVector(r.w, Math.sin(r.lean) * r.way);
+    _w.crossVectors(r.d, _u).multiplyScalar(-r.way);
+    r.at.makeBasis(_a.copy(_u).multiplyScalar(11), _b.copy(_w).multiplyScalar(11), _c.copy(r.d).multiplyScalar(11)).setPosition(r.p);
+    this.smoulder(r);
     if (was > QUILL.sweep) return;
     // whatever the talons have reached by now
     const { pos } = g.skiff,
@@ -661,7 +619,12 @@ export class Quills {
       g.shotDir.copy(r.d);
       const { x, y, z } = c.pos;
       g.smite(c, x, y, z, -r.d.x, -r.d.z, QUILL.rakeHit * g.skiff.st.dmg);
-      g.bay.salvo.split(_c.set(x, y, z), _a.copy(r.u).multiplyScalar(r.way), 8, 0.25, 6);
+      _c.set(x, y, z);
+      _b.copy(r.u).multiplyScalar(r.way);
+      g.bay.salvo.split(_c, _b, 8, 0.25, 6);
+      this.burn(_c, _b, 4, 34, 1.7, 0.42);
+      this.grit(_c, _b, 12, 55, 0.4);
+      this.chips(_c, _b, 6, 34);
       g.audio.pierced(x, z, 5);
       g.hitstop = Math.max(g.hitstop, CFG.hitstop * 0.5);
     }
@@ -669,22 +632,54 @@ export class Quills {
     for (const q of g.bay.barrels) if (q.alive && cut(q.p, 1.5)) g.bay.light(q, 0.05);
   }
 
+  /** Fire dragged behind each talon while it cuts, and then what drips out of the cuts. */
+  private smoulder(r: Rake) {
+    const cutting = r.age < QUILL.sweep * 1.1,
+      { fx } = this.game;
+    for (const i of STROKES) {
+      const u = cutting ? (r.age / QUILL.sweep) * 1.12 - (i + 1) * 0.05 - rand(0.14) : rand(0.2, 0.95);
+      if (u < 0 || u > 1 || r.age > 0.34) continue;
+      stroke(i, u, _p).applyMatrix4(r.at);
+      if (cutting) {
+        ball(_b).multiplyScalar(5).addScaledVector(_u, -16).add(r.v);
+        this.blaze!.add(_p.x, _p.y, _p.z, _b.x, _b.y, _b.z, rand(0.22, 0.4), 0.5, rand(1.1, 1.9), rand(0.9, 1.1));
+      }
+      for (let k = 0; k < (cutting ? 3 : 1); k++) {
+        ball(_b).multiplyScalar(cutting ? 15 : 5).add(r.v);
+        fx.spark(_p.x, _p.y, _p.z, _b.x, _b.y - 3, _b.z, rand(0.25, 0.6), rand(0.07, 0.16), EMBER[0], EMBER[1], EMBER[2], 22, 1);
+      }
+    }
+  }
+
   /* ---------- every frame ---------- */
   update(dt: number, playing: boolean) {
     const g = this.game;
     this.turnT += dt;
-    if (!this.arm && !this.all.some(q => q.live)) return;
+    if (!this.blaze) return;
     for (let i = this.after.length - 1; i >= 0; i--) {
       const o = this.after[i];
       if ((o.wait -= dt) > 0) continue;
       this.after.splice(i, 1);
       if (o.c.alive) this.sting(o.c, o.hit);
     }
-    for (let i = this.hoops.length - 1; i >= 0; i--) {
-      const h = this.hoops[i];
-      h.p.addScaledVector(h.v, dt);
-      if ((h.age += dt) > 0.36) this.hoops.splice(i, 1);
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const o = this.bursts[i];
+      o.p.addScaledVector(o.v, dt);
+      if ((o.age += dt) > o.life) this.bursts.splice(i, 1);
     }
+    const slow = Math.exp(-3.4 * dt);
+    for (let i = this.downs.length - 1; i >= 0; i--) {
+      const o = this.downs[i];
+      o.v.multiplyScalar(slow);
+      o.v.y -= 9 * dt;
+      o.p.addScaledVector(o.v, dt);
+      o.p.x += Math.sin(o.age * 9 + o.own * 20) * 1.6 * dt;
+      o.turn.premultiply(_q.setFromAxisAngle(o.axis, dt * (3 + 5 * o.own)));
+      if ((o.age += dt) > o.life) this.downs.splice(i, 1);
+    }
+    for (const b of g.bolts.pool.items) if (b.life > 0 && b.quill?.live) this.trickle(b, b.quill, dt);
+    this.blaze.share = g.fx.density;
+    this.blaze.update(dt);
     // FIRE is let go, or a ring is left behind: in they go
     const held = playing && g.inp.fire && !g.skiff.dead;
     for (const q of this.all) {
@@ -693,19 +688,44 @@ export class Quills {
     }
     for (const r of this.rakes) if (r.age < QUILL.rakeFor) this.rip(r, dt);
   }
+  /** What comes off one as it flies. */
+  private trickle(b: Bolt, q: Quill, dt: number) {
+    const g = this.game,
+      { x, y, z } = b.p,
+      often = (n: number) => Math.random() < n * dt;
+    if (b.p.distanceToSquared(g.rig.eye) < 200) return;
+    if (q.mode === 'hang') {
+      // it smoulders where it stands, and now and then a barb comes off
+      if (often(5)) this.blaze!.add(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), z, rand(-1, 1), rand(1, 4), rand(-1, 1), rand(0.35, 0.6), 0.3, rand(0.6, 0.95), 1);
+      if (often(7)) g.fx.spark(x, y, z, rand(-3, 3), rand(-1, 4), rand(-3, 3), rand(0.4, 0.8), rand(0.07, 0.13), EMBER[0], EMBER[1], EMBER[2], 5, 1.4);
+      return;
+    }
+    if (q.shape === 'blade') {
+      // filings off both of its points as it wheels
+      if (!often(75)) return;
+      const a = q.spin + (Math.random() < 0.5 ? 1.3 : -1.3);
+      _a.copy(b.v).normalize().multiplyScalar(Math.cos(a)).addScaledVector(q.side, Math.sin(a));
+      g.fx.spark(x + _a.x * 1.6, y + _a.y * 1.6, z + _a.z * 1.6, _a.x * 20 + b.v.x * 0.2, _a.y * 20 + b.v.y * 0.2, _a.z * 20 + b.v.z * 0.2, rand(0.2, 0.45), rand(0.08, 0.15), GOLD[0], GOLD[1], GOLD[2], 9, 2);
+      return;
+    }
+    if (often(46)) g.fx.spark(x + rand(-0.4, 0.4), y + rand(-0.4, 0.4), z + rand(-0.4, 0.4), b.v.x * 0.16 + rand(-5, 5), b.v.y * 0.16 + rand(-3, 5), b.v.z * 0.16 + rand(-5, 5), rand(0.25, 0.6), rand(0.07, 0.15), EMBER[0], EMBER[1], EMBER[2], 9, 1.6);
+    if (this.arm?.way === 'plume' ? often(13) : often(22 * q.k)) this.blaze!.add(x, y, z, b.v.x * 0.12 + rand(-3, 3), b.v.y * 0.12 + rand(0, 3), b.v.z * 0.12 + rand(-3, 3), rand(0.25, 0.45), 0.35, rand(0.7, 1.15), rand(0.9, 1.1));
+  }
   /** Lays out everything for the picture. `ahead` is the unspent part of a step. */
   draw(ahead: number) {
-    if (!this.ms.size) return;
+    if (!this.blaze) return;
     const g = this.game,
-      n = new Map<Shape, number>();
-    const put = (s: Shape, size: number, ink: RGB, bright: number, long = 1) => {
-      const m = this.mesh(s),
-        i = n.get(s) ?? 0;
-      if (i >= 120) return;
-      n.set(s, i + 1);
-      _m.compose(_p, _q, _s.set(size, size, size * long)).toArray(m.instanceMatrix.array, i * 16);
-      m.instanceColor!.setXYZ(i, ink[0] * bright, ink[1] * bright, ink[2] * bright);
-    };
+      { eye } = g.rig,
+      n = new Map<Shape, number>(),
+      put = (s: Shape, size: number, hot: number, burnt: number, own: number, long = 1) => {
+        const m = this.mesh(s),
+          i = n.get(s) ?? 0;
+        if (i >= 120) return;
+        n.set(s, i + 1);
+        _m.compose(_p, _q, _s.set(size, size, size * long)).toArray(m.instanceMatrix.array, i * 16);
+        m.instanceColor!.setXYZ(i, hot, burnt, own);
+      };
+    this.bells.begin();
     for (const b of g.bolts.pool.items) {
       const q = b.quill;
       if (!q || b.life <= 0 || !q.live) continue;
@@ -714,17 +734,19 @@ export class Quills {
       if (!set) _p.addScaledVector(b.v, ahead);
       if (!set || q.mode === 'strike') this.mark(q, _p);
       else if (q.n) q.n--;
+      q.head.copy(_p);
       _a.copy(b.v).normalize();
-      const near = 0.45 + 0.55 * smooth(9, 32, _p.distanceTo(g.rig.eye)); // one that has only just left would fill the view
+      const off = _p.distanceTo(eye),
+        near = 0.45 + 0.55 * smooth(9, 32, off); // one that has only just left would fill the view
       if (set) {
-        // it lies flat against the view, point inward
-        _b.copy(g.rig.eye).sub(_p).normalize();
+        // it lies flat against the view, point inward, tipped a little one way and the other so that the light runs over it
+        _b.copy(eye).sub(_p).normalize();
         _c.crossVectors(_b, _a).normalize();
         _b.crossVectors(_a, _c);
-        _q.setFromRotationMatrix(_m.makeBasis(_c, _b, _a));
-        const big = clamp(_p.distanceTo(g.rig.eye) / 46, 0.8, 1.7),
+        _q.setFromRotationMatrix(_m.makeBasis(_c, _b, _a)).multiply(_turn.setFromAxisAngle(Z, 0.4 * Math.sin(this.turnT * 2.6 + q.slot * 1.9)));
+        const strike = q.mode === 'strike',
           pop = 1 + 0.5 * Math.exp(-q.t * 12);
-        put('quill', big * pop, WHITE, 1.45 + (q.mode === 'strike' ? 1.4 : 0.8 * Math.exp(-q.t * 9)));
+        put('quill', clamp(off / 46, 0.8, 1.7) * pop, strike ? 1 : 0.25 + 0.75 * Math.exp(-q.t * 7), 0, q.own, strike ? 1.25 : 1);
         continue;
       }
       _q.setFromUnitVectors(Z, _a);
@@ -734,58 +756,117 @@ export class Quills {
         _b.crossVectors(_a, q.side).normalize();
         if (_b.lengthSq() < 0.5) _b.set(0, 1, 0);
         // tipped half toward the eye, or it would be seen edge on
-        _b.lerp(_c.copy(g.rig.eye).sub(_p).normalize(), 0.55).normalize();
+        _b.lerp(_c.copy(eye).sub(_p).normalize(), 0.55).normalize();
         _q.setFromUnitVectors(_c.set(0, 1, 0), _b).multiply(_turn.setFromAxisAngle(_c, q.spin));
-        put('blade', 1.25 * near, WHITE, 1.9);
-      } else if (q.shape === 'quill') {
-        q.spin += 0.16;
-        put('quill', 1.05 * near, WHITE, 1.7);
-      } else if (q.shape === 'claw') {
-        _q.multiply(_turn.setFromAxisAngle(Z, q.spin));
-        put('claw', (0.95 + q.k * 0.45) * near, WHITE, 1.9, 1 + q.k * 0.6);
-      } else if (q.shape === 'spear') {
-        q.spin += 0.2;
-        _q.multiply(_turn.setFromAxisAngle(Z, q.spin));
-        put('spear', (0.8 + q.k * 0.5) * near, WHITE, 1.6 + q.k * 0.5, 1 + q.k * 0.8);
-      } else {
-        _q.multiply(_turn.setFromAxisAngle(Z, q.spin));
-        const k = q.k;
-        put('bolt', (1 + k * 0.7) * near, [1.5 + k * 1.4, 1.3 + k * 1.4, 1.2 + k * 1.2], 1, 1 + k * 1.6);
+        put('blade', 1.3 * near, q.turned ? 1 : 0.45, 0, q.own);
+        continue;
+      }
+      q.spin += q.shape === 'quill' ? 0.16 : 0.2;
+      _q.multiply(_turn.setFromAxisAngle(Z, q.spin));
+      const k = q.k,
+        size = (q.shape === 'quill' ? 1.05 : q.shape === 'bolt' ? 1.05 + k * 0.7 : 1 + k * 0.6) * near;
+      put(q.shape, size, q.shape === 'quill' ? 0.7 : 0.4 + k * 0.6, 0, q.own, 1 + k * 0.7);
+      if (k > 0.25) {
+        // the air it pushes aside, from just ahead of its point
+        const wide = (0.45 + 1.1 * k) * near;
+        _q.setFromUnitVectors(Z, _a);
+        _m.compose(_c.copy(_p).addScaledVector(_a, 3.4 * size * (1 + k * 0.7)), _q, _s.set(wide, wide, wide * (2.4 + 2.6 * k)));
+        this.bells.add(_m, CONE, 0, q.own, smooth(0.25, 0.6, k) * 0.9);
       }
     }
-    // the talons that tear the strokes, at the head of each
+    // what the talons tear, and the talons at the head of each stroke
     for (const r of this.rakes) {
-      const m = r.mesh!,
+      const m = r.mesh,
         go = (r.age / QUILL.sweep) * 1.12;
       m.visible = r.age < QUILL.rakeFor;
       if (!m.visible) continue;
-      _u.copy(r.u).multiplyScalar(r.way * Math.cos(r.lean)).addScaledVector(r.w, Math.sin(r.lean) * r.way);
-      _w.crossVectors(r.d, _u).multiplyScalar(-r.way);
-      const R = 11;
-      _m.makeBasis(_a.copy(_u).multiplyScalar(R), _b.copy(_w).multiplyScalar(R), _c.copy(r.d).multiplyScalar(R)).setPosition(r.p);
-      m.matrixAutoUpdate = false;
-      m.matrix.copy(_m);
+      m.matrix.copy(r.at);
       m.matrixWorldNeedsUpdate = true;
       m.material.uniforms.uGo.value = go;
       m.material.uniforms.uOut.value = smooth(QUILL.sweep * 0.7, QUILL.rakeFor, r.age);
-      const at = _m.clone();
       if (go < 1.2)
         for (const i of STROKES) {
           const u = go - (i + 1) * 0.05;
           if (u < 0 || u > 1) continue;
-          stroke(i, u, _p).applyMatrix4(at);
-          stroke(i, Math.min(1, u + 0.03), _a).applyMatrix4(at).sub(_p).normalize();
+          stroke(i, u, _p).applyMatrix4(r.at);
+          stroke(i, Math.min(1, u + 0.03), _a).applyMatrix4(r.at).sub(_p).normalize();
           _b.copy(r.d);
           _c.crossVectors(_b, _a).normalize();
           _q.setFromRotationMatrix(_m.makeBasis(_c, _b, _a));
-          put('claw', 1.9, WHITE, 1.15);
+          put('claw', 1.9, 0.8, 0, (i + 1) * 0.31);
         }
     }
+    for (const o of this.downs) {
+      _p.copy(o.p);
+      _q.copy(o.turn);
+      put('quill', o.size, 0.8, Math.max(0.01, o.age / o.life), o.own);
+    }
+    for (const o of this.bursts) {
+      const k = o.age / o.life,
+        R = o.size * (o.of === PETALS ? 1 : 0.3 + 0.7 * (1 - (1 - k) ** 2.4)) * (0.5 + 0.5 * smooth(8, 26, o.p.distanceTo(eye)));
+      this.bells.add(_m.compose(o.p, _q.setFromUnitVectors(Z, o.d), _s.set(R, R, Math.max(0.01, R * o.deep))), o.of, k, o.own);
+    }
+    this.bells.finish();
+    this.bands();
     for (const [s, m] of this.ms) {
       m.count = n.get(s) ?? 0;
       m.visible = m.count > 0;
       if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
     }
+  }
+  /** Which edge of a band that starts at `p` and leaves it along `d` is turned toward `out`: 1 or -1. */
+  private edge(p: THREE.Vector3, d: THREE.Vector3, out: THREE.Vector3) {
+    return _w.copy(p).sub(this.game.rig.eye).cross(d).dot(out) > 0 ? -1 : 1;
+  }
+  private bands() {
+    const S = this.streams,
+      rings = new Map<Target, Set<number>>();
+    S.begin();
+    for (const q of this.all) {
+      if (q.live && q.mode === 'hang' && q.t0) rings.set(q.t0, (rings.get(q.t0) ?? new Set<number>()).add(q.slot));
+      if (q.n < 2 || (!q.live && q.fade <= 0)) continue;
+      const l = q.trail,
+        plume = this.arm?.way !== 'claw' && q.shape !== 'spear' && q.shape !== 'claw',
+        k = q.k;
+      // from the bolt itself back over the places it has been, and halfway between them on a curve
+      const N = q.n * 2,
+        at = (n: number, x: 0 | 1 | 2) => (n < 0 ? q.head.getComponent(x) : l[Math.min(n, q.n - 1) * 3 + x]),
+        spot = (i: number, x: 0 | 1 | 2) => {
+          const m = (i >> 1) - 1;
+          return i % 2 ? (at(m, x) + at(m + 1, x)) * 0.5625 - (at(m - 1, x) + at(m + 2, x)) * 0.0625 : at(m, x);
+        };
+      const [of, wide] = q.shape === 'blade' ? [SLASH, 1.35] : plume ? [PLUME, q.shape === 'quill' ? 1.05 : 1.45] : q.shape === 'bolt' ? [WIND, 0.55 + k * 1.35] : [WAKE, 0.7 + k * 0.75];
+      _d.set(l[0] - q.head.x, l[1] - q.head.y, l[2] - q.head.z);
+      if (_d.lengthSq() < 0.01) _d.set(l[3] - l[0], l[4] - l[1], l[5] - l[2]);
+      S.start(of, of === SLASH ? this.edge(q.head, _d, q.side) : q.own * 16);
+      for (let i = 0; i < N; i++) {
+        const s = 1 - i / N;
+        S.to(spot(i, 0), spot(i, 1), spot(i, 2), wide * Math.min(1, 0.3 + i * 0.22) * (0.35 + 0.65 * s), s * s, s ** 0.8 * q.fade);
+      }
+      S.end();
+    }
+    // the feathers of a ring are joined by fire, and once it is full the hoop is whole
+    for (const [c, has] of rings) {
+      const full = has.size / QUILL.ring;
+      for (let slot = 0; slot < QUILL.ring; slot++) {
+        if (!has.has(slot) || !has.has((slot + 1) % QUILL.ring) || (has.has((slot + QUILL.ring - 1) % QUILL.ring) && !(slot === 0 && full === 1))) continue;
+        let to = slot + 1;
+        while (to - slot < QUILL.ring && has.has((to + 1) % QUILL.ring)) to++;
+        if (to - slot < 3) continue; // a short piece is only a squiggle between two shafts
+        const N = (to - slot) * 4;
+        this.rim(c, slot, 1.5, _p);
+        _c.copy(_s);
+        this.rim(c, slot + 0.2, 1.5, _a).sub(_p);
+        S.start(HOOP, this.edge(_p, _a, _c));
+        for (let i = 0; i <= N; i++) {
+          this.rim(c, lerp(slot, to, i / N), 1.5, _p);
+          const tip = full < 1 ? smooth(0, 3, Math.min(i, N - i)) : 1;
+          S.to(_p.x, _p.y, _p.z, (0.7 + 0.6 * full) * tip, full * 0.8, tip);
+        }
+        S.end();
+      }
+    }
+    S.finish();
   }
   /** The air it parts: lines laid back from the point, further open the faster it was shot. From behind they are what shows of it. */
   private vee(r: Line, q: Quill, many: number, open: number, wide: number, ink: RGB) {
@@ -814,62 +895,11 @@ export class Quills {
     p.toArray(l, 0);
     q.n = Math.min(q.n + 1, PATH);
   }
-  /** What they leave in the air. */
+  /** The thin bright lines among it, which go with everybody's. */
   trails(r: Line) {
     for (const q of this.all) {
-      if (q.n < 3 || (!q.live && q.fade <= 0)) continue;
-      const plume = q.shape === 'blade' || q.shape === 'quill' || (q.shape === 'bolt' && q.mode !== 'plain') || q.swing > 0,
-        k = q.k,
-        l = q.trail,
-        // halfway between two places on it as well, on a curve through both, or a tight bend shows its corners
-        spot = (i: number, x: 0 | 1 | 2) => {
-          const at = (n: number) => l[clamp(n, 0, q.n - 1) * 3 + x],
-            n = i >> 1;
-          return i % 2 ? (at(n) + at(n + 1)) * 0.5625 - (at(n - 1) + at(n + 2)) * 0.0625 : at(n);
-        },
-        line = (wide: number, ink: RGB, hot: number, solid: number, wind = 0, turn = 0, most = PATH) => {
-          const N = Math.min(q.n, most) * 2 - 1;
-          r.start(1.8);
-          for (let i = 0; i < N; i++) {
-            const s = 1 - i / N,
-              a = turn + i * 0.4 + q.spin * 0.4,
-              w = wind * Math.min(1, i * 0.2),
-              dim = 0.35 + 0.65 * s;
-            r.to(spot(i, 0) + Math.cos(a) * w, spot(i, 1) + Math.sin(a) * w, spot(i, 2), wide * (0.25 + 0.75 * s), ink[0] * dim, ink[1] * dim, ink[2] * dim, hot * s, solid * s * q.fade);
-          }
-          r.end();
-        };
-      if (q.shape === 'bolt' && plume) line(1.15, RED, 0.9, 1);
-      else if (q.shape === 'blade') {
-        line(0.75, GOLD, 0.7, 0.95);
-        line(0.3, RED, 0.2, 0.8, 0.9);
-      } else if (q.shape === 'quill') {
-        line(0.5, PALE, 0.7, 0.85, 0.35, 0);
-        line(0.5, RED, 0.3, 0.9, 0.35, Math.PI);
-      } else if (q.shape === 'bolt') {
-        line(0.5 + k * 0.3, [lerp(RED[0], 3, k), lerp(RED[1], 1.9, k), lerp(RED[2], 1.1, k)], 0.6 + k * 0.4, 0.9, 0, 0, 5);
-        if (k > 0.25) this.vee(r, q, 2, 1.7 * k, 0.24, RED);
-      } else {
-        line(0.45 + k * 0.25, GOLD, 0.8, 0.8, 0, 0, 4);
-        if (k > 0.25) this.vee(r, q, q.shape === 'claw' ? 3 : 4, 2.2 * k, 0.24, q.shape === 'claw' ? PALE : GOLD);
-      }
-    }
-    for (const h of this.hoops) {
-      if (h.age < 0) continue;
-      const k = h.age / 0.36,
-        R = 0.7 + 1.9 * (1 - (1 - k) ** 2.2),
-        left = (1 - k) ** 1.2;
-      _u.set(h.d.z, 0, -h.d.x);
-      if (_u.lengthSq() < 1e-4) _u.set(1, 0, 0);
-      _w.crossVectors(h.d, _u.normalize());
-      r.start(3);
-      for (let i = 0; i <= 18; i++) {
-        const a = (i / 16) * TAU,
-          c = Math.cos(a) * R,
-          s = Math.sin(a) * R;
-        r.to(h.p.x + _u.x * c + _w.x * s, h.p.y + _u.y * c + _w.y * s, h.p.z + _u.z * c + _w.z * s, 0.26, GOLD[0] * 0.8, GOLD[1] * 0.8, GOLD[2] * 0.8, 0.5, left * 0.85);
-      }
-      r.end();
+      if (q.n < 3 || (!q.live && q.fade <= 0) || q.shape === 'blade' || q.shape === 'quill' || q.swing > 0 || q.k <= 0.25) continue;
+      this.vee(r, q, q.shape === 'bolt' ? 2 : q.shape === 'claw' ? 3 : 4, 2 * q.k, 0.2, q.shape === 'claw' ? PALE : GOLD);
     }
   }
 }
