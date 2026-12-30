@@ -54,6 +54,7 @@ const HELP = () => {
       ground: h.growth.list.map(p => [p.edge, p.crystals.filter(c => c.parts[0].visible).length, p.own.map(c => c.parts[0].data.aLife[0])]),
       left: [p.barrels.map(b => b.alive && b.cage.visible), p.shells.map(s => s.body.visible), p.charges.map(c => c.root.visible)],
       foes: [game.crystals.left, game.drones.list.filter(d => d.alive).map(d => d.home), game.foes.list.filter(f => f.alive).length],
+      fliers: [seen(h.flock.spot), h.flock.spot.position.y.toFixed(2), h.flock.state, h.flock.sleepers.map(q => q.k)],
       titan: [game.warden.root.visible, game.warden.robe.visible, game.eclipse],
       dragon: [k.settled, k.phase],
       ship: [game.skiff.whole, game.skiff.hull === game.skiff.st.hull, game.scale, game.time],

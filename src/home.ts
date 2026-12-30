@@ -7,6 +7,7 @@ import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
 import { AFLOAT, BERTHS, CRACK, FLEET, PORCH, PORTALS, downRay, moored } from './layout';
 import { patinaMaterial } from './patina';
+import { Flock } from './flock';
 import { Obelisk } from './obelisk';
 import { Overgrowth } from './overgrowth';
 import { PANE, Portals } from './portals';
@@ -77,20 +78,21 @@ const GLOWS: readonly [r: number, g: number, b: number][] = [
 ];
 /** How many of the worlds on the way are won. */
 const lit = (won: Progress) => WAY.filter(l => won.done(l.id)).length;
-/** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
+/** The gongs to practise on hang off the outer side of the back island on the right, with nothing behind them but sky: x, y, z, how far it slides either way
+    and up and down, its size, and how many plain shots it takes. Between that island and the volcano they hung in front of everything that is there to look at. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
-  // three that hang still, off the back island on the right
-  [138, 54, -130, 0, 0, 1.2, 3],
-  [124, 62, -136, 0, 0, 1.2, 3],
-  [152, 64, -140, 0, 0, 1.2, 3],
-  // two that move, on the way there. The island furthest back is left empty
-  [34, 50, -176, 22, 0, 1.2, 3],
-  [60, 42, -198, 0, 10, 1.2, 3],
-  // three close together, and a great one, beside the first three: what a bomb is for
-  [74, 56, -138, 0, 0, 1, 5],
-  [80, 60, -140, 0, 0, 1, 5],
-  [73, 63, -142, 0, 0, 1, 5],
-  [104, 64, -132, 0, 0, 2.6, 24],
+  // three that hang still, along its right side
+  [156, 56, -164, 0, 0, 1.2, 3],
+  [161, 64, -178, 0, 0, 1.2, 3],
+  [155, 60, -193, 0, 0, 1.2, 3],
+  // two that move, one at either end of the row
+  [46, 50, -228, 20, 0, 1.2, 3],
+  [176, 52, -148, 0, 10, 1.2, 3],
+  // three close together, and a great one, round the back: what a bomb is for
+  [100, 56, -240, 0, 0, 1, 5],
+  [106, 60, -242, 0, 0, 1, 5],
+  [99, 63, -244, 0, 0, 1, 5],
+  [150, 66, -230, 0, 0, 2.6, 24],
 ];
 const BACK = 5, // seconds until a broken gong is whole again
   STONE = 0xb4a596,
@@ -200,6 +202,8 @@ export class Home {
   private flying: ChassisId = 'interceptor';
   /** The obelisk that plays the tutorial again. */
   readonly primer: Primer;
+  /** The stone fliers to wake and practise on. */
+  readonly flock: Flock;
   /** The fox on the furthest island, and the hole it leaves in the sky. */
   readonly stray: Stray;
 
@@ -224,7 +228,8 @@ export class Home {
     this.forge = new Obelisk(scene, this.place, world, (b, glow) => this.stone(b, glow), fx);
     this.posts.push(...this.forge.posts);
     this.primer = new Primer(scene, this.place, world, b => this.stone(b), fx);
-    this.posts.push(this.primer.post);
+    this.flock = new Flock(scene, this.place, world, b => this.stone(b), fx, audio);
+    this.posts.push(this.primer.post, this.flock.post);
     this.stray = new Stray(this.place, world, fx, audio, this.portals);
   }
 
@@ -528,6 +533,7 @@ export class Home {
     this.spent = null;
     this.calm = 0;
     this.primer.wake();
+    this.flock.wake();
   }
   /** The run you are in has been won, and turns into home round you. The rings stay as they are until `burst`. Hands over each thing that
       comes up, for the game to set going one after another. */
@@ -544,6 +550,7 @@ export class Home {
     this.stray.wake(won.crack, won.done('foxwood'));
     for (const s of this.stands) s.up = 0;
     this.primer.rise(0);
+    this.flock.rise(0);
     forge.rise(0);
     this.line(skins, won);
     for (const g of this.gongs) {
@@ -593,6 +600,7 @@ export class Home {
       ),
       up(this.hearth.x, this.hearth.y - 7, this.hearth.z, 18, 2.6, k => forge.rise(k)),
       up(this.primer.at.x, this.primer.at.y, this.primer.at.z, 9, 2.4, k => this.primer.rise(k)),
+      up(this.flock.at.x, this.flock.at.y, this.flock.at.z, 7, 2.2, k => this.flock.rise(k)),
       ...this.gongs.map((g): Turn => ({
         x: g.from.x,
         z: g.from.z,

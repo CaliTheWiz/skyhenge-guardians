@@ -26,8 +26,8 @@ type Tail = { end: End; line: THREE.Vector3[] };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _p = V(),
-  /** The middle of the gongs, and the tower of ships. */
-  GONGS = V(104, 62, -138),
+  /** The way past the gongs, outside the island they hang off and level with the most of them, and the tower of ships. */
+  GONGS = [V(204, 86, -112), V(188, 85, -158), V(180, 85, -198), V(172, 90, -250)],
   SHIPS = V(-138, 44, 104),
   /** It hangs this far from what it sees to: further than its wings reach. */
   OFF = 62,
@@ -173,7 +173,7 @@ export class DragonDay {
         out.push({ end: { kind: 'air' }, line: e === 'up' ? line : line.reverse() });
       }
     } else if (e === 'chime') {
-      for (const s of [1, -1]) out.push({ end: { kind: 'air' }, line: [V(GONGS.x - 78 * s, 84, GONGS.z + 22), V(GONGS.x - 20 * s, 86, GONGS.z + 18), V(GONGS.x + 40 * s, 88, GONGS.z + 24), V(GONGS.x + 92 * s, 92, GONGS.z + 40)] });
+      for (const line of [GONGS, [...GONGS].reverse()]) out.push({ end: { kind: 'air' }, line: line.map(p => p.clone()) });
     } else {
       // hanging off to one side of it, so that the way in stays open
       const over = (at: THREE.Vector3, a: number, off: number, y: number, door?: number) => {

@@ -101,6 +101,9 @@ export const BERTHS: readonly { r: number; a: number; row: 0 | 1 }[] = [
 ];
 /** How high a ship floats over the ground of its place. */
 export const AFLOAT = 8.2;
+/** The stone fliers that wake to be practised on: on the grass at the front of the back island on the right, where you see them as
+    you come, and clear of its stones, the spring, the Dragon asleep with its tail round it, and the way the fox runs. */
+export const FLOCK = { x: 109, z: -151, turn: -0.25 } as const;
 /** Where the freed Dragon's day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over
     the ground from where you come home to. Written like the places after it. */
 export const BED = [8, 25, -0.5, -0.7] as const;
