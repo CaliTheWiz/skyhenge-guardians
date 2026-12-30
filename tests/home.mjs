@@ -193,16 +193,18 @@ const living = async ({ browser, url }) => {
     return { hull: k.hull, of: k.st.hull, state: game.state };
   });
   check(hurt.hull === hurt.of && hurt.state === 'PLAYING', 'nothing hurts');
-  // the ships climb in a short spiral, in the order they are won, clear of the stones, and the one you fly at is the one you get
-  const tower = await page.evaluate(() => {
+  // the ships lie side by side in the order they are won, clear of the stones, and the one you fly at is the one you get
+  const fleet = await page.evaluate(() => {
     const h = game.home,
       at = h.stands.map(q => q.at),
       p = game.skiff.pos.clone();
-    let other = 0;
-    // in from all round, level and from the height you come home at
+    let other = 0,
+      ways = 0;
+    // in from in front, however slanted, level, from the height you come home at and from high over them
     for (const q of h.stands)
-      for (const y of [q.at.y, 40])
-        for (let a = 0; a < 6.28; a += 0.1) {
+      for (const y of [q.at.y, 40, 70])
+        for (let a = Math.PI / 2 - q.yaw - 0.8; a < Math.PI / 2 - q.yaw + 0.8; a += 0.1) {
+          ways++;
           h.spent = null;
           h.calm = 0;
           for (let k = 0; k < 1.2; k += 0.008) {
@@ -217,15 +219,55 @@ const living = async ({ browser, url }) => {
     h.calm = 0;
     return {
       order: h.stands.map(q => q.ship).join(),
-      climbs: at.every((p, i) => !i || p.y > at[i - 1].y + 3),
-      tall: at.at(-1).y - at[0].y,
+      // seen from where you come in: how far round from the first each next one is
+      round: at.slice(0, 6).map(p => Math.atan2(p.x + 2, 214 - p.z)),
+      level: Math.max(...at.slice(0, 6).map(p => Math.abs(p.y - at[0].y))),
+      step: at[6].y - at[0].y,
+      room: game.home.stands.map(q => Math.round(q.seat.scale.x * 10) / 10),
       over: at[0].y - game.world.ground(at[0].x, at[0].z, 90),
       apart: Math.min(...at.flatMap((p, i) => at.slice(i + 1).map(q => p.distanceTo(q)))),
-      hit: at.flatMap(p => [...game.world.colliders, ...game.world.trees].filter(c => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 7 && c.top > p.y - 5 && c.low < p.y + 8)).length,
-      other: other / (at.length * 2 * 63),
+      hit: at.flatMap(p => [...game.world.colliders, ...game.world.trees].filter(c => !h.stands.some(q => q.post === c) && Math.hypot(c.x - p.x, c.z - p.z) < c.r + 7 && c.top > p.y - 5 && c.low < p.y + 8)).length,
+      other: other / ways,
     };
   });
-  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && tower.climbs && tower.tall < 21 && tower.over < 10 && tower.apart > 12 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a low stack over the grass that is easy to pick from ' + JSON.stringify(tower));
+  check(
+    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 10 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
+    'the ships lie side by side in the order they are won, low over the ground and easy to pick from ' + JSON.stringify(fleet),
+  );
+  // every one can be reached at full speed along its own way from the foot of the fan, and flown on from, with nothing in the way
+  const lanes = await page.evaluate(() => {
+    const h = game.home,
+      k = game.skiff,
+      bad = [];
+    for (const q of h.stands) {
+      const nx = Math.sin(q.yaw),
+        nz = Math.cos(q.yaw),
+        was = game.ship === q.ship ? game.skinOn : game.ship;
+      k.reset(q.at.x + nx * 62, q.at.z + nz * 62, q.yaw);
+      k.pos.y = k.mark.y = q.at.y;
+      k.yaw = game.inp.yaw = game.rig.yaw = q.yaw;
+      game.inp.pitch = game.rig.pitch = 0;
+      h.settle();
+      let bump = 0,
+        side = 0,
+        got = false;
+      game.keys.add('KeyW');
+      for (let i = 0; i < 240; i++) {
+        const v = k.vel.length();
+        game.tick(1 / 60);
+        got ||= (game.ship === q.ship ? game.skinOn : game.ship) !== was || h.spent === q;
+        const deep = (k.pos.x - q.at.x) * -nx + (k.pos.z - q.at.z) * -nz;
+        if (deep > 22) break;
+        side = Math.max(side, Math.abs((k.pos.x - q.at.x) * nz - (k.pos.z - q.at.z) * nx));
+        if (v > 12 && k.vel.length() < v * 0.6) bump++;
+      }
+      game.keys.delete('KeyW');
+      if (!got || bump || side > 3) bad.push([q.ship, got, bump, side.toFixed(1)].join(' '));
+    }
+    h.settle();
+    return bad;
+  });
+  check(!lanes.length, 'each is flown into straight along its way, and on over the step behind ' + lanes);
   // the line at the top names the ship right in front of you, not one that stands behind it
   const named = await page.evaluate(() =>
     game.home.stands.filter(q => {
@@ -967,19 +1009,15 @@ const leaving = async ({ browser, url }) => {
         },
       }),
       q = t.page,
-      // up to a ship from outside the tower, clear of its neighbours, through it at a crawl, and off again
+      // up to a ship from in front, clear of its neighbours, through it at a crawl, and off again
       pass = (ship, slow = 0.12) =>
         q.evaluate(
           ([ship, slow]) => {
-            const all = game.home.stands,
-              { at } = all.find(s => s.ship === ship),
-              mx = (all[0].at.x + all[2].at.x) / 2,
-              mz = (all[0].at.z + all[2].at.z) / 2,
-              far = Math.hypot(at.x - mx, at.z - mz),
+            const { at, yaw } = game.home.stands.find(s => s.ship === ship),
               p = game.skiff.pos,
               skins = [];
             for (let d = 34; d > -34; d -= Math.abs(d) < 9 ? slow : 1) {
-              p.set(at.x + ((at.x - mx) / far) * d, at.y, at.z + ((at.z - mz) / far) * d);
+              p.set(at.x + Math.sin(yaw) * d, at.y, at.z + Math.cos(yaw) * d);
               game.skiff.vel.set(0, 0, 0);
               game.tick(1 / 60);
               if (skins.at(-1) !== game.skinOn) skins.push(game.skinOn);

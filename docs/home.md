@@ -29,10 +29,16 @@
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
-- **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
-  won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
-  colonnade and the stones in the middle are left out for them, in runs too (`inTheWay`). A quarter turn between neighbours keeps each clear of the others from any
-  side, and the place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat.
+- **The ships have an island of their own, built for them** (`FLEET` and `BERTHS` in `src/layout.ts`, `src/moorings.ts`). They lie side by side in one wide arc, all at one height, in the order they are
+  won (`ORDER` in `src/home.ts`). A spiral over the grass was there before: from any side some ships hung behind others, and there was no telling where the next one would go.
+  - **It is an open fan seen from where you come in.** A paved way runs to each ship from a round floor at the front edge, with the ship's own light in it, so picking a ship is picking a way.
+    Each can be flown into at full speed straight along its way, and on over the step behind, which the `home` test does. Whatever is put there has to stay out of those lines.
+  - **There are eleven places.** Six in front, and five on the step behind, seen through the gaps between the ones in front, filled from the middle outward. A new ship takes the next by itself.
+    Nothing marks an empty place, or it would say that something is missing. For more than eleven, add to `BERTHS`.
+  - **They float low**, 8 m over the ground. High over the stones they read as something else in the sky. Each is drawn as large as its place has room for (`room`), since hulls differ a lot.
+  - The two stone wings, the wall and the ways are there in a run too, without the lights. What a run lacks is only the ships and what they float over.
+  - The wings stand clear of the line from where you come in to Starhenge's portal, which passes close to the right one. Don't make them wider.
+  - The place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat and its way.
 - **Fly through a ship to take it**, without stopping. A ring under each to fly through was tried and dropped: the ship is the plainer target. They are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
@@ -52,7 +58,7 @@
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
 - The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
-- **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
+- **Where you come in is kept clear.** The ships are on the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
   make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
