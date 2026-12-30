@@ -74,6 +74,8 @@
   racer, which lies half in a dune, and he comes out of it with a gold trail, slowly enough on the way in to be watched. That shows what the hull does without a word, and the ship still has to
   fly through it for a gold trail of its own (`gild`). All of it lasts
   until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
+- **He is always last and always gets there.** Toward the end he drops behind whoever is slowest and stops short of the gate until everybody else is through (`SHY`), and being shot down
+  never puts him out of it. So waking him can't cost anybody the race, and there is always somebody left to wait at the gate.
 - **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
   scorpion come up. There is no ring back to the line: the level goes on forward from there. They come after the race and not in it, so that the race stays a
   race, and the wide ground out there is where there is room to turn and fight. Each asks for something else: the scorpions lob glass and
@@ -169,6 +171,10 @@
   in `Strata.add`). Without it the whole nine kilometres are drawn.
 - **Only first place goes on** (`arrive`, `fail`). Second, or too late, or an empty hull, and it is the start line again. So the hull, the points, the time and your
   place are on the screen from the start. Sun rings mend a little of the hull, the gate gives all of it back, and each crystal a quarter.
+- **The winner stands at the gate and sees the others come in** (`arrive`, `await` in `src/sand.ts`, `finish`, `rush` in `src/raiders.ts`). They go by at full speed, miss the turn and end
+  in the side of the mesa. The one who overslept brakes, and waits there until the scorpion is free. The view turns to the wall and back by itself, as it does on the line, because upright a phone
+  wouldn't show it. It takes 5 to 7 seconds however far behind they were: whoever is a long way off is brought up while the view looks ahead. With nobody left to come in there is no stop, and
+  nothing is asked for on the screen until the ship is let go. A lost race ends as before, without any of this.
 - **The raiders fly their own race** (`PLAN` in `src/raiders.ts`). They used to press on when you were ahead and wait when you were behind, and everybody could tell:
   then nothing you do matters. Each has a plan by where it is on the course and a character that goes with it, so they are met in different places. Shot down, one is
   out of it for some seconds, gets going slowly, and makes up for that over a minute and more (`press`).

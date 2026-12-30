@@ -703,6 +703,7 @@ export default async ({ browser, url }) => {
         s.gale.gone = 1;
         set(8640, 0, 14);
         go(60 * 4, () => s.state === 'done');
+        go(60 * 14, () => s.rest < 0); // the others come in
         go(30);
         const at = [s.state, h.left, s.sign()],
           seen = [];

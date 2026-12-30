@@ -78,6 +78,8 @@ export class Secrets {
   private readonly camp: THREE.Matrix4;
   private readonly heart = V();
   private readonly mirror = new THREE.Group();
+  /** His fire and its smoke. */
+  private readonly hearth: THREE.Object3D[] = [];
   private readonly ray = sunray();
   private readonly glint = star();
   /** Seconds until the mirror catches the sun again, and since it last did. */
@@ -85,6 +87,8 @@ export class Secrets {
   private flashT = 9;
   /** Whether a shot that isn't a bolt has gone off near the camp since the last frame. */
   private noise = false;
+  /** Nobody ever came back to the camp. */
+  private cold = false;
 
   constructor(
     private readonly g: Gorge,
@@ -197,8 +201,10 @@ export class Secrets {
     glow.position.copy(f);
     smoke.position.copy(f).setY(f.y + 3);
     smoke.renderOrder = 4;
-    this.st.add(glow, CAMP.s);
-    this.st.add(smoke, CAMP.s);
+    for (const o of [glow, smoke]) {
+      this.st.add(new THREE.Group().add(o), CAMP.s);
+      this.hearth.push(o);
+    }
   }
   /** The raider himself: a hood, a cloak and one pink eye. He stands on his own feet with his face along +z. */
   private sleeper() {
@@ -411,10 +417,15 @@ export class Secrets {
   }
 
   /* ---------- every frame ---------- */
-  /** Everything is asleep again, unless the race is only being run again. */
-  reset(again: boolean) {
-    if (!again || this.woke < UP.off) this.woke = -1;
+  /** Everything is asleep again, unless the race is only being run again. `saved`: he was up before the storm came, and lives here now that the desert is `free`. If he
+      wasn't, there is a cold camp and nobody in it. */
+  reset(again: boolean, saved = false, free = false) {
+    if (!again || this.cold || this.woke < UP.off) this.woke = -1;
+    this.cold = free && !saved;
+    if (saved) this.woke = 99;
     this.raiders.woken = this.woke >= 0;
+    if (free) this.woke = 99;
+    this.hearth.forEach(o => (o.visible = !free || saved));
     if (!again) this.gilt = false;
     if (!this.gilt) this.litT = -1;
     this.was = 0;
