@@ -184,6 +184,9 @@
 - **Sound never stops dead.** Pausing used to cut the audio off in the middle of a wave, which clicks, and can buzz on a phone. `suspend`
   in `src/audio.ts` shuts `gate`, the last thing before the speaker, over about a twentieth of a second, and only then stops the audio. Stop it any
   other way and the click is back.
+- **A menu you fly into silences the ship, not the game.** The forge and the obelisk's question have sounds of their own, so the audio runs on
+  under them. But the engine only changes when a frame tells it to, and a paused game has no frames: a boost held on the way in would roar until you
+  left. So every pause calls `rest` in `src/audio.ts`, and the frame that paused doesn't start the ship up again on its way out.
 - **A ship revs once when it is picked on the menu**, so you hear what you chose, but quietly (`REV`). It used to rev as loud as in flight with a
   chime on top, in a place with nothing else but soft music, and people tap through every ship one after another. The test keeps it
   under the music.

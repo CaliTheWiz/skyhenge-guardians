@@ -381,6 +381,11 @@ export class Engines {
   hush() {
     this.held = 0;
   }
+  /** Goes silent until the next `update`. */
+  rest() {
+    this.held = 0;
+    this.bench?.to(this.bench.out.gain, 0, 0.05);
+  }
   update(kind: ChassisId, s: Throttle, up: number, alive: number, live: boolean) {
     const t = this.c.currentTime,
       dt = clamp(t - this.then, 0, 0.1);

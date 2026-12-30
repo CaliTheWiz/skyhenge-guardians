@@ -48,7 +48,7 @@
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye; the Dragon's head never whips round |
 | `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, the freed Dragon's voice is low and soft, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `music` | Plays every tune into a recording: none is shrill, silent, or much louder than the rest, and no two sound alike. Every place asks for its own tune, and one that has faded is unplugged. Play the recordings in `shots/music/` |
-| `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
+| `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys. Boosting into the forge or the tutorial's obelisk quiets the ship and leaves the screen its own sounds |
 | `play` | A pilot flies a full run in each ship, with keys, with thumbs and with Plane; restarts leave nothing in memory |
 
 - **On a pull request GitHub runs what its files need**, and all of them once before anything goes live: see [going-live.md](going-live.md). `tests/picks.mjs` says
