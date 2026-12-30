@@ -343,7 +343,7 @@ const first = async (browser, url) => {
   await hangar(page);
   check((await locked('#ships .ship')) === 5 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and five locked ships, with its skin locked too');
   await page.click('#skinRelic');
-  check(/win this skin/.test(await text('say')) && (await dark(page)) && !(await tells(page, ['Redtail'])).length, 'first time: a skin still to be won is only an outline, with no name ' + (await tells(page, ['Redtail'])));
+  check(!(await text('say')) && (await dark(page)) && !(await tells(page, ['Redtail'])).length, 'first time: a skin that is out in a world is only an outline, with no name and no word of that ' + (await tells(page, ['Redtail'])));
   // nothing on any page may tell what is still to come
   const names = await page.evaluate(() => Object.keys(game.skiff.bodies));
   for (const k of names.slice(1))
@@ -376,12 +376,14 @@ const first = async (browser, url) => {
     game.keeperDown();
     game.keeper.roam();
     game.win();
+    if (!game.locker.has('interceptor')) game.locker.earn('interceptor', 'found'); // the win is not what wins this one
+    else game.locker.earned.clear();
     game.progress.won = { ...game.progress.won, had: ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'] };
     game.progress.beat('sandhenge');
     game.toTitle();
   });
   await hangar(page);
-  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: every ship won is open there, and the skin of the one that did it');
+  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: every ship won is open there, and a skin that was found');
   await page.click('#pHangar .back');
   await page.evaluate(() => game.menu.open('main'));
   // the collection shows what is won, and trying things on there changes nothing
