@@ -659,6 +659,7 @@ async function runes(browser, url) {
   await page.keyboard.press('Enter');
   k = await kept();
   check(k.runes === 1 && (await worn()) === '3,plume,2,flock,ram' && (await page.getAttribute('.way[data-id="flock-1"]', 'aria-pressed')) === 'true', 'Enter buys it, it is marked as in use, and with all three kinds the hull is whole ' + JSON.stringify(k));
+  check(await page.evaluate(() => !game.shop.power && !document.body.classList.contains('lent') && document.querySelector('#forge [data-tab="boss"].waits') !== null), 'what a boss lent has no button until it is put on, and the forge lights the way to it');
   await tab('boss');
   await take('fire');
   check((await page.evaluate(() => game.shop.power)) === 'fire' && (await worn()) === '3,plume,2,flock,ram', "the Dragon's fire is there once it is free, and takes the place of nothing");
@@ -769,7 +770,7 @@ async function runes(browser, url) {
     game.skiff.pos.copy(game.home.hearth);
   });
   await run(t.page, 3);
-  check(await t.page.evaluate(() => game.shop.runes === 5 + 85 + (120 + 140) + (120 + 140 + 160) && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === 'fire' && !/twin|through|rebound/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power');
+  check(await t.page.evaluate(() => game.shop.runes === 5 + 85 + (120 + 140) + (120 + 140 + 160) && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === null && game.shop.powers.join() === 'fire' && !/twin|through|rebound/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power, to be put on');
   const spark = await t.page.evaluate(() => {
     game.closeForge();
     game.trade('dragonfly');

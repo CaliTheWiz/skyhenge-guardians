@@ -2744,6 +2744,12 @@ body.pad .way:focus {
   justify-content: center;
   gap: 12px;
 }
+#forgeList .tabs button.waits {
+  color: rgb(var(--gold));
+}
+#forgeList .tabs button.waits::before {
+  border-color: rgb(var(--gold));
+}
 #forgeList .tabs .steps {
   gap: 3px;
   margin: 0;

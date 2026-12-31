@@ -323,6 +323,21 @@ export default async ({ browser, url }) => {
         await launch(60);
         check((await shown()) === OUT, 'and the first one has still had it');
       }
+      // the chained Dragon goes back under, and the lava it threw up rolls on after it
+      await page.evaluate(() => localStorage.removeItem('skyhenge-tunnel'));
+      await launch();
+      const dived = await page.evaluate(() => {
+        const k = game.keeper,
+          rings = () => k.surge.bursts.filter(b => b.mesh.visible).length;
+        k.vision(game.skiff, 34, 152);
+        game.sighted = 1;
+        for (let i = 0; i < 700 && game.sighted; i++) game.tick(1 / 60);
+        for (let i = 0; i < 60; i++) game.tick(1 / 60);
+        const after = rings();
+        for (let i = 0; i < 360; i++) game.tick(1 / 60);
+        return [after, rings(), k.gone, k.active];
+      });
+      check(dived[0] > 0 && !dived[1] && dived[2] && !dived[3], `${name}: the Dragon's dive leaves a wave that settles by itself ${dived}`);
       // a ring is enough for the door past it, though the ship has not looked round yet and the ring's line has never been up
       await page.evaluate(() => localStorage.removeItem('skyhenge-tunnel'));
       await launch();

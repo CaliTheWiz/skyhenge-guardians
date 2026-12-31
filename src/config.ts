@@ -229,6 +229,7 @@ export const CFG = {
   bombSpeed: 120,
   bombLife: 1.9,
   bombGap: 0.4, // shortest pause between two bombs
+  bombRest: 2, // seconds after a full-size one before another can be held, and that much longer until the free one is back
   bombBlast: 16, // everything within this many metres is hit...
   bombCore: 9, // ...and takes the full force inside this
   bombCoreDamage: 44, // to the Void Titan's core
