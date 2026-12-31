@@ -1827,48 +1827,14 @@ export class CrystalField {
     this.world = world;
     this.list = [];
     const { crown: g, crownM: shellM, stone: core, blade: sat, bladeM: satM } = crownOf();
-    const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
-    beamG.translate(0, 35, 0);
-    const beamM = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: { uTime: TIME },
-      vertexShader: `
-        varying float vY;
-        varying vec3 vN,vV;
-        varying float vD;
-        void main(){
-          vY=abs(position.y)/160.;
-          vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);
-          vN=normalize(normalMatrix*normal);
-          vV=normalize(-m.xyz);
-          vD=length(m.xyz);
-          gl_Position=projectionMatrix*m;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        varying float vY,vD;
-        varying vec3 vN,vV;
-        void main(){
-          float f=abs(dot(normalize(vN),normalize(vV)));
-          float s=.75+.25*sin(vY*70.-uTime*5.);
-          gl_FragColor=vec4(vec3(1.5,.22,.52)*pow(max(1.-vY,0.),2.2)*f*s*(.35+.65*smoothstep(8.,70.,vD))*exp(-vD*.0012),1.);
-        }
-      `,
-    });
     const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
-      beams = new PropBatch(scene, beamG, beamM, CANYON - 1),
       guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
     PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
         grp = new THREE.Object3D();
-      if (i && i < CANYON) beams.add(grp).position.y = 2; // the first is in plain sight, right by the ring home. Those on the islands are tied to the Titan instead (tethers.ts)
       this.list.push({
         kind: 'crystal',
         i,
