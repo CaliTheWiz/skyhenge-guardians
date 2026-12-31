@@ -149,8 +149,8 @@ const SLICE = 8;
 const DUSK = [0.02, 0.01, 0.05] as const;
 /** The light at the far end of the passage to each world, which that world then comes out of. */
 const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9], home: [0.99, 0.86, 0.78] };
-/** The ring that leads home, to the left of the river from where a run of Skyhenge begins. */
-const LEAVE: readonly Exit[] = [{ x: riverA(START_Z) - 66, y: CFG.lavaY + 35, z: START_Z - 88, yaw: 0.6 }];
+/** The ring that leads home: ahead and to the left of where a run of Skyhenge begins, so that an upright phone shows it too, and clear of the way round the speed rings. */
+const LEAVE: readonly Exit[] = [{ x: riverA(START_Z) - 36, y: CFG.lavaY + 62, z: START_Z - 124, yaw: 0.3 }];
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
