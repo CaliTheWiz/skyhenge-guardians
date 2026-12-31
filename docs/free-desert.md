@@ -22,8 +22,9 @@ under the sand, and nothing in it that means any harm but what still sits round 
   - The mirage is a real picture of the green oasis (`imagine` in `src/sand.ts`), taken once on the way in through the portal at home, while nothing of the desert is on the screen. That also has everything there drawn once,
     so that coming out does not stall. It is looked at as through a window: from the side one sees another part of it.
   - The time and what was won are up for a few seconds over the view, as after the Titan (`cleared` in `src/main.ts`), and the time goes on the device's board under the name used last.
-- **The way home stands in two places** (`LEAVE` in `src/sand.ts`, `src/homeward.ts`): by the oasis, and down in the den at one side, by the way in that the storm shut. The one in the den opens with the ring in the middle, which still
-  leads to the oasis. The one that is near is the one that is drawn, as there is never more than one of them in sight. The creature's cage keeps the place it has.
+- **A second ring to the oasis stands at the side of the den** (`NOOK` in `src/sand.ts`, the same class with `aside`), by the way in that the storm shut and next to the creature's cage, which keeps its place. It opens with the one in the
+  middle and is there for good, so that whoever comes back down through the roof has a way on as well. It looks the same because it leads to the same place. The way home, teal and with home in it, is at the oasis and not in the den.
+  - That one hangs over the near shore (`LEAVE.oasis`), in the picture from both places one comes to the oasis from, on a phone held upright too, and clear of the flat rock. It waits until the oasis has come back.
 - **You see it happen, one thing after another** (`through` and `daybreak` in `src/sand.ts`). Behind the mirage the hollow is still dry. All at once it would be a change of picture, so each thing has its moment and brings on the next:
   the sun breaks through the storm in shafts over the flat rock (`src/daybreak.ts`), the water comes down from ledge to ledge and runs out over the lake bed behind a line of foam,
   then green spreads from the water with a glow at its edge (`FRONT` in `src/desert.ts`), palms and flowers open and birds fly in. The times are together at the top of `src/oasis.ts`.
