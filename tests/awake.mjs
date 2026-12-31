@@ -1,0 +1,235 @@
+/* Freed Starhenge: that the sky is dark until the whale is free and then fills with stars, that the great world wakes then and not before, that a ship can fly down through
+   it and out again while its ground stops ship, shot and lens, and that the whale leaps, sings, and carries whoever flies along with its song. */
+import { check, openGame, reopen } from './lib.mjs';
+
+const SAVE = JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly'], beaten: ['skyhenge', 'sandhenge'] });
+
+export default async ({ browser, url }) => {
+  const { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 7, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${SAVE}')` });
+  const tools = async () => {
+      await page.evaluate(() => game.fetch('starhenge'));
+      await page.evaluate(() => {
+        window.land = () => game.lands.starhenge;
+        window.pass = (secs, until) => {
+          for (let i = 0; i < secs * 60; i++) {
+            if (until?.()) return i / 60;
+            game.tick(1 / 60);
+          }
+          return until ? -1 : secs;
+        };
+        /** Looks at a spot, no faster than a thumb turns the view, and flies there. */
+        window.toward = to => {
+          const { rig } = game,
+            a = rig.angles(to.clone()),
+            cap = (x, m) => Math.max(-m, Math.min(m, x));
+          rig.yaw += cap(Math.atan2(Math.sin(a.yaw - rig.yaw), Math.cos(a.yaw - rig.yaw)) * 0.12, 0.04);
+          rig.pitch += cap((a.pitch - rig.pitch) * 0.12, 0.028);
+          game.inp.yaw = rig.yaw;
+          game.inp.pitch = rig.pitch;
+          game.keys.add('KeyW');
+        };
+        window.now = () => {
+          const L = land(),
+            { awake, stars, orbit, whale } = L.deep;
+          return { stage: L.stage, lit: +stars.sky.value.w.toFixed(1), awake: awake.root.visible, ground: orbit.orbs.includes(awake.orb), storm: L.deep.worlds[0].ball.visible, plays: L.frolic.on && L.frolic.root.visible, whale: Math.round(whale.speed) };
+        };
+        game.skiff.damage = () => false;
+      });
+    },
+    say = o => JSON.stringify(o),
+    asleep = o => o.lit < 0 && !o.awake && !o.ground && o.storm && !o.plays,
+    alive = o => o.stage === 'free' && o.lit > 3 && o.awake && o.ground && !o.storm && o.plays;
+  await tools();
+
+  let r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(1);
+    const out = { hunt: now() },
+      L = land();
+    L.hunt.begun = true;
+    L.go('belly');
+    pass(3);
+    out.belly = now();
+    // the world that wakes is built while the ship is inside
+    out.built = L.rest === null;
+    pass(12, () => L.rest === null);
+    out.ready = L.rest === null;
+    L.out();
+    pass(0.1);
+    out.race = now();
+    pass(12, () => L.stage === 'free');
+    out.moon = now();
+    pass(8);
+    out.end = now();
+    return out;
+  });
+  check(asleep(r.hunt) && asleep(r.belly), 'the sky is dark and the great world a storm for as long as the whale is not free ' + say([r.hunt, r.belly]));
+  check(r.ready, 'what is to wake is built by the time it is wanted');
+  check(r.race.lit >= 0 && r.race.lit < 1 && r.moon.lit > r.race.lit, 'the stars go out of the blowhole and on over the sky ' + say([r.race, r.moon]));
+  check(alive(r.end), 'the storm goes down, and there is a world under it ' + say(r.end));
+
+  // down one of the ways to the hollow in the middle, past the light there, and up another
+  r = await page.evaluate(() => {
+    const L = land(),
+      { awake, orbit } = L.deep,
+      { globe } = awake,
+      { ground } = awake.orb,
+      C = awake.root.position,
+      s = game.skiff,
+      V = s.pos.constructor,
+      out = [];
+    for (const [a, b] of [[0, 1], [3, 4]]) {
+      const over = (i, h) => globe.mouths[i].n.clone().multiplyScalar(605 + h).add(C),
+        inside = i => globe.ways[i].at.filter((_, k) => k % 2).map(p => p.clone().add(C)),
+        between = globe.ways[a].at[29].clone().normalize().add(globe.ways[b].at[29].clone().normalize()).normalize(),
+        route = [over(a, 110), ...inside(a), between.multiplyScalar(165).add(C), ...inside(b).reverse(), over(b, 110)];
+      L.place(over(a, 190), route[1].clone().sub(over(a, 190)), 1.2);
+      let k = 0,
+        ship = 1e9,
+        lens = 1e9,
+        core = 1e9,
+        fast = 0;
+      const secs = pass(90, () => {
+        while (k < route.length && (route[k].distanceTo(s.pos) < 30 || (route[k + 1] && route[k + 1].distanceTo(s.pos) < route[k + 1].distanceTo(route[k])))) k++;
+        if (k === route.length) return true;
+        toward(route[k]);
+        ship = Math.min(ship, ground.clear(s.pos));
+        lens = Math.min(lens, ground.clear(game.camera.position));
+        core = Math.min(core, s.pos.distanceTo(C));
+        fast = Math.max(fast, s.speed);
+        return false;
+      });
+      out.push({ secs: Math.round(secs), at: k, ship: +ship.toFixed(1), lens: +lens.toFixed(1), core: Math.round(core), fast: Math.round(fast) });
+    }
+    // and the light in its middle mends
+    s.hull = 1;
+    L.place(C.clone().add(new V(50, 10, 0)), new V(0, 0, 1), 0.5);
+    pass(1);
+    const mended = s.hull === s.st.hull;
+    game.keys.clear();
+    return { out, mended, near: orbit.near === awake.orb };
+  });
+  check(r.out.every(o => o.secs > 0 && o.core < 230), 'there is a way down into its middle and out again on another side ' + say(r.out));
+  check(r.out.every(o => o.ship > 1 && o.lens > 0.3), 'neither the ship nor the lens goes into the rock on the way');
+  check(r.mended, 'the light in the middle mends a ship');
+
+  // straight at the ground, all over the world, at full speed
+  r = await page.evaluate(() => {
+    const L = land(),
+      { awake, orbit } = L.deep,
+      { ground } = awake.orb,
+      C = awake.root.position,
+      s = game.skiff,
+      V = s.pos.constructor;
+    let ship = 1e9,
+      lens = 1e9,
+      far = 0;
+    for (let i = 0; i < 14; i++) {
+      const y = 1 - ((i + 0.5) / 14) * 2,
+        a = i * 2.4,
+        n = new V(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y)),
+        side = new V(n.z, 0, -n.x).normalize();
+      L.place(C.clone().addScaledVector(n, 790), side.addScaledVector(n, -1.2).normalize(), 2);
+      game.keys.add('KeyW');
+      pass(3, () => {
+        game.inp.pitch = game.rig.pitch;
+        ship = Math.min(ship, ground.clear(s.pos));
+        lens = Math.min(lens, ground.clear(game.camera.position));
+        far = Math.max(far, s.pos.distanceTo(C));
+        return false;
+      });
+    }
+    game.keys.clear();
+    // what is fired at it stops there too
+    const { mouths, ways } = awake.globe,
+      n = mouths[0].n,
+      hits = p => !!orbit.solid(p.x + C.x, p.y + C.y, p.z + C.z),
+      out = { ship, lens, far, shot: hits(new V(...[0.3, 0.8, 0.5]).normalize().multiplyScalar(500)), open: hits(ways[0].at[12]) || hits(n.clone().multiplyScalar(720)) };
+    return out;
+  });
+  check(r.ship > 1 && r.lens > 0.3, `its ground holds up a ship that dives at it, and the lens (${r.ship.toFixed(1)} and ${r.lens.toFixed(1)} m clear)`);
+  check(r.shot && !r.open, 'shots stop at its rock and not in the ways through it ' + say(r));
+
+  // the whale: once round, and then its song
+  r = await page.evaluate(() => {
+    const L = land(),
+      { whale, awake, orbit } = L.deep,
+      { frolic } = L,
+      { mouths } = awake.globe,
+      s = game.skiff,
+      out = { splash: 0, top: -1e9, low: 1e9, near: 1e9 },
+      was = frolic.onSplash;
+    L.place(mouths[0].n.clone().multiplyScalar(900).add(awake.root.position), mouths[0].n.clone(), 0.5);
+    frolic.onSplash = (p, up, head) => {
+      out.splash += +head;
+      was(p, up, head);
+    };
+    pass(100, () => {
+      s.vel.set(0, 0, 0);
+      out.top = Math.max(out.top, whale.head.y - 4000);
+      out.low = Math.min(out.low, whale.head.y - 4000);
+      for (const b of whale.body.bones) out.near = Math.min(out.near, b.distanceTo(awake.root.position));
+      return out.splash >= 4;
+    });
+    frolic.onSplash = was;
+    // ahead of it, going the way its song goes
+    const V = s.pos.constructor,
+      way = whale.head.clone().sub(awake.root.position).setY(300).normalize(),
+      ride = { near: orbit.near?.R, lured: orbit.lured, caught: 0, on: 0, far: 0, let: 0 };
+    frolic.onCatch = (f => () => (ride.caught++, f()))(frolic.onCatch);
+    frolic.onLeave = (f => () => (ride.let++, f()))(frolic.onLeave);
+    L.place(whale.head.clone().addScaledVector(way, 700), way, 1.3);
+    frolic.rest = 0.1;
+    const p = new V();
+    pass(14, () => {
+      ride.near = orbit.near === whale.hull ? 'hull' : orbit.near?.R;
+      p.copy(s.pos);
+      game.keys.add('KeyW');
+      game.tick(1 / 60);
+      if (frolic.riding) {
+        ride.on += 1 / 60;
+        ride.far += p.distanceTo(s.pos);
+      }
+      return ride.let > 0;
+    });
+    game.keys.clear();
+    pass(1);
+    return { ...out, ride, dead: s.dead, end: now() };
+  });
+  check(r.splash >= 4 && r.top > 500 && r.low < -500, 'it leaps out of the pools and dives again ' + say(r));
+  check(r.near > 760, `and goes round the world, not through it (${Math.round(r.near)} m from its middle)`);
+  check(r.ride.caught === 1 && r.ride.let === 1 && r.ride.on > 2 && r.ride.far / r.ride.on > 220 && !r.dead, 'its song takes along whoever flies with it, once, and lets go ' + say(r.ride));
+
+  await reopen(page);
+  await tools();
+  r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(0.5);
+    const out = { back: now() },
+      L = land();
+    // in through its mouth
+    const { whale } = L.deep,
+      s = game.skiff,
+      V = s.pos.constructor;
+    pass(6);
+    const q = new s.root.quaternion.constructor(),
+      z = new V(0, 0, 1),
+      to = whale.throat(new V(), q).addScaledVector(z.applyQuaternion(q), 1100);
+    L.place(to, z.clone().negate(), 1);
+    out.secs = pass(15, () => (toward(whale.throat(new V())), L.stage !== 'free'));
+    game.keys.clear();
+    pass(2);
+    out.again = now();
+    L.go('belly');
+    pass(1);
+    L.out();
+    pass(14, () => L.stage === 'free');
+    pass(8);
+    out.end = now();
+    return out;
+  });
+  check(alive(r.back), 'whoever comes back finds it lit and awake ' + say(r.back));
+  check(r.again.stage === 'hunt' && asleep(r.again), 'going in through its mouth brings the dark and the storm back ' + say([r.secs, r.again]));
+  check(alive(r.end), 'and it can all be won again ' + say(r.end));
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+};

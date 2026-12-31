@@ -444,7 +444,7 @@ export class Starhenge implements Land {
       // whoever has just come out sees the storm go down off the great world
       if (deep.woken < 9) this.watch(dt, GIANT.at);
       const { orbit } = deep;
-      this.frolic.update(dt, s, !s.dead && !orbit.near && orbit.lured === Infinity);
+      this.frolic.update(dt, s, !s.dead && (!orbit.near || (orbit.near === whale.hull && orbit.over(whale.hull, s.pos) > 60)) && orbit.lured === Infinity);
       if ((orbit.carried = this.frolic.riding)) {
         game.rig.hold(0.6);
         // the song goes through a world, and whoever rides it round it
@@ -866,7 +866,8 @@ export class Starhenge implements Land {
     // it can be flown round like a world, and takes along whatever is near its hide
     whale.carry(n, _a);
     hull.R = s.pos.distanceTo(hull.at) + n.deep;
-    orbit.extra = own && n.deep > -hull.reach * 1.3 ? hull : null;
+    // (whoever flies at its open mouth isn't held off it)
+    orbit.extra = own && !whale.welcome && n.deep > -hull.reach * 1.3 ? hull : null;
     orbit.goal = own && !was && !s.dead ? this.hunt.ahead(s.pos, s.vel) : null;
     if (was > 0 && _a.length() < 40) {
       _a.multiplyScalar(was);
