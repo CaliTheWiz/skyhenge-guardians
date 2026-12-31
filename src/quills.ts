@@ -2,7 +2,8 @@
    The Arrow's gun as it is upgraded: two ways to go, each with three levels, and every level flies and looks unlike the one before.
      plume  1  bolts swing out wide and come in from the side, past any plate
             2  they are bent blades, and one that has nothing to hit turns round and comes back once
-            3  they are feathers that gather in a ring round the target while FIRE is held, and strike together when it is let go
+            3  they are feathers that gather in a ring round the target while FIRE is held. The fifth sets the ring off, all of it at once, and
+               the next one starts; letting go sets off what there is of it
      claw   1  the faster the ship, the harder and longer the bolts
             2  at the pace of a boost they go through an enemy and on to the next, and punch rings out of the air
             3  a boosting ship rakes the air in front of it with three talons instead of shooting
@@ -26,11 +27,11 @@ export const QUILL = {
   swing: [3, 13], // metres a bolt swings out to the side, close by and far off
   slow: 1.16, // the longer way round takes this much longer
   back: 75, // how far off it still finds something to come back for
-  ring: 12, // feathers round one enemy...
-  most: 24, // ...and round all of them
+  ring: 5, // feathers to a ring: with the last of them it strikes
+  most: 24, // round all enemies together
   gap: 2.4, // metres from what they surround
   draw: 0.12, // seconds they draw back before they strike
-  volley: 1.5, // how much harder they hit together than one by one
+  volley: 1.5, // how much harder they hit together than one by one. A ring fills twice a second: more, and it would beat every other gun
   far: 150, // a ring further off than this lets go by itself
   // the claw
   apart: 3.2, // metres out along the wing that they start
@@ -64,9 +65,10 @@ export interface Quill {
   readonly side: THREE.Vector3;
   readonly to: THREE.Vector3;
   swing: number;
-  /** Whom it is meant for, and its place in the ring. */
+  /** Whom it is meant for, its place in the ring, and which ring: those that come while one is filling up wait for the next. */
   t0: Target | null;
   slot: number;
+  ring: number;
   /** It has turned round once already, or is only on its way home. */
   turned: boolean;
   home: boolean;
@@ -142,7 +144,7 @@ export class Quills {
     if (!arm) return;
     this.kin.light();
     while (this.all.length < 110)
-      this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (this.all.length * 0.618) % 1 });
+      this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, ring: 0, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (this.all.length * 0.618) % 1 });
     this.kin.mesh(this.shape(arm));
     this.kin.mesh(arm.way === 'plume' ? 'quill' : 'bolt');
     if (arm.way === 'claw' && arm.level === 3 && !this.rakes.length) {
@@ -238,24 +240,30 @@ export class Quills {
     q.T = Math.max(0.09, (D / b.v.length()) * QUILL.slow);
     b.life = q.T + 0.05;
   }
-  /** A place in the ring round this one. Every other feather goes across from the last, so that it fills evenly. */
+  /** A place in the first ring round this one that has room. Every feather goes across from the last, so that it fills evenly. */
   private place(q: Quill, c: Target) {
-    const has = this.round(c).filter(o => o !== q),
-      taken = new Set(has.map(o => o.slot));
-    if (has.length >= QUILL.ring) {
-      // it is full: the first that came goes in and leaves its place
-      const old = has.reduce((a, o) => (o.mode === 'hang' && (a.mode !== 'hang' || o.t > a.t) ? o : a));
-      this.go(old);
-      q.slot = old.slot;
-      return;
-    }
-    q.slot = [0, 6, 3, 9, 1, 7, 4, 10, 2, 8, 5, 11].find(i => !taken.has(i)) ?? 0;
+    const has = this.round(c).filter(o => o !== q);
+    q.ring = 0;
+    while (has.filter(o => o.ring === q.ring).length >= QUILL.ring) q.ring++;
+    q.slot = [0, 2, 4, 1, 3].find(i => !has.some(o => o.ring === q.ring && o.slot === i)) ?? 0;
     const up = this.all.filter(o => o.live && o.mode === 'hang');
-    if (up.length >= QUILL.most) this.go(up.reduce((a, o) => (o.t > a.t ? o : a)));
+    if (up.length < QUILL.most) return;
+    // too many about: the ring that has stood longest goes in as it is, never a feather of it alone
+    const old = up.reduce((a, o) => (o.t > a.t ? o : a));
+    for (const o of up) if (o.t0 === old.t0 && o.ring === old.ring) this.go(o);
   }
   /** All that are round this one or on their way there. */
   private round(c: Target) {
     return this.all.filter(o => o.live && o.slot >= 0 && o.t0 === c && o.mode !== 'strike');
+  }
+  /** One has taken its place. The last of a ring sets it off, and those that wait for the next move up. */
+  private perch(q: Quill, c: Target) {
+    const all = this.round(c),
+      up = all.filter(o => o.ring === q.ring && o.mode === 'hang');
+    this.game.audio.perched(up.length);
+    if (up.length < QUILL.ring) return;
+    for (const o of up) this.go(o);
+    for (const o of all) if (o.ring > q.ring) o.ring--;
   }
   private go(q: Quill) {
     if (q.mode === 'hang') {
@@ -345,7 +353,7 @@ export class Quills {
       q.mode = 'hang';
       q.t = 0;
       this.kin.burn(b.p, _s, 1, 4, 1.1, 0.3);
-      g.audio.perched(this.round(c).filter(o => o.mode === 'hang').length);
+      this.perch(q, c);
       return false;
     }
     if (q.home || (!c && (q.turned || !this.seek(b, q)))) this.lost(b, q);
@@ -431,7 +439,9 @@ export class Quills {
   private volley(c: Target) {
     const g = this.game,
       all = this.all.filter(o => o.live && o.t0 === c && o.mode === 'strike' && o.t >= QUILL.draw * 1.3),
-      n = all.length;
+      n = all.length,
+      whole = n >= QUILL.ring,
+      big = whole ? 9 : n; // how much there is to see and hear of it
     if (!n) return;
     for (const q of all) {
       q.live = false;
@@ -444,18 +454,18 @@ export class Quills {
     this.sting(c, dmg);
     g.hits += n;
     if (c.alive && (c.kind === 'crystal' || c.kind === 'node') && n > 3) this.after.push({ c, hit: dmg * 0.5, wait: CFG.crackHold + 0.03 });
-    g.audio.volley(x, z, n);
+    g.audio.volley(x, z, big);
     if (n < 3) return;
     g.rig.shake(0.05 + n * 0.014);
-    g.fx.flash(x, y, z, 1.6 + n * 0.22, 0.1, 2.4, 1.3, 0.5);
-    this.kin.open(PUNCH, c.pos, null, 4 + n * 0.45, 0.46, 0.06);
-    this.kin.open(PETALS, c.pos, null, 3.4 + n * 0.42, 0.5, 0);
+    g.fx.flash(x, y, z, 1.6 + big * 0.22, 0.1, 2.4, 1.3, 0.5);
+    this.kin.open(PUNCH, c.pos, null, 4 + big * 0.45, 0.46, 0.06);
+    this.kin.open(PETALS, c.pos, null, 3.4 + big * 0.42, 0.5, 0);
     for (const q of all) {
       this.seat(q, 0, _p).sub(c.pos).normalize();
-      this.kin.burn(c.pos, _p, 1, 34, 1.8, 0.45);
+      this.kin.burn(c.pos, _p, whole ? 2 : 1, 34, 1.8, 0.45);
     }
-    this.kin.shed(c.pos, Math.min(12, n), 20);
-    for (const q of all) g.bay.salvo.split(c.pos, this.seat(q, 0, _p).sub(c.pos), 7, 0.22, 2); // out again on the far side of where each went in
+    this.kin.shed(c.pos, Math.min(12, big), 20);
+    for (const q of all) g.bay.salvo.split(c.pos, this.seat(q, 0, _p).sub(c.pos), 7, 0.22, whole ? 5 : 2); // out again on the far side of where each went in
   }
   /** From every side at once, so there is no plate in the way. */
   private sting(c: Target, dmg: number) {
@@ -678,7 +688,7 @@ export class Quills {
     const S = this.kin.streams,
       rings = new Map<Target, Set<number>>();
     for (const q of this.all) {
-      if (q.live && q.mode === 'hang' && q.t0) rings.set(q.t0, (rings.get(q.t0) ?? new Set<number>()).add(q.slot));
+      if (q.live && (q.mode === 'hang' || (q.mode === 'strike' && q.t < QUILL.draw)) && q.t0) rings.set(q.t0, (rings.get(q.t0) ?? new Set<number>()).add(q.slot));
       if (q.n < 2 || (!q.live && q.fade <= 0)) continue;
       const l = q.trail,
         plume = this.arm?.way !== 'claw' && q.shape !== 'spear' && q.shape !== 'claw',
@@ -708,14 +718,14 @@ export class Quills {
         let to = slot + 1;
         while (to - slot < QUILL.ring && has.has((to + 1) % QUILL.ring)) to++;
         if (to - slot < 3) continue; // a short piece is only a squiggle between two shafts
-        const N = (to - slot) * 4;
+        const N = (to - slot) * 9;
         this.rim(c, slot, 1.5, _p);
         _c.copy(_s);
         this.rim(c, slot + 0.2, 1.5, _a).sub(_p);
         S.start(HOOP, this.kin.edge(_p, _a, _c));
         for (let i = 0; i <= N; i++) {
           this.rim(c, lerp(slot, to, i / N), 1.5, _p);
-          const tip = full < 1 ? smooth(0, 3, Math.min(i, N - i)) : 1;
+          const tip = full < 1 ? smooth(0, 6, Math.min(i, N - i)) : 1;
           S.to(_p.x, _p.y, _p.z, (0.7 + 0.6 * full) * tip, full * 0.8, tip);
         }
         S.end();
