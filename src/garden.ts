@@ -3,6 +3,7 @@
    the air wherever a ship is. The graphics card moves all of it, so that it costs the game nothing. The light on all of that world is here too. */
 import * as THREE from 'three';
 import { TAU, clamp, seeded, smooth } from './config';
+import { GL_BLIGHT } from './blight';
 import { GLOBE } from './globe';
 import { stand } from './henges';
 import { TOUCH_DEVICE } from './touch';
@@ -17,9 +18,9 @@ export const wooded = {
 };
 /** Lies between every colour there: gold sun, violet sky, and the light from within. `p` and `up` are the world's own. */
 export const GL_LIGHT = /* glsl */ `
-  uniform vec3 uSun, uWaker, uHome; uniform vec4 uSong; uniform float uTime, uWake;
-  // how much of the whale's song is going over a place
-  float sung(vec3 w){ return uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(w - uSong.xyz) - uSong.w)) * smoothstep(3300., 1800., uSong.w); }
+  uniform vec3 uSun, uWaker, uHome; uniform vec4 uSong, uJoy; uniform float uTime, uWake;
+  // how much of the whale's song is going over a place, or of the light from a crystal that has broken
+  float sung(vec3 w){ return max(uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(w - uSong.xyz) - uSong.w)) * smoothstep(3300., 1800., uSong.w), uJoy.w < 0. ? 0. : smoothstep(110., 0., abs(length(w - uJoy.xyz) - uJoy.w)) * smoothstep(750., 300., uJoy.w)); }
   // light on something that faces n, at p, so far under the ground: lit is what the hills leave of the sun there, and open what they leave of the sky
   vec3 lampS(vec3 p, vec3 n, float under, float lit, float open){
     float r = length(p); vec3 up = p / r; float s = dot(up, uSun), day = smoothstep(-.18, .22, s), out1 = smoothstep(26., -4., under);
@@ -125,14 +126,15 @@ export class Garden {
       side: THREE.DoubleSide,
       // `part`: 0 the trunk, or which of its crowns, 1 to 3. `out`: how far from the middle of that
       vertexShader: /* glsl */ `
-        attribute vec2 part; attribute vec3 kind; varying vec3 vP, vN, vW, vK; varying vec2 vL; varying vec3 vO; uniform vec3 uWaker, uHome; uniform float uTime;
+        attribute vec2 part; attribute vec3 kind; varying vec3 vP, vN, vW, vK; varying vec2 vL; varying vec3 vO; varying float vD; uniform vec3 uWaker, uHome; uniform float uTime; ${GL_BLIGHT}
         void main(){
-          vec3 foot = instanceMatrix[3].xyz, p = position; float tall = length(instanceMatrix[1].xyz), far = length(foot + uHome - cameraPosition), by = length(foot + uHome - uWaker);
+          vec3 foot = instanceMatrix[3].xyz, p = position; float tall = length(instanceMatrix[1].xyz), far = length(foot + uHome - cameraPosition), by = length(foot + uHome - uWaker); vec3 bl = blighted(foot); vD = bl.x;
+          p.xz *= 1. + bl.y * .25; p.xz += vec2(sin(kind.y * 90.), cos(kind.y * 70.)) * .22 * bl.x * p.y * p.y; // where nothing lives it stands bare and bent
           if (part.x > .5) {
             float i = part.x - 1.; // broad and flat, or narrow with one over the other like a pine
             vec2 wide = mix(vec2(.46 - .11 * i, .60 + .17 * i), vec2(.27 - .075 * i, .34 + .23 * i), kind.x);
             float a = kind.y * 40. + i * 2.4; vec2 aside = vec2(cos(a), sin(a)) * .10 * (1. - kind.x) * (1. - i * .4);
-            p.xz = p.xz * wide.x + aside; p.y = wide.y + p.y * mix(.13, .30, kind.x);
+            p.xz = p.xz * wide.x + aside; p.y = wide.y + p.y * mix(.13, .30, kind.x); p.xz *= 1. - bl.x; p.y = mix(p.y, wide.y, bl.x);
           }
           // it gives in the wind, and in that of a ship
           float push = smoothstep(90., 20., by);
@@ -140,7 +142,7 @@ export class Garden {
           vec4 q = instanceMatrix * vec4(p, 1.); vP = q.xyz; vN = mat3(instanceMatrix) * normal / tall; vO = normalize(foot); vK = kind; vL = part;
           vec4 w = modelMatrix * q; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vP, vN, vW, vK, vO; varying vec2 vL; uniform sampler2D uFolds; ${GL_LIGHT}
+        varying vec3 vP, vN, vW, vK, vO; varying vec2 vL; varying float vD; uniform sampler2D uFolds; ${GL_LIGHT}
         void main(){
           vec3 n = normalize(vN), up = normalize(vO), d = normalize(vW - cameraPosition); float far = length(vW - cameraPosition), crown = step(.5, vL.x), under = step(0., dot(d, up)) * crown;
           vec4 leaf = texture2D(uFolds, vP.xz * .045 + vP.y * .031), fine = texture2D(uFolds, vP.zy * .12 + vP.x * .07); float l = leaf.g * .55 + fine.b * .45;
@@ -150,7 +152,7 @@ export class Garden {
           vec3 b = normalize(n + (vec3(leaf.gba) - .5) * .9 * crown + up * .35 * crown);
           vec3 low = mix(vec3(.02, .17, .11), vec3(.10, .42, .20), l), rare = mix(vec3(.30, .05, .22), vec3(.85, .28, .42), l), gold = mix(vec3(.34, .13, .03), vec3(.95, .52, .14), l);
           vec3 c = mix(low, vK.y > .55 ? rare : gold, smoothstep(.55, .85, vK.z)) * (.75 + .5 * vK.y);
-          c = mix(vec3(.52, .36, .30) * (.6 + .6 * l), c, crown);
+          c = mix(vec3(.52, .36, .30) * (.6 + .6 * l), c, crown) * mix(1., .16, vD);
           vec3 li = lamp(vP, b, 0.); float s = dot(up, uSun), dark = smoothstep(.25, -.15, s), wake = max(smoothstep(150., 30., length(vW - uWaker)), sung(vW));
           vec3 o = c * li * mix(1., .55, under) * mix(.55, 1.1, smoothstep(.1, .9, vL.y) * crown + (1. - crown) * .4);
           // the sun comes through what is thin, and there are lights under the leaves by night

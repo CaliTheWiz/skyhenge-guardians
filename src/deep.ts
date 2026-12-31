@@ -616,7 +616,7 @@ export class Deep {
     const { feast } = this,
       lost = (feast.gone || feast.torn >= 0) && p.distanceTo(feast.home) < CRACKED.R + 520;
     if (this.woken >= 0 && p.distanceToSquared(GIANT.at) < 760 ** 2) {
-      const l = this.awake.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2);
+      const l = this.awake.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2) ?? this.awake.blight.solid(p);
       if (l) return l;
     }
     return feast.sunder.solid(p) ?? this.wreck.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));

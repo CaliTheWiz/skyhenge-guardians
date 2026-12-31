@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { GL_LIGHT, Garden, wooded } from './garden';
+import { Blight, GL_BLIGHT, blightLight } from './blight';
 import { GLOBE, Globe } from './globe';
 import { WAKER, raise, stand } from './henges';
 import { GL_FOLD } from './orbs';
@@ -33,7 +34,9 @@ export class Awake {
   readonly leads: THREE.Vector3[] = [];
   readonly globe: Globe;
   readonly garden: Garden;
-  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null } };
+  /** What is left of the void there. */
+  readonly blight: Blight;
+  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null }, ...blightLight() };
 
   constructor(
     at: THREE.Vector3,
@@ -44,7 +47,8 @@ export class Awake {
   ) {
     this.globe = new Globe(e1, e2, pole, AIR.uSun.value);
     this.garden = new Garden(this.globe, this.light);
-    this.root.add(this.garden.root);
+    this.blight = new Blight(this.globe, this.light);
+    this.root.add(this.garden.root, this.blight.root);
     this.root.position.copy(at);
     this.light.uHome.value.copy(at);
     this.light.uHeaps.value = heaps;
@@ -59,6 +63,8 @@ export class Awake {
     this.root.add(this.inner);
     const skin = yield* this.globe.raise();
     this.land(skin);
+    yield;
+    yield* this.blight.raise();
     yield;
     yield* this.garden.raise();
     yield;
@@ -80,7 +86,7 @@ export class Awake {
         uniforms: this.light,
         vertexShader: 'attribute vec4 own; varying vec3 vP, vN, vW; varying vec4 vO; void main(){ vP = position; vN = normal; vO = own; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uFolds; uniform samplerCube uHeaps; ${GL_LIGHT} ${GL_FOLD} ${wooded.gl}
+          varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uFolds; uniform samplerCube uHeaps; ${GL_LIGHT} ${GL_BLIGHT} ${GL_FOLD} ${wooded.gl}
           vec4 tri(vec3 p, vec3 b){ return texture2D(uFolds, p.yz) * b.x + texture2D(uFolds, p.zx + .37) * b.y + texture2D(uFolds, p.xy + .71) * b.z; }
           void main(){
             vec3 n = normalize(vN), up = normalize(vP), b = pow(abs(n), vec3(4.)); b /= b.x + b.y + b.z;
@@ -102,9 +108,12 @@ export class Awake {
             float wood = smoothstep(.0, .7, wooded(up) + (grain - .5) * 1.4) * smoothstep(4., 14., high) * smoothstep(80., 62., high);
             moss = mix(moss, mix(vec3(.008, .055, .045), vec3(.05, .20, .10), tooth * tooth * 1.9), wood * .85);
             float grown = smoothstep(.70, .86, flat1 + (grain - .5) * .3) * smoothstep(2., 7., high + grain * 4.) * open;
+            // round what is left of the void nothing grows
+            vec3 bl = blighted(vP); grown *= 1. - bl.x;
             vec3 c = mix(stone, moss, grown);
             c = mix(c, vec3(.50, .40, .32) * (.7 + .5 * tooth), smoothstep(8., 2., high + grain * 5.) * open * smoothstep(.7, .85, flat1) * .8); // shores
             c = mix(c, vec3(.62, .66, .82) * (.8 + .4 * tooth), smoothstep(82., 98., high + grain * 26. - 13.) * open * smoothstep(.45, .75, flat1)); // and snow on the highest
+            c = mix(c, mix(vec3(.022, .016, .034), vec3(.085, .062, .105), tooth * grain * 2.2), bl.x * .94);
             // clouds and hills throw shadows
             float lit = vO.w, s0 = dot(vP, uSun); if (s0 > 0. && under < 20.) { vec3 sky = normalize(vP + uSun * (sqrt(s0 * s0 - r * r + ${((GLOBE.R + 150) ** 2).toFixed(1)}) - s0)); float a0 = uTime * .004; sky.xz = mat2(cos(a0), sin(a0), -sin(a0), cos(a0)) * sky.xz; vec4 h0 = textureCube(uHeaps, sky); lit *= 1. - .75 * smoothstep(.60, .82, h0.r * .62 + h0.b * .55); }
             vec3 o = c * lampS(vP, nb, under, lit, mix(.35, 1.1, vO.z));
@@ -113,12 +122,15 @@ export class Awake {
             float px = fwidth(r) + far * .0012; vec3 q = vP * .16, i = floor(q), h = h33(i); float dot1 = length(fract(q) - .5 - (h - .5) * .6), seed = step(.80 - .25 * wave, h13(i + 7.));
             float spot = seed * smoothstep(.20, .04, dot1) * smoothstep(700., 260., far);
             o += grown * mix(vec3(.25, 1.5, 1.2), vec3(1.9, .55, 1.5), smoothstep(.0, 1., (kind - .5) * 2.4 + high * .012 - .32)) * (spot * (.25 + 1.4 * dark + 1.6 * wave) + (.045 * dark + .10 * wave) * grain * 2.);
+            if (bl.x + bl.y > .001) { // cracks in what is dead, with the void's light running in to where it comes from, and the wave that brings all of it back
+              float crack = smoothstep(.026, .004, abs(mid.g - .5)) * smoothstep(.25, .5, mid.a) + smoothstep(.030, .006, abs(fine.b - .5)) * .30 * near, run = pow(.5 + .5 * sin(bl.z * .09 + uTime * 2.2 + grain * 5.), 3.);
+              o = o * (1. - .5 * bl.x) + bl.x * vec3(2.0, .22, 1.05) * (crack * (.10 + run * .9) * smoothstep(190., 20., bl.z) * smoothstep(2200., 500., far) + .55 * smoothstep(95., 5., bl.z) * smoothstep(300., 1000., far)) + bl.y * bl.y * mix(vec3(.12, .95, .60), vec3(1.2, .80, .25), grain) * (.2 + .7 * tooth); }
             // the walls of the caves hold stars, as the sky does, and a thread of light runs along the beds of the rock
             if (cave > .01) {
               vec3 a = vP * .20, ai = floor(a), ah = h33(ai); float size = .5 + ah.z * ah.z, lit = step(.80 - .2 * wave, h13(ai + 11.)) * (smoothstep(.17 * size, .02, length(fract(a) - .5 - (ah - .5) * .6)) + .10 * smoothstep(.5, .0, length(fract(a) - .5 - (ah - .5) * .6))) * smoothstep(700., 200., far);
               vec3 e = vP * .52, ei = floor(e), eh = h33(ei + 5.); lit += .55 * step(.80, h13(ei + 3.)) * smoothstep(.20, .03, length(fract(e) - .5 - (eh - .5) * .6)) * smoothstep(240., 60., far);
-              o += cave * lit * mix(vec3(.5, 1.1, 2.4), vec3(2.6, 1.7, .8), step(.62, ah.x)) * (.65 + .35 * sin(uTime * 1.7 + ah.y * 50.)) * (.8 + 1.5 * wave);
-              o += cave * vec3(.30, .55, 1.35) * smoothstep(.475, .5, part) * smoothstep(.45, .7, big.g * .6 + mid.b * .4) * (.35 + 1.3 * wave) * (.7 + .3 * sin(uTime * 1.1 - r * .06));
+              o += (1. - bl.x) * cave * lit * mix(vec3(.5, 1.1, 2.4), vec3(2.6, 1.7, .8), step(.62, ah.x)) * (.65 + .35 * sin(uTime * 1.7 + ah.y * 50.)) * (.8 + 1.5 * wave);
+              o += (1. - bl.x) * cave * vec3(.30, .55, 1.35) * smoothstep(.475, .5, part) * smoothstep(.45, .7, big.g * .6 + mid.b * .4) * (.35 + 1.3 * wave) * (.7 + .3 * sin(uTime * 1.1 - r * .06));
             }
             if (wet > .01) {
               vec3 d = normalize(vW - cameraPosition), wn = normalize(up + (tri(vP * .02 + uTime * .004, b).gba - tri(vP * .02 - uTime * .005 + .5, b).gba).xyz * .16 * near + (mid.gba - .5) * .02);
@@ -130,6 +142,7 @@ export class Awake {
               w += mix(vec3(.6, .9, 1.8), vec3(2.2, 1.5, .8), ah.x) * star * (.5 + .5 * sin(uTime * 2. + ah.y * 40.)) * (.4 + dark);
               w = mix(w, vec3(.30, .28, .75) * (.3 + .7 * smoothstep(-.2, .3, s)), f * .7) + vec3(4., 2.4, 1.1) * pow(max(dot(e, uSun), 0.), 90.) * smoothstep(-.1, .15, s);
               w += vec3(.35, 1.1, 1.) * smoothstep(.55, .8, fine.g + smoothstep(-3.5, 0., high) * .5) * smoothstep(-4., -.5, high) * .5; // where it meets the shore
+              w *= mix(vec3(1.), vec3(.22, .10, .20), bl.x * smoothstep(-6., 1., high) + bl.x * .6);
               o = mix(o, w, wet);
             }
             // mist lies in the low ground
@@ -166,12 +179,12 @@ export class Awake {
           uniforms: this.light,
           side: THREE.DoubleSide,
           vertexShader: /* glsl */ `
-            attribute vec4 leaf; attribute vec3 hue; varying vec3 vP, vN, vW, vHue; varying vec2 vL; varying float vOpen; uniform vec3 uWaker, uSun, uHome; uniform vec4 uSong; uniform float uTime;
+            attribute vec4 leaf; attribute vec3 hue; varying vec3 vP, vN, vW, vHue; varying vec2 vL; varying float vOpen; uniform vec3 uWaker, uSun, uHome; uniform vec4 uSong; uniform float uTime; ${GL_BLIGHT}
             void main(){
               vec3 foot = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), s = dot(normalize(foot), uSun), by = length(foot + uHome - uWaker);
               // shut by day, half open by night, and wide for whoever passes
               float open = clamp(mix(.16, .55, smoothstep(.2, -.2, s)) + max(smoothstep(210., 70., by), uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(foot + uHome - uSong.xyz) - uSong.w))), 0., 1.) + .04 * sin(uTime * 1.3 + foot.x);
-              vec3 p = position * mix(1., .6, smoothstep(700., 1800., length(foot + uHome - cameraPosition))); float a = leaf.x, out1 = leaf.y; // a petal turns down about its foot
+              vec3 bl = blighted(foot); open = open * (1. - bl.x) + bl.y; vec3 p = position * (1. - .97 * bl.x) * mix(1., .6, smoothstep(700., 1800., length(foot + uHome - cameraPosition))); float a = leaf.x, out1 = leaf.y; // a petal turns down about its foot
               if (leaf.z > .5) { float t = mix(1.42, .42, open) - out1 * .5 * open, l = out1 * .62; p = p.y * vec3(cos(a) * (.05 + l * cos(t)), 1. + l * sin(t), sin(a) * (.05 + l * cos(t))) + vec3(-sin(a), 0., cos(a)) * leaf.w * mix(.5, 1., open); }
               p.xz += vec2(sin(uTime * .8 + foot.z), cos(uTime * .7 + foot.x)) * .035 * p.y * p.y;
               vec4 q = instanceMatrix * vec4(p, 1.); vP = q.xyz; vN = mat3(instanceMatrix) * (leaf.z > .5 ? vec3(-cos(a) * .7, .7, -sin(a) * .7) : normal) / big; vHue = hue; vL = vec2(leaf.z, out1); vOpen = open;
@@ -355,7 +368,7 @@ export class Awake {
       }
     }
     let i = 0;
-    const taken: THREE.Vector3[] = globe.mouths.map(m => m.n);
+    const taken: THREE.Vector3[] = [...globe.mouths.map(m => m.n), ...this.blight.sores.filter(s => !s.inside).map(s => s.up)];
     for (const { n, h, r } of this.spots(977)) {
       if (h < 14 || taken.some(t => t.distanceTo(n) < 0.34)) continue;
       taken.push(n);

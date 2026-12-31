@@ -185,7 +185,15 @@ export class Starhenge implements Land {
       game.fx.flash(HEART.at.x, HEART.at.y, HEART.at.z, 150, 1.2, 3, 1.9, 0.9);
       game.boss(null);
     };
-    this.marks = [...this.pikes.marks, ...sun.marks, ...hunt.marks, ...belly.marks];
+    const { blight } = this.deep.awake;
+    blight.onBreak = (i, p) => {
+      this.shatter(p, blight.left);
+      game.audio.bloom(i);
+      this.burst(p, 90, 70, [0.6, 2.2, 1.6], 0.2, 1.8);
+      if (!game.progress.healed.includes(i)) game.pay(PAY.well, p);
+      game.progress.heal(i);
+    };
+    this.marks = [...this.pikes.marks, ...sun.marks, ...hunt.marks, ...belly.marks, ...blight.marks];
     orbit.lure = sun.heart;
     const heard = (p: THREE.Vector3) => this.heard(p);
     airs.onBolt = p => {
@@ -341,6 +349,7 @@ export class Starhenge implements Land {
     deep.feel(s.pos);
     deep.sun.awake = playing && !s.dead;
     const now = deep.update(dt, game.camera.position, s.pos, s.vel);
+    deep.awake.blight.update(dt, this.stage === 'free');
     if (now.met && playing) {
       game.audio.whoosh(0.8);
       game.rig.punch(3);
@@ -660,6 +669,7 @@ export class Starhenge implements Land {
     this.go('race');
     this.pikes.begin(); // what the void had in the rivers goes with it
     this.rest?.finish(); // what is left of it is done while the picture is white
+    deep.awake.blight.begin(true, game.progress.healed);
     belly.leave();
     deep.root.visible = true;
     deep.light();
@@ -796,6 +806,7 @@ export class Starhenge implements Land {
   /** All of it as it is once that has been done, with nobody to fight. */
   private release() {
     this.pikes.begin();
+    this.deep.awake.blight.begin(true, this.game.progress.healed);
     this.hunt.release();
     this.deep.feast.clear(true);
     this.wake(99);
@@ -1085,6 +1096,7 @@ export class Starhenge implements Land {
     const { spindles } = this.belly;
     if (c.kind === 'sand' && spindles.marks.includes(c)) return spindles.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
     if (c.kind === 'sand' && this.belly.marks.includes(c)) return this.belly.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
+    if (c.kind === 'sand' && this.deep.awake.blight.marks.includes(c)) return this.deep.awake.blight.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
     if (c.kind === 'sand' && this.hunt.marks.includes(c)) return this.hunt.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
     return c.kind === 'sand' && this.pikes.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
   }
