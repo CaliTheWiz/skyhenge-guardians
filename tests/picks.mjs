@@ -37,7 +37,7 @@ export const TESTS = {
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
   star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes guards henges icering sunrock joining wake lands leviathan whale swim hunt mends belly gut heart shaft spindles feast sunder spout wreck crowned awake globe starfall frolic' },
   awake: { s: 90, of: 'awake globe starfall frolic starhenge deep orbit orbs air whale swim leviathan hunt spout henges' },
-  hunt: { s: 40, of: 'starhenge hunt guards pikes orbit whale swim mends feast entities touch progress' },
+  hunt: { s: 40, of: 'starhenge hunt guards pikes orbit whale swim mends feast entities touch' },
   whale: { s: 60, of: 'starhenge deep whale swim leviathan hunt belly shaft feast sunder spout wreck crowned henges mirror saves progress' },
   belly: { s: 60, of: 'starhenge hunt mends belly gut heart shaft spindles crowned henges orbit saves' },
   passage: { s: 170, sharp: true, of: 'passage making carver chisel voxels readying lands sand strata wastes vistas portals orbs air' },
