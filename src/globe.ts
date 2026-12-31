@@ -10,8 +10,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far out its ground is on the average, its water against that, how wide the hollow in its middle is, and a cell of the grid. */
 export const GLOBE = { R: 605, sea: -10, hollow: 215, cell: 13 } as const;
 const N = 112, // cells to a side
-  HALF = (N * GLOBE.cell) / 2,
-  FACE = 128; // places along the side of a face of the map of its heights
+  HALF = (N * GLOBE.cell) / 2;
+/** Places along the side of a face of the map of its heights. */
+export const FACE = 128;
 
 /* ---------- lumps in space, the same every time ---------- */
 const PERM = (() => {
@@ -133,6 +134,10 @@ export class Globe {
       const room = Math.min(210, ...this.mouths.map(m => m.n.angleTo(n) * GLOBE.R - m.r)) - i * 0.05;
       if (room > most) [most] = [room, this.glade.n.copy(n)];
     }
+  }
+  /** All of them, face by face: across x, x, y, y, z and z, row by row along the other two. */
+  get heights(): Float32Array {
+    return this.high;
   }
   /** How high the ground is that way, worked out from scratch. */
   private rise({ x, y, z }: THREE.Vector3) {

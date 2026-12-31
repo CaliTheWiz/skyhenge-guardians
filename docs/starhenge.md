@@ -92,14 +92,24 @@ The place has to change as much as Skyhenge does when its eclipse ends, or Sandh
 - **Up lets go under the ground** (`hold` in `Ground`, `src/orbit.ts`). Over the hills up leads off the world as everywhere. In a cave that would roll the view all the way through, so there a ship flies as in open space, and slower.
 - **Its ground never breaks a ship.** A soft push begins 13 m off, and what gets through that slides (`hills` in `src/starhenge.ts`). This is a place to look round in.
 - **The caves are lit by what the sky is lit by:** stars in the rock, and a small sun in the hollow, with three rings of gold about it. Dark rock with a glow in the cracks is the lava tunnel's look and stays there. The small sun mends whoever comes close.
-- **It has to read as a living world from far off, and not as a moon** (`src/garden.ts`). What does that is water, dark woods, snow on the highest ground, and shade: every point of the skin knows how open it lies and whether a hill stands before the
-  sun (`lies` in `src/globe.ts`), and clouds throw shadows. Close by it is what moves: trees that give in the wind, falls, flocks that open out round a ship, seeds in the air. The graphics card does all of that, and woods round the back are left out.
+- **It has to read as a living world from far off, and not as a moon.** What does that is water, dark woods, snow on the highest ground, and shade: every point of the skin knows how open it lies and whether a hill stands before the
+  sun (`lies` in `src/globe.ts`), and clouds throw shadows.
+- **And from close by it has to hold as well as the islands do**, from every side. Its ground is one skin with one shader (`src/soil.ts`): rock in level beds, turf, beaches, snow, and water with its bed showing through. Each ends where another stands
+  higher than it, never along a line. What grows on it asks the same functions for its colour (`GL_TURF`), so grass is always the colour of the turf it stands in.
+- **What stands on the ground tells the ground so** (`Chart` in `src/soil.ts`): a small map of the world's heights with foam, wear and shade marked on it. That is where the shade under a tree, the foam at the foot of a fall and the bare earth round
+  a gate come from. Anything new that is put there should mark it too, or it looks laid on top.
+- **There are thousands of each thing, and only those that can be seen are drawn** (`Scatter` in `src/scatter.ts`): their places lie in a picture on the graphics card, and a list says which to draw and how finely, sorted out just before each picture by
+  where the lens is (`look` in `src/awake.ts`). One shape goes over into the next speck by speck. Grass and small flowers exist only round the lens (`src/verge.ts`), a few cells worked out at a time.
+- **Everything stands straight up and in the ground.** `upright` and `footing` in `src/scatter.ts` are for that: the ground that is drawn is a little smoother than the map of its heights, so a height from that map alone leaves things hanging. Buildings
+  stand on footings as deep as the ground there is uneven (`level` in `src/awake.ts`), and nothing is built where that is more than they reach.
+- **The order they are made in matters:** water first, since it finds its own way down (`src/cascades.ts`), then what was built, then trees, rocks and flowers wherever there is room left.
+- **Rocks high enough for a ship to meet are solid** (`lumps`). What is lower than the soft push of the ground is not, and trees never are.
 - **The void has left six crystals there** (`src/blight.ts`), four on the ground and two inside, so that there is something to do that changes the place. The ground round each is dead: one list of places and widths (`uBlight`) tells the land, the
   trees, the flowers and the caves, so they can't disagree. When one breaks life runs outward from it, and light goes on over the land. What keeps a crystal (`keepers`, `src/guards.ts`) goes with it, and goes for nobody through the ground.
   Broken ones are kept in the save (`healed`), also when the whale is fought again.
 - **What the void had in the rivers goes with it:** no pikes, and nothing at the top of the screen that says where to go.
 - **The ring home** (`exits`) hangs where one comes in, by the moon and over the top of the awake world. It hangs straight up, so on a round world only a place near the top will do. In space its altar lies on a rock of its own, and up there on the ground. Before the whale is free there is only the first, until the hunt has begun.
-- **It is built while nobody waits for it.** All of it takes about half a second on a computer, so it is made in steps of 3 ms while the ship is inside the whale (`rest`), and what is left of it when the ship gets out is done at once. Only a
+- **It is built while nobody waits for it.** All of it takes well under a second on a computer, so it is made in steps of 3 ms while the ship is inside the whale (`rest`), and what is left of it when the ship gets out is done at once. Only a
   save that is free already pays for it while loading. Keep each step short: `yield` in `raise` is where it may stop.
 - **What is in the caves is not drawn** until a ship is near enough to look in (`inner` in `src/awake.ts`).
 

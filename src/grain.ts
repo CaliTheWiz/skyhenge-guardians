@@ -297,5 +297,7 @@ export function swash(): THREE.DataTexture {
       data[o + 2] = clamp(0.5 + (ridge(x - 1, y) - ridge(x + 1, y)) * 2.2, 0, 1) * 255;
       data[o + 3] = clamp(0.5 + (ridge(x, y - 1) - ridge(x, y + 1)) * 2.2, 0, 1) * 255;
     }
-  return (wash = tile(data, n));
+  wash = tile(data, n);
+  wash.anisotropy = 4; // it is mostly seen from low down
+  return wash;
 }

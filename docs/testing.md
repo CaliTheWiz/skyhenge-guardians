@@ -93,6 +93,7 @@ Keep the scripts this quiet: an agent reads all they print, and then reads it ag
 - `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
   anything that adds scenery or effects.
 - `node tests/sights.mjs` photographs everything large in the desert from near by and from several sides, race and free desert alike. `SIGHTS=wreck,pyramid` takes only some of it.
+- `node tests/wilds.mjs` does that for freed Starhenge's great world: shores, woods, falls, temples and caves, each from a fixed spot, with what it costs to draw. `WILDS=shore,wood` takes only some, and `WILDS_SIZE=390x844` another screen.
 - `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, and speed rings, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_SIZED=5` makes it a full one. Run it on two versions

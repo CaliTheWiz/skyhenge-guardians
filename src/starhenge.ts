@@ -107,6 +107,7 @@ export class Starhenge implements Land {
     this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.twin(WINS), new Joining(game));
     yield* this.deep.raise();
     this.pikes = new Pikes(this.deep.root, this.deep.way(), this.deep.orbit);
+    yield* this.deep.awake.paint();
     if (game.progress.done(this.id)) yield* this.deep.awake.raise();
     else this.rest = new Works(this.deep.awake.raise());
     game.ahead(scene);
