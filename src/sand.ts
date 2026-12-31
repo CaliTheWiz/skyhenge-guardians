@@ -33,6 +33,7 @@ import { Fragment } from './mirror';
 import { caustics } from './robbed';
 import { Wells } from './wells';
 import type { AudioEngine } from './audio';
+import type { Exit } from './homeward';
 import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { PlayerSkiff } from './entities';
@@ -64,6 +65,10 @@ const SPRING = { at: [[-112, 32, 0], [0, 84, 62]], bomb: [112, 32, 0], back: 12,
 const BREAK = 0.9;
 const LATE = 9330, // where you are put for the scorpion alone
   PAST = GATE + 30; // and for the crystals
+/** Where the ring that leads home stands: ahead of where one comes in and to the side, so that it is seen at once and in nobody's way; past the gate, for
+    whoever has had enough before the scorpion; and in the den, to the side of the way in, which the storm has shut for good. How far along, or to the right
+    of the way in, how far to the side, or further in, and how far the middle is over the sand. */
+const LEAVE = { oasis: [IN + 200, -86, 25], gate: [GATE + 175, -84, 24], den: [66, -92, 25] } as const;
 /** What the pause screen says of each place that is kept. */
 const BACK: Readonly<Partial<Record<LandStage, string>>> = {
   crystals: 'to the void crystals',
@@ -349,6 +354,26 @@ export class Sandhenge implements Land {
     if (this.state === 'won') return 'Restart takes you out into the desert.';
     const { place } = this.game;
     return `Restart starts the ${this.hunting ? 'chase' : 'race'} again. ${place ? `You will come back ${BACK[place.at]}.` : savedPlace() ? 'Your saved run is kept until you win this race.' : 'If you leave, you start over next time.'}`;
+  }
+  /** While looking round, at the crystals, and in the den and the desert once they are free. Nobody leaves a race or a fight through it. */
+  exits(): readonly Exit[] | null {
+    const { state: s, gorge: g } = this;
+    if (s === 'roam') return [(this.leave.roam ??= this.exit(LEAVE.oasis))];
+    if (s === 'done') return g.held ? null : [(this.leave.gate ??= this.exit(LEAVE.gate))];
+    if (s !== 'free' && !(s === 'won' && this.way.open)) return null;
+    this.leave.den ??= this.nook();
+    return s === 'won' ? [this.leave.den] : [(this.leave.oasis ??= this.exit(LEAVE.oasis)), this.leave.den];
+  }
+  private readonly leave: { roam?: Exit; gate?: Exit; oasis?: Exit; den?: Exit } = {};
+  private exit([s, a, b]: readonly [number, number, number]): Exit {
+    const g = this.gorge,
+      { x, z } = g.place(s, a, 0, _p);
+    return { x, y: g.height(x, z) + b, z, yaw: g.at(s).yaw + Math.sign(a) * 0.35 };
+  }
+  private nook(): Exit {
+    const { den } = this.gorge,
+      { x, y, z } = den.put(LEAVE.den[0], LEAVE.den[2], LEAVE.den[1], _p);
+    return { x, y, z, yaw: Math.atan2(den.x - x, den.z - z) };
   }
   /** From the gate on there is a place to come back to: the crystals, then the chase, and then the den. */
   reached(): Pick<LandSave, 'at' | 'broken'> | null {

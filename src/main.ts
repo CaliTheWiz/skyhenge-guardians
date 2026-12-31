@@ -47,6 +47,7 @@ import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
+import { Homeward } from './homeward';
 import { glyphOf } from './glyphs';
 import { FLARE } from './quills';
 import type { Win } from './glyphs';
@@ -79,6 +80,7 @@ import { STATE, StateMachine, VIEW } from './state';
 import { Passage } from './passage';
 import { Readying } from './readying';
 import { Works } from './making';
+import type { Exit } from './homeward';
 import type { Vista } from './vistas';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -146,7 +148,9 @@ const SLICE = 8;
 /** What is left of the light as the eclipse closes, out of which Skyhenge begins again. */
 const DUSK = [0.02, 0.01, 0.05] as const;
 /** The light at the far end of the passage to each world, which that world then comes out of. */
-const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
+const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9], home: [0.99, 0.86, 0.78] };
+/** The ring that leads home, to the left of the river from where a run of Skyhenge begins. */
+const LEAVE: readonly Exit[] = [{ x: riverA(START_Z) - 66, y: CFG.lavaY + 35, z: START_Z - 88, yaw: 0.6 }];
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -675,10 +679,12 @@ export class GameManager {
   /** The way from home to another world, and what gets that ready meanwhile. */
   passage!: Passage;
   private readying!: Readying;
+  /** The ring that leads home from every world. */
+  homeward!: Homeward;
   /** The level being flown, or the last one that was. Every level sets it as it starts. */
   level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
-  private going: LevelId | null = null;
+  private going: LevelId | 'home' | null = null;
   /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
   private drill: 'home' | 'settings' | null = null;
   /** The timer that silences the pause screen again after a volume was tried. */
@@ -871,6 +877,7 @@ export class GameManager {
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.warden.dens = this.home.dens;
     this.passage = new Passage(this.scene, this.home.portals.page);
+    this.homeward = new Homeward(this.scene, this.home.portals, this.fx, this.audio);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
     this.targets.push(...this.home.gongs, ...this.home.flock.sleepers.map(s => s.mark));
     this.skiff.onBoost = () => {
@@ -1516,7 +1523,7 @@ export class GameManager {
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again(true);
-      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : getEl('carry').hidden ? this.again() : this.carryOn();
+      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('carry').hidden ? this.again() : this.carryOn();
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -1587,7 +1594,6 @@ export class GameManager {
       this.stageTitle();
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
-    for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.carryOn());
     this.listenTo(getEl('wear'), 'click', () => {
       this.dress('relic');
@@ -1964,6 +1970,7 @@ export class GameManager {
   /** On from where the ship was lost. */
   private carryOn() {
     const { land } = this;
+    if (this.triumph) return this.goHome(); // there is nothing left to do there
     land ? this.go(land.id, land.account(false).carry?.how) : this.start(true);
   }
   /** Plays the tutorial again from the settings. */
@@ -2012,6 +2019,7 @@ export class GameManager {
     this.skiff.whole = false;
     this.going = this.drill = this.bound = this.place = this.onward = null;
     if (this.passage?.on) this.leavePassage();
+    this.homeward?.reset();
     this.drillT = 0;
     this.prelude?.end();
     getEl('dark').style.opacity = '';
@@ -2205,6 +2213,7 @@ export class GameManager {
       this.rig.shake(0.6);
     };
     this.home.carve(this.steps());
+    this.homeward.ask();
     // so that the worlds behind the open portals are there by the time somebody flies through
     const { progress } = this;
     for (const { id } of WAY.slice(1, WAY.filter(l => progress.done(l.id)).length + 1)) void this.fetch(id);
@@ -2325,13 +2334,13 @@ export class GameManager {
 
   /* ---- from one world to another ---- */
   /** The level at the far end of the passage, and what is still being drawn unseen for it. */
-  private bound: LevelId | null = null;
+  private bound: LevelId | 'home' | null = null;
   private drawing: Works<true> | null = null;
   private lost = false;
-  /** Through a portal: into the passage, where the world on the other side is loaded, built and got ready while you fly. */
-  private depart(id: LevelId) {
+  /** Through a portal: into the passage, where the world on the other side is loaded, built and got ready while you fly. Home is always there. */
+  private depart(id: LevelId | 'home') {
     const { skiff: s, home } = this,
-      to = home.vista(id);
+      to = id === 'home' ? id : home.vista(id);
     this.going = null;
     this.bound = id;
     this.drawing = null;
@@ -2345,7 +2354,7 @@ export class GameManager {
     this.shafts.power = 0;
     document.body.classList.add('passing');
     this.audio.passage(true);
-    if (LOADS[id]) void this.fetch(id).then(ok => (this.lost ||= !ok));
+    if (id !== 'home' && LOADS[id]) void this.fetch(id).then(ok => (this.lost ||= !ok));
   }
   private leavePassage() {
     this.passage.finish(this.camera);
@@ -2356,9 +2365,15 @@ export class GameManager {
     this.slow = this.ema = 0; // what it took to build a world says nothing about how fast the game runs
   }
   /** Whether what lies ahead can be flown into. Does a little of what is left, so that the picture goes on moving. */
-  private prepared(id: LevelId) {
+  private prepared(id: LevelId | 'home') {
+    if (id === 'home') return true;
     if (!this.makers[id] || !this.build(id, SLICE)) return false;
     return (this.drawing ??= new Works(this.readying.fresh(this.composer.renderTarget2))).step(SLICE);
+  }
+  /** Where one can go home from as things stand. In Skyhenge that is where a run begins, for those who have a home, until its bosses wake. */
+  private exits(): readonly Exit[] | null {
+    if (this.land) return this.land.exits?.() ?? null;
+    return this.progress.home && !this.drill && (this.stage === 'canyon' || this.stage === 'islands') ? LEAVE : null;
   }
   /** One picture of the passage, in place of everything the game does otherwise. */
   private pass(dt: number) {
@@ -2366,7 +2381,7 @@ export class GameManager {
       id = this.bound!,
       f = this.grade.uniforms;
     TIME.value += dt;
-    if (this.lost) return this.turnBack(id);
+    if (this.lost && id !== 'home') return this.turnBack(id);
     if (!p.ready) p.ready = this.prepared(id);
     this.readInput(dt);
     const { x, y } = this.push;
@@ -2407,16 +2422,22 @@ export class GameManager {
     (this.grade.uniforms.uPale.value as THREE.Vector4).set(r, g, b, 1);
   }
   /** Out of the light, into the world it led to. */
-  private emerge(id: LevelId) {
-    const pale = PALE[this.home.vista(id)];
+  private emerge(id: LevelId | 'home') {
+    if (id === 'home') {
+      this.goHome();
+      return this.fly(PALE.home);
+    }
     const from = this.onward ?? this.leftIn(id);
     this.leavePassage();
     if (!from && savedPlace()?.land === id && this.progress.done(id)) keepPlace(null); // whoever goes to look round the free world has let go of it
     this.go(id, from ? { from } : {});
-    if (this.stage === 'home') return; // it could not be started
+    if (this.stage !== 'home') this.fly(PALE[this.home.vista(id)]); // or it could not be started
+  }
+  /** Out of the light, and still flying. */
+  private fly(pale: readonly [r: number, g: number, b: number]) {
     const s = this.skiff;
     this.dazzle(...pale);
-    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7); // you are still flying
+    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7);
     this.rig.punch(8);
     this.audio.arrive(); // the first picture is the slow one, and it is all white
   }
@@ -2748,8 +2769,7 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
-    getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
+    getEl('skip1').hidden = !this.skippable;
     getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()} ${this.place && !canSave ? 'This browser blocks saving, so that only lasts until you close the page.' : ''}`.trim() : here ? `${why} Fly up to the dark crystal to ${this.waiting ? 'go on with your run' : 'play Skyhenge again'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
@@ -3182,12 +3202,10 @@ export class GameManager {
     getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
     getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
     const on = tale ? !!tale.carry : !!this.checkpoint;
-    getEl('carry').hidden = !on || won;
+    getEl('carry').hidden = !on && !won;
     const at = this.checkpoint?.at;
-    getEl('carry').querySelector('span')!.textContent = tale?.carry ? ` ${tale.carry.say}` :
+    getEl('carry').querySelector('span')!.textContent = won ? '' : tale?.carry ? ` ${tale.carry.say}` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
-    getEl('fly').hidden = !this.progress.home;
-    getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
@@ -5490,6 +5508,7 @@ export class GameManager {
       this.furnish();
     }
     this.land?.update(dt, them, playing);
+    if (!this.home.on && this.homeward.update(dt, this.exits(), s.pos) && this.flying && !s.dead) this.going = 'home';
     if (!this.home.on && (this.home.seen || this.home.sealed)) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying && s.hull <= 0) this.land?.down ? this.land.down() : this.lose('hull');
