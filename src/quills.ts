@@ -54,6 +54,8 @@ type Mode = 'plain' | 'arc' | 'hang' | 'strike';
 const PATH = 14;
 /** What a bolt of these carries besides what every bolt has. */
 export interface Quill {
+  /** The bolt it belongs to. */
+  bolt: Bolt | null;
   shape: Shape;
   mode: Mode;
   /** Seconds along the way it is on, and how many that takes. */
@@ -144,7 +146,7 @@ export class Quills {
     if (!arm) return;
     this.kin.light();
     while (this.all.length < 110)
-      this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, ring: 0, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (this.all.length * 0.618) % 1 });
+      this.all.push({ bolt: null, shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, ring: 0, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (this.all.length * 0.618) % 1 });
     this.kin.mesh(this.shape(arm));
     this.kin.mesh(arm.way === 'plume' ? 'quill' : 'bolt');
     if (arm.way === 'claw' && arm.level === 3 && !this.rakes.length) {
@@ -190,7 +192,7 @@ export class Quills {
     if (!arm) return;
     const q = this.all[this.at++ % this.all.length];
     b.quill = q;
-    Object.assign(q, { shape: this.shape(arm), mode: 'plain', t: 0, slot: -1, turned: arm.level < 2 || arm.way === 'claw', home: false, left: 0, last: null, spin: rand(TAU), k: 0, gone: 0, n: 0, fade: 1, live: true, t0: b.t });
+    Object.assign(q, { bolt: b, shape: this.shape(arm), mode: 'plain', t: 0, slot: -1, turned: arm.level < 2 || arm.way === 'claw', home: false, left: 0, last: null, spin: rand(TAU), k: 0, gone: 0, n: 0, fade: 1, live: true, t0: b.t });
     if (arm.way === 'claw') {
       q.k = Math.max(k, clamp((s.speed - QUILL.calm) / (QUILL.full - QUILL.calm), 0, 1));
       b.dmg *= 1 + QUILL.hard * q.k;
@@ -577,6 +579,8 @@ export class Quills {
     // FIRE is let go, or a ring is left behind: in they go
     const held = playing && g.inp.fire && !g.skiff.dead;
     for (const q of this.all) {
+      // rock, a barrel or a shell stops a bolt without a word to anybody here, and what follows it has to go as well
+      if (q.live && (q.bolt!.quill !== q || q.bolt!.life <= 0)) q.live = false;
       if (!q.live) q.fade = Math.max(0, q.fade - dt * 7);
       else if (q.slot >= 0 && q.mode !== 'strike' && (!held || (q.t0 && q.t0.pos.distanceTo(g.skiff.pos) > QUILL.far))) this.go(q);
     }

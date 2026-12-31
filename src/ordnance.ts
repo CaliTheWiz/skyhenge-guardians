@@ -162,12 +162,14 @@ export class BombBay {
     this.due.length = 0;
     this.letGo();
     this.salvo.clear();
-    for (const b of this.bombs.items) this.douse(b);
-    for (const m of this.missiles.items) {
-      this.spend(m);
-      m.n = 0;
-    }
+    this.quench();
+    for (const m of this.missiles.items) m.n = 0;
     this.pickups.reset();
+  }
+  /** Puts out every bomb and seeker in the air. */
+  quench() {
+    for (const b of this.bombs.items) this.douse(b);
+    for (const m of this.missiles.items) this.spend(m);
   }
   spend(m: Missile) {
     m.life = 0;

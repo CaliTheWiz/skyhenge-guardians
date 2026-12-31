@@ -25,6 +25,9 @@
 - **The map depends on the order random numbers are drawn.** `WorldBuilder` places everything from one seeded generator, so one
   extra or missing draw while building scenery moves every island after it. The patina path keeps drawing the numbers it no
   longer uses for exactly this reason.
+- **What follows a bolt isn't told when the bolt ends.** Rock, barrels and shells stop a bolt by setting its `life` to 0 and say nothing to whoever draws a trail for it, so a trail has to look for itself
+  whether its bolt is still flying, and still its own, as `Quills.update` does. And bolts, bombs and shots of every kind move in fixed steps, which stop with the ship: what is in the air when it is lost is put out
+  then (`adrift` in `src/main.ts`), or it would hang there behind the summary. The `spent` test tries all of it.
 - **One lamp fewer is every shader again.** A picture taken aside that hides something carrying a light, such as the ship with its
   lamp, is drawn with fewer lights than the game, and everything in it needs a new shader, built with the game standing still. The
   mirage in the den did that on every arrival in the desert, for seconds on some machines. Hide what is round the lamp, never the
