@@ -72,7 +72,7 @@ export default async ({ browser, url }) => {
       const { piece, gorge: g } = game.sand,
         R = g.robbed;
       game.pick(ship, true);
-      if (game.progress.pieces.includes('sandhenge')) (piece.set(true, ...R.heart.toArray()), (game.sand.taken = 0));
+      if (game.progress.pieces.includes('sandhenge')) piece.set(true, ...R.heart.toArray());
       face(R.mouth(150, 16), R.heart);
       fly(R.mouth(88, 12), 9, 14); // down off the last dune first
       const into = fly(R.heart, 14, 14, () => piece.t >= 0),
