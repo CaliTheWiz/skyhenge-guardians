@@ -328,3 +328,9 @@ export const INSTRUMENTS = {
   clap: { make: grain(700, 2600, 0.03, 0.001, 3), drum: true },
 } satisfies Record<string, Instrument>;
 export type InstrumentId = keyof typeof INSTRUMENTS;
+/** One note, which comes out the same whatever was made before it. `key` is as on a keyboard: 60 is middle C. */
+export const record = (by: InstrumentId, key: number) => {
+  seed = key;
+  for (const c of by) seed = Math.imul(seed, 31) + c.charCodeAt(0);
+  return INSTRUMENTS[by].make(440 * 2 ** ((key - 69) / 12));
+};

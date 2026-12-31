@@ -2,7 +2,7 @@
    Plays the tunes in src/tracks.ts. A tune is written down as text, read once, and then played a moment ahead of time, note by note.
    `heat` (0 to 1) follows speed and Flow: parts of a tune come in one after another as it rises. */
 import { clamp, smooth } from './config';
-import { INSTRUMENTS, RATE, type Instrument, type InstrumentId } from './instruments';
+import { INSTRUMENTS, RATE, record, type Instrument, type InstrumentId } from './instruments';
 import { TRACKS, type Part, type TrackId } from './tracks';
 
 /** Seconds of music that are always lined up. A frame may take this long before a note comes late. */
@@ -160,7 +160,7 @@ export class Score {
     const name = by + key;
     let t = this.takes.get(name);
     if (!t) {
-      const d = INSTRUMENTS[by].make(440 * 2 ** ((key - 69) / 12)),
+      const d = record(by, key),
         buf = this.c.createBuffer(1, d.length, RATE);
       buf.copyToChannel(d, 0);
       this.takes.set(name, (t = { buf, key }));
