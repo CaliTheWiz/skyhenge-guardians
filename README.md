@@ -182,6 +182,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it, and `src/engrave.ts` where it is a groove in the stone and gives no light |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
+| `src/homeward.ts` | The ring that leads home, the same one in every world |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/wells.ts`, `src/hollows.ts`, `src/captive.ts` | The five wells in the free desert, the ground they lie in, and what is held in the den until they are open |
@@ -204,7 +205,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
-| `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
+| `src/keepers.ts` | The scorpions, scarabs and cobras of the void that sit round a crystal in the desert, before it is free and after |
+| `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 | `tools/` | What writes the lettering, puts the next build together, packs the game into one file to try out, and reports how GitHub's runs went |

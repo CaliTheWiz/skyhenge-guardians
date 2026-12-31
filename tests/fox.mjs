@@ -319,7 +319,7 @@ const whole = async (browser, url) => {
   await shot(page, 'fox-wood');
   await page.keyboard.press('Escape');
   await run(page, 1);
-  check(/the fox will be waiting/.test(await text(page, 'pauseSay')) && (await page.isVisible('#leave1')), 'pausing there offers the way home');
+  check(/the fox will be waiting/.test(await text(page, 'pauseSay')) && (await page.evaluate(() => game.homeward.root.visible)), 'pausing there says so, and the ring that leads home stands open');
   await page.click('#resume');
   let r = await duel(page, 'keys');
   // the pilot is not a good one, so it may start over
@@ -327,12 +327,14 @@ const whole = async (browser, url) => {
     await page.click('#again2');
     r = await duel(page, 'keys');
   }
+  check(!(await page.evaluate(() => game.homeward.root.visible)), 'the ring was shut for the fight');
   check(r.won && r.sec > 75 && r.sec < 300 && !r.rock, `mouse and keys win in ${r.sec.toFixed(0)} s with ${r.hull} hull, and never inside the rock (${r.rock})`);
   s = await at(page);
   const said = await text(page, 'sSay');
   check(/You won the Shard/.test(said) && s.levels.beaten.includes('foxwood'), 'which wins the Shard: ' + said);
   await shot(page, 'fox-won');
-  await page.click('#fly');
+  check((await text(page, 'carry')).trim() === 'Continue' && !(await page.evaluate(() => document.getElementById('again2').classList.contains('main'))), 'the big button goes on');
+  await page.click('#carry');
   await run(page, 40);
   s = await at(page);
   check(s.stage === 'home' && s.mood === 'friend' && s.parked.includes('shard') && (await page.evaluate(() => game.home.stray.crack.open && !game.world.wood.on)), `home again, the fox has come along and the Shard is on its stand (${JSON.stringify(s)})`);

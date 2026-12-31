@@ -738,23 +738,24 @@ export default async ({ browser, url }) => {
           [1, 9100, 116],
           [2, 9275, 0],
         ]) {
-          const r = h.roses[i];
+          const r = h.roses[i],
+            { kind, guards } = Object.values(s.guards.bands).find(q => q.post === r.post);
           let up = 0;
           for (let j = 0; j < 60 * 5; j++) {
             set(place - 60, a, 16);
             go(1);
-            up = Math.max(up, r.guards.filter(o => o.mark.alive).length);
+            up = Math.max(up, guards.filter(o => o.mark.alive).length);
           }
           const shut = !r.mark.alive,
-            soft = r.guards[0].mark.hp;
-          s.strike(r.guards[0].mark, 0.5, game);
-          const turned = r.guards[0].mark.hp > soft - 0.4;
-          for (const o of r.guards) if (o.mark.alive) for (let n = 0; n < 60 && o.mark.alive; n++) s.strike(o.mark, 2, game);
+            soft = guards[0].mark.hp;
+          s.strike(guards[0].mark, 0.5, game);
+          const turned = guards[0].mark.hp > soft - 0.4;
+          for (const o of guards) if (o.mark.alive) for (let n = 0; n < 60 && o.mark.alive; n++) s.strike(o.mark, 2, game);
           go(60 * 2);
           const open = r.mark.alive;
           if (open) s.strike(r.mark, 99, game);
           go(20);
-          seen.push({ kind: r.guards[0].kind, up, shut, turned, open, left: h.left });
+          seen.push({ kind, up, shut, turned, open, left: h.left });
         }
         go(60);
         const here = g.s;
