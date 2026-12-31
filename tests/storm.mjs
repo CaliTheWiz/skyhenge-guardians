@@ -56,6 +56,51 @@ const hands = page =>
     };
   });
 
+/** Spots beside the start and the oasis with no ground at all above or below them: from behind the bank there, one would look out under the
+    desert. Looks straight down on every few metres, at all the sand and rock that is there in one state of the desert. */
+const gaps = (page, state) =>
+  page.evaluate(now => {
+    const T = game.sand.strata,
+      cell = 16,
+      map = new Map();
+    for (const { o } of [...T.squares, ...T.parts].filter(q => q.when === 'both' || q.when === now)) {
+      o.updateWorldMatrix(true, true);
+      o.traverse(m => {
+        if (!m.isMesh || m.isInstancedMesh || m.material !== T.rock) return;
+        const p = m.geometry.attributes.position,
+          idx = m.geometry.index,
+          e = m.matrixWorld.elements,
+          at = k => {
+            const i = idx ? idx.getX(k) : k,
+              [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+            return [e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]];
+          };
+        for (let k = 0; k < (idx ?? p).count; k += 3) {
+          const t = [at(k), at(k + 1), at(k + 2)],
+            xs = t.map(q => Math.floor(q[0] / cell)),
+            zs = t.map(q => Math.floor(q[1] / cell));
+          for (let i = Math.min(...xs); i <= Math.max(...xs); i++)
+            for (let j = Math.min(...zs); j <= Math.max(...zs); j++) {
+              if (!map.has(`${i} ${j}`)) map.set(`${i} ${j}`, []);
+              map.get(`${i} ${j}`).push(t);
+            }
+        }
+      });
+    }
+    const covered = (x, z) =>
+        (map.get(`${Math.floor(x / cell)} ${Math.floor(z / cell)}`) ?? []).some(([a, b, c]) => {
+          const side = (p, q) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]),
+            d = [side(a, b), side(b, c), side(c, a)];
+          return d.every(v => v >= -1e-6) || d.every(v => v <= 1e-6);
+        }),
+      bad = [];
+    for (let s = -800; s < 900; s += 8) {
+      const c = game.sand.gorge.at(s);
+      for (let a = -228; a <= 228; a += 8) if (!covered(c.x + Math.cos(c.yaw) * a + 0.13, c.z - Math.sin(c.yaw) * a + 0.17)) bad.push([s, a]);
+    }
+    return { count: bad.length, first: bad.slice(0, 4) };
+  }, state);
+
 const race = async ({ browser, url }) => {
   const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
   await hands(page);
@@ -203,6 +248,10 @@ const open = async ({ browser, url }) => {
     return out;
   });
   check(sand.buried && !sand.lost.length && sand.step < 11, `the course lies under open sand ${JSON.stringify(sand)}`);
+  for (const state of ['race', 'free']) {
+    const q = await gaps(page, state);
+    check(!q.count, `no hole in the ground round the start and the oasis, ${state} ${JSON.stringify(q)}`);
+  }
 
   const flown = await page.evaluate(() => {
     stick.throttle = 0;

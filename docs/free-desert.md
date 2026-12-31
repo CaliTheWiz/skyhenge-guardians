@@ -7,6 +7,9 @@ under the sand and nothing in it that means any harm.
   Nothing says what the ring or a well is for either. Working that out is what there is to do here, so each has to show it by how it looks.
 - **The course is gone, and what is left is open desert as far as the den** (`wild` and `buried` in `src/gorge.ts`, `sands` in `src/strata.ts`). The storm has laid dunes over all of it. Up to `SEAM`, a little past the line,
   the ground is the same as in the race, so the oasis and the start stay where they were.
+  - **A gap in the ground there shows only from behind a bank**, as a hill with nothing on its far side. Three things have to meet: the course's own ground, the sheet under it and the free sand.
+    The sheet stays beside the kept part of the course (`split` in `src/strata.ts`), and the course's ground is cut only where it would lie across another stretch, not where the line merely opens out
+    (`crosses` in `src/gorge.ts`). `npm test -- storm` looks straight down on every few metres of it.
   - Both grounds are built at the start, and `bury` says which one is there. What stands on the course belongs to the race, to the free desert or to both (`When`), in what is drawn and in what a ship runs into alike.
     Without saying so it belongs to the race.
   - **Ruins stick out of the sand where the course ran** (`src/remnants.ts`), so that whoever raced here knows the places again: arches, halls of columns, giants up to the chest, the gate. They stand along the way to the den and lead there without a sign. A few sun rings do too.

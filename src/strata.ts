@@ -284,7 +284,9 @@ export class Strata {
         for (let j = 0; j < cols; j++) {
           if (j >= beyond.length && j < cols - beyond.length) continue;
           const o = i * wide + j;
-          if (!this.g.clear(pos[o * 3], pos[o * 3 + 2], 1.5)) cut[o] = 1;
+          const s = Math.min(L.long, L.s0 + i * every),
+            c = L.at(s);
+          if (this.g.crosses(pos[o * 3], pos[o * 3 + 2], s, c.w + c.run)) cut[o] = 1;
         }
       }
       for (const part of idx) {
@@ -644,11 +646,10 @@ export class Strata {
             nx = (g.heap(a - 1, b) - g.heap(a + 1, b)) / (2 * FINE),
             nz = (g.heap(a, b - 1) - g.heap(a, b + 1)) / (2 * FINE),
             l = Math.hypot(nx, 1, nz),
-            [x, z] = [a * FINE, b * FINE],
-            { s, far } = g.near(x, z);
+            [x, z] = [a * FINE, b * FINE];
           pos.push(x, g.wild(x, z) - (own(x, z) ? 5 : 0), z);
           nor.push(nx / l, 1 / l, nz / l);
-          open.push((s < SEAM - 30 && far < 200) || d.far(x, z) < SKYLIGHT.r + 10);
+          open.push(this.kept(x, z) || d.far(x, z) < SKYLIGHT.r + 10);
         }
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
@@ -667,11 +668,43 @@ export class Strata {
         old = had.get(key);
       m.receiveShadow = true;
       g.root.add(m);
-      if (old) old.when = 'race';
+      if (old) this.split(old, side);
       this.squares.push({ o: m, x: (I + 0.5) * side, z: (J + 0.5) * side, when: 'free' });
     }
     yield;
     this.rim();
+  }
+  /** Whether the course is still there to be seen at a spot once the rest of it is buried. */
+  private kept(x: number, z: number) {
+    const { s, far } = this.g.near(x, z);
+    return s < SEAM - 30 && far < 200;
+  }
+  /** A piece of the sheet where the free sand takes its place. What of it lies beside the kept part of the course stays, as the free sand
+      leaves that open and the course's own ground does not reach all the way across it, on the inside of a bend least. */
+  private split(old: { readonly o: THREE.Object3D; readonly x: number; readonly z: number; when: When }, side: number) {
+    const whole = (old.o as THREE.Mesh).geometry,
+      p = whole.attributes.position,
+      idx = whole.index!.array,
+      stays: number[] = [],
+      goes: number[] = [];
+    for (let i = 0; i < idx.length; i += 3) {
+      const t = [idx[i], idx[i + 1], idx[i + 2]];
+      (t.some(k => this.kept(p.getX(k), p.getZ(k))) ? stays : goes).push(...t);
+    }
+    old.when = 'race';
+    if (!stays.length) return;
+    if (!goes.length) {
+      old.when = 'both';
+      return;
+    }
+    const q = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(whole.attributes)) q.setAttribute(name, a);
+    q.setIndex(stays);
+    whole.setIndex(goes);
+    const m = new THREE.Mesh(q, this.rock);
+    m.receiveShadow = true;
+    this.g.root.add(m);
+    this.squares.push({ o: m, x: old.x, z: old.z, when: 'both' });
   }
   /** Round the hole in the den's roof: the sand comes up to it, and under that is the broken edge of the rock. */
   private rim() {
