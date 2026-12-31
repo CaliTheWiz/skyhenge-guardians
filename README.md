@@ -205,6 +205,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/crowned.ts` | The void's crystals in their crowns, the same in every world |
 | `src/feast.ts`, `src/sunder.ts`, `src/spout.ts`, `src/wreck.ts` | How it eats a world and the ship, what it blows out of the top of its head, and what is left where the world stood |
 | `src/awake.ts`, `src/globe.ts`, `src/garden.ts`, `src/blight.ts`, `src/starfall.ts`, `src/frolic.ts` | Once it is free: the great world with its hills, caves and hollow middle, the shape of all that, its woods, falls and birds, the crystals the void left there, the stars that fill the sky, and how the whale leaps and sings |
+| `src/comet.ts`, `src/comettail.ts`, `src/iceheart.ts` | The comet that comes by there now and then: how it flies, carries whoever is in its tail, sheds ice and is shot open, the tail itself, and its head of ice and carved stone with what flies off that |
 | `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |

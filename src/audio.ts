@@ -1847,6 +1847,87 @@ export class AudioEngine {
     for (const [f, v] of [[41, 0.34], [61.7, 0.2], [82.4, 0.12], [123.5, 0.05]]) this.tone('sine', f, f * 1.012, 4.2, v * k, { attack: 1.7, wet: 0.4 });
     this.hiss('bandpass', 160, 420, 3.4, 0.12 * k, 0.6, 0.4);
   }
+  /** A comet, far off: glass rubbed at its rim, from where it is, and air that begins to move. */
+  cometFar(pan: number) {
+    if (!this.ctx) return;
+    [0, 7, 14, 19, 26].forEach((n, i) => {
+      const f = 415.3 * 2 ** (n / 12);
+      this.tone('sine', f * 0.994, f * 1.004, 4.6 - i * 0.4, 0.085 - i * 0.011, { at: i * 0.32, attack: 1.1, wet: 0.95, pan });
+      this.tone('sine', f * 1.007, f, 4.2 - i * 0.4, 0.05 - i * 0.007, { at: i * 0.32, attack: 1.4, wet: 0.95, pan: pan * 0.6 });
+    });
+    this.swell('bandpass', 380, 1500, 6, 0.09, { q: 1.4, wet: 0.7, pan, peak: 0.7 });
+  }
+  /** And as it goes by: all of its weight, falling in pitch as it leaves. */
+  cometBy(k: number, pan: number) {
+    if (!this.ctx) return;
+    this.swell('lowpass', 160, 1300, 3.4, 0.6 * k, { wet: 0.5, pan, peak: 0.45 });
+    this.swell('highpass', 2600, 6200, 2.8, 0.13 * k, { wet: 0.6, pan, peak: 0.5 });
+    this.tone('triangle', 88, 47, 3.2, 0.34 * k, { attack: 1, wet: 0.6, pan });
+    this.tone('sawtooth', 176, 92, 2.8, 0.05 * k, { attack: 1.1, wet: 0.8, pan });
+  }
+  /** In its tail: a breath of it, one after another for as long as that lasts. */
+  cometTail(n: number) {
+    if (!this.ctx) return;
+    const f = 207.65 * 2 ** ([0, 7, 3, 10, 5, 12][n % 6] / 12),
+      pan = n % 2 ? 0.45 : -0.45;
+    this.tone('sine', f, f * 1.004, 3.4, 0.075, { attack: 1.2, wet: 0.9, pan });
+    this.tone('sine', f * 3.01, f * 3, 2.6, 0.022, { attack: 1, wet: 0.95, pan: -pan });
+    this.swell('bandpass', 700, 1900, 2.8, 0.1, { q: 0.9, wet: 0.4, pan, peak: 0.5 });
+  }
+  /** Its ice gives: two dry cracks and a groan, a moment before lumps of it come. */
+  cometTell(pan: number) {
+    if (!this.ctx) return;
+    this.hiss('highpass', 5200, 2400, 0.06, 0.42, 1, 0.35, pan);
+    this.tone('square', 760, 190, 0.07, 0.12, { attack: 0.001, wet: 0.4, pan });
+    this.hiss('highpass', 6400, 1900, 0.09, 0.5, 1, 0.45, pan, 0.17);
+    this.tone('square', 980, 160, 0.1, 0.13, { at: 0.17, attack: 0.001, wet: 0.5, pan });
+    this.tone('sawtooth', 96, 141, 0.7, 0.1, { at: 0.1, attack: 0.4, wet: 0.5, pan });
+  }
+  /** A lump of it goes to pieces. */
+  lumpBurst(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', 3400, 7400, 0.2, 0.3 * vol * k, 0.9, wet, pan);
+    this.tone('triangle', 210, 74, 0.16, 0.3 * vol * k, { attack: 0.002, wet, pan });
+    for (let i = 0; i < 3; i++) this.tone('sine', rand(1900, 3600), rand(1700, 3200), 0.22, 0.06 * vol * k, { at: i * 0.045, wet: 0.6, pan });
+  }
+  /** One just misses. */
+  lumpBy(side: number) {
+    if (!this.ctx) return;
+    this.swell('bandpass', 1500, 420, 0.42, 0.3, { q: 1.6, wet: 0.2, pan: side, peak: 0.4 });
+    this.tone('triangle', 172, 88, 0.36, 0.13, { attack: 0.09, pan: side });
+  }
+  /** A slab comes off: a sheet of ice goes, and under it a bell, one step higher for each that is gone. */
+  slabOff(gone: number, pan: number) {
+    if (!this.ctx) return;
+    const f = 233.08 * 2 ** ([0, 2, 5, 7, 9, 12, 14][gone % 7] / 12);
+    this.hiss('highpass', 1700, 6800, 0.55, 0.5, 0.8, 0.5, pan);
+    this.hiss('lowpass', 900, 120, 0.4, 0.55, 0.8, 0.3, pan);
+    this.tone('triangle', 118, 38, 0.42, 0.5, { attack: 0.002, wet: 0.35, pan });
+    for (const [n, v] of [[1, 0.2], [2.76, 0.1], [5.4, 0.05]]) this.tone('sine', f * n, f * n * 0.997, 2.4, v, { at: 0.05, attack: 0.004, wet: 0.85, pan });
+    for (let i = 0; i < 5; i++) this.tone('sine', rand(2200, 4600), rand(2000, 4000), 0.3, 0.04, { at: 0.08 + i * 0.06, wet: 0.7, pan: rand(-0.6, 0.6) });
+  }
+  /** The stone in it opens: it draws in, breaks, and everything in it sings at once. */
+  cometOpen() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 2400, 60, 1.6, 0.8, 0.7, 0.6);
+    this.tone('sine', 92, 26, 1.7, 0.75, { attack: 0.004, wet: 0.4 });
+    this.hiss('highpass', 2200, 8200, 1.1, 0.34, 0.8, 0.7);
+    [0, 7, 12, 16, 19, 24, 28].forEach((n, i) => {
+      const f = 233.08 * 2 ** (n / 12);
+      this.tone('triangle', f, f, 3.8 - i * 0.2, 0.15 - i * 0.014, { at: 0.1 + i * 0.07, attack: 0.02, wet: 0.9, pan: (i % 2 ? 1 : -1) * i * 0.09 });
+      this.tone('sine', f * 2.004, f * 2, 3, 0.06, { at: 0.14 + i * 0.07, attack: 0.05, wet: 0.95 });
+    });
+  }
+  /** A light out of its tail, one step up with each of its word, and the word whole. */
+  wish(n: number, all: boolean) {
+    if (!this.ctx) return;
+    const step = (k: number) => 622.25 * 2 ** ([0, 2, 5, 7, 9, 12][k % 6] / 12),
+      f = step(n);
+    this.tone('sine', f, f, 0.7, 0.2, { attack: 0.003, wet: 0.7 });
+    this.tone('triangle', f * 2, f * 2.003, 0.4, 0.06, { attack: 0.002, wet: 0.6 });
+    if (all) for (let i = 0; i < 6; i++) this.tone('sine', step(i) * 2, step(i) * 2, 1, 0.09, { at: 0.12 + i * 0.05, wet: 0.85, pan: (i - 2.5) * 0.2 });
+  }
   /** The Void Whale calls: two long notes that slide into each other, deep enough to be felt, with their overtones going the same way a little late. */
   leviathan(k: number, pan: number) {
     if (!this.ctx) return;

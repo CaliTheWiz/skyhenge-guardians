@@ -289,6 +289,8 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
 - One clear pays about 200 runes and a ship takes about 1,000, so there is one upgrade or two in each world, and which to take first is a choice.
+  Each world comes to about that, or the shortest one would be played over and over: Starhenge gets there with 4 for each of the whale's twenty-five crystals and 40 for the whale.
+- Between levels, the comet of freed Starhenge pays up to 68 ([why](starhenge.md#the-comet)). It should stay well under what a level pays for the same time.
 - The forge opens by flying into it, and has to be left before it will open again, or it would trap you.
 - **It is an obelisk split down the middle, 47 meters tall, that you fly in through.** It has to be the biggest thing on its island and read as an
   obelisk from where you come in, beside portals and a volcano; a low hearth between two horns did not. The split is wide enough for every ship from the front and from

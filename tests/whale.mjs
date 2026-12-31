@@ -64,7 +64,7 @@ export default async ({ browser, url }) => {
     hunt.begun = true;
     hunt.onStart();
     pass(0.1);
-    const out = { before: lights(), left: [] };
+    const out = { before: lights(), left: [], had: game.shop.runes };
     game.touch.merge = (i, dt) => (merge(i, dt), Object.assign(i, { fire: true, throttle: 1 }));
     // three that hang in space, and one that the whale carries
     for (const [m, up] of [[1, hunt.lairs[0].up], [5, hunt.lairs[3].up], [8, hunt.lairs[5].up], [3, null]]) {
@@ -83,6 +83,7 @@ export default async ({ browser, url }) => {
       out.left.push(c.hp);
     }
     pass(0.1);
+    out.paid = game.shop.runes - out.had;
     out.after = lights();
     game.keys.clear();
     game.touch.merge = merge;
@@ -91,6 +92,7 @@ export default async ({ browser, url }) => {
   });
   check(r.before === '9,9' && r.after === '5,9', 'nine crystals are nine lights, and each one broken puts one out ' + say(r));
   check(r.left.every(hp => hp <= 0), 'one pass at full speed is enough to break one');
+  check(r.paid >= 16, 'and each of them pays ' + r.paid);
 
   r = await page.evaluate(() => {
     game.go('starhenge');
@@ -281,9 +283,11 @@ export default async ({ browser, url }) => {
     hole.out = whale.near(s.pos, n).deep;
     hole.faces = n.off.dot(s.pos.clone().sub(L.hole).normalize());
     const race = now(),
-      back = L.reached()?.at;
+      back = L.reached()?.at,
+      had = game.shop.runes;
     const secs = pass(12, () => L.stage === 'free'),
-      moon = game.skiff.pos.distanceTo(L.deep.orbit.orbs[2].at);
+      moon = game.skiff.pos.distanceTo(L.deep.orbit.orbs[2].at),
+      paid = game.shop.runes - had;
     pass(3);
     // nothing of the void is left on any part of it, from its chin to the tips of its fins and tail
     const { position } = whale.body.root.children[0].geometry.attributes,
@@ -294,9 +298,10 @@ export default async ({ browser, url }) => {
       const p = new V().fromBufferAttribute(position, i);
       if (!holds.some((h, k) => bare[k] - 250 > p.distanceTo(new V(h.x, h.y, h.z)))) crust++;
     }
-    return { hole, crust, race, back, secs, moon, end: now(), state: game.state, left: L.reached() };
+    return { hole, crust, race, back, secs, moon, paid, end: now(), state: game.state, left: L.reached() };
   });
   check(r.crust === 0 && r.crust !== undefined, `nothing of the void's crust is left on it once it is free (${r.crust} points)`);
+  check(r.paid === 40, 'the whale pays as it is set free ' + r.paid);
   check(r.hole.deep > 40 && r.hole.off < 45 && r.hole.lens < 60 && r.hole.out < -100 && r.hole.faces > 0.9, 'the ship comes up through its blowhole, which faces the way it goes ' + say(r.hole));
   check(r.race.stage === 'race' && r.back === 'belly' && !r.race.world, 'out of the top of its head, and the world it ate is gone ' + say(r.race));
   check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.end.shadow && !r.race.shadow && r.state === 'PLAYING', 'a few seconds on the world is free and the Shadow won, with islands where the other one stood, and flying goes on ' + say(r.end));

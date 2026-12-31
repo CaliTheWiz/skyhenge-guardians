@@ -44,6 +44,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['belly', 'Inside the whale'],
     ['spout', "Out of the whale's blowhole"],
     ['wreck', 'Starhenge set free, at the islands in the debris'],
+    ['comet', 'Starhenge set free, as a comet comes'],
   ],
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
@@ -226,9 +227,9 @@ const after = () => {
         g.rig.pitch = g.inp.pitch = 0;
         g.rig.snap = true;
       }
-      else if (['space', 'last', 'belly', 'spout', 'wreck'].includes(at)) {
+      else if (['space', 'last', 'belly', 'spout', 'wreck', 'comet'].includes(at)) {
         const { won } = g.progress;
-        Object.assign(won, { beaten: won.beaten.filter(l => l !== 'starhenge').concat(at === 'wreck' ? 'starhenge' : []), pieces: won.pieces.filter(l => l !== 'starhenge') });
+        Object.assign(won, { beaten: won.beaten.filter(l => l !== 'starhenge').concat(at === 'wreck' || at === 'comet' ? 'starhenge' : []), pieces: won.pieces.filter(l => l !== 'starhenge') });
         await g.fetch('starhenge');
         g.go('starhenge');
         const L = g.lands.starhenge,
@@ -249,6 +250,7 @@ const after = () => {
           hunt.left = 1;
           go(p.clone().addScaledVector(way, 330).addScaledVector(up, 20), p, p.clone().addScaledVector(up, -900));
         }
+        if (at === 'comet') L.comet.rest = 5;
         if (at === 'wreck') {
           const { home } = deep.feast;
           go(home.clone().set(home.x + 620, home.y + 60, home.z + 560), home);
