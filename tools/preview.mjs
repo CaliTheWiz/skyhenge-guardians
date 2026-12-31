@@ -1,6 +1,7 @@
 /* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
    NEW=1 makes the first save a new game, which opens with the ship being woken, instead of one that has seen the tutorial.
    RUNES=2000 puts that many runes in the first save, for trying upgrades.
+   SHIP=dragonfly starts the first save in that ship.
    Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game.
    A speed recorder (tools/recorder.js) notes how smoothly it ran, behind the "Speed report" button under that list. QUIET=1 leaves it out. */
 import fs from 'node:fs';
@@ -47,7 +48,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
 /** Runs ahead of the game: a page inside another may not be allowed to keep anything, so what is saved is held here, and copied out where that is allowed. */
-const before = (fresh, runes) => {
+const before = (fresh, runes, ship) => {
   let real = null;
   try {
     real = window.localStorage;
@@ -84,6 +85,7 @@ const before = (fresh, runes) => {
       'skyhenge-levels': JSON.stringify({ all: true, crack: !fresh, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'] }),
       'skyhenge-story': '1',
       'skyhenge-slot': '1',
+      ...(ship ? { 'skyhenge-ship': ship } : {}),
       ...(fresh ? {} : { 'skyhenge-tunnel': '1' }),
       'skyhenge-2-tunnel': '1',
       'skyhenge-3-tunnel': '1',
@@ -304,7 +306,7 @@ swap('<button class="btn main" id="resume">Resume</button>', '<button class="btn
 swap('</head>', `<style>${file('.css')}
 .toPlace{font:inherit;font-size:16px;height:44px;min-width:0;max-width:220px;padding:0 10px;border-radius:8px;border:1px solid #ffffff66;background:#1b1230;color:#fff;pointer-events:auto}
 #menu .toPlace{grid-column:1/-1;max-width:none;width:100%}</style></head>`);
-swap('<body>', `<body><script>(${before})(${!!process.env.NEW}, ${+(process.env.RUNES ?? 0)})</script>`);
+swap('<body>', `<body><script>(${before})(${!!process.env.NEW}, ${+(process.env.RUNES ?? 0)}, ${JSON.stringify(process.env.SHIP ?? null)})</script>`);
 const commit = execSync('git rev-parse --short HEAD').toString().trim(),
   recorder = process.env.QUIET ? '' : `<script>${fs.readFileSync(path.join(root, 'tools/recorder.js'), 'utf8').trimEnd()}('${commit}');</script>`;
 const end = html.lastIndexOf('</body>');

@@ -4243,6 +4243,7 @@ export class GameManager {
     }
     this.audio.stingBurst(x, z);
     this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4);
+    this.ways.volts.fifth(c);
     for (const q of this.targets)
       if (q !== c && q.alive && q.pos.distanceToSquared(c.pos) < R * R)
         this.smite(q, q.pos.x, q.pos.y, q.pos.z, -this.shotDir.x, -this.shotDir.z, 2);
@@ -4520,6 +4521,7 @@ export class GameManager {
     s.vel.addScaledVector(_aim, (kind === 'siege' ? -14 : -7) * wider(n));
     this.rig.shake((kind === 'siege' ? 0.4 : 0.22) + n * 0.06);
     this.audio.bombAway(s.st.bomb, n);
+    this.ways.dynamo.thrown(n);
   }
   stepBombs(dt: number) {
     const w = this.world;
@@ -4840,6 +4842,7 @@ export class GameManager {
       this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9 * harder(size));
     }
     if (done.size > 1) this.hud.call(`${done.size} STRUCK`, 'hot');
+    this.ways.dynamo.chained(from, [...done], size);
   }
   explode(b: Bomb) {
     this.bay.douse(b, true);
@@ -4853,7 +4856,6 @@ export class GameManager {
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
-    this.ways.chain.bombed(p);
     const again = b.kind === 'siege' ? this.up('shock') : 0;
     if (again) this.aftershock(p.clone(), R * again, harder(b.n) * again);
     this.hitstop = CFG.hitstop * (1.6 + b.n * 0.25);
@@ -5061,7 +5063,7 @@ export class GameManager {
           if (q) this.ways.quills.met(b, q, c, ax + ux * t, ay + uy * t, az + uz * t);
           if (this.skiff.st.gun === 'sting') {
             this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
-            this.ways.chain.stung(c, b.dmg);
+            this.ways.volts.met(c);
           }
           break;
         }
@@ -5331,6 +5333,7 @@ export class GameManager {
       }
       s.step(h, this.inp);
       this.ways.chain.carry(h);
+      this.ways.tracer.carry(h);
       if (alive) {
         this.contacts();
         this.hazards.contacts(s, this);

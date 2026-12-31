@@ -1,8 +1,9 @@
 /* SKYHENGE GUARDIANS / upgrades.ts
    Runes, and what they pay for: upgrades to each ship, all of them to what only that ship has.
-   The Arrow has two paths for each of its gun, its bomb and its boost, with three levels on each (`PATHS`): quills.ts, swoop.ts and stoop.ts.
-   The Spark's and the Shadow's grow out of one idea that only that ship has (`CHOICES`): the chain of Darts, and the shades.
-   There are three tiers, each with two ways to go: chain.ts and shades.ts. Whatever is owned is swapped freely.
+   The Arrow and the Spark have two paths for each of their gun, bomb and boost, with three levels on each (`PATHS`): quills.ts, swoop.ts and stoop.ts
+   for the Arrow, volts.ts, dynamo.ts and tracer.ts for the Spark.
+   The Shadow's grow out of one idea that only it has (`CHOICES`), its shades. There are three tiers, each with two ways to go: shades.ts.
+   Whatever is owned is swapped freely.
    The other ships still have the oldest kind (`UPGRADES`), whose numbers are here; what each one does with its number is in GameManager, beside
    the thing it changes. Every ship is meant to get paths in the end.
    Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing. */
@@ -126,15 +127,73 @@ export const PATHS = {
       },
     },
   },
+  dragonfly: {
+    gun: {
+      tree: {
+        name: 'Fork',
+        levels: [
+          { name: 'Jump', line: 'Every hit jumps on to another enemy nearby' },
+          { name: 'Fork', line: 'It jumps to two' },
+          { name: 'Branches', line: 'And forks again from each, until everyone close is lit up' },
+        ],
+      },
+      blitz: {
+        name: 'Blitz',
+        levels: [
+          { name: 'Zap through', line: 'Every fifth hit sends a bolt through armor and shields' },
+          { name: 'There and back', line: 'The bolt turns round and goes through again' },
+          { name: 'Five times', line: 'A lightning dragonfly goes through five times' },
+        ],
+      },
+    },
+    bomb: {
+      zip: {
+        name: 'Zip',
+        levels: [
+          { name: 'Back again', line: 'The lightning runs back and hits everyone once more' },
+          { name: 'Faster and faster', line: 'There and back again, quicker every time' },
+          { name: 'Little dragonfly', line: 'Then a lightning dragonfly hunts whoever is left' },
+        ],
+      },
+      charge: {
+        name: 'Charged up',
+        levels: [
+          { name: 'Charged Dart', line: 'Your bomb charges you up, and your Darts hit harder' },
+          { name: 'Lightning rod', line: 'Swallow shots that come close to charge up more' },
+          { name: 'Buzzing wings', line: 'Four lightning wings zap whatever you fly past' },
+        ],
+      },
+    },
+    boost: {
+      zigzag: {
+        name: 'Zigzag',
+        levels: [
+          { name: 'Sharp corners', line: 'Sharp turns in a boost burst into lightning' },
+          { name: 'Straight on', line: 'A bolt also shoots on the way you were going' },
+          { name: 'Bolt turns', line: 'And you flash ahead as lightning, right through enemies' },
+        ],
+      },
+      fuse: {
+        name: 'Fuse',
+        levels: [
+          { name: 'Light the trail', line: 'Let go of boost and lightning races up your trail' },
+          { name: 'Out the front', line: 'It shoots on out of your nose. A longer trail hits harder' },
+          { name: 'Full blast', line: 'And forks into everyone ahead of you' },
+        ],
+      },
+    },
+  },
 } as const satisfies Partial<Record<ChassisId, Record<Kind, Record<string, Path>>>>;
-type Paths = (typeof PATHS)[keyof typeof PATHS];
-export type PathId<K extends Kind = Kind> = { [Q in K]: keyof Paths[Q] & string }[K];
+/** The ships that have paths. */
+export type Laid = keyof typeof PATHS;
+/** A path's name in the code, of one kind and one ship, or of any. */
+export type PathId<K extends Kind = Kind, S extends Laid = Laid> = { [Z in S]: { [Q in K]: keyof (typeof PATHS)[Z][Q] & string }[K] }[S];
 const LAID: Partial<Record<ChassisId, Record<Kind, Record<string, Path>>>> = PATHS;
 /** The paths of one kind on a ship, or none if it has no such upgrades yet. */
 export const pathsOf = <K extends Kind>(k: ChassisId, kind: K) => Object.entries(LAID[k]?.[kind] ?? {}) as [PathId<K>, Path][];
 /** What a ship flies of one kind. */
-export interface Armed<K extends Kind = Kind> {
-  readonly way: PathId<K>;
+export interface Armed<K extends Kind = Kind, S extends Laid = Laid> {
+  readonly way: PathId<K, S>;
   readonly level: Level;
 }
 /** How far the hull has come: one for each kind in use. */
@@ -152,29 +211,6 @@ interface TierOf {
 /** By ship. A ship's tiers follow from what is its own, so no two ships have the same ones, and no way may only raise a number: each
     has to be flown differently. */
 export const CHOICES = {
-  dragonfly: {
-    dart: {
-      name: 'Dart',
-      ways: {
-        fork: { name: 'Forked bolt', line: 'Every Dart strike jumps to a second enemy' },
-        static: { name: 'Static', line: 'Enemies you Dart into stay charged. Shoot one to shock them all' },
-      },
-    },
-    chain: {
-      name: 'Chain',
-      ways: {
-        rider: { name: 'Shot rider', line: 'Dart at an enemy shot to ride it back to whoever fired it' },
-        rebound: { name: 'Back and forth', line: 'Dart into the same enemy again and again' },
-      },
-    },
-    clap: {
-      name: 'Thunder',
-      ways: {
-        toll: { name: 'Last strike', line: 'When your chain ends, lightning hits everyone in it again' },
-        store: { name: 'Stored thunder', line: 'The thunderclap waits and goes off with your next bomb' },
-      },
-    },
-  },
   phantom: {
     hide: {
       name: 'Vanish',
@@ -220,7 +256,7 @@ export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 /** Upgrades there used to be. What a save spent on them comes back as runes. */
 const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy'];
 /** Ways a ship had before it had paths. They were paid for by `OPENS`, and come back as runes too. */
-const LEFT: Partial<Record<ChassisId, readonly string[]>> = { interceptor: ['through', 'shave', 'ring', 'wake', 'loaded', 'great'] };
+const LEFT: Partial<Record<ChassisId, readonly string[]>> = { interceptor: ['through', 'shave', 'ring', 'wake', 'loaded', 'great'], dragonfly: ['fork', 'static', 'rider', 'rebound', 'toll', 'store'] };
 /** What beating things pays. */
 export const PAY = {
   drone: 2,
@@ -318,8 +354,8 @@ export class Workshop {
     return this.laid.get(k)?.[way] ?? 0;
   }
   /** What a ship flies of one kind, or null while that is plain. */
-  arm<K extends Kind>(k: ChassisId, kind: K): Armed<K> | null {
-    return (this.arms.get(k)?.[kind] as Armed<K> | undefined) ?? null;
+  arm<K extends Kind, S extends ChassisId>(k: S, kind: K): Armed<K, S extends Laid ? S : Laid> | null {
+    return (this.arms.get(k)?.[kind] as Armed<K, S extends Laid ? S : Laid> | undefined) ?? null;
   }
   /** The next level of a path can be paid for now. */
   near(k: ChassisId, way: PathId) {

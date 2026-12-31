@@ -3,7 +3,8 @@
      Arrow   Its held Dive builds up until it breaks the sound barrier, with a boom that hurts what is near. That much is in every Arrow, and
              the rest is in a file for each of its gun, bomb and boost: quills.ts, swoop.ts and stoop.ts
      Shadow  What it beats unseen rises on its side: shades.ts
-     Spark   Its Dart strikes what it is aimed at, and the next, and the next: all of that is in chain.ts
+     Spark   Its Dart strikes what it is aimed at, and the next, and the next. That is in every Spark, in chain.ts, and the rest again in a file
+             for each of its gun, bomb and boost: volts.ts, dynamo.ts and tracer.ts
      Any     power   fire     the Sky Dragon's breath: for crowds
                      sting    the Scorpion's tail, which comes out of the stern for one stab with venom in it: for one big thing
              They have a button of their own, and change nothing else about the ship
@@ -13,6 +14,9 @@ import { CFG, TAU, clamp, rand } from './config';
 import { Torrent } from './torrent';
 import { Kindling } from './kindling';
 import { Quills } from './quills';
+import { Volts } from './volts';
+import { Dynamo } from './dynamo';
+import { Tracer } from './tracer';
 import { Stoop } from './stoop';
 import { Swoop } from './swoop';
 import { Shades } from './shades';
@@ -76,7 +80,7 @@ const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _c = new THREE.Vector3();
 /** Which tier each way belongs to. */
-const TIER: Readonly<Record<WayId, Tier>> = { fork: 'dart', static: 'dart', rider: 'chain', rebound: 'chain', toll: 'clap', store: 'clap', stalk: 'hide', double: 'hide', haunt: 'turn', feud: 'turn', guard: 'rise', wraith: 'rise' };
+const TIER: Readonly<Record<WayId, Tier>> = { stalk: 'hide', double: 'hide', haunt: 'turn', feud: 'turn', guard: 'rise', wraith: 'rise' };
 
 /** A boom on its way out: a ring in the air ahead of the nose, square to the way the ship was going, that keeps ahead of it. */
 interface Ring {
@@ -124,6 +128,9 @@ export class Ways {
   readonly shades: Shades;
   readonly quills: Quills;
   readonly swoop: Swoop;
+  readonly volts: Volts;
+  readonly dynamo: Dynamo;
+  readonly tracer: Tracer;
   readonly stoop: Stoop;
   private readonly kindling: Kindling;
 
@@ -133,11 +140,14 @@ export class Ways {
   ) {
     this.jet = new Torrent(scene, [10, 26], 240);
     this.tail = new Tail(scene);
-    this.chain = new Chain(game, id => this.has(id));
+    this.chain = new Chain(game);
     this.kindling = new Kindling(scene, game);
     this.quills = new Quills(scene, game, this.kindling);
     this.swoop = new Swoop(game, this.kindling);
     this.stoop = new Stoop(game, this.kindling);
+    this.volts = new Volts(game);
+    this.dynamo = new Dynamo(game, this.volts.levin);
+    this.tracer = new Tracer(game, this.volts.levin);
     this.shades = new Shades(scene, game, id => this.has(id));
   }
   /** Whether the ship being flown works this way. */
@@ -147,10 +157,15 @@ export class Ways {
   }
   /** Takes over what the forge has given the ship's gun, bomb and boost. */
   fit() {
-    const { shop, ship } = this.game;
-    this.quills.fit(shop.arm(ship, 'gun'));
-    this.swoop.fit(shop.arm(ship, 'bomb'));
-    this.stoop.fit(shop.arm(ship, 'boost'));
+    const { shop, ship } = this.game,
+      arrow = ship === 'interceptor' ? ship : null,
+      spark = ship === 'dragonfly' ? ship : null;
+    this.quills.fit(arrow && shop.arm(arrow, 'gun'));
+    this.swoop.fit(arrow && shop.arm(arrow, 'bomb'));
+    this.stoop.fit(arrow && shop.arm(arrow, 'boost'));
+    this.volts.fit(spark && shop.arm(spark, 'gun'));
+    this.dynamo.fit(spark && shop.arm(spark, 'bomb'));
+    this.tracer.fit(spark && shop.arm(spark, 'boost'));
   }
   /** A freed boss has lent something, and its button is there. */
   get lent() {
@@ -161,6 +176,9 @@ export class Ways {
     this.chain.reset();
     this.shades.reset();
     this.quills.clear();
+    this.volts.clear();
+    this.dynamo.clear();
+    this.tracer.clear();
     this.swoop.clear();
     this.stoop.clear();
     this.kindling.clear();
@@ -572,6 +590,9 @@ export class Ways {
     this.chain.update(dt, playing);
     this.shades.update(dt, playing);
     this.quills.update(dt, playing);
+    this.volts.update(dt);
+    this.dynamo.update(dt);
+    this.tracer.update(dt);
     this.swoop.update(dt);
     this.stoop.update(dt);
     this.kindling.update(dt);
@@ -613,6 +634,11 @@ export class Ways {
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
     this.shades.trails(r);
     this.quills.trails(r);
+    this.volts.fly();
+    this.dynamo.fly();
+    this.tracer.fly();
+    this.tracer.trails(r);
+    this.volts.levin.trails(r);
     this.swoop.trails(r);
     for (const q of this.rings) this.hoop(q, r);
   }
