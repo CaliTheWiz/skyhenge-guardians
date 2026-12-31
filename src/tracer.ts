@@ -75,7 +75,9 @@ export class Tracer {
   private was = false;
   /** Lightning on its way up the trail: how far it has got along its points, and how strong it is, 0 to 1. */
   private fuse: { path: THREE.Vector3[]; at: number; k: number; hit: Set<Target>; level: number } | null = null;
+  /** The wings, and how much of their time is left, 1 to 0. How bright they are is worked out from that. */
   private readonly wings = wings();
+  private spread = 0;
 
   constructor(
     private readonly game: GameManager,
@@ -91,7 +93,7 @@ export class Tracer {
     return this.arm && !g.below && g.skiff.st.drive === 'wake' ? this.arm : null;
   }
   clear() {
-    this.past.length = this.path.length = this.left = this.wings.lit = this.restT = 0;
+    this.past.length = this.path.length = this.left = this.spread = this.restT = 0;
     this.was = false;
     this.fuse = null;
   }
@@ -156,7 +158,7 @@ export class Tracer {
       const to = p.clone().addScaledVector(now, this.left + 14);
       this.levin.strike({ from: p, to, wide: 0.7, glow: 0.6, life: 0.4, stray: 0.05, forks: 3, run: 0.05, point: true });
       g.rig.punch(5);
-      this.wings.lit = 1;
+      this.spread = 1;
     }
   }
   /** What goes on the way the ship was heading. */
@@ -285,7 +287,7 @@ export class Tracer {
       this.then(c, dmg, d);
     }
     if (level < 3) return;
-    this.wings.lit = 1;
+    this.spread = 1;
     const ahead = g.targets.filter(c => this.levin.open(c) && !hit.has(c) && c.pos.distanceTo(p) < 120 && Math.acos(clamp(_s.copy(c.pos).sub(p).normalize().dot(look), -1, 1)) < TRACER.fan && g.world.sight(p, c.pos));
     ahead.sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p));
     for (const c of ahead.slice(0, TRACER.forks)) {
@@ -307,10 +309,10 @@ export class Tracer {
     if (on?.way === 'zigzag') this.zigzag(on.level);
     else if (on) this.trail(on.level);
     if (this.fuse) this.burn(dt);
-    if (this.wings.lit > 0) this.wings.lit = Math.max(0, this.wings.lit - dt / 0.8);
+    this.spread = Math.max(0, this.spread - dt / 0.8);
   }
   fly() {
-    if (this.wings.lit > 0) this.levin.wear(this.wings, Math.min(1, this.wings.lit * 1.6));
+    if (this.spread > 0) this.levin.wear(this.wings, Math.min(1, this.spread * 1.6));
   }
   /** The trail as something that can be lit: one thin live thread. */
   trails(r: Line) {

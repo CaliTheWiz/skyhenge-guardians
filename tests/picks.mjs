@@ -18,6 +18,7 @@ export const TESTS = {
   stoop: { s: 60, of: 'stoop featherwork kindling ways entities foes' },
   swoop: { s: 60, of: 'swoop featherwork kindling ordnance caught ways entities' },
   quills: { s: 60, of: 'quills featherwork kindling ways upgrades foes entities' },
+  spent: { s: 280, parts: 4, of: 'quills swoop stoop gloom haunt prowl volts dynamo tracer levin umbra veil shades chain salvo ordnance kindling featherwork ways' },
   dynamo: { s: 60, of: 'dynamo levin caught chain salvo ordnance ways upgrades foes entities' },
   tracer: { s: 60, of: 'tracer levin ways upgrades foes entities' },
   levels: { s: 60, of: 'upgrades stingers volts joining entities home progress skins' },

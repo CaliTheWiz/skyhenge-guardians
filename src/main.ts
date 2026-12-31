@@ -2575,6 +2575,7 @@ export class GameManager {
     this.skiff.board();
     this.heat = this.lanceK = this.lanceHold = 0;
     this.heatOn = null;
+    this.bay.salvo.beam.on = false; // only a Halo would put it out
     this.bombT = 0;
     this.rollBuffer = this.bombBuffer = 0;
     // two hoops of light close on the new hull from either end and leave as sparks
@@ -3163,12 +3164,15 @@ export class GameManager {
     this.cleared('skyhenge');
     this.turnHome();
   }
+  /** The ship has just been lost, and what it had in the air is still there. It is put out before the next step: the blow may have come in the middle of this one. */
+  private adrift = false;
   lose(why: Outcome) {
     this.scale = 0.35;
     if (why === 'hull' || why === 'storm') {
       const p = this.skiff.pos;
       this.skiff.dead = true;
       this.skiff.reveal(false);
+      this.adrift = true;
       this.fx.shatter(p.x, p.y, p.z, this.skiff.vel.x, this.skiff.vel.z);
       this.audio.boom();
       this.rig.shake(1);
@@ -5359,6 +5363,13 @@ export class GameManager {
     const s = this.skiff,
       playing = this.flying && !this.asleep,
       alive = playing || this.phase === STATE.FINALE;
+    if (this.adrift) {
+      // nothing moves on in steps without a ship, so all of it would hang in the air behind the summary
+      this.adrift = false;
+      this.bolts.clear();
+      this.bay.quench();
+      this.ways.reset();
+    }
     if (playing) {
       this.readInput(dt);
     } else {
