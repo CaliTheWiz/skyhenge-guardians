@@ -158,8 +158,8 @@ export class Volts {
     _w.crossVectors(_u, _f);
     const at = [s.pos.clone().addScaledVector(_f, 9)];
     for (let i = 0; i < n; i++) {
-      // straight on past it at first, then back and forth, a fifth of a half turn further round each time
-      const a = 1.2 + i * (Math.PI + Math.PI / 5);
+      // straight on past it at first, then back and forth, a little further round each time: the corners of a star
+      const a = 0.75 + i * Math.PI * 0.8;
       at.push(c.pos.clone().addScaledVector(_u, Math.cos(a) * R * flip).addScaledVector(_w, Math.sin(a) * R).addScaledVector(_f, i ? (i % 2 ? -5 : 5) : R * 0.8));
     }
     this.passes.push({ c, at, done: new Set([c]), n: 0, t: 0, flier: arm.level > 2 ? { p: at[0].clone(), d: _f.clone(), size: 4.6, lit: 0 } : null });
