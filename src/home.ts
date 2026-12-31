@@ -552,6 +552,7 @@ export class Home {
     this.flying = ship;
     this.settle();
     this.dot(lit(won));
+    this.world.planet.hold(id => won.done(id), null);
     this.stray.wake(won.fox, won.crack, won.done('foxwood'));
     for (const s of this.stands) s.up = 0;
     this.primer.rise(0);
@@ -610,6 +611,7 @@ export class Home {
         },
       })),
       { x: CRACK.x, z: CRACK.z, long: 0, go: () => void (this.haunted = true) },
+      this.world.planet.dawn(),
     ];
   }
   /** All of it is up. */
@@ -631,7 +633,10 @@ export class Home {
   }
   /** The rings, open or shut as this save has them. */
   private unveil(won: Progress) {
-    const due = this.on ? this.due(won) : null;
+    const due = this.on ? this.due(won) : null,
+      n = lit(won);
+    this.world.planet.hold(id => won.done(id), this.on && this.knew !== null && n > this.knew ? WAY[n - 1].id : null);
+    this.world.planet.part(1);
     this.root.visible = this.place.visible = true;
     this.world.fell(1);
     this.encore.rise(1);
@@ -683,6 +688,7 @@ export class Home {
   }
   close() {
     const { on } = this;
+    this.world.planet.part(0);
     this.on = this.seen = this.sealed = this.rising = this.root.visible = false;
     this.firm(false);
     this.world.fell(0);

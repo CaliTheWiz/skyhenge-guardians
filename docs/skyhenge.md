@@ -79,6 +79,7 @@
 - Above: two rings of cloud banks (`banks`) stand beyond the last islands, with haze at their feet, and between them the cloud sea
   turns into sky in drifts (`MELT` in `src/config.ts`). It has to be sky before 1400 m, where the sea stops, and what it turns into has to
   be worked out as the dome works it out, not as the fog does: the fog adds the shade under the clouds, which showed as a faint line.
+- **At home the clouds end sooner, and a planet lies below** ([Home](home.md#the-planet-below)). All of this section is about a run, and about home while you are under the clouds.
 - Out where the sea's grid is coarse its waves are long and low. Short waves there turned into spikes and ruled strips.
 - Below: heaps of cloud lie along the top of the walls (`sill`) with mist spilling from under them (`Curtain`). The heaps stay sunk in
   the cloud layer, because seen from above they are a string of beads round the map.

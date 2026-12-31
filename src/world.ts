@@ -12,6 +12,7 @@ import {
   GL_NOISE,
   GL_DEEP,
   GL_SKY,
+  MURK,
   SUN,
   SURFACE,
   TIME,
@@ -38,6 +39,8 @@ import { Peak } from './peak';
 import { Volcano, torn } from './volcano';
 import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
+import { BANKS } from './planet';
+import type { Planet } from './planet';
 import { Cave } from './cave';
 import { Warren } from './warren';
 import { MOUTHS } from './burrow';
@@ -48,7 +51,7 @@ import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, HUSHED, ISLANDS, ISLETS, LAIRS, LAPS, LAWNS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, HUSHED, ISLANDS, ISLETS, LAIRS, LAPS, LAWNS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIM_ROCK, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -604,7 +607,7 @@ export class WorldBuilder {
   plumes!: Plumes;
   private curtain!: Curtain;
   /** The heaps of cloud that only show from one side of the cloud layer. */
-  private readonly rimmed: { mesh: THREE.Object3D; x: number; z: number; r: number; lo: number; hi: number }[] = [];
+  private readonly rimmed: { mesh: THREE.Object3D; bank: boolean; x: number; z: number; r: number; lo: number; hi: number }[] = [];
   /** The shape of the volcano in the middle, and the volcano itself with the vent up through it. */
   readonly peak = new Peak();
   airways: Volcano | null = null;
@@ -614,6 +617,10 @@ export class WorldBuilder {
   readonly draftU = { value: 1 };
   /** How far up it reaches, as a share of the whole. Not the same as how bright it is: at home it is faint, but as tall. */
   readonly draftTip = { value: 1 };
+  /** What home is the top of, seen past the edge of the clouds. */
+  planet!: Planet;
+  /** The part of the cloud sea that is all beyond that edge. */
+  private readonly outer: THREE.Mesh[] = [];
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
   /** The tunnels under the canyon's lava, which are only there at home. */
@@ -1158,12 +1165,13 @@ export class WorldBuilder {
           c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
           c.lerp(scorched, smooth(CFG.lavaY + 9, CFG.lavaY, y) * 0.75);
           c.multiplyScalar(1 + (rng() - 0.5) * 0.2);
+          if ([u, v, w].every(o => len(o.x, o.z - CFG.middle) > RIM_ROCK)) continue; // under the clouds, and at home these end not far beyond
           if (Math.abs(y + 100) < 40 && Math.max(u.z, v.z, w.z) > MOUTH.z && Math.min(u.z, v.z, w.z) < MOUTH.z && Math.abs(u.x - MOUTH.x) < MOUTH.w + 12) this.cut(ground, u, v, w, c, 4);
           else ground.tri(u, v, w, c);
         }
       }
     this.still.cliff.push(ground.build());
-    const lava = new THREE.Mesh(new THREE.PlaneGeometry(size - cell * 2, size - cell * 2), lavaMaterial());
+    const lava = new THREE.Mesh(new THREE.CircleGeometry(RIM_ROCK - cell, 48), lavaMaterial());
     lava.rotation.x = -Math.PI / 2;
     lava.position.set(0, CFG.lavaY, CFG.middle);
     this.scene.add(lava);
@@ -1444,7 +1452,9 @@ export class WorldBuilder {
       this.fog.color.b = TIME.value % 3600;
       this.fog.color.g = -this.fair;
     } else this.fog.color.b = this.chill;
-    this.fog.density = lerp(this.haze, 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
+    this.planet.dive(k);
+    MURK.value[1] = this.planet.open;
+    this.fog.density = lerp(this.haze * (1 - 0.44 * this.planet.open), 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
     HEAT.value = heatAt(y) * (1 - Math.min(Math.abs(this.chill), 1));
     PATINA.uPatCold.value = Math.max(this.chill, 0);
   }
@@ -1530,7 +1540,9 @@ export class WorldBuilder {
       m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
     }
     this.curtain.hide();
-    for (const q of this.rimmed) q.mesh.visible = clear(q.x, q.z, q.r, q.lo, q.hi);
+    const { open } = this.planet;
+    for (const q of this.rimmed) q.mesh.visible = !(q.bank && open === 1) && clear(q.x, q.z, q.r, q.lo, q.hi);
+    for (const m of this.outer) m.visible = open < 1;
     this.water.sheets.visible = this.flock.visible = clear(0, CFG.middle, 400, 0, 200);
   }
   /** How deep in cloud a point is, 0 to 1: in the layer, or in one of the heaps that stand out of it. */
@@ -2596,12 +2608,23 @@ export class WorldBuilder {
       });
     roots[0].z = 106; // where the volcano comes through
     const vapour = cloudSeaMaterial(roots, this.wells, this.feet);
-    for (const tile of tiles(g, 6, 700, 12)) {
+    // the grid in two: what lies past everything that is left of the sea once the planet shows is skipped then
+    const all = Array.from(g.index!.array),
+      past = (i: number) => len(p.getX(i), p.getZ(i) - CFG.middle) > 830,
+      half = (far: boolean) => {
+        const list: number[] = [];
+        for (let i = 0; i < all.length; i += 3) if (all.slice(i, i + 3).every(past) === far) list.push(all[i], all[i + 1], all[i + 2]);
+        const part = new THREE.BufferGeometry();
+        for (const k in g.attributes) part.setAttribute(k, g.attributes[k]);
+        return part.setIndex(list);
+      };
+    for (const [far, tile] of [...tiles(half(false), 6, 700, 12).map(t => [false, t] as const), ...tiles(half(true), 2, 700, 12).map(t => [true, t] as const)]) {
       const sea = new THREE.Mesh(tile, vapour);
       sea.position.y = CFG.seaY;
       sea.renderOrder = 10; // after everything solid but the sky: it is costly, and islands and canyon hide much of it
       sea.receiveShadow = true;
       this.scene.add(sea);
+      if (far) this.outer.push(sea);
     }
     // billows: soft-lit puffs half sunk in the sea
     const N = 460,
@@ -2653,7 +2676,7 @@ export class WorldBuilder {
         puff,
         (x, y, z) => {
           const d = len(x, z - CFG.middle);
-          return slice(x, z) + (y < CFG.seaY - 10 ? 200 : d > 580 ? 300 : d > 428 ? 100 : 0); // the canyon's sill, the horizon's banks, the rest far and near
+          return slice(x, z) + (y < CFG.seaY - 10 ? 200 : d > BANKS ? 300 : d > 428 ? 100 : 0); // the canyon's sill, the horizon's banks, the rest far and near
         },
         4,
       );
@@ -2665,9 +2688,10 @@ export class WorldBuilder {
     // the canyon's walls
     for (const mesh of heaps) {
       const { center: c, radius } = mesh.boundingSphere!,
-        far = len(c.x, c.z - CFG.middle) > 560,
+        out = len(c.x, c.z - CFG.middle),
+        far = out > 560,
         low = c.y < CFG.seaY - 10;
-      if (low || far) this.rimmed.push({ mesh, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : c.y - radius, hi: low ? CFG.seaY - 14 : CFG.ceiling });
+      if (low || far) this.rimmed.push({ mesh, bank: !low && out > BANKS, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : c.y - radius, hi: low ? CFG.seaY - 14 : CFG.ceiling });
     }
     this.curtain = new Curtain(shore, (x, z) => this.floor(x, z));
   }
@@ -3016,6 +3040,7 @@ export class WorldBuilder {
 
   update(dt: number) {
     RISE.value += dt * 4.5;
+    this.planet.update(dt);
     if (this.open !== this.opening) this.part(Math.min(1, this.open + dt / 2.6));
     const hole = this.wells[this.wells.length - 1];
     hole.z = this.tear ? damp(hole.z, 46, 2.2, dt) : -60;

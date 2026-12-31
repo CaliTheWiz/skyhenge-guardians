@@ -145,6 +145,16 @@ export const SPANS: readonly (readonly [number, number])[] = [
   [10, 13],
   [13, 11],
 ];
+/** How far out from the middle of the canyon its rock reaches. All of it past this lies under the clouds, behind the walls. */
+export const RIM_ROCK = 470;
+/** The lands on the planet under home (planet.ts): the world each is, where it lies and how wide it is. Each lies about where its portal is, seen from
+    the middle. Distances are in radii of the planet. The last world is not on it, and Starhenge is what lies over it. */
+export const LAND: readonly { readonly id: string; readonly x: number; readonly z: number; readonly wide: number }[] = [
+  { id: 'sandhenge', x: 0.055, z: -0.036, wide: 0.033 },
+  { id: 'icehenge', x: 0.017, z: -0.062, wide: 0.025 },
+  { id: 'wildhenge', x: -0.031, z: -0.05, wide: 0.025 },
+  { id: 'stormhenge', x: -0.062, z: -0.02, wide: 0.026 },
+];
 /** Pairs of islands with a way to fly between them, which the waterfalls stay out of. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 2],
