@@ -145,6 +145,7 @@ export default async ({ browser, url }) => {
   // what a ship does to the place by going past it
   const near = await page.evaluate(() => {
     game.goSand(false, false, true);
+    S.boss.day.left = 1e9; // it stays on its rock meanwhile, as birds go up from it too
     go(30);
     const k = game.skiff,
       o = S.oasis,
@@ -195,13 +196,16 @@ export default async ({ browser, url }) => {
     out.ran = [c.meadow !== from, h.distanceTo(was)];
     go(60 * 16, () => (k.pos.set(m.x, m.y + 200, m.z + 450), false));
     out.back = c.egrets.every(q => q.t < 0) && c.herd.every(q => q.v < 0.5 && Math.abs(q.pos.y - o.ground(q.pos.x, q.pos.z)) < 0.5);
+    // and they go up ahead of the scorpion
+    for (let i = 0; i < 60; i++) o.update(1 / 60, k, k.pos, f, game.audio, e);
+    out.trod = c.egrets.filter(q => q.t >= 0).length;
     out.fine = [...c.root.children].every(q => !q.isInstancedMesh || q.instanceMatrix.array.every(Number.isFinite));
     return out;
   });
   check(near.sand[0] && near.sand[1] > 0.6 && near.sand[2] && !near.high[0] && near.high[1] < 0.05 && !near.high[2], 'a ship that goes low leaves a furrow, and one that is high up leaves none ' + JSON.stringify(near));
   check(near.water, 'and a wake on the water');
   check(near.fall === 1, 'falling water is heard on the hull once for each time through it');
-  check(near.still && near.up > 0 && near.ran[0] && near.ran[1] > 20, `birds go up and gazelles run from it (${near.up} up)`);
+  check(near.still && near.up > 0 && near.trod > 0 && near.ran[0] && near.ran[1] > 20, `birds go up and gazelles run from it (${near.up} up, and ${near.trod} from the scorpion)`);
   check(near.back && near.fine, 'and all of them settle again');
 
   // coming out of the den: light, water, green and scorpion, in that order, and in front of whoever flies straight on
@@ -249,24 +253,37 @@ export default async ({ browser, url }) => {
   check(dawn.off.at.dig > at.dig + 5, 'and waits a while for whoever looks the other way');
   check(dawn.on.ok && dawn.off.ok && !dawn.on.free && !dawn.off.free, 'after that the ship is as quick as ever, and nothing is written over it');
 
-  // the scorpion: it goes its round, stays on the rock, the sand and out of the palms, looks at whoever comes by, and hides from shots
+  // the scorpion: it goes all round the oasis, on top of the ground and with every foot on something it can reach, looks at whoever comes by, and hides from shots
   const life = await page.evaluate(() => {
     game.goSand(false, false, true);
     const b = S.boss,
       k = game.skiff,
-      m = S.gorge.main,
-      out = { did: {}, near: 1e9, wide: 0, on: 0, bad: 0 },
-      from = b.pos.clone(),
+      { mid } = S.oasis,
+      out = { did: {}, been: {}, deep: 0, still: 0, bad: 0, high: null, palms: 0, t: 0 },
       hang = (x, y, z) => (k.pos.set(x, y, z), k.vel.set(0, 0, 0));
-    for (let i = 0; i < 60 * 130; i++) {
-      hang(b.pos.x, 240, b.pos.z + 230);
-      game.tick(1 / 60);
+    // only the scorpion moves, as all the rest takes a hundred times as long. The ship is far down the desert, where the ground was once looked up from the wrong place
+    const palms = S.oasis.green.flatMap(q => (q.isInstancedMesh && q.count > 9 && q.count < 60 && q.geometry.boundingSphere?.radius > 5 ? [q] : [])).flatMap(q => Array.from({ length: q.count }, (_, i) => [...q.instanceMatrix.array.slice(i * 16 + 12, i * 16 + 15)]));
+    let last = b.pos.clone(),
+      since = 0;
+    hang(mid.x, mid.y + 240, mid.z + 230);
+    S.gorge.jump(900);
+    for (; out.t < 60 * 60 * 10 && Object.keys(out.been).length < 5; out.t++) {
+      b.update(1 / 60, game);
+      const x = b.pos.x - mid.x,
+        u = mid.z - b.pos.z;
       out.did[b.day.now] = 1;
-      out.near = Math.min(out.near, Math.hypot(b.pos.x - S.oasis.mid.x, b.pos.z - S.oasis.mid.z));
-      out.wide = Math.max(out.wide, Math.abs(m.side(b.pos.x, b.pos.z, m.at(-365))));
-      out.on = Math.max(out.on, b.pos.distanceTo(from));
-      out.bad += +(![b.pos.x, b.pos.y, b.yaw, b.depth].every(Number.isFinite) || b.depth > 21 || Math.abs(b.pos.y - S.gorge.height(b.pos.x, b.pos.z) + S.gorge.swell(b.pos.x, b.pos.z)) > 3); // it takes the step off the rock in its stride
+      for (const [k, on] of Object.entries({ rock: Math.hypot(x, u) < 8, left: x < -50 && u < -60, right: x > 45 && u > -80, front: u < -115, back: u > 150 })) if (on) out.been[k] = 1;
+      out.deep = Math.max(out.deep, b.depth);
+      if (last.distanceTo(b.pos) > 3) [last, since] = [b.pos.clone(), out.t];
+      out.still = Math.max(out.still, (out.t - since) / 60);
+      out.bad += +(![b.pos.x, b.pos.y, b.yaw, b.depth].every(Number.isFinite) || Math.abs(b.pos.y - b.ground(b.pos.x, b.pos.z)) > 3.5); // it takes the step off the rock in its stride
+      if (out.t % 6) continue;
+      const up = b.feet.find(f => b.ground(f.at.x, f.at.z) - b.pos.y > 14); // the bank beside the bridge goes up to 12
+      if (up) out.high ??= [x, u, up.at.x - mid.x, mid.z - up.at.z, b.ground(up.at.x, up.at.z) - b.pos.y].map(Math.round); // where it was, and where it trod
+      out.palms += palms.filter(p => Math.hypot(p[0] - b.pos.x, p[2] - b.pos.z) < 15).length;
     }
+    out.trees = palms.length;
+    S.gorge.jump(-600);
     out.did = Object.keys(out.did).sort().join();
     // somebody comes by and stays: it turns to them, and after a while it has had enough
     b.settle();
@@ -289,8 +306,9 @@ export default async ({ browser, url }) => {
     out.words = S.sign() + said.join();
     return out;
   });
-  check(life.did === 'bask,drink,groom,nap,walk' && life.on > 90 && !life.bad, 'the freed scorpion lives there and goes its round ' + JSON.stringify(life));
-  check(life.near < 5 && life.wide < 92, 'on the flat rock in the middle and on the sand in front of it');
+  check(life.did === 'bask,drink,groom,walk' && Object.keys(life.been).length === 5 && life.still < 25, 'the freed scorpion lives there, and goes to every side of the oasis ' + JSON.stringify(life));
+  check(life.deep < 4 && !life.bad, `it rests on the ground and doesn't sink into it (${life.deep.toFixed(1)} m at the most)`);
+  check(!life.high && life.trees === 96 && !life.palms, `no foot of it comes down on a ledge or the bridge, and it walks into no palm (${life.high}, ${life.palms} of ${life.trees})`);
   check(life.look[0] < 0.4 && life.look[1] > 0.7 && life.bored < 0.3, 'it looks at whoever stays by, for a while');
   check(life.stops && life.shy && life.over && !life.targets && life.whole, 'shots stop at it and send it behind its claws, and nobody comes to harm');
   check(!life.words, 'and no words about it: ' + life.words);
