@@ -3215,17 +3215,40 @@ body.ready #fail.on {
   .page {
     padding: calc(12px + var(--t)) calc(12px + var(--r)) calc(10px + var(--b)) calc(12px + var(--l));
   }
+  /* the whole of the forge's screen is seen at once: the title and the count share a line, and the card keeps less of an edge */
+  #forge .card {
+    padding: 14px 14px 12px;
+  }
+  #forge header {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  #forge header h2 {
+    font-size: 20px;
+  }
+  #forge header p {
+    flex: none;
+    gap: 6px;
+    font-size: 17px;
+  }
+  #forge .btn {
+    height: 44px;
+  }
   #forgeList {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
-    margin: 10px 0 14px;
+    margin: 10px 0;
   }
-  /* an upgrade is a row: what it is on the left, how far it has got and the price on the right */
+  /* an upgrade is a row: what it is on the left and how far it has got on the right, then what it has now, what comes next and the price */
   .up {
-    grid-template: 'name steps' auto 'line line' auto 'now cost' auto 'next cost' auto / minmax(0, 1fr) auto;
+    grid-template: 'name name steps' auto 'line line line' auto 'now next cost' auto / auto minmax(0, 1fr) auto;
+    align-items: baseline;
     min-height: 0;
-    gap: 3px 12px;
-    padding: 11px 14px;
+    gap: 3px 8px;
+    padding: 10px 14px;
+  }
+  .up .next:not(:empty)::before {
+    margin-right: 6px;
   }
   .part {
     grid-template: 'head head' auto 'a b' 1fr / minmax(0, 1fr) minmax(0, 1fr);
@@ -3303,7 +3326,6 @@ body.ready #fail.on {
   }
   .up .cost {
     grid-area: cost;
-    align-self: end;
     justify-self: end;
     margin: 0;
     padding: 0;
@@ -3577,6 +3599,33 @@ body.ready #fail.on {
 }
 /* the smallest phones, upright */
 @media (max-width: 350px) and (orientation: portrait), (max-height: 640px) and (orientation: portrait) {
+  .up {
+    gap: 1px 6px;
+    padding: 7px 8px;
+  }
+  .up strong {
+    font-size: 17px;
+  }
+  .up .line,
+  .up .now,
+  .up .next {
+    font-size: 13.5px;
+    line-height: 1.2;
+  }
+  .up .cost {
+    font-size: 14px;
+  }
+  .up ~ .part .way {
+    padding: 6px 9px;
+  }
+  .up ~ .part .way strong {
+    font-size: 15px;
+    line-height: 1.15;
+  }
+  .up ~ .part .way .line {
+    font-size: 13px;
+    line-height: 1.15;
+  }
   .paths .way {
     min-height: 0;
     padding: 6px 9px;
@@ -3594,14 +3643,37 @@ body.ready #fail.on {
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  /* a phone on its side is too short for everything under each other: Done goes up beside the count, and the kinds stand in a column
+     beside the two paths, so that the whole screen is seen at once */
+  #forge .card {
+    display: grid;
+    grid-template: 'head done' auto 'list list' auto / minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: center;
+    column-gap: 16px;
+    padding: 8px 14px 10px;
+  }
+  #forge header {
+    grid-area: head;
+    flex-wrap: nowrap;
+  }
+  #forge .acts {
+    grid-area: done;
+  }
+  #forge .btn {
+    height: 36px;
+    font-size: 14px;
+  }
   #forgeList {
+    grid-area: list;
     gap: 10px;
-    margin: 6px 0 12px;
+    margin: 8px 0 0;
   }
   #forge header h2 {
     font-size: 22px;
   }
   #forge header p {
+    flex: none;
     font-size: 19px;
   }
   .up {
@@ -3627,14 +3699,26 @@ body.ready #fail.on {
     font-size: 14px;
   }
   #forgeList.paths {
-    gap: 6px 12px;
+    grid-template-columns: 92px repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
   }
   #forgeList .tabs {
-    margin-bottom: 0;
+    grid-area: 1 / 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    margin: 0 -6px;
   }
   #forgeList .tabs button {
-    height: 44px;
+    flex: 0 0 46px;
+    align-self: stretch;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 8px;
     font-size: 15px;
+  }
+  #forgeList.paths > .way {
+    align-self: start; /* what bosses lent does not stretch to the height of the column */
   }
   .paths .part {
     gap: 6px;
