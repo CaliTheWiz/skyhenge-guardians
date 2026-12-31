@@ -122,7 +122,7 @@ export class Prowl {
     this.purse = { core: 0, part: 0, t: 99 };
   }
   private open(c: Target) {
-    return c.alive && c.kind !== 'gong' && c.kind !== 'fox' && c.kind !== 'seal' && !('turned' in c && c.turned > 0);
+    return c.alive && c.kind !== 'gong' && c.kind !== 'fox' && c.kind !== 'seal';
   }
   /** Hurts one, along `d`. A boss gets only so much from one boost. */
   private hurt(c: Target, dmg: number, d: THREE.Vector3) {

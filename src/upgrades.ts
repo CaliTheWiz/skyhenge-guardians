@@ -1,9 +1,8 @@
 /* SKYHENGE GUARDIANS / upgrades.ts
    Runes, and what they pay for: upgrades to each ship, all of them to what only that ship has.
-   The Arrow and the Spark have two paths for each of their gun, bomb and boost, with three levels on each (`PATHS`): quills.ts, swoop.ts and stoop.ts
-   for the Arrow, volts.ts, dynamo.ts and tracer.ts for the Spark.
-   The Shadow's grow out of one idea that only it has (`CHOICES`), its shades. There are three tiers, each with two ways to go: shades.ts.
-   Whatever is owned is swapped freely.
+   The Arrow, the Spark and the Shadow have two paths for each of their gun, bomb and boost, with three levels on each (`PATHS`): quills.ts, swoop.ts
+   and stoop.ts for the Arrow, volts.ts, dynamo.ts and tracer.ts for the Spark, gloom.ts, haunt.ts and prowl.ts for the Shadow. Whatever is owned is
+   swapped freely.
    The other ships still have the oldest kind (`UPGRADES`), whose numbers are here; what each one does with its number is in GameManager, beside
    the thing it changes. Every ship is meant to get paths in the end.
    Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing, and its button
@@ -46,7 +45,7 @@ export const UPGRADES = {
 } as const satisfies Partial<Record<ChassisId, Record<string, Upgrade>>>;
 export type UpgradeId = { [K in keyof typeof UPGRADES]: keyof (typeof UPGRADES)[K] & string }[keyof typeof UPGRADES];
 const OLD: Partial<Record<ChassisId, Record<string, Upgrade>>> = UPGRADES;
-/** A ship's three, or none if its upgrades are choices. */
+/** A ship's three, or none if it has paths. */
 export const upgradesOf = (k: ChassisId) => Object.entries(OLD[k] ?? {}) as [UpgradeId, Upgrade][];
 /** Every upgrade by name, whichever ship it belongs to. */
 const ALL = new Map<UpgradeId, Upgrade>(CHASSIS_IDS.flatMap(k => upgradesOf(k)));
@@ -184,6 +183,62 @@ export const PATHS = {
       },
     },
   },
+  phantom: {
+    gun: {
+      hide: {
+        name: 'Hide',
+        levels: [
+          { name: 'Fade out', line: 'Charge your Lance and you fade from sight' },
+          { name: 'Out of nowhere', line: 'Fired while hidden, it rips the sky and hits far harder' },
+          { name: 'Still hidden', line: 'Beat someone to stay hidden, your next Lance ready' },
+        ],
+      },
+      rise: {
+        name: 'Get back up',
+        levels: [
+          { name: 'One more', line: 'Enemies you shoot down rise and dive at the next one' },
+          { name: 'By your side', line: 'First they fly with you, and fire when you fire' },
+          { name: 'All at once', line: 'Twice as many, and all of them hit the same spot' },
+        ],
+      },
+    },
+    bomb: {
+      own: {
+        name: 'Own shadow',
+        levels: [
+          { name: 'Torn loose', line: 'Everyone caught is attacked by their own shadow' },
+          { name: 'Next one', line: 'A shadow that wins goes for the next enemy' },
+          { name: 'One giant', line: 'They melt into one giant that smashes what you aim at' },
+        ],
+      },
+      bait: {
+        name: 'Bait',
+        levels: [
+          { name: 'Not you', line: 'The Vortex looks like you. They chase it while you hide' },
+          { name: 'Crossfire', line: 'They shoot at it, and hit each other' },
+          { name: 'All around', line: 'More of you dart out at everyone who stayed away' },
+        ],
+      },
+    },
+    boost: {
+      silent: {
+        name: 'Silent',
+        levels: [
+          { name: 'Unseen', line: 'Nobody sees you while you boost, or just after' },
+          { name: 'Thin cuts', line: 'Cut everyone in front. Let go and the cuts burst open' },
+          { name: 'Ripped open', line: 'Every cut tears on through everyone near' },
+        ],
+      },
+      pack: {
+        name: 'Stampede',
+        levels: [
+          { name: 'Out in front', line: 'Your shadow races ahead and hits who is in the way' },
+          { name: 'They join in', line: 'Whoever it beats runs along with it' },
+          { name: 'Stampede', line: 'It grows huge wings. Let go and all of them charge' },
+        ],
+      },
+    },
+  },
 } as const satisfies Partial<Record<ChassisId, Record<Kind, Record<string, Path>>>>;
 /** The ships that have paths. */
 export type Laid = keyof typeof PATHS;
@@ -200,52 +255,13 @@ export interface Armed<K extends Kind = Kind, S extends Laid = Laid> {
 /** How far the hull has come: one for each kind in use. */
 export type Stage = 'first' | 'second' | 'third';
 
-/** One way to go in a tier, and one line on what it does. */
+/** One level of a path, or a power, and one line on what it does. */
 interface Way {
   readonly name: string;
   readonly line: string;
 }
-interface TierOf {
-  readonly name: string;
-  readonly ways: Readonly<Record<string, Way>>;
-}
-/** By ship. A ship's tiers follow from what is its own, so no two ships have the same ones, and no way may only raise a number: each
-    has to be flown differently. */
-export const CHOICES = {
-  phantom: {
-    hide: {
-      name: 'Vanish',
-      ways: {
-        stalk: { name: 'Stalker', line: 'Stop shooting and you vanish, and your next Lance hits far harder' },
-        double: { name: 'Double', line: 'Your decoy stays longer and fires whenever you do' },
-      },
-    },
-    turn: {
-      name: 'Turncoats',
-      ways: {
-        haunt: { name: 'Possession', line: 'Enemies that shoot your decoy fight for you' },
-        feud: { name: 'Bad blood', line: 'Enemies caught in your Vortex fight each other' },
-      },
-    },
-    rise: {
-      name: 'Shades',
-      ways: {
-        guard: { name: 'Night guard', line: 'Enemies you beat rise, fly with you and fire when you do' },
-        wraith: { name: 'Restless', line: 'Enemies you beat rise and throw themselves at the next one' },
-      },
-    },
-  },
-} as const satisfies Partial<Record<ChassisId, Record<string, TierOf>>>;
-type All = typeof CHOICES;
-/** The tiers of every ship, and the ways of all of them. No two ships may use the same name for either. */
-export type Tier = { [K in keyof All]: keyof All[K] & string }[keyof All];
-export type WayId = { [K in keyof All]: { [T in keyof All[K]]: All[K][T] extends { readonly ways: infer W } ? keyof W & string : never }[keyof All[K]] }[keyof All];
-const NEW: Partial<Record<ChassisId, Record<string, TierOf>>> = CHOICES;
-/** A ship's tiers in order, or none for a ship that still has the older upgrades. */
-export const tiersOf = (k: ChassisId) => Object.entries(NEW[k] ?? {}) as [Tier, TierOf][];
-const waysOf = (k: ChassisId, t: Tier) => Object.keys(NEW[k]?.[t]?.ways ?? {}) as WayId[];
-/** Runes for the first way bought for a ship, the second and so on, whichever they are. Together what nine steps of the older kind cost. */
-export const OPENS = [120, 140, 160, 180, 200, 220] as const;
+/** What the first of the ways in `LEFT` cost for a ship, the second and so on, whichever they were. */
+const OPENS = [120, 140, 160, 180, 200, 220] as const;
 
 /** What a freed boss lends. */
 export const POWERS = {
@@ -257,7 +273,11 @@ export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 /** Upgrades there used to be. What a save spent on them comes back as runes. */
 const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy'];
 /** Ways a ship had before it had paths. They were paid for by `OPENS`, and come back as runes too. */
-const LEFT: Partial<Record<ChassisId, readonly string[]>> = { interceptor: ['through', 'shave', 'ring', 'wake', 'loaded', 'great'], dragonfly: ['fork', 'static', 'rider', 'rebound', 'toll', 'store'] };
+const LEFT: Partial<Record<ChassisId, readonly string[]>> = {
+  interceptor: ['through', 'shave', 'ring', 'wake', 'loaded', 'great'],
+  dragonfly: ['fork', 'static', 'rider', 'rebound', 'toll', 'store'],
+  phantom: ['stalk', 'double', 'haunt', 'feud', 'guard', 'wraith'],
+};
 /** What beating things pays. */
 export const PAY = {
   drone: 2,
@@ -283,9 +303,6 @@ export const PAY = {
 export class Workshop {
   runes = 0;
   private readonly steps = new Map<UpgradeId, number>();
-  /** The way in use in each tier that has one, by ship, and every way that was paid for. */
-  private readonly ways = new Map<ChassisId, Partial<Record<Tier, WayId>>>();
-  private readonly mine = new Map<ChassisId, Set<WayId>>();
   /** The path in use of each kind and its level, by ship, and how far each path is paid for. */
   private readonly arms = new Map<ChassisId, Partial<Record<Kind, Armed>>>();
   private readonly laid = new Map<ChassisId, Partial<Record<PathId, Level>>>();
@@ -317,19 +334,9 @@ export class Workshop {
     for (const k of CHASSIS_IDS) {
       const { [k]: used } = w as Record<string, Record<string, unknown> | null | undefined>,
         { [k]: paid } = m,
-        mine = new Set<WayId>(),
-        on: Partial<Record<Tier, WayId>> = {},
         old = (LEFT[k] ?? []).filter(id => (Array.isArray(paid) && paid.includes(id)) || Object.values(used ?? {}).includes(id));
       old.forEach((_, i) => (back += OPENS[i]));
       this.lay(k, part(laid[k]), part(flown[k]));
-      for (const [t] of tiersOf(k))
-        for (const id of waysOf(k, t)) {
-          if (used?.[t] === id) on[t] = id;
-          if (on[t] === id || (Array.isArray(paid) && paid.includes(id))) mine.add(id);
-        }
-      if (!mine.size) continue;
-      this.ways.set(k, on);
-      this.mine.set(k, mine);
     }
     if (Array.isArray(d.powers)) for (const id of POWER_IDS) if (d.powers.includes(id)) this.had.add(id);
     this.power = POWER_IDS.find(id => id === d.carried && this.had.has(id)) ?? null;
@@ -375,16 +382,14 @@ export class Workshop {
     this.keep();
     return true;
   }
-  /** What the hull wears: a tier with its way, or a stage for each kind that is not plain any more, whichever they are. */
-  worn(k: ChassisId): Readonly<Record<string, WayId | Stage | null>> {
-    if (!LAID[k]) return Object.fromEntries(tiersOf(k).map(([t]) => [t, this.way(k, t)]));
+  /** What the hull wears: a stage for each kind that is not plain any more, whichever they are. */
+  worn(k: ChassisId): Readonly<Record<string, Stage | null>> {
     const n = KIND_IDS.filter(kind => this.arm(k, kind)).length;
     return { first: n > 0 ? 'first' : null, second: n > 1 ? 'second' : null, third: n > 2 ? 'third' : null };
   }
   /** How far each of a ship's three upgrades has got, 0 to 3. */
   far(k: ChassisId): number[] {
     if (LAID[k]) return KIND_IDS.map(kind => Math.max(...pathsOf(k, kind).map(([way]) => this.level(k, way))));
-    if (NEW[k]) return tiersOf(k).map(([t]) => this.share(k, t));
     return upgradesOf(k).map(([id]) => this.step(id));
   }
   /** How many steps of an upgrade are done, 0 to 3. */
@@ -398,34 +403,6 @@ export class Workshop {
   /** What the next step costs, or null when there is none. */
   price(id: UpgradeId): number | null {
     return PRICE[this.step(id)] ?? null;
-  }
-  /** The way in use in a tier, or null while there is none. */
-  way(k: ChassisId, t: Tier): WayId | null {
-    return this.ways.get(k)?.[t] ?? null;
-  }
-  owns(k: ChassisId, id: WayId) {
-    return !!this.mine.get(k)?.has(id);
-  }
-  /** How much of a tier is paid for, 0 to 3: nothing, one of its two ways, or both. */
-  private share(k: ChassisId, t: Tier) {
-    return [0, 2, 3][waysOf(k, t).filter(id => this.owns(k, id)).length];
-  }
-  /** What one more way costs for a ship, or null when it has them all. */
-  opens(k: ChassisId): number | null {
-    return NEW[k] ? (OPENS[this.mine.get(k)?.size ?? 0] ?? null) : null;
-  }
-  /** Changes a tier over to one of its ways, which has to be paid for the first time. */
-  choose(k: ChassisId, t: Tier, id: WayId) {
-    if (!waysOf(k, t).includes(id)) return false;
-    if (!this.owns(k, id)) {
-      const cost = this.opens(k);
-      if (cost === null || cost > this.runes) return false;
-      this.runes -= cost;
-      this.mine.set(k, (this.mine.get(k) ?? new Set()).add(id));
-    }
-    this.ways.set(k, { ...this.ways.get(k), [t]: id });
-    this.keep();
-    return true;
   }
   /** The powers this save has been lent. */
   get powers(): readonly PowerId[] {
@@ -447,7 +424,6 @@ export class Workshop {
   /** Something for this ship can be paid for now. */
   can(k: ChassisId) {
     if (LAID[k]) return KIND_IDS.some(kind => pathsOf(k, kind).some(([way]) => this.near(k, way)));
-    if (NEW[k]) return (this.opens(k) ?? Infinity) <= this.runes;
     return upgradesOf(k).some(([id]) => (this.price(id) ?? Infinity) <= this.runes);
   }
   buy(id: UpgradeId) {
@@ -463,6 +439,6 @@ export class Workshop {
     this.keep();
   }
   private keep() {
-    save(this.key, { runes: this.runes, steps: Object.fromEntries(this.steps), ways: Object.fromEntries(this.ways), mine: Object.fromEntries([...this.mine].map(([k, s]) => [k, [...s]])), arms: Object.fromEntries(this.arms), laid: Object.fromEntries(this.laid), powers: [...this.had], carried: this.power });
+    save(this.key, { runes: this.runes, steps: Object.fromEntries(this.steps), arms: Object.fromEntries(this.arms), laid: Object.fromEntries(this.laid), powers: [...this.had], carried: this.power });
   }
 }

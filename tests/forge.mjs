@@ -1,7 +1,7 @@
 /* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
-   and a controller, that every upgrade changes what it says it changes, that what an older save paid for comes back, and that each of the
-   Spark's and the Shadow's ways, and what a freed boss lends, does what it is for. The Arrow's and the Spark's paths have tests of their own:
-   quills, swoop, stoop, and volts, dynamo, tracer. */
+   and a controller, that every upgrade changes what it says it changes, that what an older save paid for comes back, and that
+   what every Spark and every Shadow has, and what a freed boss lends, does what it is for. The paths have tests of their own: quills, swoop and
+   stoop for the Arrow, volts, dynamo and tracer for the Spark, gloom, haunt and prowl for the Shadow. */
 import { check, controller, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 /** For each upgrade of the older kind, how to measure it in a page. Each is run plain and then with all three steps done. */
@@ -148,12 +148,10 @@ const helpers = () => {
 };
 
 const air = () => {
-  /** A fresh run in open air with these ways, and `n` sentinels held still in a row ahead. */
-  window.fresh = (list, { power = null, ship = 'interceptor', n = 3, far = 50, gap = 14, hp = 200 } = {}) => {
+  /** A fresh run in open air, and `n` sentinels held still in a row ahead. */
+  window.fresh = ({ power = null, ship = 'interceptor', n = 3, far = 50, gap = 14, hp = 200 } = {}) => {
     const g = game;
     g.shop.runes = 9999;
-    g.shop.ways.clear();
-    for (const id of list) for (const t of ['hide', 'turn', 'rise']) g.shop.choose(ship, t, id);
     g.shop.lend('fire');
     g.shop.carry(power);
     g.pick(ship);
@@ -232,7 +230,7 @@ async function ways(browser, url) {
     };
   });
   const boom = await page.evaluate(() => {
-    const row = fresh([], { n: 3, far: 110, gap: 28 }),
+    const row = fresh({ n: 3, far: 110, gap: 28 }),
       far = [];
     let was = 0;
     const { boom } = game.ways;
@@ -246,7 +244,7 @@ async function ways(browser, url) {
   check(boom[0] === 0 && boom[1] === 1 && boom[3] === 1 && boom[2][0] === 0, 'a held Dive breaks the sound barrier once, near the ship ' + JSON.stringify(boom));
   const fire = await page.evaluate(() =>
     Object.keys(game.skiff.bodies).map(ship => {
-      const row = fresh([], { power: 'fire', ship, n: 3, far: 32, gap: 60 });
+      const row = fresh({ power: 'fire', ship, n: 3, far: 32, gap: 60 });
       game.usePower();
       let n = 0,
         over = 0;
@@ -263,7 +261,7 @@ async function ways(browser, url) {
   const sting = await page.evaluate(() =>
     Object.keys(game.skiff.bodies).map(ship => {
       game.shop.lend('sting');
-      const row = fresh([], { power: 'sting', ship, n: 3, far: 50, gap: 60 }),
+      const row = fresh({ power: 'sting', ship, n: 3, far: 50, gap: 60 }),
         { tail } = game.ways;
       game.usePower();
       let out = 0,
@@ -285,7 +283,7 @@ async function ways(browser, url) {
         core = { kind: 'core', alive: true, pos: null, sh: 0, r2: [9, 9], hit: 0 },
         done = { core: 0, part: 0 };
       return ['core', 'part'].map(kind => {
-        fresh([], { power, n: 1, far: 500 });
+        fresh({ power, n: 1, far: 500 });
         const c = { ...core, kind, r2: kind === 'part' ? 9 : [9, 9], pos: game.skiff.pos.clone() },
           put = () => c.pos.copy(game.skiff.pos).addScaledVector(game.rig.sight(), 40);
         put();
@@ -309,15 +307,15 @@ async function ways(browser, url) {
   await context.close();
 }
 
-/** The Shadow's shades, and each way it can be given. */
+/** The Shadow's shades and its decoy's Lance, which every Shadow has. */
 async function dark(browser, url) {
   const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, seed: 5 });
   await page.evaluate(helpers);
   await page.evaluate(air);
   await page.evaluate(() => {
     window.shades = () => game.ways.shades;
-    window.set = (list, o = {}) => {
-      const row = fresh(list, { ship: 'phantom', n: 2, far: 50, ...o });
+    window.set = (o = {}) => {
+      const row = fresh({ ship: 'phantom', n: 2, far: 50, ...o });
       game.inp.fire = game.mouse = false;
       return row;
     };
@@ -326,7 +324,7 @@ async function dark(browser, url) {
   });
   const rise = await page.evaluate(() =>
     [0, 1].map(hidden => {
-      const row = set([]);
+      const row = set();
       if (hidden) hop();
       beat(row[0]);
       fly(30);
@@ -338,51 +336,16 @@ async function dark(browser, url) {
     }),
   );
   check(!rise[0][0] && !rise[0][1] && rise[1][0] === 1 && rise[1][1] >= 4 && !rise[1][2], 'what is beaten while the decoy is out rises, fights for a while and is gone [risen, harm, left] ' + JSON.stringify(rise));
-  const stalk = await page.evaluate(() =>
-    [[], ['stalk']].map(w => {
-      const row = set(w, { n: 1 });
-      fly(150);
-      const s = game.skiff,
-        hid = shades().unseen,
-        was = s.mark.clone();
-      go(60);
-      fly(40);
-      const lost = s.mark.distanceTo(s.pos) > 20 && s.mark.distanceTo(was) < 2;
-      s.vel.set(0, 0, 0);
-      fly(1);
-      const before = harm(row)[0],
-        F = game.rig.sight().clone();
-      row[0].pin = s.pos.clone().addScaledVector(F, 40);
-      fly(1);
-      game.lance(1);
-      const hit = harm(row)[0] - before,
-        still = shades().unseen;
-      const { smite } = game,
-        c = { kind: 'part', alive: true, pos: null, sh: 0, r2: 9, hit: 0 };
-      fly(150);
-      c.pos = s.pos.clone().addScaledVector(game.rig.sight(), 30);
-      let most = 0;
-      game.targets.push(c);
-      game.smite = (t, x, y, z, nx, nz, dmg) => (t === c ? (most = dmg) : 0);
-      game.lance(1);
-      game.smite = smite;
-      game.targets.pop();
-      return [hid, lost, Math.round(hit), still, Math.round(most)];
-    }),
-  );
-  check(!stalk[0][0] && !stalk[0][1] && stalk[1][0] && stalk[1][1] && stalk[1][2] > stalk[0][2] * 2 && !stalk[1][3], 'a Stalker that holds its fire is lost to its enemies, until a Lance twice as hard ' + JSON.stringify(stalk));
-  check(stalk[1][4] > 8 && stalk[1][4] < 40, 'which is short of breaking a shackle ' + stalk[1][4]);
-  const double = await page.evaluate(() =>
-    [[], ['double']].map(w => {
-      const row = set(w, { n: 1 });
-      hop();
+  const decoy = await page.evaluate(() =>
+    [0, 1].map(out => {
+      const row = set({ n: 1 });
+      if (out) hop();
       fly(10);
-      game.lock = row[0];
-      const was = harm(row)[0];
       row[0].pin.y += 14; // out of the way of the ship's own
       fly(1);
+      const was = harm(row)[0];
       game.lock = row[0];
-      game.aimFrom = (from, out) => out.copy(game.rig.sight());
+      game.aimFrom = (from, to) => to.copy(game.rig.sight());
       game.lance(1);
       delete game.aimFrom;
       const hit = harm(row)[0] - was;
@@ -390,82 +353,20 @@ async function dark(browser, url) {
       return [hit > 0, game.skiff.lureT > 0];
     }),
   );
-  check(!double[0][0] && !double[0][1] && double[1][0] && double[1][1], 'the Double fires with the ship and stays longer ' + JSON.stringify(double));
-  const haunt = await page.evaluate(() =>
-    [[], ['haunt']].map(w => {
-      const row = set(w, { n: 2 }),
-        s = game.skiff;
-      hop();
-      fly(3);
-      const o = orbNear(0);
-      o.p.copy(s.lure);
-      o.src = row[0];
-      fly(2);
-      const took = row[0].turned > 0;
-      row[1].pin = row[0].pos.clone().add({ x: 26, y: 0, z: 0 });
-      fly(200);
-      const hurt = harm(row)[1],
-        shot = game.drones.orbs.items.some(o => o.life > 0 && o.src === row[0]);
-      game.aim();
-      const aimed = game.lock === row[0];
-      fly(420);
-      return [took, hurt, shot, aimed, row[0].turned, shades().turned];
-    }),
-  );
-  check(!haunt[0][0] && !haunt[0][1] && haunt[1][0] && haunt[1][1] >= 4 && !haunt[1][2] && !haunt[1][3] && !haunt[1][4] && !haunt[1][5], 'an enemy that hits the decoy is taken over, and shoots at the others until it is let go ' + JSON.stringify(haunt));
-  const feud = await page.evaluate(() =>
-    [[], ['feud']].map(w => {
-      const row = set(w, { n: 3, gap: 10 }),
-        b = { p: row[1].pos.clone(), n: 0, well: 9, age: 0 };
-      for (let i = 0; i < 100; i++) (game.drag(b, 1 / 60), fly(1));
-      return [harm(row), shades().turned];
-    }),
-  );
-  check(feud[0][0].every(h => !h) && !feud[0][1] && feud[1][0].filter(h => h > 0).length >= 2 && feud[1][1] === 3, 'with Bad blood, what the Vortex holds fights itself ' + JSON.stringify(feud));
-  const guard = await page.evaluate(() =>
-    [[], ['guard']].map(w => {
-      const row = set(w, { n: 3, far: 70 });
-      beat(row[0]);
-      beat(row[1]);
-      for (let i = 0; i < 90; i++) (go(40), fly(1));
-      const near = shades().out.map(q => Math.round(q.p.distanceTo(game.skiff.pos)));
-      game.skiff.vel.set(0, 0, 0);
-      row[2].pin = game.skiff.pos.clone().addScaledVector(game.rig.sight(), 60);
-      row[2].pin.y += 14;
-      fly(2);
-      game.lock = row[2];
-      const was = harm(row)[2];
-      game.ways.shades.fired(1, 16, game.rig.sight().clone());
-      game.lock = row[2];
-      fly(20, () => (game.lock = row[2]));
-      return [near.length, Math.max(0, ...near), harm(row)[2] - was];
-    }),
-  );
-  check(!guard[0][0] && !guard[0][2] && guard[1][0] === 2 && guard[1][1] < 32 && guard[1][2] >= 9, 'the Night guard flies beside the ship and fires with it [shades, furthest, harm] ' + JSON.stringify(guard));
-  const wraith = await page.evaluate(() =>
-    [[], ['wraith']].map(w => {
-      const row = set(w, { n: 3, gap: 16 });
-      row[1].hp = row[2].hp = 5;
-      row[1].sh = row[2].sh = 0;
-      beat(row[0]);
-      fly(260);
-      return row.map(d => d.alive);
-    }),
-  );
-  check(wraith[0].join() === 'false,true,true' && wraith[1].join() === 'false,false,false', 'Restless ones throw themselves at the next enemy, and what that beats rises too ' + JSON.stringify(wraith));
-  const clean = await page.evaluate(() => {
-    set(['stalk', 'guard'], { n: 1 });
-    fly(150);
-    const hid = shades().unseen;
-    game.pick('interceptor');
-    game.start();
-    game.tick(1 / 60);
-    const s = game.skiff;
-    let same = true;
-    s.body.group.traverse(o => o.material && o.material.type === 'MeshMatcapMaterial' && (same = false));
-    return [hid, shades().unseen, s.shrouded, same];
+  check(!decoy[0][0] && decoy[1][0] && !decoy[1][1], 'the decoy fires with the ship while it is out, and is gone again ' + JSON.stringify(decoy));
+  const past = await page.evaluate(() => {
+    const row = set({ n: 2 });
+    game.shop.runes = 9999;
+    game.shop.take('phantom', 'gun', 'rise', 1);
+    game.ways.fit();
+    beat(row[0]);
+    fly(20);
+    const n = [shades().out.length, game.ways.gloom.risen.length];
+    game.shop.arms.delete('phantom');
+    game.ways.fit();
+    return n;
   });
-  check(clean[0] && !clean[1] && !clean[2] && clean[3], 'another ship is never left unseen ' + clean);
+  check(past.join() === '0,1', 'and once its gun raises them every time, nobody rises twice ' + past);
   check(!errors.length, 'no errors while flying it ' + errors);
   await context.close();
 }
@@ -477,8 +378,8 @@ async function chains(browser, url) {
   await page.evaluate(air);
   await page.evaluate(() => {
     window.bolt = () => game.ways.chain;
-    window.set = (list, o = {}) => {
-      const row = fresh(list, { ship: 'dragonfly', n: 3, far: 45, gap: 18, ...o });
+    window.set = (o = {}) => {
+      const row = fresh({ ship: 'dragonfly', n: 3, far: 45, gap: 18, ...o });
       game.inp.fire = game.mouse = false;
       game.drones.orbs.items.forEach(o => (o.life = 0));
       fly(4); // for the camera to catch up
@@ -493,7 +394,7 @@ async function chains(browser, url) {
     };
   });
   const plain = await page.evaluate(() => {
-    const row = set([]),
+    const row = set(),
       s = game.skiff,
       from = s.pos.clone(),
       had = s.tricks;
@@ -512,7 +413,7 @@ async function chains(browser, url) {
   check(plain.end.some((h, i) => h - plain.three[i] === 9) && plain.row === 0, 'until the row ends in a thunderclap ' + plain.end);
   const hop = await page.evaluate(() =>
     ['empty', 'back', 'behind', 'far'].map(how => {
-      const row = set([], { n: how === 'empty' ? 0 : 1, far: how === 'far' ? 90 : 45 }),
+      const row = set({ n: how === 'empty' ? 0 : 1, far: how === 'far' ? 90 : 45 }),
         s = game.skiff,
         from = s.pos.clone(),
         { spots } = game.world;
@@ -527,7 +428,7 @@ async function chains(browser, url) {
   );
   check(hop.every(([d, h]) => d > 4 && d < 28 && !h), 'with nobody there, pulled back, behind rock or too far off it is the plain hop ' + JSON.stringify(hop));
   const lone = await page.evaluate(() => {
-    const row = set([], { n: 1 });
+    const row = set({ n: 1 });
     dart();
     dart();
     dart();
@@ -536,7 +437,7 @@ async function chains(browser, url) {
   check(lone === 24, 'the same enemy can be struck again and again ' + lone);
   const rider = await page.evaluate(() =>
     [false, true].map(shot => {
-      const row = set([], { n: 1, far: 100 }),
+      const row = set({ n: 1, far: 100 }),
         s = game.skiff,
         o = orbNear(0);
       o.src = row[0];
@@ -548,7 +449,7 @@ async function chains(browser, url) {
   );
   check(rider[0][0] === 0 && rider[1][0] === 6 && !rider[1][1], 'a shot can be ridden back to whoever fired it, further than a Dart reaches ' + JSON.stringify(rider));
   const boss = await page.evaluate(() => {
-    set([], { n: 0 });
+    set({ n: 0 });
     const g = game,
       s = g.skiff,
       { smite } = g,
@@ -569,7 +470,7 @@ async function chains(browser, url) {
   });
   check(boss.core > 8 && boss.core < 60 && boss.part < 40 && boss.coreLeft === 0, 'a boss gives no Dart back, and three of them with all that follows break no shackle ' + JSON.stringify(boss));
   const other = await page.evaluate(() => {
-    const row = set([], { ship: 'phantom', n: 1 });
+    const row = set({ ship: 'phantom', n: 1 });
     dart();
     return [harm(row)[0], bolt().row];
   });
@@ -762,7 +663,7 @@ async function runes(browser, url) {
     phone: true,
     before: () => {
       localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
-      localStorage.setItem('skyhenge-runes', '{"runes":5,"steps":{"twin":2,"flock":9,"pellets":7},"ways":{"interceptor":{"dive":"through","gun":"skip"},"x":1},"mine":{"interceptor":["through","ring","rubbish"],"dragonfly":["fork","rebound","store"]},"arms":{"interceptor":{"gun":{"way":"claw","level":3},"bomb":{"way":"plume","level":1},"boost":7}},"laid":{"interceptor":{"claw":2,"flock":9}},"powers":["none"],"power":"none"}');
+      localStorage.setItem('skyhenge-runes', '{"runes":5,"steps":{"twin":2,"flock":9,"pellets":7},"ways":{"interceptor":{"dive":"through","gun":"skip"},"phantom":{"hide":"stalk","turn":"haunt"},"x":1},"mine":{"interceptor":["through","ring","rubbish"],"dragonfly":["fork","rebound","store"],"phantom":["haunt","wraith"]},"arms":{"interceptor":{"gun":{"way":"claw","level":3},"bomb":{"way":"plume","level":1},"boost":7}},"laid":{"interceptor":{"claw":2,"flock":9}},"powers":["none"],"power":"none"}');
     },
   });
   await t.page.evaluate(() => {
@@ -770,31 +671,42 @@ async function runes(browser, url) {
     game.skiff.pos.copy(game.home.hearth);
   });
   await run(t.page, 3);
-  check(await t.page.evaluate(() => game.shop.runes === 5 + 85 + (120 + 140) + (120 + 140 + 160) && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === null && game.shop.powers.join() === 'fire' && !/twin|through|rebound/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power, to be put on');
-  const spark = await t.page.evaluate(() => {
-    game.closeForge();
-    game.trade('dragonfly');
-    game.openForge();
-    const press = (kind, id) => {
-        document.querySelector(`[data-tab="${kind}"]`).click();
-        document.querySelector(`.way[data-id="${id}"]`).click();
+  check(await t.page.evaluate(() => game.shop.runes === 5 + 85 + (120 + 140) + 2 * (120 + 140 + 160) && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === null && game.shop.powers.join() === 'fire' && !/twin|through|rebound|stalk|wraith/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power, to be put on');
+  const bought = (ship, names, list) =>
+    t.page.evaluate(
+      ([ship, names, list]) => {
+        game.closeForge();
+        game.trade(ship);
+        game.openForge();
+        const press = (kind, id) => {
+            document.querySelector(`[data-tab="${kind}"]`).click();
+            document.querySelector(`.way[data-id="${id}"]`).click();
+          },
+          { ways, shop } = game,
+          [gun, bomb, boost] = names.map(n => ways[n]),
+          state = () => [gun.arm?.way, gun.arm?.level, bomb.arm?.way, boost.arm?.way, Object.values(shop.worn(ship)).filter(Boolean).join('+')].join(),
+          was = shop.runes,
+          all = [state()];
+        for (const [kind, id] of list) all.push((press(kind, id), state()));
+        game.closeForge();
+        game.trade('interceptor');
+        all.push(state());
+        game.trade(ship);
+        all.push(state());
+        shop.gain(was - shop.runes);
+        return all.join(' ');
       },
-      { ways, shop } = game,
-      state = () => [ways.volts.arm?.way, ways.volts.arm?.level, ways.dynamo.arm?.way, ways.tracer.arm?.way, Object.values(shop.worn('dragonfly')).filter(Boolean).join('+')].join(),
-      was = shop.runes,
-      all = [state()];
-    for (const [kind, id] of [['gun', 'tree-1'], ['bomb', 'charge-1'], ['boost', 'fuse-1'], ['gun', 'tree-2']]) all.push((press(kind, id), state()));
-    game.closeForge();
-    game.trade('interceptor');
-    all.push(state());
-    game.trade('dragonfly');
-    all.push(state());
-    shop.gain(was - shop.runes);
-    return all;
-  });
+      [ship, names, list],
+    );
+  const spark = await bought('dragonfly', ['volts', 'dynamo', 'tracer'], [['gun', 'tree-1'], ['bomb', 'charge-1'], ['boost', 'fuse-1'], ['gun', 'tree-2']]);
   check(
-    spark.join(' ') === ',,,, tree,1,,,first tree,1,charge,,first+second tree,1,charge,fuse,first+second+third tree,2,charge,fuse,first+second+third ,,,,first+second+third tree,2,charge,fuse,first+second+third',
-    "the Spark's gun, bomb and boost are bought the same way, each takes its hull a stage further, and another ship flies without them " + spark.join(' '),
+    spark === ',,,, tree,1,,,first tree,1,charge,,first+second tree,1,charge,fuse,first+second+third tree,2,charge,fuse,first+second+third ,,,,first+second+third tree,2,charge,fuse,first+second+third',
+    "the Spark's gun, bomb and boost are bought the same way, each takes its hull a stage further, and another ship flies without them " + spark,
+  );
+  const shadow = await bought('phantom', ['gloom', 'haunt', 'prowl'], [['boost', 'pack-1'], ['bomb', 'own-1'], ['gun', 'hide-1'], ['boost', 'pack-2']]);
+  check(
+    shadow === ',,,, ,,,pack,first ,,own,pack,first+second hide,1,own,pack,first+second+third hide,1,own,pack,first+second+third ,,,,first+second+third hide,1,own,pack,first+second+third',
+    "and so are the Shadow's " + shadow,
   );
   await t.page.evaluate(() => (game.closeForge(), game.trade('vanguard'), game.shop.gain(190 - game.shop.runes), game.openForge()));
   await t.page.tap('.up[data-id="shock"]');

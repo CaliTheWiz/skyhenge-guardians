@@ -61,7 +61,6 @@ import type { TrackId } from './tracks';
 import { Runes } from './runes';
 import { PAY, POWERS, Workshop } from './upgrades';
 import type { UpgradeId } from './upgrades';
-import { DARK } from './shades';
 import { boss as grand } from './gloom';
 import { HOW, Ways } from './ways';
 import { SkinLocker, oldWinners } from './skins';
@@ -3791,7 +3790,6 @@ export class GameManager {
     const { lure, pos } = this.skiff,
       [r, g, b] = this.skiff.st.glow;
     this.audio.blink();
-    this.skiff.lureT = this.ways.shades.lure ?? this.skiff.lureT;
     this.rig.punch(7);
     // a slit in the air at each end, the one it left and the one it came out of, and a straight thread between. No shells
     for (const p of [lure, pos]) {
@@ -3899,7 +3897,7 @@ export class GameManager {
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
-      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || ('turned' in c && c.turned > 0)) continue; // nobody aims at a friend
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange) * sight) continue;
@@ -4338,9 +4336,9 @@ export class GameManager {
       power = Math.max(1, s.st.dmg * k * k);
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     this.aimFrom(_nose, _aim);
-    const more = this.ways.shades.fired(k, power, _aim.clone()),
-      torn = this.ways.gloom.fired(k, _aim.clone()),
-      wide = (0.4 + k * 1.1) * more.wide * (torn?.wide ?? 1);
+    this.ways.shades.fired(k, power, _aim.clone());
+    const torn = this.ways.gloom.fired(k, _aim.clone()),
+      wide = (0.4 + k * 1.1) * (torn?.wide ?? 1);
     this.aimFrom(_nose, _aim);
     const from = _nose.clone(),
       dir = _aim.clone(),
@@ -4356,14 +4354,13 @@ export class GameManager {
       if (!c.alive || off(c.pos) > Math.sqrt(reachOf(c)) + wide) continue;
       hit.push(c);
       this.shotDir.copy(dir);
-      const hard = power * more.hit * (torn ? (grand(c) ? torn.boss : torn.hit) : 1);
-      this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, c.kind === 'part' ? Math.min(hard, Math.max(power, DARK.stalkMost)) : hard);
+      this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, power * (torn ? (grand(c) ? torn.boss : torn.hit) : 1));
     }
     if (hit.length) this.hits++;
     for (const b of this.bay.barrels) if (b.alive && off(b.p) < 1.3 + wide) this.bay.light(b, 0.04);
     for (const h of this.bay.shells) if (h.hp > 0 && off(h.p) < 3 + wide) this.chip(h, 1 + k * 5);
     _v1.copy(from).addScaledVector(dir, L);
-    if (!this.ways.gloom.loosed(from, _v1.clone(), k, hit)) this.bay.salvo.ray(from, _v1, k * more.wide);
+    if (!this.ways.gloom.loosed(from, _v1.clone(), k, hit)) this.bay.salvo.ray(from, _v1, k);
     for (let i = 0; i < 6 + k * 16; i++) {
       const q = rand(L);
       this.fx.spark(
@@ -4439,7 +4436,7 @@ export class GameManager {
     let near: Target | null = null,
       least = 1e9;
     for (const c of this.targets) {
-      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || ('turned' in c && c.turned > 0)) continue; // nobody aims at a friend
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       const { d, a } = off(c),
         size = (c.kind === 'core' ? 13 : c.kind === 'fox' ? 8 : 5) / d;
       if (d > LOCK.reach || d < 6 || a > LOCK.cone + size || a - size >= least || !this.world.sight(this.skiff.pos, c.pos)) continue;
@@ -4493,7 +4490,7 @@ export class GameManager {
       rest = n === CFG.bombSizes ? CFG.bombRest : 0;
     if (this.bombT <= 0) this.bombT = s.st.bombCool + rest;
     else this.charges--;
-    this.ways.shades.heard();
+    this.ways.veil.clear(); // it gives the ship away
     this.bay.letGo(); // what was gathering at the nose is what flies off
     this.bombGap = CFG.bombGap + rest;
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
@@ -4751,7 +4748,6 @@ export class GameManager {
       if (D > R || D < 1) continue;
       c.pos.addScaledVector(_v1, Math.min(1, ((38 * (1 - D / R) + 14) * dt) / D));
       if (isFoe(c)) c.vel.multiplyScalar(0.94);
-      this.ways.shades.drawn(c);
       // it is being pulled apart: a thread of its own matter runs ahead of it into the dark
       if (Math.random() < dt * 26) {
         const v = rand(46, 80) / D;
@@ -5381,7 +5377,7 @@ export class GameManager {
     s.ahead = this.acc;
     s.settle(); // draw between ticks by carrying the leftover time forward
     this.crystals.update(dt);
-    const seen = playing && this.elapsed > 2.5 && !this.ways.shades.unseen; // enemies that have lost the ship go back to their rounds
+    const seen = playing && this.elapsed > 2.5;
     this.drones.update(them, s, seen);
     this.foes.update(them, s, seen, this);
     this.hazards.update(them);

@@ -1,9 +1,8 @@
 /* SKYHENGE GUARDIANS / abysswing.ts
    What Nightfin, the Shadow's skin, wears as it is upgraded (fittings.ts): the manta grown to its greatest, the size of a small sky of its own.
-     hide   the wings: long points swept back, and a fringe of rays down their back edge
-     turn   the head: great horns, a mask and a row of spines down the back
-     rise   its young, swimming beside it, and three tails with barbs
-     whole  a second pair of wings that beats against the first
+     first   the wings: long points swept back, and a fringe of rays down their back edge
+     second  the head: great horns, a mask and a row of spines down the back
+     third   its young, swimming beside it, and three tails with barbs, and with them a second pair of wings that beats against the first
    It is judged from behind, where it is flown from, and nothing here rises into the crosshair. */
 import * as THREE from 'three';
 import { lerp } from './config';
@@ -38,11 +37,10 @@ const span = (y: Yard, at: THREE.Object3D, k: number, p: Chord, q: Chord, rays: 
 
 /* ---------- the wings ---------- */
 /** The point goes on as far again, and hooks back. */
-const points: Build = (y, k, way) => {
-  const far = way === 'double' ? 1.1 : 0.9,
-    tip = y.hinge(k * 1.05, 0.05, 1.3);
+const points: Build = (y, k) => {
+  const tip = y.hinge(k * 1.05, 0.05, 1.3);
   y.piece(tip, b => {
-    const C: readonly Chord[] = [[0, -0.32, 0.78, 0.09, 0], [0.62 * far, 0.72, 1.6, 0.07, 0.05], [1.1 * far, 2.1, 2.75, 0.05, 0.16], [1.2 * far, 3.9 * far, 4.05 * far, 0.01, 0.34]];
+    const C: readonly Chord[] = [[0, -0.32, 0.78, 0.09, 0], [0.68, 0.72, 1.6, 0.07, 0.05], [1.21, 2.1, 2.75, 0.05, 0.16], [1.32, 4.29, 4.46, 0.01, 0.34]];
     for (let i = 0; i < 3; i++) {
       const [p, q] = [C[i], C[i + 1]];
       panel(b.paint, k, p, q, i % 2 ? NIGHT : DEEP, PALE);
@@ -81,8 +79,7 @@ const fringe =
   };
 
 /* ---------- the head ---------- */
-const crown: Build = (y, _k, way) => {
-  const feud = way === 'feud';
+const crown: Build = y => {
   y.piece(y.group, b => {
     for (const k of sides) {
       // the horns it steers with, grown long and hooked in
@@ -92,7 +89,7 @@ const crown: Build = (y, _k, way) => {
         rod(b.glow, line[i].clone().add(V(0, 0.17 - i * 0.04, 0)), line[i + 1].clone().add(V(0, 0.13 - i * 0.04, 0)), 0.03, 0.03, 4);
         b.gold.add(new THREE.TorusGeometry(0.19 - i * 0.045, 0.045, 5, 10), along(line[i], line[i + 1].clone().sub(line[i])), WHITE);
       }
-      if (feud) blade(b.gold, 1.5, 0.24, 0.12, WHITE, along(line[1], V(k * 0.55, 0.05, -1)), 0, 0.3);
+      blade(b.gold, 1.5, 0.24, 0.12, WHITE, along(line[1], V(k * 0.55, 0.05, -1)), 0, 0.3);
       // a mask over both eyes
       blade(b.gold, 1.7, 0.5, 0.14, WHITE, along(V(k * 0.5, 0.2, -3.05), V(k * 0.34, 0.16, 1)), 0.03, 0.4);
       blade(b.gold, 1.2, 0.3, 0.12, WHITE, along(V(k * 0.86, 0.08, -2.75), V(k * 0.55, 0.06, 1)), 0.03, 0.4);
@@ -128,8 +125,8 @@ const calf = (y: Yard, at: THREE.Object3D, s: number) => {
   }, []);
   return wings;
 };
-const young: Build = (y, _k, way) => {
-  const many = way === 'guard' ? [[2.0, 0.1, 3.4, 0.85], [3.1, 0.35, 4.5, 0.68]] : [[2.4, 0.2, 3.9, 1.1]],
+const young: Build = y => {
+  const many = [[2.0, 0.1, 3.4, 0.85], [3.1, 0.35, 4.5, 0.68]],
     all = sides.flatMap(k =>
       many.map(([x, h, z, s], i) => {
         const g = y.hinge();
@@ -151,13 +148,13 @@ const young: Build = (y, _k, way) => {
   };
 };
 /** Barbs down the tail, and one great one at its end. */
-const barbs: Build = (y, _k, way, n) => {
+const barbs: Build = (y, _k, n) => {
   y.piece(y.group, b => {
     for (const k of sides) {
       blade(b.gold, 0.62 + n * 0.05, 0.16, 0.09, WHITE, along(V(k * 0.08, 0.05, 0.12), V(k * 0.55, 0.12, 1)), 0, 0.3);
-      if (n === 5) blade(b.gold, way === 'wraith' ? 2.4 : 1.8, 0.3, 0.12, WHITE, along(V(k * 0.06, 0, 0.55), V(k * 0.34, 0, 1)), 0, 0.42);
+      if (n === 5) blade(b.gold, 2.4, 0.3, 0.12, WHITE, along(V(k * 0.06, 0, 0.55), V(k * 0.34, 0, 1)), 0, 0.42);
     }
-    if (n === 5) blade(b.glow, way === 'wraith' ? 2.3 : 1.7, 0.16, 0.1, WHITE, along(V(0, 0.02, 0.6), V(0, 0, 1)), 0, 0.4);
+    if (n === 5) blade(b.glow, 2.3, 0.16, 0.1, WHITE, along(V(0, 0.02, 0.6), V(0, 0, 1)), 0, 0.4);
   }, []);
 };
 
@@ -182,8 +179,8 @@ const second: Build = y => {
 
 export const ABYSSWING: Suit = {
   surface: 'ray',
-  hide: [['hands', points], ['wings', fringe(0)], ['fores', fringe(1)]],
-  turn: [['core', crown]],
-  rise: [['core', young], ['arms', barbs]],
+  first: [['hands', points], ['wings', fringe(0)], ['fores', fringe(1)]],
+  second: [['core', crown]],
+  third: [['core', young], ['arms', barbs]],
   whole: [['core', second]],
 };

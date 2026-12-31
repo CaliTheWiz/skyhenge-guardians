@@ -1,9 +1,8 @@
 /* SKYHENGE GUARDIANS / nightworks.ts
    What the Shadow wears as it is upgraded (fittings.ts). It is the same dark glider, and it has caught fire: black fire, with deep space inside it.
-     hide   the wings are broken off short, and the rest of them burns: in long low tongues, or in two that stand apart
-     turn   a crest of the same behind the canopy: one tall one, or a pair that lean away from each other
-     rise   more loose tips behind the two it always had, burning too: small ones in a line, or one long pair
-     whole  stars that come loose from the ends of the flames
+     first   the wings are broken off short, and the rest of them burns in long low tongues
+     second  a crest of the same behind the canopy: a pair that lean away from each other
+     third   more loose tips in line behind the two it always had, burning too, and with them stars that come loose from the ends of the flames
    The stars stand still in the sky while the ship moves over them, so that the fire looks like a hole burnt through to them.
    It is judged from behind, where it is flown from. */
 import * as THREE from 'three';
@@ -83,9 +82,8 @@ const flame = (parent: THREE.Object3D, line: (u: number) => readonly [THREE.Vect
   parent.add(m);
 };
 
-/** The wings, broken off short, and the rest of them on fire. What leaves one decoy burns in long low tongues; what leaves two has them stand apart, up and down. */
-const wings: Build = (y, _k, way) => {
-  const twin = way === 'double';
+/** The wings, broken off short, and the rest of them on fire. */
+const wings: Build = y => {
   y.piece(y.group, b => {
     const C: readonly Chord[] = [[0.3, -3.0, 1.2, 0.2, 0.02], [1.0, -1.8, 0.5, 0.17, 0.02], [1.5, -0.95, 0.75, 0.13, 0.0], [2.15, 0.0, 0.9, 0.1, -0.03], [2.75, 0.95, 1.5, 0.05, -0.08]]; // prettier-ignore
     for (const k of sides)
@@ -106,14 +104,9 @@ const wings: Build = (y, _k, way) => {
             z = lerp(z0, z1, u) - 0.3;
           return [V(k * x, h, z), V(k * (x + 0.4 + u * 0.8), h + rise * (0.4 + u), z + far * (0.8 + 0.35 * Math.sin(u * 5)))];
         });
-    if (twin) {
-      burn(0.1, 0.0, 0.35, 3.0, 1.35, 4.4, -0.6, 0.9);
-      burn(0.05, -0.05, 0.35, 3.0, -0.6, 4.6, -0.5, 0.9);
-    } else {
-      burn(0.12, 0.0, 0.7, 3.0, 0.95, 4.2, -0.5, 0.7);
-      burn(0.08, -0.02, 0.35, 3.0, 0.25, 5.4, -0.6, 0.9);
-      burn(0.05, 0.0, 0.5, 2.6, -0.4, 4.2, -0.2, 0.9);
-    }
+    burn(0.12, 0.0, 0.7, 3.0, 0.95, 4.2, -0.5, 0.7);
+    burn(0.08, -0.02, 0.35, 3.0, 0.25, 5.4, -0.6, 0.9);
+    burn(0.05, 0.0, 0.5, 2.6, -0.4, 4.2, -0.2, 0.9);
     return { g, k };
   });
   return m => {
@@ -124,35 +117,34 @@ const wings: Build = (y, _k, way) => {
   };
 };
 
-/** What burns behind the canopy: one tall crest for what possesses, two that turn from each other for what sets enemies on each other. */
-const crest: Build = (y, _k, way) => {
-  const pair = way === 'feud',
-    list = (pair ? sides : [0]).map(k => {
-      const g = y.hinge(k * 0.3, 0.3, -0.5),
-        lean = k * 0.75,
-        tall = pair ? 0.95 : 1.1,
-        up = (h: number, z: number) => V(Math.sin(lean) * h, Math.cos(lean) * h, z),
-        root = up(0, 0),
-        tip = up(tall, 1.0);
-      flame(g, u => {
-        const p = root.clone().lerp(tip, u);
-        return [p, p.clone().add(up(0.35 + u * 0.85, lerp(2.4, 2.8, u)))];
-      }, 10, 12); // prettier-ignore
-      y.piece(g, b => {
-        rod(b.paint, root, tip, 0.15, 0.03, 5);
-        rod(b.gold, root.clone().lerp(tip, 0.34), root.clone().lerp(tip, 0.52), 0.15, 0.125, 5);
-        rod(b.glow, root.clone().add(V(0, 0.05, -0.13)), tip.clone().add(V(0, 0.03, -0.03)), 0.03, 0.015, 4);
-      }, SOLID);
-      return { g, k };
-    });
+/** What burns behind the canopy: two crests that turn from each other, so that the way ahead shows between them. */
+const crest: Build = y => {
+  const list = sides.map(k => {
+    const g = y.hinge(k * 0.3, 0.3, -0.5),
+      lean = k * 0.75,
+      tall = 1.3,
+      up = (h: number, z: number) => V(Math.sin(lean) * h, Math.cos(lean) * h, z),
+      root = up(0, 0),
+      tip = up(tall, 1.0);
+    flame(g, u => {
+      const p = root.clone().lerp(tip, u);
+      return [p, p.clone().add(up(0.35 + u * 0.85, lerp(2.4, 2.8, u)))];
+    }, 10, 12); // prettier-ignore
+    y.piece(g, b => {
+      rod(b.paint, root, tip, 0.15, 0.03, 5);
+      rod(b.gold, root.clone().lerp(tip, 0.34), root.clone().lerp(tip, 0.52), 0.15, 0.125, 5);
+      rod(b.glow, root.clone().add(V(0, 0.05, -0.13)), tip.clone().add(V(0, 0.03, -0.03)), 0.03, 0.015, 4);
+    }, SOLID);
+    return { g, k };
+  });
   return m => {
     for (const { g, k } of list) g.rotation.set(m.boost * 0.16 + Math.sin(m.t * 1.4 + k) * 0.015, 0, m.steer * -0.08 + k * m.boost * -0.12);
   };
 };
 
-/** Loose tips, in line behind the two it always had. What guards flies in a line of small ones; what throws itself at enemies is one long pair. */
-const tips: Build = (y, _k, way) => {
-  const pack = way === 'guard' ? [[3.35, 0.42, 2.9, 0.95], [3.15, 0.78, 4.3, 0.75]] : [[3.3, 0.5, 2.6, 1.2]],
+/** Loose tips, in line behind the two it always had. */
+const tips: Build = y => {
+  const pack = [[3.35, 0.42, 2.9, 0.95], [3.15, 0.78, 4.3, 0.75]],
     list = sides.flatMap(k =>
       pack.map(([x, h, z, s], i) => {
         const g = y.hinge();
@@ -209,9 +201,9 @@ const embers: Build = y => {
 
 export const NIGHTFIRE: Suit = {
   surface: 'dusk',
-  hide: [['core', wings]],
-  turn: [['core', crest]],
-  rise: [['core', tips]],
+  first: [['core', wings]],
+  second: [['core', crest]],
+  third: [['core', tips]],
   whole: [['core', embers]],
-  sheds: { hide: ['sail'] },
+  sheds: { first: ['sail'] },
 };

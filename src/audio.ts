@@ -1393,13 +1393,6 @@ export class AudioEngine {
     this.tone('sine', 210, 48, 0.32, 0.36 * vol, { attack: 0.003, wet: wet + 0.2, pan });
     this.hiss('bandpass', 1100, 220, 0.34, 0.24 * vol, 1, wet + 0.3, pan);
   }
-  /** An enemy is taken over: a note bent down and round into one that agrees with it. */
-  turned(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.tone('sawtooth', 311, 147, 0.26, 0.07 * vol, { attack: 0.02, wet: wet + 0.3, pan });
-    this.tone('sine', 147, 294, 0.5, 0.16 * vol, { at: 0.2, attack: 0.08, wet: wet + 0.5, pan });
-  }
   /** Gone from sight: the air closes over it. */
   unseen() {
     if (!this.ctx) return;
@@ -1481,12 +1474,6 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.hiss('bandpass', 300, 1900, 0.34, 0.2, 0.9, 0.3);
     for (let i = 0; i < Math.min(n, 5); i++) this.tone('triangle', 98 + i * 24, 196 + i * 48, 0.3, 0.06, { at: i * 0.03, attack: 0.05, wet: 0.4 });
-  }
-  /** The Lance out of the dark: a low blow under the shot. */
-  ambush() {
-    if (!this.ctx) return;
-    this.tone('sine', 110, 30, 0.6, 0.42, { attack: 0.003, wet: 0.4 });
-    this.hiss('bandpass', 400, 1800, 0.18, 0.18, 0.9, 0.4);
   }
   /** A rune reaching the ship: a tap on stone with a small clear note in it. They climb while they keep coming. */
   rune(n: number) {

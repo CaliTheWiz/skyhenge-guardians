@@ -212,7 +212,7 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` what the Spark's turn into, `src/chain.ts` its Dart, which is the same in every Spark, and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` what the Spark's turn into, `src/chain.ts` its Dart, which is the same in every Spark, `src/gloom.ts`, `src/haunt.ts` and `src/prowl.ts` what the Shadow's turn into, and `src/shades.ts` what every Shadow has; `src/fittings.ts` how upgrades
 show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark, and `src/nightworks.ts` and `src/abysswing.ts` for the Shadow. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
@@ -239,23 +239,20 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   Its paths are all quick green lightning (`src/levin.ts`): the gun jumps from one to the next or goes through and through one, the bomb runs back along its chain or charges the ship, and the boost
   strikes at sharp turns or lights its own trail.
   Big things (`big`) keep the Dart they were struck with, and what one row does to a shackle is limited (`partMost`), or a boss could be struck without end. In the desert race it only hops, since it would jump the queue.
-- **The Shadow's idea is that its enemies end up fighting for it** (`src/shades.ts`): it is the ship that wins by not being where they look. In every Shadow, what is beaten while its decoy is out rises as a shade and
-  fights for a few seconds, so the Blink is worth doing in the middle of a fight. Its tiers are how it goes out of sight, how the living are turned, and what the beaten do. They feed each other: a turned enemy keeps
-  one more gun off you, and what it beats rises too. A turned enemy is `held`, so its own mind does nothing, and shades and turned enemies fire a beam that can't hit the player. Turning lasts seconds and costs the
-  enemy most of its strength when it ends, or a room of turned enemies would never have to be fought. Bosses and their parts are never turned and never rise, and the hard shot out of hiding is short of breaking a shackle.
-- **The Shadow's gun has two paths too** (`src/gloom.ts`, not in the forge until its bomb and boost are done). *Hide* costs no waiting: charging the Lance is what hides the ship, so the way it always fired is the way it vanishes. Enemies go on
+- **The Shadow's idea is that its enemies end up fighting for it, and that it wins by not being where they look.** In every Shadow (`src/shades.ts`), what is beaten while its decoy is out, or while it is out of sight in any other
+  way, rises as a shade and fights for a few seconds, and the decoy fires with the ship. So the Blink is worth doing in the middle of a fight. Everything on its side fires Lances that can't hit the player. Bosses and their parts never rise.
+  Its paths are all black fire with deep space in it (`src/umbra.ts`): in each pair, one hides the ship and the other brings shadows to fight for it.
+- **The Shadow's gun** (`src/gloom.ts`). *Hide* costs no waiting: charging the Lance is what hides the ship, so the way it always fired is the way it vanishes. Enemies go on
   shooting at where they last saw it, and don't stop, or a hidden ship would empty the sky. *Get back up* turns what is beaten into help at once. Beside the ship the shadows stand in two columns at the edges of the picture, smaller the more there are, so that crosshair
   and enemies stay clear upright on a phone. One that has fired its five Lances, or has to make room, throws itself at something instead of fading out. A boss takes a fifth more from a rip and a quarter to a half of what the shadows do.
-- **Its bomb comes on top of the plain Vortex** (`src/haunt.ts`, not in the forge yet either), which draws in and goes off when it always did, so no level is slower than the one before. *Own shadow* sets everybody it has hold of against
+- **Its bomb comes on top of the plain Vortex** (`src/haunt.ts`), which draws in and goes off when it always did, so no level is slower than the one before. *Own shadow* sets everybody it has hold of against
   themselves, and what is left over goes for the next, someone new before someone it has already been to. A shadow that still has somebody to go for does that before it runs into the giant, or the third level would do less than the second.
   *Bait* moves the place enemies aim at (`mark`) onto the bomb. Its hull is the ship's own model with its back to the camera, because from any other side it could not be told for the ship at that size, and the black ball is drawn small so that it
   doesn't hide it. One bomb does only so much to a boss (`core`, `part`), whatever comes out of it, and never enough to break a shackle.
-- **Whatever its boost does is ahead of the ship** (`src/prowl.ts`, not in the forge yet), because the camera sits behind it and never shows what it leaves. *Silent* gives a boost that nothing can touch a reason to be let go: the cuts are made on the way and burst at
+- **Whatever its boost does is ahead of the ship** (`src/prowl.ts`), because the camera sits behind it and never shows what it leaves. *Silent* gives a boost that nothing can touch a reason to be let go: the cuts are made on the way and burst at
   the end. No more than five are made, one after another, so a long approach is worth more than a tap, and the third level's tears reach whoever was not cut. *Stampede* keeps its runners below and to the sides of the crosshair. When the boost ends they run on for a
   moment and strike, and the charge has to do more than that would have. A new boost soon after the last one counts as the same for what a boss feels (`again`), or tapping it would get round the limit.
 - **Out of sight has to be seen by whoever flies it.** The hull turns to dark glass with a faint edge, added to the picture so that it hides nothing behind it, and enemies shoot at the place where they lost it (`mark`).
-- **Every way of a ship with tiers is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
-  nobody is punished for trying one. One world's worth of runes pays for one or two.
 - **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
 - **A freed boss lends an ability** (`POWERS`), free of charge, which any ship can carry, one at a time. It has a button of its own, with its own cooldown, and takes nothing away from the ship: the bomb
   stays the bomb, and the ship looks and flies as it did. One press does all of it, so the thumb is free to aim. A save that had already won a world
@@ -267,12 +264,12 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   for crowds, and the Scorpion's sting is for one big enemy. The most each can take from the Titan is `fireMost`, and the sting with its venom, which is as much as the biggest bomb. Neither breaks a shackle by itself.
 - **What is bought shows on the ship.** An upgraded ship turns piece by piece into the last form of itself, and is still a ship: nothing on it is borrowed from its guardian, or it would look like a
   lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three stages are its engine, then its wings, then its nose with light besides, whichever kinds bring them. The Spark's are
-  the crystal at its stern, then its vanes coming apart, then rods on its back with lightning from every tip.
+  the crystal at its stern, then its vanes coming apart, then rods on its back with lightning from every tip. The Shadow's are its wings on fire, then two crests behind the canopy, then more loose tips with stars coming off the flames.
   Its four blades shut and its stones stand out from the light as the held Dive nears the sound barrier (`HullMotion.brink`), so the ship itself shows how far it is. A piece may take the place of part of the hull (`sheds`). Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
   judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:first+second+third node tests/hulls.mjs` takes their picture.
 - **An upgraded ship has to be known at a glance as the ship it was.** So it starts from the plain hull and keeps its outline: the Spark's four vanes keep their X and their cut, and come apart into stones with
   lightning between them. A new hull in the old colours looked like one of the other ships every time. Lightning between parts that move is strung from where they are each frame (`strung`), or it hangs beside them.
-  The Shadow catches fire (`src/nightworks.ts`): black fire with deep space inside it, in place of most of its wings, then a crest and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
+  The Shadow catches fire (`src/nightworks.ts`): black fire with deep space inside it, in place of most of its wings, then two crests and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
   only made it busier, so what it is made of changes instead. The stars are placed by where you look, not by where they are on the ship: they stand still while the flames move over them, which is what makes it a hole and not a pattern.
 - Long crystal in the Spark's green reads as leaves. On its skin the barbs and horns are gold, and only the small lights on them are green.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).

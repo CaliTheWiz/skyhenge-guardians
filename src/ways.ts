@@ -2,7 +2,8 @@
    What the upgrades do in flight (the list and the prices are in upgrades.ts), and the powers that freed bosses lend.
      Arrow   Its held Dive builds up until it breaks the sound barrier, with a boom that hurts what is near. That much is in every Arrow, and
              the rest is in a file for each of its gun, bomb and boost: quills.ts, swoop.ts and stoop.ts
-     Shadow  What it beats unseen rises on its side: shades.ts
+     Shadow  What it beats unseen rises on its side, and its decoy fires when it does. That is in every Shadow, in shades.ts, and the rest again
+             in a file for each of its gun, bomb and boost: gloom.ts, haunt.ts and prowl.ts
      Spark   Its Dart strikes what it is aimed at, and the next, and the next. That is in every Spark, in chain.ts, and the rest again in a file
              for each of its gun, bomb and boost: volts.ts, dynamo.ts and tracer.ts
      Any     power   fire     the Sky Dragon's breath: for crowds
@@ -28,7 +29,6 @@ import { Veil } from './veil';
 import { Chain } from './chain';
 import { BLOW, Tail, VENOM } from './tail';
 import type { GameManager } from './main';
-import type { Tier, WayId } from './upgrades';
 import type { Target } from './types';
 
 export const HOW = {
@@ -84,8 +84,6 @@ export const HOW = {
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _c = new THREE.Vector3();
-/** Which tier each way belongs to. */
-const TIER: Readonly<Record<WayId, Tier>> = { stalk: 'hide', double: 'hide', haunt: 'turn', feud: 'turn', guard: 'rise', wraith: 'rise' };
 
 /** A boom on its way out: a ring in the air ahead of the nose, square to the way the ship was going, that keeps ahead of it. */
 interface Ring {
@@ -163,28 +161,24 @@ export class Ways {
     this.gloom = new Gloom(game, this.umbra, this.veil);
     this.haunt = new Haunt(game, this.umbra, this.veil);
     this.prowl = new Prowl(game, this.umbra, this.veil);
-    this.shades = new Shades(scene, game, id => this.has(id));
-  }
-  /** Whether the ship being flown works this way. */
-  has(id: WayId) {
-    const g = this.game;
-    return !g.below && g.shop.way(g.ship, TIER[id]) === id;
+    this.shades = new Shades(game, this.umbra);
   }
   /** Takes over what the forge has given the ship's gun, bomb and boost. */
   fit() {
     const { shop, ship } = this.game,
       arrow = ship === 'interceptor' ? ship : null,
-      spark = ship === 'dragonfly' ? ship : null;
+      spark = ship === 'dragonfly' ? ship : null,
+      shadow = ship === 'phantom' ? ship : null;
     this.quills.fit(arrow && shop.arm(arrow, 'gun'));
     this.swoop.fit(arrow && shop.arm(arrow, 'bomb'));
     this.stoop.fit(arrow && shop.arm(arrow, 'boost'));
     this.volts.fit(spark && shop.arm(spark, 'gun'));
     this.dynamo.fit(spark && shop.arm(spark, 'bomb'));
     this.tracer.fit(spark && shop.arm(spark, 'boost'));
-    if (ship === 'phantom') this.umbra.light();
-    this.gloom.fit(null); // not in the forge yet
-    this.haunt.fit(null);
-    this.prowl.fit(null);
+    if (shadow) this.umbra.light();
+    this.gloom.fit(shadow && shop.arm(shadow, 'gun'));
+    this.haunt.fit(shadow && shop.arm(shadow, 'bomb'));
+    this.prowl.fit(shadow && shop.arm(shadow, 'boost'));
   }
   /** A freed boss has lent something, and its button is there. */
   get lent() {
@@ -601,10 +595,11 @@ export class Ways {
     this.swoop.step(dt);
     this.stoop.step();
   }
-  /** What the Arrow's upgraded gun, bomb and boost look like now. `ahead` is the unspent part of a step. */
+  /** What the Shadow's black fire and the Arrow's upgrades look like now. `ahead` is the unspent part of a step. */
   paint(ahead: number) {
     this.umbra.draw(() => {
       this.veil.draw();
+      this.shades.draw();
       this.gloom.draw();
       this.haunt.draw();
       this.prowl.draw();
@@ -665,9 +660,8 @@ export class Ways {
       r.end();
     }
   }
-  /** Ribbons: the boom, what trails behind the Arrow's bolts and seekers, and the shades. */
+  /** Ribbons: the boom, and what trails behind the bolts, seekers and shadows. */
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
-    this.shades.trails(r);
     this.quills.trails(r);
     this.haunt.trails(r);
     this.volts.fly();

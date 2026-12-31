@@ -221,7 +221,7 @@ export class Haunt {
       const R = CFG.wellFar * wider(b.n),
         { purse } = this;
       g.targets
-        .filter(c => c.alive && small(c) && !('turned' in c && c.turned > 0) && c.pos.distanceTo(b.p) < R)
+        .filter(c => c.alive && small(c) && c.pos.distanceTo(b.p) < R)
         .sort((p, q) => p.pos.distanceToSquared(b.p) - q.pos.distanceToSquared(b.p))
         .slice(0, HAUNT.most)
         .forEach((c, i) => g.bay.later(HAUNT.first + i * HAUNT.apart, () => this.rip(c, purse)));
@@ -305,7 +305,7 @@ export class Haunt {
     if (!q.on?.alive || q.cuts <= 0) {
       // it has won, or has done what it could
       // somebody new if there is anybody, or the same one again
-      q.on = q.left > 0 ? g.ways.shades.foe(q.p, HAUNT.far, null, false, q.met) : null;
+      q.on = q.left > 0 ? g.ways.shades.foe(q.p, HAUNT.far, null, q.met) : null;
       if (!q.on) {
         if (this.giant && this.level('own') > 2) q.mode = 'melt';
         else q.fade -= dt * 2.2;
@@ -352,7 +352,7 @@ export class Haunt {
       return;
     }
     const aimed = g.lock?.alive && g.lock.kind !== 'gong' && g.lock.pos.distanceTo(o.p) < HAUNT.reach ? g.lock : null;
-    if (aimed || !o.on?.alive) o.on = aimed ?? g.ways.shades.foe(o.p, HAUNT.reach, null, false, o.met);
+    if (aimed || !o.on?.alive) o.on = aimed ?? g.ways.shades.foe(o.p, HAUNT.reach, null, o.met);
     const c = o.on;
     if (!c) {
       if (o.cool < -2.5) o.blows = 0;
