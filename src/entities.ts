@@ -83,7 +83,7 @@ import { RELICS } from './relics';
 import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
-import type { Stage, WayId } from './upgrades';
+import type { Stage } from './upgrades';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
 /** How far behind a ship that has dodged a blow comes down: clear of the longest hull. */
@@ -516,9 +516,9 @@ export class PlayerSkiff {
   private readonly strandAt = new THREE.Vector3();
   private crowned = false;
   /** Puts on what the forge has given this ship. */
-  fit(ways: Readonly<Record<string, WayId | Stage | null>>) {
-    this.crowned = Object.values(ways).some(Boolean) && Object.values(ways).every(Boolean);
-    this.fittings.wear(this.body, `${this.kind}-${this.skin}`, ways);
+  fit(stages: Readonly<Record<string, Stage | null>>) {
+    this.crowned = Object.values(stages).every(Boolean);
+    this.fittings.wear(this.body, `${this.kind}-${this.skin}`, stages);
     this.spans.delete(this.body);
   }
   /** Drapes the projector grid over the ground under the hull. */
@@ -1736,8 +1736,7 @@ export class PlayerSkiff {
    ENERGY SHIELD
    ===================================================================== */
 /** A sentinel's shield, and the same once it fights for the Shadow. */
-const SHELL: RGB = [1.9, 0.62, 0.22],
-  TAKEN: RGB = [0.62, 0.36, 1.9];
+const SHELL: RGB = [1.9, 0.62, 0.22];
 export class EnergyShield {
   size: THREE.Vector3;
   head: number;
@@ -1765,13 +1764,6 @@ export class EnergyShield {
     this.hits = [this.mesh.data.aImp0, this.mesh.data.aImp1, this.mesh.data.aImp2, this.mesh.data.aImp3];
     for (const h of this.hits) h.set([0, 1, 0, -99]);
     this.mesh.scale.copy(this.size);
-  }
-  /** The colour it has from now on. `aTint`'s last number belongs to its strength. */
-  dye([r, g, b]: RGB) {
-    const t = this.mesh.data.aTint;
-    t[0] = r;
-    t[1] = g;
-    t[2] = b;
   }
   /** World-space impact point -> direction on the shell, so the flare stays glued to the hit even while the target moves. */
   hit(x: number, y: number, z: number) {
@@ -2107,9 +2099,8 @@ export class SentinelDrone {
   state!: 'patrol' | 'charge';
   cool = 0;
   pan = 0;
-  /** Seconds its own mind does nothing, and that it fights for the Shadow. */
+  /** Seconds its own mind does nothing. */
   held = 0;
-  turned = 0;
   /** Seconds it goes on fleeing, and which way. */
   scared = 0;
   private readonly away = new THREE.Vector3();
@@ -2151,7 +2142,7 @@ export class SentinelDrone {
     this.sh = CFG.droneShield;
     this.hit = 0;
     this.t = 0;
-    this.open = this.held = this.turned = this.scared = 0;
+    this.open = this.held = this.scared = 0;
     this.ang = this.i * 1.9;
     this.locked = false;
     this.grp.visible = true;
@@ -2201,18 +2192,12 @@ export class SentinelDrone {
   update(dt: number, skiff: PlayerSkiff | null, live: boolean, squad: SentinelSquad) {
     this.shield.update(dt);
     if (!this.alive) return;
-    this.shield.dye(this.turned > 0 ? TAKEN : SHELL);
     if (this.held > 0) {
       // caught: it hangs where it is and shakes, and what it was about to fire is lost
       this.held -= dt;
       if (this.state === 'charge') this.relax(1.2);
       this.hit = damp(this.hit, 0, 10, dt);
-      this.grp.position.copy(this.pos);
-      if (this.turned > 0) {
-        this.rotor.rotation.z += dt * 5 * this.dir;
-        this.eye.rotation.z = -this.rotor.rotation.z;
-        this.eye.tint.setRGB(1.2, 0.6, 3.2);
-      } else this.grp.position.add(_v1.set(rand(-0.16, 0.16), rand(-0.16, 0.16), rand(-0.16, 0.16)));
+      this.grp.position.copy(this.pos).add(_v1.set(rand(-0.16, 0.16), rand(-0.16, 0.16), rand(-0.16, 0.16)));
       this.shield.mesh.position.copy(this.pos);
       return;
     }
@@ -2659,10 +2644,8 @@ export class SentinelSquad {
       _v1.copy(o.p).sub(skiff.pos);
       const D = _v1.length(),
         close = -((o.v.x - skiff.vel.x) * _v1.x + (o.v.y - skiff.vel.y) * _v1.y + (o.v.z - skiff.vel.z) * _v1.z) / (D || 1);
-      if (skiff.lureT > 0 && o.p.distanceToSquared(skiff.lure) < game.ways.shades.draws) {
-        game.ways.shades.fooled(o.src);
+      if (skiff.lureT > 0 && o.p.distanceToSquared(skiff.lure) < 9) {
         this.fizz(o); // spent itself on the decoy
-        if (skiff.lureT > CFG.decoy) skiff.lureT -= 1; // which wears a lasting one out
         continue;
       }
       if (skiff.parryT > 0 && (D < skiff.parry || o.p.distanceTo(skiff.guard) < skiff.parry)) {

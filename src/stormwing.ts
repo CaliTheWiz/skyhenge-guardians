@@ -19,7 +19,7 @@ const WHITE = 0xffffff,
   SOLID = ['paint', 'gold'] as const;
 
 /** Gold barbs down both sides of every ring of the body, each with a light on it, and a lantern of glass in claws where it ends. */
-const spines: Build = (y, _k, _way, n) => {
+const spines: Build = (y, _k, n) => {
   const f = n / 9;
   y.piece(y.group, b => {
     for (const k of sides) {

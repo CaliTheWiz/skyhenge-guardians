@@ -57,6 +57,8 @@ export const seamStep = (b: Bomb) => (CFG.seamStep * CFG.seamMost) / b.most;
 const TRAIL = 24;
 
 export class BombBay {
+  /** How much of the Vortex's black ball is shown: less when something else stands in it. */
+  ball = 1;
   readonly fx: VFXPool;
   readonly world: WorldBuilder;
   readonly bombs: ObjectPool<Bomb>;
@@ -482,7 +484,7 @@ export class BombBay {
     } else if (b.kind === 'well' && b.hole) {
       // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
       const hole = b.hole;
-      hole.set(p, a, b.well, big, CFG.wellTime + CFG.wellLonger * b.n);
+      hole.set(p, a, b.well, big * this.ball, CFG.wellTime + CFG.wellLonger * b.n);
       // one bright stream for each step of its size, winding in from well outside the disc
       if (b.well > 0)
         for (let i = 0; i < b.n; i++) {

@@ -192,7 +192,7 @@ export class Swoop {
   /* ---------- whom to go for ---------- */
   /** Whether one goes for this without being told to. */
   private fair(c: Target) {
-    return c.alive && c.kind !== 'gong' && c.kind !== 'fox' && c.kind !== 'seal' && !('turned' in c && c.turned > 0);
+    return c.alive && c.kind !== 'gong' && c.kind !== 'fox' && c.kind !== 'seal';
   }
   /** Whether those already on their way are not enough for it. */
   private open_(c: Target) {
@@ -234,7 +234,7 @@ export class Swoop {
     let prey: Target[] = locked ? [locked, ...b.prey.filter(c => c.alive && c !== locked)] : [];
     if (!locked) {
       const ahead = (c: Target) => _a.copy(c.pos).sub(b.p).normalize().dot(dir);
-      prey = g.targets.filter(c => c.alive && !('turned' in c && c.turned > 0) && c.pos.distanceTo(b.p) < 120 && ahead(c) > (arm.way === 'flock' ? 0.2 : 0.8));
+      prey = g.targets.filter(c => c.alive && c.pos.distanceTo(b.p) < 120 && ahead(c) > (arm.way === 'flock' ? 0.2 : 0.8));
       prey.sort((p, q) => (arm.way === 'flock' ? p.pos.distanceTo(b.p) - q.pos.distanceTo(b.p) : ahead(q) - ahead(p)));
       if (g.lock?.alive) prey = [g.lock, ...prey.filter(c => c !== g.lock)];
     }

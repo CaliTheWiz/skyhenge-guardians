@@ -1393,24 +1393,87 @@ export class AudioEngine {
     this.tone('sine', 210, 48, 0.32, 0.36 * vol, { attack: 0.003, wet: wet + 0.2, pan });
     this.hiss('bandpass', 1100, 220, 0.34, 0.24 * vol, 1, wet + 0.3, pan);
   }
-  /** An enemy is taken over: a note bent down and round into one that agrees with it. */
-  turned(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.tone('sawtooth', 311, 147, 0.26, 0.07 * vol, { attack: 0.02, wet: wet + 0.3, pan });
-    this.tone('sine', 147, 294, 0.5, 0.16 * vol, { at: 0.2, attack: 0.08, wet: wet + 0.5, pan });
-  }
   /** Gone from sight: the air closes over it. */
   unseen() {
     if (!this.ctx) return;
     this.hiss('lowpass', 1600, 160, 0.6, 0.16, 0.8, 0.5);
     this.tone('sine', 196, 98, 0.6, 0.12, { attack: 0.05, wet: 0.5 });
   }
-  /** The Lance out of the dark: a low blow under the shot. */
-  ambush() {
+  /** The Shadow fades while its Lance charges: a short breath in. */
+  fadeOut() {
     if (!this.ctx) return;
-    this.tone('sine', 110, 30, 0.6, 0.42, { attack: 0.003, wet: 0.4 });
-    this.hiss('bandpass', 400, 1800, 0.18, 0.18, 0.9, 0.4);
+    this.hiss('bandpass', 300, 1300, 0.34, 0.07, 1.2, 0.4);
+    this.tone('sine', 147, 98, 0.4, 0.07, { attack: 0.08, wet: 0.5 });
+  }
+  /** The air is ripped open: cloth tearing, lower and lower, over a soft drop. */
+  rip() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 6; i++) this.hiss('bandpass', 2300 - i * 290, 1500 - i * 200, 0.05, 0.13, 1.6, 0.3, 0, i * 0.028);
+    this.tone('sine', 98, 31, 0.7, 0.36, { attack: 0.004, wet: 0.4 });
+    this.tone('triangle', 233, 87, 0.45, 0.06, { at: 0.05, attack: 0.03, wet: 0.7 });
+  }
+  /** A shadow is ripped off whoever cast it: cloth tearing upward, and a voice that goes with it. */
+  tornLoose(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 4; i++) this.hiss('bandpass', 700 + i * 330, 1100 + i * 380, 0.05, 0.15 * vol, 1.6, wet + 0.2, pan, i * 0.03);
+    this.tone('sine', 131, 208, 0.4, 0.16 * vol, { at: 0.05, attack: 0.06, wet: wet + 0.4, pan });
+  }
+  /** It cuts someone: one dry slash. The big one's has weight under it. */
+  clawed(x: number, z: number, big: boolean) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = rand(0.94, 1.06);
+    this.hiss('bandpass', 2100 * k, 600, big ? 0.16 : 0.07, (big ? 0.26 : 0.16) * vol, 1.2, wet + 0.1, pan);
+    this.tone('triangle', 330 * k, 98, 0.1, 0.08 * vol, { attack: 0.002, wet: wet + 0.2, pan });
+    if (big) this.tone('sine', 92, 29, 0.6, 0.55 * vol, { attack: 0.004, wet: wet + 0.2, pan });
+  }
+  /** All of them run together into one, and it stands up: three low voices that sink while they grow. */
+  towers(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const [i, f] of [98, 73.4, 49].entries()) this.tone(i ? 'sine' : 'triangle', f * 1.12, f, 1.1, (i ? 0.26 : 0.12) * vol, { at: i * 0.05, attack: 0.22, wet: wet + 0.4, pan });
+    this.hiss('lowpass', 200, 900, 0.7, 0.2 * vol, 0.9, wet + 0.3, pan);
+  }
+  /** A shadow of the ship darts off: a breath with a note falling away behind it. */
+  dartsOut(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 392 * 2 ** ([0, 3, 7, 10, 12][n % 5] / 12);
+    this.tone('triangle', f, f * 0.5, 0.18, 0.08 * vol, { attack: 0.004, wet: wet + 0.3, pan });
+    this.hiss('bandpass', 1500, 700, 0.12, 0.12 * vol, 1, wet + 0.2, pan);
+  }
+  /** The Shadow slips away unseen: air drawn in behind a closing door. */
+  slips() {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 1400, 260, 0.32, 0.1, 1.1, 0.4);
+    this.tone('sine', 165, 82, 0.4, 0.09, { attack: 0.03, wet: 0.5 });
+  }
+  /** A thin cut, the `n`th of this boost: a tick like a drawn blade, each a little higher. */
+  nicked(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 3000 + n * 260, 4600 + n * 260, 0.05, 0.13 * vol, 3, wet + 0.2, pan);
+    this.tone('sine', 880 * 2 ** (n / 12), 830 * 2 ** (n / 12), 0.12, 0.04 * vol, { attack: 0.002, wet: wet + 0.5, pan });
+  }
+  /** The cuts burst open: a tear each, and one drop under all of them that is deeper when the sky goes with them. */
+  parts(n: number, wide: boolean) {
+    if (!this.ctx) return;
+    for (let i = 0; i < Math.min(n, 6); i++) this.hiss('bandpass', 2500 - i * 220, 700, wide ? 0.16 : 0.08, 0.13, 1.4, 0.3, 0, 0.05 + i * 0.035);
+    this.tone('sine', wide ? 87 : 117, wide ? 28 : 44, wide ? 0.8 : 0.45, wide ? 0.42 : 0.28, { at: 0.05, attack: 0.004, wet: 0.4 });
+  }
+  /** Its shadow goes on ahead: a low rush. With the wings it has two slow beats under it. */
+  runsOut(wings: boolean) {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 260, 1300, 0.42, 0.22, 0.8, 0.3);
+    this.tone('triangle', 73, 131, 0.4, 0.13, { attack: 0.06, wet: 0.4 });
+    if (wings) for (const at of [0.08, 0.42]) this.tone('sine', 62, 37, 0.34, 0.3, { at, attack: 0.05, wet: 0.3 });
+  }
+  /** All of them charge: a rush that climbs, which ends where `clawed` begins. */
+  charges(n: number) {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 300, 1900, 0.34, 0.2, 0.9, 0.3);
+    for (let i = 0; i < Math.min(n, 5); i++) this.tone('triangle', 98 + i * 24, 196 + i * 48, 0.3, 0.06, { at: i * 0.03, attack: 0.05, wet: 0.4 });
   }
   /** A rune reaching the ship: a tap on stone with a small clear note in it. They climb while they keep coming. */
   rune(n: number) {

@@ -99,7 +99,7 @@ export class Levin {
   }
   /** Whether it may find its way there by itself. Shackles are broken by whoever aims at them. */
   open(c: Target) {
-    return c.alive && c.kind !== 'gong' && c.kind !== 'seal' && c.kind !== 'part' && !('turned' in c && c.turned > 0);
+    return c.alive && c.kind !== 'gong' && c.kind !== 'seal' && c.kind !== 'part';
   }
   /** How far out a target can be hit. */
   reach(c: Target) {

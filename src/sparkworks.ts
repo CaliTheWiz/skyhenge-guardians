@@ -55,7 +55,7 @@ const STONES: readonly (readonly Chord[])[] = [
     [[2.38, 0.05, 1.4, 0.21, 1.1], [2.7, 0.32, 1.55, 0.2, 1.08]],
   ],
   TIP: Chord = [3.5, 2.2, 2.75, 0.07, 0.56];
-const apart: Build = (y, _k, _way, n) => {
+const apart: Build = (y, _k, n) => {
   const k = n < 2 ? -1 : 1, // they come left before right, and upper before lower
     h = n % 2 ? -1 : 1,
     flip = ([x, a, c, t, u]: Chord): Chord => [x, a, c, t, u * h],
@@ -126,7 +126,7 @@ const tipOf = (h: Hull, i: number, to: THREE.Vector3) => {
   return to.set(i < 2 ? -END.x : END.x, i % 2 ? -END.y : END.y, END.z).multiply(g.scale).applyEuler(g.rotation).add(g.position);
 };
 /** The gap between the tips of each pair, which is wider now. */
-const gap: Build = (y, _k, _way, _n, h) => strung(y, 2, 0.04, 0.12, (i, p, q) => (tipOf(h, i * 2, p), tipOf(h, i * 2 + 1, q)));
+const gap: Build = (y, _k, _n, h) => strung(y, 2, 0.04, 0.12, (i, p, q) => (tipOf(h, i * 2, p), tipOf(h, i * 2 + 1, q)));
 
 /** Gold rods in stone sockets, standing on the back in pairs, with lightning jumping from one to the next. */
 const rods: Build = y => {
@@ -149,7 +149,7 @@ const rods: Build = y => {
   return arcs(y, y.group, [[l[0], r[0]], [l[1], r[1]], [l[2], r[2]]], 0.02, 0.18);
 };
 /** From every tip back to the crystal. */
-const lines: Build = (y, _k, _way, _n, h) => strung(y, 4, 0.02, 0.09, (i, p, q) => (tipOf(h, i, p), q.set(i < 2 ? -0.12 : 0.12, 0.05, 4.0)));
+const lines: Build = (y, _k, _n, h) => strung(y, 4, 0.02, 0.09, (i, p, q) => (tipOf(h, i, p), q.set(i < 2 ? -0.12 : 0.12, 0.05, 4.0)));
 
 export const OPENED: Suit = {
   surface: 'facet',

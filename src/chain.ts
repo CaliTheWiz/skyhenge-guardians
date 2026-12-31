@@ -92,7 +92,7 @@ export class Chain {
     let best: Target | null = null,
       least = 1e9;
     for (const c of g.targets) {
-      if (!c.alive || c.kind === 'seal' || ('turned' in c && c.turned > 0)) continue;
+      if (!c.alive || c.kind === 'seal') continue;
       const q = this.off(c.pos, wide, this.reach(c));
       // what the crosshair is already on comes first, and in a row whoever has not been struck: only with nobody else in view does it go back
       if (q === null) continue;

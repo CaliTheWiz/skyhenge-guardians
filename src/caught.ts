@@ -48,7 +48,7 @@ export function caught(g: GameManager, t: Target, n: number, out: Target[]) {
     at = _p.copy(t.pos).addScaledVector(aim, -Math.min(far * 0.5, Math.sqrt(g.reachOf(t)) + 1)),
     /** Every other one there is that passes, nearest to the target first. */
     add = (hit: (c: Target) => boolean, most: number = LOCK.marks) => {
-      const more = g.targets.filter(c => c !== t && c.alive && !('turned' in c && c.turned > 0) && !(c.kind === 'seal' && !g.tunnel.fair(c)) && hit(c));
+      const more = g.targets.filter(c => c !== t && c.alive && !(c.kind === 'seal' && !g.tunnel.fair(c)) && hit(c));
       more.sort((a, b) => a.pos.distanceToSquared(t.pos) - b.pos.distanceToSquared(t.pos));
       out.push(...more.slice(0, most - 1));
     },
@@ -68,8 +68,10 @@ export function caught(g: GameManager, t: Target, n: number, out: Target[]) {
   else if (kind === 'sun') add(within(21 * wider(n)));
   else if (kind === 'well') {
     const near = within(blastOf(kind, n)),
-      drawn = within(CFG.wellFar * wider(n));
-    add(c => near(c) || (drawn(c) && (c.kind === 'drone' || c.kind === 'flanker' || c.kind === 'brute')));
+      { haunt } = g.ways,
+      drawn = within(CFG.wellFar * wider(n) * haunt.pull),
+      darts = haunt.darts(at, n);
+    add(c => near(c) || (drawn(c) && (c.kind === 'drone' || c.kind === 'flanker' || c.kind === 'brute' || (c.kind === 'turret' && haunt.on?.way === 'own'))) || darts.includes(c));
   } else if (kind === 'storm') {
     const on = new Set<Target>(),
       p = _q.copy(at);
