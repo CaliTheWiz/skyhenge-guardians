@@ -58,7 +58,7 @@ Keep the scripts this quiet: an agent reads all they print, and then reads it ag
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava; and the ground runs out over the front of the crater without an edge |
 | `bombs` | For every ship, that a bigger bomb hits harder, that one throw takes one stored bomb, that the button shows how many are left, and that no bomb ends a part of a boss fight by itself |
 | `held` | For every ship, that a tap throws a small bomb and a hold a bigger one, that the crosshair and the button show it, and that everything marked is hit |
-| `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
+| `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes; the forge's screen is never scrolled |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same; a point that is no number is filled in, not shown black |
 | `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |

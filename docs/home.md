@@ -224,6 +224,9 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 
 - **Runes come from play only**: enemies, crystals, bosses and secrets. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
+- **A phone shows the forge's screen whole, with nothing to scroll**, so that every price and level can be compared at a glance. Upright, the title and the count
+  share a line; on its side, Done goes up beside them and the kinds stand in a column beside the paths. The card can still scroll, for a screen smaller than any
+  iPhone in the `layout` test, which fails if one of those has to.
 - **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
 - **Every ship's upgrades grow out of one idea that only it has**, and change how you fly it. No two ships share a list, or the same kinds of upgrade with other

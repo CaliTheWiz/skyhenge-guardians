@@ -73,6 +73,10 @@ const audit = (page, size) =>
         if (spills(e, r) && s.display !== 'inline' && s.textOverflow !== 'ellipsis' && !/auto|scroll/.test(s.overflowX))
           out.push('text spills out: ' + name);
       }
+      // a phone shows the whole of the forge's screen at once, with nothing to scroll to
+      const forge = document.querySelector('#forge.on .card'),
+        under = forge ? forge.scrollHeight - forge.clientHeight : 0;
+      if (under > 1) out.push(`the forge has to be scrolled by ${under} px`);
       for (const group of BLOCKS) {
         const boxes = group.flatMap(q => {
           const e = [...document.querySelectorAll(q)].find(seen);
@@ -205,6 +209,8 @@ const tour = async (browser, url, sizes) => {
     // the forge, with the longest words it has: each step of each ship, one done, one that costs too much
     await page.evaluate(() => {
       game.shop.gain(1100);
+      game.shop.lend('fire'); // the fullest it gets: what both bosses lend stands under the upgrades
+      game.shop.lend('sting');
       game.trade('vanguard');
       for (const [id, n] of [['shock', 1], ['ram', 3]]) for (let i = 0; i < n; i++) game.shop.buy(id);
       game.openForge();
