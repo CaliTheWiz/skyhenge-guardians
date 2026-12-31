@@ -283,7 +283,7 @@ export function* world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { v
     o.R,
     true,
   );
-  const u = { uSkin: { value: skin.texture }, uC: { value: o.at }, uR: { value: o.R }, uSun: { value: SUN }, uAir: { value: v3(o.air) }, uDusk: { value: v3(o.dusk) }, uH: { value: o.R * o.haze }, uTime: time, uVeil: into, uSunk: { value: 0 } },
+  const u = { uSkin: { value: skin.texture }, uC: { value: o.at }, uR: { value: o.R }, uSun: { value: SUN }, uAir: { value: v3(o.air) }, uDusk: { value: v3(o.dusk) }, uH: { value: o.R * o.haze }, uTime: time, uVeil: into, uSunk: { value: 0 }, uGone: { value: 0 } },
     ball = new THREE.Mesh(
       new THREE.SphereGeometry(o.R, ...(o.R > 600 ? [144, 96] : o.R > 300 ? [112, 72] : [64, 40]) as [number, number]),
       new THREE.ShaderMaterial({
@@ -291,7 +291,7 @@ export function* world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { v
         defines: o.kind === 'giant' ? { FLOWS: 1 } : {},
         vertexShader: SEEN,
         fragmentShader: /* glsl */ `
-          varying vec3 vW, vO; uniform samplerCube uSkin; uniform vec3 uC, uSun, uAir, uDusk; uniform float uR, uTime; uniform float uSunk;
+          varying vec3 vW, vO; uniform samplerCube uSkin; uniform vec3 uC, uSun, uAir, uDusk; uniform float uR, uTime; uniform float uSunk, uGone;
           float h31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
           float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
             return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y), mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -319,6 +319,17 @@ export function* world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { v
             float s = dot(N, uSun), day = smoothstep(-.22, .25, s), rim = pow(1. - max(dot(N, V), 0.), 3.5);
             vec3 air = mix(uDusk, uAir, smoothstep(.0, .4, s)) * day + uAir * .16 * (1. - day); // even at night its edge can be told from the sky
             c = mix(c, air * .5, clamp(rim * .75 + (1. - exp(-far / (uR * 1.6))) * .12, 0., 1.) * (1. - uSunk)); // close to, there is a whole sky in between: air.ts
+            #ifdef FLOWS
+            // a storm that is over: its bands slide apart, it tears open first where somebody is looking, and there are flashes in what is left
+            if (uGone > 0.) {
+              float turn = uGone * 1.6 * sin(N.y * 7.), a = cos(turn), b = sin(turn), beat = floor(uTime * 8.); vec3 q = N; q.xz = mat2(a, b, -b, a) * q.xz;
+              float n = vn3(q * vec3(3., 6., 3.) + 2.) * .56 + vn3(q * vec3(8., 15., 8.)) * .29 + vn3(q * 31.) * .15, to = mix(.20, .80, uGone) + .12 * (dot(N, V) - .5);
+              if (n < to) discard;
+              float edge = smoothstep(to + .13, to, n) * smoothstep(0., .12, uGone);
+              c = mix(c, mix(vec3(.16, .22, .55), mix(vec3(2.1, .95, .5), vec3(1.5, 1.35, 1.3), smoothstep(.1, .6, s)), day), edge * .85);
+              c += vec3(.45, .65, 1.5) * step(.62, h31(vec3(beat, 3., 7.))) * smoothstep(.56, .78, vn3(q * 3.4 + beat * 3.1)) * smoothstep(.0, .08, uGone) * smoothstep(.8, .4, uGone);
+            }
+            #endif
             gl_FragColor = vec4(c, 1.);
           }`,
       }),
@@ -359,6 +370,12 @@ export function* world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { v
       air.visible = k > 0.01;
       u.uAir.value.copy(v3(o.air)).multiplyScalar(k);
       u.uDusk.value.copy(v3(o.dusk)).multiplyScalar(k);
+    },
+    /** The storm on it is over: from 0 to 1, when nothing of it is left. */
+    part(k: number) {
+      u.uGone.value = k;
+      ball.visible = k < 1;
+      if (k > 0) ball.scale.setScalar(1 + 0.07 * k * k);
     },
     /** Lets the ground down, from 0 to 1, as somebody comes in. */
     sink(k: number) {

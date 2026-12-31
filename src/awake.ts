@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
+import { GL_LIGHT, Garden, wooded } from './garden';
 import { GLOBE, Globe } from './globe';
 import { WAKER, raise, stand } from './henges';
 import { GL_FOLD } from './orbs';
@@ -20,29 +21,6 @@ import type { Making } from './making';
 import type { Orb } from './orbit';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** Lies between every colour there: gold sun, violet sky, and the light from within. `p` and `up` are the world's own. */
-const GL_LIGHT = /* glsl */ `
-  uniform vec3 uSun, uWaker, uHome; uniform vec4 uSong; uniform float uTime, uWake;
-  // how much of the whale's song is going over a place
-  float sung(vec3 w){ return uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(w - uSong.xyz) - uSong.w)) * smoothstep(3300., 1800., uSong.w); }
-  // light on something that faces n, at p, so far under the ground
-  vec3 lamp(vec3 p, vec3 n, float under){
-    float r = length(p); vec3 up = p / r; float s = dot(up, uSun), day = smoothstep(-.18, .22, s), out1 = smoothstep(26., -4., under);
-    vec3 sun = mix(vec3(2.6, .95, .42), vec3(2.7, 1.95, 1.25), smoothstep(0., .5, s)) * max(dot(n, uSun), 0.) * day;
-    vec3 sky = mix(vec3(.13, .15, .38), vec3(.30, .34, .66), day) * (.55 + .45 * dot(n, up));
-    // what comes up through the holes: more of it the deeper, and all of it from the middle
-    float deep = smoothstep(${(GLOBE.R - 20).toFixed(1)}, ${GLOBE.hollow.toFixed(1)}, r);
-    vec3 core = mix(vec3(.62, .42, .95), vec3(1.15, .70, .78), deep * deep) * (.08 + .92 * pow(max(.5 - .5 * dot(n, up), 0.), 2.)) * (.22 + .55 * deep * deep) * smoothstep(-2., 30., under);
-    return (sun + sky) * out1 + core * uWake + vec3(.045, .04, .13) * (1. + .6 * smoothstep(0., 60., under));
-  }
-  // the air between, thin and blue, gold toward the sun
-  vec3 aired(vec3 c, vec3 w, float under){
-    vec3 d = w - cameraPosition; float far = length(d); vec3 mid = normalize(mix(cameraPosition, w, .7) - uHome); float day = smoothstep(-.25, .3, dot(mid, uSun));
-    float k = (1. - exp(-far / 1500.)) * smoothstep(900., 200., length(cameraPosition - uHome) - ${GLOBE.R.toFixed(1)}) * smoothstep(20., -5., under) * .8;
-    return mix(c, mix(vec3(.05, .06, .17), mix(vec3(.38, .42, .78), vec3(1.3, .72, .42), pow(max(dot(d / far, uSun), 0.), 5.)), day), k);
-  }
-`;
-
 export class Awake {
   readonly root = new THREE.Group();
   /** What is in its caves and in the hollow. */
@@ -54,18 +32,22 @@ export class Awake {
   /** Where lights hang that lead down into it. */
   readonly leads: THREE.Vector3[] = [];
   readonly globe: Globe;
-  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() } };
+  readonly garden: Garden;
+  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null } };
 
   constructor(
     at: THREE.Vector3,
     e1: THREE.Vector3,
     e2: THREE.Vector3,
     pole: THREE.Vector3,
-    private readonly heaps: THREE.Texture,
+    heaps: THREE.Texture,
   ) {
-    this.globe = new Globe(e1, e2, pole);
+    this.globe = new Globe(e1, e2, pole, AIR.uSun.value);
+    this.garden = new Garden(this.globe, this.light);
+    this.root.add(this.garden.root);
     this.root.position.copy(at);
     this.light.uHome.value.copy(at);
+    this.light.uHeaps.value = heaps;
     const { globe } = this,
       own = (p: { readonly x: number; readonly y: number; readonly z: number }) => _o.set(p.x - at.x, p.y - at.y, p.z - at.z);
     this.orb = { at, R: GLOBE.R + 30, reach: 720, ground: { hold: p => 1 - globe.within(own(p)), clear: p => globe.depth(own(p)), off: (p, to) => globe.out(own(p), to) } };
@@ -77,6 +59,8 @@ export class Awake {
     this.root.add(this.inner);
     const skin = yield* this.globe.raise();
     this.land(skin);
+    yield;
+    yield* this.garden.raise();
     yield;
     yield* this.blooms();
     yield;
@@ -94,9 +78,9 @@ export class Awake {
       g,
       new THREE.ShaderMaterial({
         uniforms: this.light,
-        vertexShader: 'attribute vec2 own; varying vec3 vP, vN, vW; varying vec2 vO; void main(){ vP = position; vN = normal; vO = own; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+        vertexShader: 'attribute vec4 own; varying vec3 vP, vN, vW; varying vec4 vO; void main(){ vP = position; vN = normal; vO = own; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vP, vN, vW; varying vec2 vO; uniform sampler2D uFolds; ${GL_LIGHT} ${GL_FOLD}
+          varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uFolds; uniform samplerCube uHeaps; ${GL_LIGHT} ${GL_FOLD} ${wooded.gl}
           vec4 tri(vec3 p, vec3 b){ return texture2D(uFolds, p.yz) * b.x + texture2D(uFolds, p.zx + .37) * b.y + texture2D(uFolds, p.xy + .71) * b.z; }
           void main(){
             vec3 n = normalize(vN), up = normalize(vP), b = pow(abs(n), vec3(4.)); b /= b.x + b.y + b.z;
@@ -112,17 +96,23 @@ export class Awake {
             float cave = smoothstep(4., 60., under); stone = mix(stone, mix(vec3(.10, .09, .24), vec3(.27, .20, .36), tone * .5 + grain * .6) * (.6 + .7 * tooth) * mix(.8, 1., line), cave);
             // what grows: teal in the low ground, violet over the hills, and rust and gold where the steps are
             float kind = big.g * .7 + mid.r * .3;
-            vec3 low = mix(vec3(.012, .085, .10), vec3(.04, .24, .19), grain * 1.2), hill = mix(vec3(.06, .04, .19), vec3(.21, .10, .33), grain * 1.2), top = mix(vec3(.30, .12, .10), vec3(.55, .30, .15), grain * 1.1);
-            vec3 moss = mix(low, hill, smoothstep(.0, 1., (kind - .5) * 2.6 + high * .017 - .1)); moss = mix(moss, top, smoothstep(52., 74., high + grain * 24.) * .85) * (.7 + .6 * tooth);
+            vec3 low = mix(vec3(.014, .10, .075), vec3(.09, .31, .15), grain * 1.2), hill = mix(vec3(.06, .04, .19), vec3(.21, .10, .33), grain * 1.2), top = mix(vec3(.30, .16, .13), vec3(.52, .34, .20), grain * 1.1);
+            vec3 moss = mix(low, hill, smoothstep(.0, 1., (kind - .5) * 2.4 + high * .012 - .32)); moss = mix(moss, top, smoothstep(52., 74., high + grain * 24.) * .85) * (.7 + .6 * tooth);
+            // under the trees it is dark and deep green, and that is what a wood is from far off
+            float wood = smoothstep(.0, .7, wooded(up) + (grain - .5) * 1.4) * smoothstep(4., 14., high) * smoothstep(80., 62., high);
+            moss = mix(moss, mix(vec3(.008, .055, .045), vec3(.05, .20, .10), tooth * tooth * 1.9), wood * .85);
             float grown = smoothstep(.70, .86, flat1 + (grain - .5) * .3) * smoothstep(2., 7., high + grain * 4.) * open;
             vec3 c = mix(stone, moss, grown);
             c = mix(c, vec3(.50, .40, .32) * (.7 + .5 * tooth), smoothstep(8., 2., high + grain * 5.) * open * smoothstep(.7, .85, flat1) * .8); // shores
-            vec3 o = c * lamp(vP, nb, under);
+            c = mix(c, vec3(.62, .66, .82) * (.8 + .4 * tooth), smoothstep(82., 98., high + grain * 26. - 13.) * open * smoothstep(.45, .75, flat1)); // and snow on the highest
+            // clouds and hills throw shadows
+            float lit = vO.w, s0 = dot(vP, uSun); if (s0 > 0. && under < 20.) { vec3 sky = normalize(vP + uSun * (sqrt(s0 * s0 - r * r + ${((GLOBE.R + 150) ** 2).toFixed(1)}) - s0)); float a0 = uTime * .004; sky.xz = mat2(cos(a0), sin(a0), -sin(a0), cos(a0)) * sky.xz; vec4 h0 = textureCube(uHeaps, sky); lit *= 1. - .75 * smoothstep(.60, .82, h0.r * .62 + h0.b * .55); }
+            vec3 o = c * lampS(vP, nb, under, lit, mix(.35, 1.1, vO.z));
             // lights in what grows, that come up by night and round whoever passes
             float s = dot(up, uSun), dark = smoothstep(.25, -.15, s), by = length(vW - uWaker), wave = max(smoothstep(170., 20., by), sung(vW));
             float px = fwidth(r) + far * .0012; vec3 q = vP * .16, i = floor(q), h = h33(i); float dot1 = length(fract(q) - .5 - (h - .5) * .6), seed = step(.80 - .25 * wave, h13(i + 7.));
             float spot = seed * smoothstep(.20, .04, dot1) * smoothstep(700., 260., far);
-            o += grown * mix(vec3(.25, 1.5, 1.2), vec3(1.9, .55, 1.5), smoothstep(.0, 1., (kind - .5) * 2.6 + high * .017 - .1)) * (spot * (.25 + 1.4 * dark + 1.6 * wave) + (.045 * dark + .10 * wave) * grain * 2.);
+            o += grown * mix(vec3(.25, 1.5, 1.2), vec3(1.9, .55, 1.5), smoothstep(.0, 1., (kind - .5) * 2.4 + high * .012 - .32)) * (spot * (.25 + 1.4 * dark + 1.6 * wave) + (.045 * dark + .10 * wave) * grain * 2.);
             // the walls of the caves hold stars, as the sky does, and a thread of light runs along the beds of the rock
             if (cave > .01) {
               vec3 a = vP * .20, ai = floor(a), ah = h33(ai); float size = .5 + ah.z * ah.z, lit = step(.80 - .2 * wave, h13(ai + 11.)) * (smoothstep(.17 * size, .02, length(fract(a) - .5 - (ah - .5) * .6)) + .10 * smoothstep(.5, .0, length(fract(a) - .5 - (ah - .5) * .6))) * smoothstep(700., 200., far);
@@ -135,13 +125,15 @@ export class Awake {
               float ring = sin(by * .45 - uTime * 7.) * exp(-by * .035) * smoothstep(75., 20., by); wn = normalize(wn + (vW - uWaker) / max(by, 1.) * ring * .5);
               float f = pow(1. - max(dot(-d, wn), 0.), 4.), depth = smoothstep(0., -13., high); vec3 e = reflect(d, wn);
               // it holds the sky: dark, with stars lying in it
-              vec3 w = mix(vec3(.10, .62, .62), vec3(.015, .07, .26), depth) * (.35 + .9 * smoothstep(-.2, .3, s)) + vec3(.03, .30, .42) * (1. - depth) * (1. + ring);
+              vec3 w = mix(vec3(.08, .62, .60), vec3(.008, .085, .30), depth) * (.35 + .9 * smoothstep(-.2, .3, s)) + vec3(.03, .30, .42) * (1. - depth) * (1. + ring);
               vec3 a = e * 38., ai = floor(a), ah = h33(ai); float star = step(.90, h13(ai + 3.)) * smoothstep(.16, .02, length(fract(a) - .5 - (ah - .5) * .6));
               w += mix(vec3(.6, .9, 1.8), vec3(2.2, 1.5, .8), ah.x) * star * (.5 + .5 * sin(uTime * 2. + ah.y * 40.)) * (.4 + dark);
               w = mix(w, vec3(.30, .28, .75) * (.3 + .7 * smoothstep(-.2, .3, s)), f * .7) + vec3(4., 2.4, 1.1) * pow(max(dot(e, uSun), 0.), 90.) * smoothstep(-.1, .15, s);
               w += vec3(.35, 1.1, 1.) * smoothstep(.55, .8, fine.g + smoothstep(-3.5, 0., high) * .5) * smoothstep(-4., -.5, high) * .5; // where it meets the shore
               o = mix(o, w, wet);
             }
+            // mist lies in the low ground
+            float s1 = dot(up, uSun), mist = (1. - exp(-far / 800.)) * exp(-max(high, 0.) / 16.) * open * mix(.40, .14, wet); o = mix(o, mix(vec3(.05, .09, .22), mix(vec3(1.1, .55, .42), vec3(.50, .66, .95), smoothstep(-.05, .4, s1)), smoothstep(-.25, .2, s1)), mist);
             gl_FragColor = vec4(aired(o, vW, under), 1.);
           }`,
       }),
@@ -306,7 +298,7 @@ export class Awake {
   }
   /** Thin air at its edge, and a few banks of cloud. */
   private sky() {
-    const u = { ...this.light, uHeaps: { value: this.heaps } },
+    const u = this.light,
       air = new THREE.Mesh(
         new THREE.SphereGeometry(GLOBE.R * 1.32, 64, 40),
         new THREE.ShaderMaterial({
@@ -378,6 +370,7 @@ export class Awake {
   update() {
     // what is down inside isn't drawn until somebody is near enough to look in
     this.inner.visible = this.light.uWaker.value.distanceToSquared(this.root.position) < (GLOBE.R + 450) ** 2;
+    this.garden.update(this.light.uWaker.value);
     for (const { group, axis, rate } of this.rings) group.quaternion.setFromAxisAngle(axis, 1 + TIME.value * rate);
   }
   /** Whether a ship at a point meets one of the rings: `off` is then the way it has to go, and how far. */

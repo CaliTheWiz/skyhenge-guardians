@@ -79,7 +79,13 @@ export class Globe {
   private readonly high = new Float32Array(6 * (FACE + 1) ** 2);
 
   /** `e1` and `e2` span the way that ships fly round it, and `pole` is straight off that. */
-  constructor(e1: THREE.Vector3, e2: THREE.Vector3, pole: THREE.Vector3) {
+  constructor(
+    e1: THREE.Vector3,
+    e2: THREE.Vector3,
+    pole: THREE.Vector3,
+    /** The way to the sun, which the shadows of its hills are worked out from. */
+    private readonly sun: THREE.Vector3,
+  ) {
     const dir = (a: number, side: number) => V().addScaledVector(e1, Math.cos(a)).addScaledVector(e2, Math.sin(a)).addScaledVector(pole, side).normalize(),
       open = (n: THREE.Vector3, r: number) => this.mouths.push({ n, r });
     // down to the hollow: each winds as it goes, so that nobody sees the light at the end from the top
@@ -122,8 +128,10 @@ export class Globe {
       wy = y + 0.22 * lumps(x * 2.3, y * 2.3 + 17, z * 2.3),
       wz = z + 0.22 * lumps(x * 2.3, y * 2.3, z * 2.3 + 31),
       land = lumps(wx * 1.9 + 3, wy * 1.9, wz * 1.9) + 0.45 * lumps(wx * 4.1, wy * 4.1 + 5, wz * 4.1),
-      peak = (1 - Math.abs(lumps(wx * 3.3 + 20, wy * 3.3, wz * 3.3))) ** 5 * smooth(0, 0.35, land);
-    let h = 8 + 34 * land + 62 * peak + 5 * lumps(x * 13, y * 13, z * 13);
+      // ranges that run on for a way, and seas between the lands
+      ridge = (1 - Math.abs(lumps(wx * 2.6 + 20, wy * 2.6, wz * 2.6))) ** 4,
+      peak = ridge * smooth(0.02, 0.4, land) * (0.75 + 0.5 * lumps(wx * 6 + 4, wy * 6, wz * 6));
+    let h = -3 + 41 * land + 104 * peak + 5 * lumps(x * 13, y * 13, z * 13);
     // broad steps, as if somebody had cut fields into the hills
     const step = 13,
       f = h / step,
@@ -137,7 +145,7 @@ export class Globe {
       const d = Math.acos(clamp(n.x * x + n.y * y + n.z * z, -1, 1)) * GLOBE.R;
       if (d < r * 3) h = lerp(h, 10 + 15 * Math.exp(-(((d - r * 1.25) / (r * 0.3)) ** 2)), smooth(r * 2.6, r * 1.5, d));
     }
-    return h;
+    return Math.min(h, 104);
   }
   /** How high the ground is that way over GLOBE.R. */
   height(p: THREE.Vector3) {
@@ -243,6 +251,14 @@ export class Globe {
     for (const m of this.mouths) k = Math.max(k, smooth(m.r * 2.1, m.r * 1.1, Math.acos(clamp(m.n.dot(p) / r, -1, 1)) * r) * smooth(GLOBE.R + 170, GLOBE.R + 80, r));
     return k;
   }
+  /** How open the ground lies there, and whether a hill stands between it and the sun. */
+  private lies(p: THREE.Vector3, n: THREE.Vector3): [open: number, lit: number] {
+    const { sun } = this,
+      far = (d: THREE.Vector3, k: number, up: number) => this.depth({ x: p.x + d.x * k + n.x * up, y: p.y + d.y * k + n.y * up, z: p.z + d.z * k + n.z * up });
+    let lit = 1;
+    if (n.dot(sun) > 0) for (const k of [16, 34, 60, 96, 140]) lit = Math.min(lit, smooth(-5, 5 + k * 0.1, far(sun, k, 5)));
+    return [clamp(0.5 * (far(n, 16, 0) / 16) + 0.5 * (far(n, 46, 0) / 46), 0, 1), lit];
+  }
   /** One corner for every cell that the ground goes through, as near to it as can be, and a face wherever two corners of the grid lie on either side. */
   private *skin(): Making<THREE.BufferGeometry> {
     const n1 = N + 1,
@@ -250,7 +266,7 @@ export class Globe {
       { cell, R } = GLOBE,
       pos: number[] = [],
       normal: number[] = [],
-      /** How far under the open ground it is, and how far over the water that ground would be if there were none. */
+      /** How far under the open ground it is, how far over the water that ground would be if there were none, how open it lies, and how much of the sun gets there. */
       own: number[] = [],
       idx: number[] = [],
       spot = new Int32Array(N ** 3).fill(-1),
@@ -289,7 +305,7 @@ export class Globe {
           const h = this.height(p);
           pos.push(p.x, p.y, p.z);
           normal.push(n.x, n.y, n.z);
-          own.push(R + Math.max(h, GLOBE.sea) - p.length(), h - GLOBE.sea);
+          own.push(R + Math.max(h, GLOBE.sea) - p.length(), h - GLOBE.sea, ...this.lies(p, n));
         }
       if (k % 2) yield;
     }
@@ -311,7 +327,7 @@ export class Globe {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-    g.setAttribute('own', new THREE.Float32BufferAttribute(own, 2));
+    g.setAttribute('own', new THREE.Float32BufferAttribute(own, 4));
     g.setIndex(idx);
     return g;
   }

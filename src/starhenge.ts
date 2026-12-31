@@ -379,7 +379,7 @@ export class Starhenge implements Land {
       if (deep.woken >= 0 && !s.dead) this.hills(dt);
       if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
-    this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && (this.stage === 'hunt' || this.stage === 'free'));
+    this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && this.stage === 'hunt');
     this.tale(dt, playing);
   }
   private go(stage: Starhenge['stage']) {
@@ -436,13 +436,15 @@ export class Starhenge implements Land {
       s.vel.lerp(to.multiplyScalar(pace / far), 1 - Math.exp(-7 * dt));
       deep.orbit.swift = pace / s.st.cruise;
       s.safe = Math.max(s.safe, 0.5);
-      this.watch(dt, this.landing);
+      // on the way there the storm goes down off the great world, and the view goes over to that
+      if (this.at > 0.5 && deep.woken < 0) this.wake();
+      this.watch(dt, _b.copy(this.landing).lerp(GIANT.at, smooth(1, 3.5, this.at)));
       this.sparkle(dt);
       if (far < 260 || this.at > 12) this.home();
     } else if (this.stage === 'free') {
       this.blow(dt);
       // whoever has just come out sees the storm go down off the great world
-      if (deep.woken < 9) this.watch(dt, GIANT.at);
+      if (deep.woken < 11) this.watch(dt, GIANT.at);
       const { orbit } = deep;
       this.frolic.update(dt, s, !s.dead && (!orbit.near || (orbit.near === whale.hull && orbit.over(whale.hull, s.pos) > 60)) && orbit.lured === Infinity);
       if ((orbit.carried = this.frolic.riding)) {
@@ -656,6 +658,8 @@ export class Starhenge implements Land {
     const { game, deep, belly, hunt } = this,
       { whale } = deep;
     this.go('race');
+    this.pikes.begin(); // what the void had in the rivers goes with it
+    this.rest?.finish(); // what is left of it is done while the picture is white
     belly.leave();
     deep.root.visible = true;
     deep.light();
@@ -707,7 +711,7 @@ export class Starhenge implements Land {
     this.game.wave(pos, 0.8);
     this.game.audio.chime(7);
     deep.orbit.shut = null;
-    this.wake();
+    if (deep.woken < 0) this.wake();
     this.frolic.begin(true);
     this.hang(true);
     this.game.earn(3000);
@@ -791,6 +795,7 @@ export class Starhenge implements Land {
   }
   /** All of it as it is once that has been done, with nobody to fight. */
   private release() {
+    this.pikes.begin();
     this.hunt.release();
     this.deep.feast.clear(true);
     this.wake(99);
@@ -1114,9 +1119,9 @@ export class Starhenge implements Land {
   restart(): Entry {
     return {};
   }
-  /** Only for whoever is truly lost: far from the river and from every world for a while. */
+  /** Only for whoever is truly lost: far from the river and from every world for a while. Nobody has to be anywhere once the whale is free. */
   sign() {
-    return this.adrift > 8 ? 'Follow the river of stars' : '';
+    return this.adrift > 8 && this.stage === 'hunt' ? 'Follow the river of stars' : '';
   }
   wind() {
     return this.deep.airs.deep * 0.09 + this.deep.airs.heat * 0.16;

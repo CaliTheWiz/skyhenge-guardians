@@ -71,6 +71,8 @@ export interface Lair {
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const AWAY = 16; // seconds a rock is gone for
+/** Seconds that the storm on the great world takes to go. */
+const STORM = 9.5;
 const _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4(),
   _d = new THREE.Vector3(),
@@ -566,17 +568,16 @@ export class Deep {
     this.woken = ago;
     this.orbit.orbs = ago < 0 ? ORBS : [this.awake.orb, CRACKED, MOON];
   }
-  /** The storm sinks into the ground it hid, and is gone. */
+  /** The storm tears open over the ground it hid, and is gone. */
   private rouse() {
     const { awake, woken } = this,
-      [{ ball, thin, sink }] = this.worlds,
-      k = smooth(0, 6, woken);
-    awake.show(woken < 0 ? 0 : 0.02 + k);
+      [{ thin, part }] = this.worlds,
+      k = clamp(woken / STORM, 0, 1);
+    awake.show(woken < 0 ? 0 : 0.02 + smooth(0.2, 1, k));
     awake.update();
-    ball.visible = k < 0.98;
+    part(k);
     if (woken < 0) return;
-    thin(1 - k);
-    sink(Math.max(lowered(this.airs.near[0]), k * 1.1));
+    thin(smooth(1, 0.4, k));
   }
   private put(l: Lump, at: THREE.Vector3, k: number) {
     const o = l.loose!;
