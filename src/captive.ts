@@ -259,7 +259,7 @@ export class Captive {
     const [cr, cg, cb] = CHASSIS_CONFIGS.dragonfly.glow;
     if (Math.random() < 0.5) this.fx.spark(_p.x + rand(-4, 4), _p.y + rand(-1, 1), _p.z + rand(-4, 4), rand(-2, 2), rand(-2, 2), rand(-2, 2), rand(0.8, 2), rand(0.1, 0.24), cr, cg, cb, 0, 0.6);
     if (s < 1.6 || !may || !this.joining.near(b.position)) return;
-    this.joining.begin(this.hull!, MANNER);
+    this.joining.begin(this.hull!, HELD, MANNER);
     this.onTake();
   }
   /** Nobody flies into the cage. */

@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / joining.ts
    How a skin is won: it is out there, flying about, and whoever comes close enough has it. From wherever it is it shoots round in front of
    the ship and winds about it, wings beating, tighter and faster, with light drawn out behind it. Then it folds up and dives in, and the
-   ship takes the blow. The ship itself stays as it is: the skin is put on at home. What held a skin before, and where it flies once it is
+   ship takes the blow, and is that creature from then on: the ship the skin belongs to is flown from there, with the skin on. What held a skin before, and where it flies once it is
    free, is up to each world, and how it moves on the way in is up to each creature: see `Manner`.
 
    It is all laid out as the player sees it, before the lens and not round the hull: half of a ring round the hull is under the ship and
@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, rand, smooth } from './config';
 import { Ribbon } from './world';
 import type { GameManager } from './main';
-import type { Hull, HullMotion } from './types';
+import type { ChassisId, Hull, HullMotion } from './types';
 
 /** Metres between the two at which it comes. */
 export const REACH = 32;
@@ -49,6 +49,7 @@ type Tip = { mesh: THREE.Mesh; i: number; rest: THREE.Vector3 };
 export class Joining {
   on = false;
   private hull: Hull | null = null;
+  private ship: ChassisId = 'interceptor';
   private how = USUAL;
   private t = 0;
   private size = 1;
@@ -78,12 +79,14 @@ export class Joining {
   }
   /** The hull has to stand in the scene itself, not in something that moves or turns, and can't be one a ship is wearing: `twin` in entities.ts
       makes another. */
-  begin(hull: Hull, manner: Partial<Manner> = {}) {
+  begin(hull: Hull, ship: ChassisId, manner: Partial<Manner> = {}) {
     const { game } = this,
       g = hull.group;
     this.how = { ...USUAL, ...manner };
     this.hull = hull;
+    this.ship = ship;
     this.on = true;
+    if (game.skiff.build(ship, 'relic')) game.ahead(game.skiff.hullOf(ship, 'relic').group); // the one that will be flown, ready by then
     this.t = 0;
     this.size = g.scale.x;
     this.seen.copy(game.camera.quaternion);
@@ -233,9 +236,10 @@ export class Joining {
       if (!this.lit) r.mesh.visible = false;
     });
   }
-  /** It is in: the ship rocks, and shines with it for a moment. */
+  /** It is in: the ship turns into it, rocks, and shines with it for a moment. */
   private hit() {
-    const { fx, skiff, rig, audio } = this.game,
+    this.game.become(this.ship, 'relic');
+    const { fx, skiff, rig } = this.game,
       { x, y, z } = skiff.view,
       [r, g, b] = this.how.hue,
       v = skiff.vel;
@@ -244,7 +248,6 @@ export class Joining {
     rig.punch(11);
     rig.shake(0.34);
     this.game.hitstop = CFG.hitstop;
-    audio.wakeSkin(true);
     fx.flash(x, y, z, 6, 0.28, r * 1.6, g * 1.6, b * 1.6);
     fx.shock(x, y, z, 17, 0.55, r * 1.2, g * 1.2, b * 1.2, false);
     for (let i = 0; i < 70; i++) {

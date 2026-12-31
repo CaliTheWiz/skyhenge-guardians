@@ -775,8 +775,13 @@ export class Home {
     s.hull.group.visible = false;
     s.hull = null;
   }
+  /** Something was won while you are here: it is in its place at once. */
+  stock(skins: SkinLocker, won: Progress) {
+    if (this.on) this.line(skins, won);
+  }
   /** Trades ships, or the skin of the one being flown: `fly` puts the player in the new one while every hull is back where it belongs. */
   trade(ship: ChassisId, fly: () => void, skins: SkinLocker, won: Progress) {
+    if (!this.on) return fly(); // somewhere out in a world
     for (const s of this.stands) this.clear(s);
     fly();
     this.flying = ship;

@@ -3957,6 +3957,9 @@ export class BoltPool {
   /** One batch for each shape. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
   readonly ms: Partial<Record<Gun, THREE.InstancedMesh>> = {};
   fx: VFXPool | null = null;
+  /** Draws the stingers of an upgraded gun, or says no and leaves it to the plain look. `head` is how large their points are. */
+  dress: ((r: Ribbons, b: Bolt, p: THREE.Vector3, d: THREE.Vector3) => boolean) | null = null;
+  head = 1.25;
   /** The two lines the Needle whirls in its Space move: above 0 while they are out, their middle and their ends. */
   readonly thread: THREE.InstancedMesh;
   sling = 0;
@@ -4039,6 +4042,7 @@ export class BoltPool {
         }
         r.end();
       } else if (b.gun === 'sting') {
+        if (this.dress?.(r, b, p, d)) continue;
         r.start(1.7);
         for (let i = 0; i <= 5; i++) {
           const k = 0.4 + i * 0.75,
@@ -4089,7 +4093,7 @@ export class BoltPool {
         if (this.fx && Math.random() < 0.25) this.fx.spark(_v3.x, _v3.y, _v3.z, rand(-2, 2), rand(-2, 2), rand(-2, 2), rand(0.25, 0.5), 0.07, 3.6, 1.6, 0.4, 16, 1);
       } else {
         _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
-        if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
+        if (b.gun === 'sting') _v2.setScalar(this.head), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
         else if (b.gun === 'stitch') {
           _v2.setScalar(1.8);
           const n = b.v.length() * 0.012;

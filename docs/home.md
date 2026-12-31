@@ -8,8 +8,11 @@
   one, wins the home and the way on instead.
   Beating any level in a ship wins that ship's skin (`skinTask` says so in words), except for the Arrow's and the Spark's, which are out in a world to be found (`skinFrom` in
   `src/progress.ts`, docs/warren.md). Nothing at home or in a menu hints at those two.
-  Nothing is shown for one won in a level: skins are put on at home, and a win already has the top of the screen.
-  - **A skin that is found is picked up in flight** (`src/joining.ts`): it swirls round the ship, shrinks and goes in. The ship and what it wears stay as they are, since whoever finds it may be flying another. Each creature has its own way of coming (`Manner`).
+  Nothing is said of one won in a level, as a win already has the top of the screen.
+  - **What is won is flown at once, not after the next portal**: a ship or a skin that a world gives is changed into a moment after it is freed (`cleared`), where nothing can go
+    wrong with a ship nobody has flown yet. Only the Titan's win leaves the ship alone, since home comes up round it with everything on its stand. A skin found while home is there is put
+    on its stand the same moment (`stock`), so go through `game.found`, which also says how it was won: `earn` turns down one that is won some other way, without a word.
+  - **A skin that is found is picked up in flight** (`src/joining.ts`): it swirls round the ship, shrinks and goes in, and the ship is that creature from then on: whoever flies another goes over to the one it belongs to (`become` in `src/main.ts`). Each creature has its own way of coming (`Manner`).
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
   wins. The ships of worlds that are still to be built stay locked in new saves, and nothing is said of why. To add a world, put
   it in the list, and its ship can be won.
@@ -226,6 +229,8 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   wings and a dive faster than sound. The held Dive that breaks the sound barrier is in every Arrow for nothing, so the idea is met before anything is bought.
   - The two paths of a kind ask for different flying: one enemy or a crowd, close by or at speed, to attack or to get away.
   - Every level does and looks like the one before it and more, and never takes longer to hit. A level that is a new thing altogether takes away what was just paid for.
+  - **Every level in use also gives the plain things**: a fifth more damage from the gun or the bomb, and a boost that lasts a fifth longer (`EACH`, `might`, `stamina`), whatever the path. On bosses it is a
+    twentieth (`EACH_BOSS`), so that they stay a fight. The ships without paths get the same, except where a step already makes for more damage by itself (`MORE`).
   - One path is in use for each kind. Levels are bought in order for 90, 130 and 200 (`LEVELS`), and any that is owned can be flown, also a lower one.
   - **The level says how the attack looks, and the number of kinds in use says how the hull does** (`worn`). So a hull is whole with three first levels, and nobody has to finish a path for it.
   - What was spent on the ways that a ship had before it got paths (`LEFT`) comes back once, when a save is next opened.

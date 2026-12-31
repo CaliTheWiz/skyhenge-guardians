@@ -220,7 +220,7 @@ export class Sandhenge implements Land {
     yield* this.wells.raise();
     this.captive = new Captive(g.den, g.root, fx, audio, this.game);
     g.pen = (x, y, z) => this.captive.solid(x, y, z);
-    this.captive.onTake = () => void this.game.locker.earn(HELD, 'found'); // at once, whatever becomes of the ship while it comes
+    this.captive.onTake = () => this.game.found(HELD);
     yield;
     if (!this.game.locker.won(HELD)) this.captive.ready();
     this.piece = new Fragment('sandhenge', this.game);

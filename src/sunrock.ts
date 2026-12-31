@@ -321,7 +321,7 @@ export class SunRock {
     flex(this.motion);
     if (t < 1.6 || !this.awake || !this.joining.near(b.position)) return;
     this.won = true;
-    this.joining.begin(this.hull!);
+    this.joining.begin(this.hull!, 'phantom');
     this.onTake();
   }
 }

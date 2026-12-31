@@ -180,8 +180,7 @@ export default async ({ browser, url }) => {
   const caught = await page.evaluate(() => {
     const k = game.skiff,
       b = C.hull.group.position,
-      looks = () => [k.hull?.id ?? '', game.ship, game.skinOn, JSON.stringify(localStorage.getItem('skyhenge-skins'))],
-      before = looks().slice(1, 3).join();
+      own = game.progress.has('dragonfly');
     let near = 0;
     said.length = 0;
     // flown by hand: it steers for it, and never gets there by being put there
@@ -201,10 +200,10 @@ export default async ({ browser, url }) => {
       size = C.hull.group.scale.x,
       s = go(60 * 8, () => !C.there);
     go(60);
-    return { t: t / 60, at, won, size, s: s / 60, gone: !C.hull.group.visible, same: looks().slice(1, 3).join() === before, words: said.join(), can: k.dead };
+    return { t: t / 60, at, won, size, s: s / 60, gone: !C.hull.group.visible, same: !own || `${game.ship} ${game.skinOn}` === 'dragonfly relic', words: said.join(), can: k.dead };
   });
   check(caught.won && caught.t < 30 && caught.at > 20, `it joins whoever flies up to it (after ${caught.t.toFixed(1)} s, from ${caught.at.toFixed(0)} m)`);
-  check(caught.gone && caught.s > 1 && caught.s < 6 && caught.same && !caught.words && !caught.can, `and is inside the ship ${caught.s.toFixed(1)} s later, which stays as it was, with nothing written`);
+  check(caught.gone && caught.s > 1 && caught.s < 6 && caught.same && !caught.words && !caught.can, `and is inside the ship ${caught.s.toFixed(1)} s later, which is that creature from then on, with nothing written`);
 
   // and later on: the wells run, the cage stands open and empty, and the race has none of it
   const later = await page.evaluate(() => {
