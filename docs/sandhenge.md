@@ -22,16 +22,23 @@
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
   cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
 - **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
-  sand to skim and a tornado to try, off to the left so that the dry oasis ahead can be seen (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
+  sand to skim and a tornado to try, off to the left so that the dry oasis ahead can be seen (`roam`). The raiders wait at their places on the line, and the scorpion runs across to them under the sand
   with its tail out. It comes up only once that spot is on screen (`Sting.roam`), and its sound (`burrow`) comes from where it is and fades
   with distance: a rumble with nothing to see is only puzzling. The view hardly shakes there. A shake that lasts uses `CameraRig.hold`:
-  `shake` adds up, so calling it every frame ends at full strength. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:
+  `shake` adds up, so calling it every frame ends at full strength. Only flying in through the gateway, or onto the place on the line that is still free, starts the lamps. Going by outside starts nothing:
   a wall of blowing sand stands across the course behind it (`BAR`, `barred`) and blows apart with the lamps. Racing again goes straight
   back to the line. The desert before the line has `s` below 0, so nothing on the course moved when it was added.
 - **Each new thing comes alone, with nothing else going on, before it comes together with others.** In order: only racing and a tornado;
   a slam; a wall with a gap; the mesa, and the first swarm at the end of it; the wave over the scorpion's back; its tail; the ground
   falling in; what hangs in the cavern; and only in the second half burrs, falling columns and claws. The raiders slam less often at first
   (`breath`). When everything came within the first minute it was a mess to look at and nothing was learned.
+- **The start and the finish are buildings** (`entrance`, `berth` and `gateway` in `src/masonry.ts`). There was a gold ring at each, with a beam of light over it. Rings are what gives speed everywhere else out
+  here, so those two said the wrong thing, and an upright beam reads as a marker laid over the place. What shows the way from afar now is what a race course would have: masts with flags, fires on the pylons and their smoke,
+  which is dark, because light is lost against that sky.
+  - Through the gateway stand five stones, and the raiders hover over theirs with the one in the middle left free. So it can be seen what will happen before anything is written about it. The fifth stays empty until the one who overslept is up.
+    They wait `GRID_ON` ahead of the ship: any nearer and they are out of the picture on a phone held upright.
+  - The gateway is behind the lens once the ship is in its place, so nothing has to be cleared away. It is wide, and all of it counts as the way in. In the free desert only the free place itself does, or whoever looks round would be in a race.
+  - The finish is an arch, and the start has a straight beam, so nobody takes one for the other. No sun ring stands near either of them.
 - **It is an open desert, not a corridor.** Outside the mesa and the slot canyon nothing stops a ship at the sides but a gust, a long way
   out, and there is ground to fly over behind the start (`FIRST`) and past the finish (`LAST`). At both ends one hard gust throws it
   back; there is never a wall in the air. Going wide costs time by itself, because it is further. Everything south of `SOUTH` in
@@ -73,7 +80,7 @@
   - A heap of sand pours over the floor ahead of the front. The course behind it is left as it is and only hidden: nobody gets to see it again before the scorpion is free.
   - Raiders who fall behind the front are gone from the picture.
 - **At the ends of the desert the same storm swallows a ship for a second and throws it back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
-  nose it would only fly into the edge again and hang there. The storm beside the starting ring does it too, far enough back to see the ring.
+  nose it would only fly into the edge again and hang there. The storm behind the line does it too, far enough back to see the gateway.
 - **A ship that flies straight ahead flies straight.** It used to follow every ripple of the ground, half by moving and half by tipping the view, and rocked
   up and down once a second. In the open it is now carried only along the long rise and fall of the course (`tide`), with the view left alone; off the course it
   isn't carried at all; and it lifts over a dune only when it would otherwise fly into it, from a second away (`over`). Between walls and under rock the view still tips

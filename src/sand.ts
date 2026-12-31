@@ -48,7 +48,7 @@ import type { LandSave, LandStage, SandMark, Target } from './types';
 const SOUTH = 900, // everything past this belongs to it, and the far end of the open ground behind the gate comes to within 500 m of it
   COUNT = 3.2, // seconds before the start: a lamp a second
   LINE_UP = 1.6, // and before those, to come to rest and for the raiders to come down beside you
-  RING = 12.5, // how near the middle of the ring on the line you have to go through it
+  BERTH = 12.5, // how near the middle of its own place on the line a ship has to come to take it
   SKIM = 5.6; // this low over the sand, the boost comes back
 /** A ring is worth so many times the push that anything else out here gives, because there are only half as many as there could be. */
 const CARRY = 2.6;
@@ -390,7 +390,7 @@ export class Sandhenge implements Land {
   account(): Account {
     return {
       head: this.game.skiff.dead ? 'Skiff lost' : 'Race lost',
-      say: { hull: 'The hull gave out. Sun rings patch it up.', storm: 'The storm took it. Stay ahead of it.', race: 'Be first through the gate to go on.' }[this.lost],
+      say: { hull: 'The hull gave out. Sun rings patch it up.', storm: 'The storm took it. Stay ahead of it.', race: 'Finish first to go on.' }[this.lost],
       rows: this.t > 0 ? [['Race', `${this.place} of ${this.raiders.many + 1}`]] : [],
     };
   }
@@ -461,7 +461,6 @@ export class Sandhenge implements Land {
     this.way.reset();
     free ? this.nook.stand() : this.nook.reset();
     this.strata.reset();
-    this.strata.sink(+again);
     this.wastes.reset();
     this.sting.reset();
     this.guards.dismiss();
@@ -639,8 +638,8 @@ export class Sandhenge implements Land {
   }
   /** The line at the top of the screen. */
   sign() {
-    if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // for whoever hasn't found it by then
-    if (this.state === 'grid') return 'Be first through the gate';
+    if (this.state === 'roam') return this.since > 9 ? 'Fly through the stone gate to start the race' : ''; // for whoever hasn't found it by then
+    if (this.state === 'grid') return 'Be first to the finish';
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     if (this.rest >= 0) return ''; // there is something to look at first
     const b = this.boss;
@@ -741,6 +740,7 @@ export class Sandhenge implements Land {
       l.visible = this.t < 2.4 && !free;
     });
     g.free = free || this.state === 'roam';
+    this.strata.warm.visible = g.free;
     g.racing = this.state === 'race' || this.state === 'chase';
     g.update(dt);
     this.strata.update(dt, this.fx.eye);
@@ -931,22 +931,29 @@ export class Sandhenge implements Land {
     this.audio.boom();
     game.rig.shake(0.8);
   }
-  /** Before the race. Nothing here is out to get anybody, and nothing starts until somebody flies through the ring on the line. The
-      storm stands across the course behind it, so nobody goes by it unawares. */
+  /** Before the race. Nothing here is out to get anybody, and nothing starts until somebody flies in through the gateway, or over the gate and then onto the
+      place that is still free. The storm stands across the course behind them, so nobody goes by it unawares. */
   private roam(dt: number, game: GameManager) {
     const g = this.gorge;
     this.since += dt;
     const from = this.was;
     this.was = g.s;
-    if (from > START || g.s < START) return; // only over the line itself, and through the ring that stands on it
-    if (Math.hypot(g.a, g.b - 11) > RING) return;
+    if (g.entered(from) || this.taken(from)) this.join(game);
+  }
+  /** Whether the ship has just come over its own place on the line. */
+  private taken(from: number) {
+    const g = this.gorge;
+    return from <= START && g.s >= START && Math.hypot(g.a, g.b - 11) <= BERTH;
+  }
+  /** Into the free place among the others, and the lamps begin. */
+  private join(game: GameManager) {
+    const g = this.gorge;
     this.state = 'grid';
     g.held = true;
     g.grip = 0;
     this.raiders.loose = false;
     this.chain = 0;
     this.audio.surge(6);
-    this.audio.crumble();
     game.rig.punch(4);
     const p = g.place(START, 0, 1, _p);
     this.fx.shock(p.x, p.y, p.z, 30, 0.6, 2.4, 1.5, 0.5);
@@ -955,8 +962,8 @@ export class Sandhenge implements Land {
       this.fx.puff(p.x + Math.cos(a) * 9, p.y, p.z + Math.sin(a) * 4, Math.cos(a) * 14, rand(3, 16), Math.sin(a) * 14, rand(0.6, 1.3), rand(1, 2.4), 0.86, 0.6, 0.34);
     }
   }
-  /** The desert once it is free. There is nowhere to be and nothing to be afraid of. The race is still begun at the ring on the line, and the storm
-      comes back up for that. */
+  /** The desert once it is free. There is nowhere to be and nothing to be afraid of. The race is still begun on the line, and the storm
+      comes back up for that. Only the place in the middle of it counts then: whoever is just looking round may fly through the gateway. */
   private wander(dt: number, game: GameManager) {
     this.since += dt;
     if (this.dawn >= 0) this.daybreak(dt, game);
@@ -970,8 +977,7 @@ export class Sandhenge implements Land {
       d.been = false;
       d.o.t = -1;
     }
-    if (from > START || g.s < START) return;
-    if (Math.hypot(g.a, g.b - 11) <= RING) this.lineUp();
+    if (this.taken(from)) this.lineUp();
   }
   /** What there is to see from up there, one thing after another: the sun comes through over the flat rock, the water comes down and fills the lake, it goes green, and
       in the middle of that the scorpion digs itself out. That last waits a while for whoever is looking the other way. */
@@ -997,7 +1003,7 @@ export class Sandhenge implements Land {
       far = to.length();
     if (t > 16 || (t > BREAK + 2.9 && far < 460 && to.dot(game.rig.sight()) > 0.88 * far)) b.up();
   }
-  /** Out of the free desert into the race, through the ring on the line and without a break: a new run, with the ship and the view left as they are. */
+  /** Out of the free desert into the race, from the free place on the line and without a break: a new run, with the ship and the view left as they are. */
   private lineUp() {
     const { game } = this,
       { skiff: k, rig, inp } = game,
@@ -1030,13 +1036,12 @@ export class Sandhenge implements Land {
     this.gorge.s = START;
     this.gorge.a = 0;
     this.gorge.b = 11;
-    this.roam(0, game);
+    this.join(game);
   }
-  /** The ring goes down, and the view comes round to look down the course. */
+  /** The view comes round to look down the course. */
   private settle(dt: number, game: GameManager) {
     const c = this.gorge.at(START),
       rig = game.rig;
-    this.strata.sink(smooth(-COUNT - LINE_UP, -COUNT - 0.1, this.t));
     rig.yaw = game.inp.yaw = rig.yaw + wrapAngle(c.yaw - rig.yaw) * (1 - Math.exp(-4 * dt));
     rig.pitch = game.inp.pitch = damp(rig.pitch, -0.02, 4, dt);
   }

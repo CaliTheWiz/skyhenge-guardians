@@ -121,7 +121,7 @@ export default async ({ browser, url }) => {
     words.push(S.sign());
     return { ring, words };
   });
-  check(back.ring === 'grid', 'the gold ring lines you up for the race');
+  check(back.ring === 'grid', 'the free place on the line lines you up for the race');
 
   // the white birds that go round over the lake
   const birds = await page.evaluate(() => {
@@ -347,7 +347,7 @@ export default async ({ browser, url }) => {
     out.speed = Math.round(out.way / 60);
     out.gold = R.gilt && R.ribbons.every(o => o.mesh.visible);
     out.target = r.mark.alive;
-    // the ring on the line takes him along into the race, and him only if he is there
+    // the line takes him along into the race, and him only if he is there
     S.lineUp();
     out.many = [R.many];
     won(false);

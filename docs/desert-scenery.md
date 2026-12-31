@@ -8,7 +8,7 @@ of that once the desert is free.
 - **What it is made of is painted where it is** (`src/fabric.ts`): sandstone, old timber, bone, and gold leaf on any of them. It is worked out from where a point is, at several sizes, so
   there is something to see from far off and from an arm's length away, and two copies of one model never look alike. Sand lies on whatever is level.
 - **The shapes come from a few hands.** `src/ruins.ts` has hewn blocks with broken corners, turned drums, limbs that bend and taper, cloth, sand that has drifted against a foot, the ships and the pyramids.
-  `src/masonry.ts` lays columns, obelisks, arches, walls, stands and the gate from those, `src/statues.ts` the guardians, the first racer's ship and the bones, `src/geodes.ts` the crystals and dripstone. The ruins in the
+  `src/masonry.ts` lays columns, obelisks, arches, walls, stands and the two great gates from those, `src/statues.ts` the guardians, the first racer's ship and the bones, `src/geodes.ts` the crystals and dripstone. The ruins in the
   free desert (`src/remnants.ts`) are built from the same, so they are seen to be the same buildings.
 - **Nothing hangs in the air.** A pyramid is carried down course by course until the ground covers its foot on every side, and stands where the ground near its spot is flattest. A ship is laid along the slope and let down
   until its keel is in the sand (`settle`). Then sand is drifted up against it, deepest on the side the wind has always blown to (`lee`).

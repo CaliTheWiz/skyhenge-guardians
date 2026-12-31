@@ -142,34 +142,44 @@ export default async ({ browser, url }) => {
           go = (n, f) => {
             for (let i = 0; i < n && !f?.(); i++) game.tick(1 / 60);
           };
-        // past the ring, high up and off to one side, is not a start, and the storm lets nobody by
+        // over the gateway or round the outside of it is not a start, and the storm lets nobody by
         const from = (a, b) => {
           g.jump(-60);
           g.place(-60, a, b, k.pos);
           game.rig.yaw = k.yaw = g.at(-60).yaw;
         };
-        from(34, 30);
-        go(400);
-        const past = [s.state, g.s];
-        // through it is
-        from(0, 11);
+        const past = [[0, 72], [66, 34]].map(([a, b]) => {
+          from(a, b);
+          go(400);
+          return [s.state, Math.round(g.s)];
+        });
+        // through it is, also beside the middle
+        from(-22, 11);
         go(400, () => s.state !== 'roam');
         const lined = s.state;
         go(120);
         const put = [g.s, g.a, g.b];
         go(60 * 6, () => s.state === 'race');
         const race = s.state,
-          rivals = s.raiders.list.slice(0, 3).map(r => Math.abs(r.s - 46) + Math.abs(r.b - 8));
+          rivals = s.raiders.list.slice(0, 3).map(r => Math.abs(r.s - 56) + Math.abs(r.b - 8));
         // from here on, starting over goes to the line
         game.goSand();
         const again = [s.state, g.s];
         game.toTitle();
         game.goSand();
-        return { past, lined, put, race, rivals, again, back: s.state };
+        const back = s.state;
+        // whoever has come in over the gateway need not go back: the free place on the line counts as well
+        g.jump(20);
+        s.was = 20;
+        g.place(20, 0, 11, k.pos);
+        const { yaw } = g.at(20);
+        go(60, () => (k.vel.set(-Math.sin(yaw) * 40, 0, -Math.cos(yaw) * 40), s.state !== 'roam'));
+        return { past, place: s.state, lined, put, race, rivals, again, back };
       });
       await key('w', false);
-      check(second.past[0] === 'roam' && second.past[1] > 90 && second.past[1] < 130, `flying by outside the ring starts nothing and leads nowhere ${second.past}`);
-      check(second.lined === 'grid' && Math.abs(second.put[0] - 34) < 1 && Math.abs(second.put[1]) < 1 && Math.abs(second.put[2] - 9) < 1 && second.race === 'race', 'whoever flies through the ring is put on the line, and the race starts');
+      check(second.past.every(p => p[0] === 'roam' && p[1] > -400 && p[1] < 130), `flying over the gateway or round it starts nothing and leads nowhere ${second.past.join(' ')}`);
+      check(second.place === 'grid', 'and the free place on the line can be taken from there');
+      check(second.lined === 'grid' && Math.abs(second.put[0] - 34) < 1 && Math.abs(second.put[1]) < 1 && Math.abs(second.put[2] - 9) < 1 && second.race === 'race', 'whoever flies in through the gateway is put on the line, and the race starts');
       check(second.rivals.every(q => q < 12), `the raiders are on the line by then ${second.rivals.map(q => q.toFixed(1))}`);
       check(second.again[0] === 'grid' && second.again[1] === 34 && second.back === 'roam', 'starting over goes to the line, and only coming in anew does not');
 
@@ -677,7 +687,7 @@ export default async ({ browser, url }) => {
           k = game.skiff,
           R = s.raiders,
           him = R.late,
-          line = 34 - 70,
+          line = 34 + 22,
           out = { early: R.gilt, through: 0, stuck: 0, back: 0, t: 0 },
           at = k.pos.clone(),
           stay = () => set(-1296, 34, 9, Math.PI);

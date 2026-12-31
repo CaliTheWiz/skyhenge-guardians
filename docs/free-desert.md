@@ -38,7 +38,7 @@ under the sand, and nothing in it that means any harm but what still sits round 
     water, the plants, the animals and what a ship runs into all read, so they can't disagree. Move something there and everything else follows.
   - The rock is part of the ground (`rise` in `src/gorge.ts`), and a ship slides along its faces (`cling`). The bridge at the back is there to be flown under, so the way to it is kept clear.
   - Before the race is won it is all there, dry: bare rock, beds of split clay and trunks without crowns. What comes back later is seen to have been there.
-- **The race and the scorpion are begun from there by flying**, not from a menu, and they are one thing: the gold ring on the line closes the storm in and lines
+- **The race and the scorpion are begun from there by flying**, not from a menu, and they are one thing: the free place on the line, past the gateway, closes the storm in and lines
   you up without a break (`lineUp`), and the course is only laid bare once the storm hides it (`veilT`). Then the fight comes at the end of the race as it did. Restart goes back to where one comes in.
 - **The place answers whoever flies through it** (`src/furrows.ts`). Low over sand a ship ploughs a furrow that the wind fills in, over water it leaves a wake, and a sheet of
   either goes up to both sides. One small picture that travels with the ship holds both marks, painted once for each picture of the game. What grows leans away from a ship, and falling sand and falling water are cut

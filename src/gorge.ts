@@ -80,7 +80,7 @@ const LINE: readonly Stretch[] = [
 ];
 const STEP = 4,
   AT_LINE = { s: 34, b: 9 },
-  AT_GATE = { s: 8722, b: 20 }, // clear of the ring, so that the lens is too
+  AT_GATE = { s: 8722, b: 20 }, // clear of the arch, so that the lens is too
   OVER = 3.4, // this far over the open sand a ship is let down, and how far ahead, in seconds, it looks for dunes
   AHEAD = [0.2, 0.4, 0.65, 1],
   _tide = { slope: 0, bare: 0 },
@@ -92,6 +92,13 @@ export const HULL = 1.7,
   IN = -836,
   START = 34,
   GATE = 8700,
+  /** The gateway that leads onto the line: where it stands, how far its pylons are from the middle, how high the way through is and how high it is built. */
+  ENTRY = { s: 0, half: 33, under: 36, top: 54 } as const,
+  /** Where each of the raiders waits, the one who overslept last, and how far ahead of the ship's own place. */
+  GRID_A = [-13, 13, 26, -26] as const,
+  GRID_ON = 22, // far enough for the nearest two to be in the picture on a phone held upright
+  /** The arch at the finish: how far its two sides are from the middle, how high they go before it bends in, and how high it is built. */
+  FINAL = { half: 25, up: 17, top: 54 } as const,
   /** As far back and as far on as anybody can go, until the scorpion runs. Over the last stretch to either the wind blows against them. */
   FIRST = -1500,
   LAST = 9490,
@@ -136,6 +143,8 @@ export interface Barrier {
   readonly tall?: number;
   /** An arch: posts this far from the middle and a stone across them. */
   readonly arch?: number;
+  /** One of the two great gates, which are built by hand (strata.ts). */
+  readonly gate?: boolean;
   /** A door, which opens by itself in front of whoever comes in (sand.ts). */
   readonly door?: boolean;
 }
@@ -722,6 +731,14 @@ export class Gorge {
         return { s, deep: 4, arch: x, holes: [hole(-x, x, -9, UNDER), over(UNDER + BEAM), ...(half ? [hole(x + 7, 999, -9, UP), hole(-999, -x - 7, -9, UP)] : [])] };
       }),
     );
+    const { half, under, top, s: first } = ENTRY,
+      { half: x, up, top: high } = FINAL,
+      past = (a: number) => [hole(a, 999, -9, UP), hole(-999, -a, -9, UP)];
+    this.main.barriers.push(
+      { s: first, deep: 10, arch: half, gate: true, holes: [hole(-half, half, -9, under), over(top), ...past(half + 16.5)] },
+      // the bend of the arch, in steps
+      { s: GATE, deep: 8, arch: x, gate: true, holes: [hole(-x, x, -9, up + 9), hole(-x * 0.8, x * 0.8, -9, up + 15), hole(-x * 0.5, x * 0.5, -9, up + 21), over(high), ...past(58)] },
+    );
     this.main.barriers.sort((p, q) => p.s - q.s);
     const [one, two] = this.ways;
     one.barriers.push(
@@ -890,7 +907,7 @@ export class Gorge {
     let was = 0;
     const all: Stop[] = [];
     for (const [k, s] of at.entries()) {
-      if (s > SHAFT.s0 && s < SHAFT.s1 - 20) continue;
+      if ((s > SHAFT.s0 && s < SHAFT.s1 - 20) || s > GATE - 170) continue; // nothing stands in front of the arch at the finish
       this.guide(s, -1, o);
       const c = this.main.at(s),
         lift = c.cave || c.run < c.h ? 1.5 * Math.sin(k * 1.3) : 4 * Math.sin(k * 0.9),
@@ -905,6 +922,8 @@ export class Gorge {
     for (const [s, a, b] of [[-700, 0, 12], [-540, -12, 10], [-268, -2, 19], [-150, 8, 11]] as const) put(m, s, a, b);
     // and after the scorpion, over its back, now to one side and now to the other
     for (let s = LAST + 60, k = 0; s < this.long - 260; s += APART * 1.15, k++) this.darts.push({ lane: m, s, a: (k % 2 ? 1 : -1) * Math.min(12, m.at(s).w * 0.3), b: m.at(s).cave ? 24 : 28, hunt: true });
+    // the last one before the line stood in the picture of the gateway
+    this.darts.splice(this.darts.findIndex(d => d.s === -150), 1);
     for (const L of this.ways)
       for (let s = L === this.ways[0] ? 92 : 150; s < L.long - 90; s += s < 100 ? 138 : 128) {
         this.guide(s, -1, o, L);
@@ -1824,7 +1843,7 @@ export class Gorge {
       }
     }
     if (main && this.barred) {
-      // whoever goes round the ring meets the front of the storm: one blast of it, which throws them back to where they can see the ring
+      // whoever goes round the gateway meets the front of the storm: one blast of it, which throws them back to where they can see it
       if (at > BAR - 26 && (go > 4 || Math.cos(k.yaw - c.yaw) > 0.1)) this.blast(k, S, C, 170, null);
       if (at > BAR - 4) {
         at = BAR - 4;
@@ -2200,6 +2219,11 @@ export class Gorge {
   jump(s: number, lane = this.main) {
     this.lane = lane;
     this.u = this.s = s;
+  }
+
+  /** Whether the ship has come in through the gateway to the line since it was at `from`. */
+  entered(from: number) {
+    return from <= ENTRY.s && this.s > ENTRY.s && Math.abs(this.a) < ENTRY.half && this.b < ENTRY.under;
   }
 
   /** Brings the ship to a stop in front of the gate it has just come through, until `held` is off again. */

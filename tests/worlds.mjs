@@ -180,7 +180,7 @@ export default async ({ browser, url }) => {
       await slay(page);
       const late = await page.evaluate(() => document.getElementById('wonSay').textContent);
       check((await kept(page)).race === race && !late, 'and there is nothing new to say of it: ' + JSON.stringify([late, race]));
-      // from the den Restart leads out into the free desert too, and from there the ring on the line starts the whole race
+      // from the den Restart leads out into the free desert too, and from there the line starts the whole race
       await page.evaluate(() => game.again(true));
       check(await page.evaluate(() => game.sand.state === 'free' && game.sand.oasis.reach === 260 && game.state === 'PLAYING'), 'from there Restart is the free desert');
       check(!errors.length, 'no errors ' + errors);
