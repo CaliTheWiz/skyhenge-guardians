@@ -199,6 +199,36 @@ export const shot = async (page, name) => {
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, name + '.png') });
 };
+/** Flies through the ring that leads home, from right in front of it, and waits until the ship is there. False if there is no ring, or it does not lead there. */
+export const homeward = async page => {
+  const there = await page.evaluate(() => {
+    const { at } = game.homeward,
+      k = game.skiff;
+    if (!at) return false;
+    const c = Math.cos(at.yaw),
+      s = Math.sin(at.yaw);
+    k.yaw = game.rig.yaw = game.inp.yaw = at.yaw;
+    for (let i = 0; i < 120 && !game.passage.on; i++) {
+      k.pos.set(at.x + s * (30 - i * 0.6), at.y, at.z + c * (30 - i * 0.6));
+      k.vel.set(-s * 36, 0, -c * 36);
+      game.tick(1 / 60);
+    }
+    return game.passage.on;
+  });
+  for (let i = 0; there && i < 40 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
+  return there && (await page.evaluate(() => game.stage === 'home' && game.state === 'PLAYING'));
+};
+/** Home by way of the pause screen and the menu, which is there from everywhere. */
+export const menuHome = page =>
+  page.evaluate(() => {
+    const id = n => document.getElementById(n);
+    if (game.state !== 'TITLE') {
+      if (game.state !== 'PAUSED') game.pause();
+      id('quit').click();
+    }
+    game.menu.hangar();
+    (id('over').offsetWidth ? id('over') : id('launch')).click();
+  });
 /** Sends real touches, any number of fingers. For touchStart and touchMove, [[id, x, y], ...] lists every finger that is down;
     for touchEnd it lists the ones that lift, and [] lifts them all. `after` is how many milliseconds the browser is told have gone
     by since the last touch: give it for whatever has to be quick, as a busy machine can take half a second over a tap. */

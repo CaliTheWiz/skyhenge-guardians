@@ -12,6 +12,7 @@ import { Furrows } from './furrows';
 import { Gale } from './gale';
 import { Gust } from './gust';
 import { Squall } from './squall';
+import { Guards } from './guards';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
 import { Oasis } from './oasis';
@@ -90,6 +91,7 @@ export class Sandhenge implements Land {
   raiders!: Raiders;
   sting!: Sting;
   secrets!: Secrets;
+  guards!: Guards;
   hold!: Hold;
   boss!: Scorpion;
   oasis!: Oasis;
@@ -200,7 +202,9 @@ export class Sandhenge implements Land {
     yield;
     this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
     yield;
-    this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio);
+    this.guards = new Guards(g, fx, audio);
+    yield;
+    this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio, this.guards);
     yield;
     this.boss = new Scorpion(g, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
     yield;
@@ -216,7 +220,7 @@ export class Sandhenge implements Land {
     yield;
     yield* this.strata.sands();
     yield;
-    this.wells = new Wells(g, this.strata, fx, audio);
+    this.wells = new Wells(g, this.strata, fx, audio, this.guards);
     this.wells.onOpen = (i, at) => {
       this.game.progress.openWell(i);
       this.game.pay(PAY.well, at);
@@ -285,7 +289,7 @@ export class Sandhenge implements Land {
   }
   private readonly fell: Drop[] = [];
   get marks() {
-    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks, ...this.wells.marks];
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.guards.marks, ...this.boss.marks, ...this.wells.marks];
   }
   /** The race is over, whatever has come after it. */
   get over() {
@@ -399,8 +403,8 @@ export class Sandhenge implements Land {
   struck(c: Target, dmg: number, by: Blow) {
     if (c.kind !== 'sand' || !this.strike(c, by === 'bomb' ? dmg * 14 : dmg, this.game, by === 'bomb' || by === 'blast')) return false;
     const [points, runes] = { rose: [500, PAY.rose], boss: this.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], tooth: [100, 0], well: [0, 0] }[c.role];
-    this.game.earn(points);
-    if (runes) this.game.pay(runes, c.pos);
+    if (this.state !== 'free') this.game.earn(points);
+    if (runes && this.state !== 'free') this.game.pay(runes, c.pos);
     if (c.role === 'rose') this.game.skiff.hull = Math.min(this.game.skiff.st.hull, this.game.skiff.hull + this.game.skiff.st.hull * SPARED);
     if (c.role === 'rose' || (c.role === 'boss' && this.state === 'fight')) this.game.mark();
     return true;
@@ -459,6 +463,7 @@ export class Sandhenge implements Land {
     this.strata.sink(+again);
     this.wastes.reset();
     this.sting.reset();
+    this.guards.dismiss();
     this.hold.reset();
     if (free) this.boss.settle();
     else this.boss.reset();
@@ -615,6 +620,7 @@ export class Sandhenge implements Land {
     this.game.skiff.gild(false);
     this.raiders.end();
     this.hold.end();
+    this.guards.dismiss();
     this.gust.reset();
     this.way.reset();
     for (const m of this.stones) m.alive = false;
@@ -743,6 +749,8 @@ export class Sandhenge implements Land {
     if (this.shine) this.shine.visible = !this.piece.taken && this.piece.at.distanceToSquared(this.fx.eye) < 260 * 260;
     this.see();
     this.hold.update(dt, game, this.over && this.rest < 0);
+    this.guards.update(dt, game);
+    if (free) this.beset(dt, game);
     this.hunt(dt, game);
     if (free) this.raiders.live(dt);
     else this.raiders.update(dt, game, this.state === 'race' || this.state === 'lost' || this.over, this.over);
@@ -802,6 +810,13 @@ export class Sandhenge implements Land {
       this.fx.puff(p.x, p.y, p.z, rand(6, 16), rand(0, 2), rand(4, 12), rand(0.6, 1.3), rand(0.6, 1.5), 0.9, 0.64, 0.38);
     }
   }
+  /** Free, nothing here can hurt the ship but what still keeps a crystal of the void, and only while that is awake. What it did mends by itself after. */
+  private beset(dt: number, game: GameManager) {
+    const s = game.skiff;
+    if (this.outT >= 0) return this.revive(dt, game);
+    s.whole = !this.wells.beset;
+    if (s.whole) s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.15 * dt);
+  }
   /** What comes after the last of the crystals. */
   private hunt(dt: number, game: GameManager) {
     const b = this.boss;
@@ -837,15 +852,22 @@ export class Sandhenge implements Land {
     }
     this.revive(dt, game);
   }
-  /** Knocked out past the gate: dark for a moment, and then back with everything as it was. In the den that is at its side, and before it where the ship was. */
+  /** Knocked out past the gate: dark for a moment, and then back with everything as it was. In the den that is at its side, and before it where the ship was.
+      By a well in the free desert it is out of sight of what keeps it, on the side of the oasis. */
   private revive(dt: number, game: GameManager) {
     if (this.outT < 0 || (this.outT += dt) < 1.5) return;
     this.outT = -1;
     const k = game.skiff,
       { gorge: g } = this,
       den = this.state === 'fight',
-      p = den ? g.den.put(0, 24, -g.den.r + 34, _p) : g.place(Math.max(g.s, GATE + 30), 0, 18, _p);
+      free = this.state === 'free',
+      p = den ? g.den.put(0, 24, -g.den.r + 34, _p) : free ? g.place((g.s = this.wells.short(k.pos)), 0, 0, _p) : g.place(Math.max(g.s, GATE + 30), 0, 18, _p);
     k.reset(p.x, p.z, den ? g.den.yaw : g.at(g.s).yaw);
+    if (free) {
+      this.wells.rest();
+      g.jump(g.s);
+      p.y = g.height(p.x, p.z) + 18;
+    }
     k.pos.y = k.mark.y = p.y;
     k.safe = 2.5;
     this.squall.spare(g.s);
@@ -886,7 +908,7 @@ export class Sandhenge implements Land {
   down() {
     const { game } = this;
     if (this.state === 'race') return this.fail(game, 'hull');
-    if (!this.over || this.state === 'won' || this.outT >= 0) return;
+    if ((!this.over && this.state !== 'free') || this.state === 'won' || this.outT >= 0) return;
     this.outT = 0;
     const p = game.skiff.pos;
     game.skiff.dead = true;

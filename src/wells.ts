@@ -10,6 +10,7 @@ import { datePalm, palmMaterials } from './flora';
 import { HOLLOWS, LAIN, WELL, bowl, brim } from './hollows';
 import { blades, bloom, grassMaterial, growing, lakeMaterial } from './oasis';
 import { LUSH, TARNS, layTarns } from './pools';
+import { STIR } from './guards';
 import { fill } from './raiders';
 import { boulder } from './stones';
 import { TIME } from './textures';
@@ -18,6 +19,7 @@ import { SWASH } from './water';
 import { GeoBatch, M, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
+import type { Guards, Kind, Post } from './guards';
 import type { GameManager } from './main';
 import type { Making } from './making';
 import type { Strata } from './strata';
@@ -44,6 +46,11 @@ const HUES = [
   [0xc58bff, 0xf1e2ff, 0x8a5be0],
   [0xffffff, 0xffe9a8, 0xff8a5c],
 ] as const satisfies { readonly length: typeof HOLLOWS.length };
+/** Who keeps each while its crystal stands, no two in a row the same. */
+const KEPT = ['scorpion', 'scarab', 'cobra', 'scorpion', 'scarab'] as const satisfies { readonly length: typeof HOLLOWS.length } & readonly Kind[];
+/** How near a ship is when they are sent there, and how far off when they are taken away, to be whole again the next time. */
+const COME = 420,
+  LEAVE = 560;
 
 type Wet = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 interface Well {
@@ -62,6 +69,9 @@ interface Well {
   readonly top: THREE.Object3D;
   readonly reach: { value: THREE.Vector3 };
   readonly mark: SandMark;
+  /** What its guards go by, and whether they are there. */
+  readonly post: Post;
+  kept: boolean;
   open: boolean;
   /** Seconds since it opened, or below 0. */
   t: number;
@@ -126,6 +136,7 @@ export class Wells {
     private readonly st: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
+    private readonly guards: Guards,
   ) {
     this.bits = new THREE.InstancedMesh(gem(2.3, 5, 1401, 0), gemMaterial(), this.fly.length);
     tint(this.bits.material as THREE.ShaderMaterial, 0);
@@ -325,7 +336,7 @@ export class Wells {
     this.g.root.add(far, near);
     const mark: SandMark = { kind: 'sand', role: 'well', pos: V(X, Y + 11, Z), vel: V(), r2: 90, alive: false, sh: 0, hp: HARD, hit: 0 };
     this.marks.push(mark);
-    this.list.push({ i, at, far, near, green, spikes, glass, jet, skirt, top, reach, mark, open: false, t: -1, wet: 0 });
+    this.list.push({ i, at, far, near, green, spikes, glass, jet, skirt, top, reach, mark, post: { at: V(X, lie(X + 30, Z), Z), heart: mark.pos, wide: 21, under: lie }, kept: false, open: false, t: -1, wet: 0 });
   }
 
   /* ---------- coming and going ---------- */
@@ -345,6 +356,23 @@ export class Wells {
       w.near.visible = false;
       this.pose(w);
     }
+    this.rest();
+  }
+  /** Whatever keeps the crystals is asleep again, and whole. */
+  rest() {
+    for (const w of this.list) {
+      if (w.kept) this.guards.send(KEPT[w.i], null);
+      w.kept = false;
+    }
+  }
+  /** Along the way to the den, a place from which the nearest to one is seen and nothing of it wakes. */
+  short(p: THREE.Vector3) {
+    const near = this.list.reduce((a, b) => (b.at.distanceToSquared(p) < a.at.distanceToSquared(p) ? b : a));
+    return HOLLOWS[near.i].s - STIR - 70;
+  }
+  /** The one with something awake and after the ship, if there is one. */
+  get beset() {
+    return this.list.find(w => w.kept && !w.open && this.guards.bands[KEPT[w.i]].guards.some(o => o.up > 0 && o.dead < 0));
   }
   get count() {
     return this.list.reduce((n, w) => n + +w.open, 0);
@@ -407,6 +435,7 @@ export class Wells {
     w.open = true;
     w.t = 0;
     w.mark.alive = false;
+    if (w.kept) this.guards.scatter(KEPT[w.i]);
     this.audio.splinter(x, z);
     this.audio.vent(x, z);
     this.audio.flood(x, z);
@@ -438,6 +467,7 @@ export class Wells {
         high = k.pos.y - w.at.y;
       w.near.visible = w.open && d < 430;
       w.mark.alive = flying && !w.open && d < 420;
+      if (!w.open) this.keep(w, dt, game);
       const hit = w.mark.hit;
       w.mark.hit = Math.max(0, hit - dt * 5);
       if (w.open && w.t < 90) {
@@ -466,6 +496,15 @@ export class Wells {
       }
     }
     if (this.bitT < 4) this.tumble(dt);
+  }
+  private keep(w: Well, dt: number, game: GameManager) {
+    const d = w.at.distanceTo(game.skiff.pos),
+      kind = KEPT[w.i];
+    if (w.kept ? d > LEAVE : d < COME) {
+      w.kept = !w.kept;
+      this.guards.send(kind, w.kept ? w.post : null);
+    }
+    if (w.kept) this.guards.tend(kind, dt, game, d < STIR, true);
   }
   /** While it is shut there is water behind it that wants out: it hisses past the crystal. */
   private seep(w: Well, dt: number) {

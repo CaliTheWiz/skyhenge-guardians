@@ -1,7 +1,7 @@
 # The free desert
 
 What Sandhenge is once the scorpion has been freed (`free` in `src/sand.ts`). It is the same place with the storm gone, the course
-under the sand and nothing in it that means any harm.
+under the sand, and nothing in it that means any harm but what still sits round the five crystals of the void.
 
 - **It is for looking round, not for doing next.** There is no clock, no goal and no message saying that it is free: the storm blowing off shows it.
   Nothing says what the ring or a well is for either. Working that out is what there is to do here, so each has to show it by how it looks.
@@ -22,6 +22,8 @@ under the sand and nothing in it that means any harm.
   - The mirage is a real picture of the green oasis (`imagine` in `src/sand.ts`), taken once on the way in through the portal at home, while nothing of the desert is on the screen. That also has everything there drawn once,
     so that coming out does not stall. It is looked at as through a window: from the side one sees another part of it.
   - The time and what was won are up for a few seconds over the view, as after the Titan (`cleared` in `src/main.ts`), and the time goes on the device's board under the name used last.
+- **The way home stands in two places** (`LEAVE` in `src/sand.ts`, `src/homeward.ts`): by the oasis, and down in the den at one side, by the way in that the storm shut. The one in the den opens with the ring in the middle, which still
+  leads to the oasis. The one that is near is the one that is drawn, as there is never more than one of them in sight. The creature's cage keeps the place it has.
 - **You see it happen, one thing after another** (`through` and `daybreak` in `src/sand.ts`). Behind the mirage the hollow is still dry. All at once it would be a change of picture, so each thing has its moment and brings on the next:
   the sun breaks through the storm in shafts over the flat rock (`src/daybreak.ts`), the water comes down from ledge to ledge and runs out over the lake bed behind a line of foam,
   then green spreads from the water with a glow at its edge (`FRONT` in `src/desert.ts`), palms and flowers open and birds fly in. The times are together at the top of `src/oasis.ts`.
@@ -54,6 +56,9 @@ under the sand and nothing in it that means any harm.
 - **Five wells lie on the open way to the den, each clogged by a crystal of the void** (`src/wells.ts`). Shoot the crystal, or bomb it, and the water
   shoots up behind it, falls back to a fountain and fills a pool, and it goes green round it: an oasis for each. Shooting is all it takes, since a crystal
   stuck in a well with water hissing past it says so by itself. How many are open is kept in the save (`springs` in `src/progress.ts`).
+  - **Guards of the void sit round each crystal** (`KEPT` in `src/wells.ts`): scorpions, scarabs or cobras, the same as before the scorpion's fight and out of the same class (`src/guards.ts`), by turns.
+    They sleep until somebody comes near, come back as long as their crystal stands, and fall to pieces for good with it. So a clogged well is a small fight of one's own choosing, and the desert gets calmer with every well.
+  - They can knock a ship out, but nothing is lost by it: it is back in the air a moment later, short of the same well with its hull whole, and away from the wells the hull mends by itself. There is no score and no rune for them, or it would pay to leave a crystal standing.
   - `src/hollows.ts` has where they lie and the ground round them, as sums that draw nothing. The sand, the ship, the water (`TARNS` in `src/pools.ts`) and the plants all ask it, so they can't disagree. Each pool has a shape of its own.
   - A shut well is dry: a cracked, pale bed, and none of the green is drawn. Phones pay only for the wells that are open.
 - **The Spark's creature is held in the den** (`src/captive.ts`). Ten stone tails have closed over it, tied by a hoop with five crystals for locks, one for each well. A lock is gone once its well is
