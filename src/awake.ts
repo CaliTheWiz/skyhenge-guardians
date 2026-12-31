@@ -45,6 +45,8 @@ const GL_LIGHT = /* glsl */ `
 
 export class Awake {
   readonly root = new THREE.Group();
+  /** What is in its caves and in the hollow. */
+  private readonly inner = new THREE.Group();
   /** What it is to a ship that flies by. */
   readonly orb: Orb;
   /** What stands on it that a ship could run into, once it is built. */
@@ -72,6 +74,7 @@ export class Awake {
   }
   /** Builds it all, with places to stop on the way. (Works only knows that something is done by what it comes to.) */
   *raise(): Making<this> {
+    this.root.add(this.inner);
     const skin = yield* this.globe.raise();
     this.land(skin);
     yield;
@@ -254,7 +257,7 @@ export class Awake {
     }
     im.count = i;
     im.frustumCulled = false;
-    this.root.add(im);
+    this.inner.add(im);
   }
   private heart() {
     const star = new THREE.Mesh(
@@ -270,7 +273,7 @@ export class Awake {
       }),
     );
     star.renderOrder = 3;
-    this.root.add(star);
+    this.inner.add(star);
     // rings of gold turn about it, each with a line cut in it
     const gold = new THREE.ShaderMaterial({
       uniforms: this.light,
@@ -297,7 +300,7 @@ export class Awake {
       const band = new THREE.LatheGeometry(section.reverse(), 96).toNonIndexed();
       band.computeVertexNormals();
       group.add(new THREE.Mesh(band, gold), new THREE.Mesh(cut.build(), rune));
-      this.root.add(group);
+      this.inner.add(group);
       this.rings.push({ group, R, axis: V(i - 1, 0.4, 0.7 - i * 0.5).normalize(), rate: [0.16, -0.11, 0.07][i] });
     });
   }
@@ -373,6 +376,8 @@ export class Awake {
   /** The rings about the light in its middle. */
   readonly rings: { readonly group: THREE.Group; readonly R: number; readonly axis: THREE.Vector3; readonly rate: number }[] = [];
   update() {
+    // what is down inside isn't drawn until somebody is near enough to look in
+    this.inner.visible = this.light.uWaker.value.distanceToSquared(this.root.position) < (GLOBE.R + 450) ** 2;
     for (const { group, axis, rate } of this.rings) group.quaternion.setFromAxisAngle(axis, 1 + TIME.value * rate);
   }
   /** Whether a ship at a point meets one of the rings: `off` is then the way it has to go, and how far. */
