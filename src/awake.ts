@@ -269,7 +269,7 @@ export class Awake {
         uniforms: this.light,
         vertexShader: 'varying vec2 v; void main(){ v = position.xy; vec4 m = modelViewMatrix * vec4(0., 0., 0., 1.); m.xy += position.xy * 150.; gl_Position = projectionMatrix * m; }',
         fragmentShader: `varying vec2 v; uniform float uTime, uWake; void main(){ float r = length(v); if (r > 1.) discard; float a = atan(v.y, v.x), ray = .5 + .5 * sin(a * 9. + uTime * .3) * sin(a * 5. - uTime * .21);
-          gl_FragColor = vec4((vec3(3.4, 2.5, 1.4) * smoothstep(.17, .14, r) + vec3(2.2, 1.1, .32) * (exp(-r * 7.) * 1.6 + .25 * ray * exp(-r * 3.5))) * smoothstep(1., .6, r) * uWake, 1.); }`,
+          gl_FragColor = vec4((vec3(3.4, 2.5, 1.4) * smoothstep(.17, .14, r) + vec3(2.2, 1.1, .32) * (exp(-r * 7.) * 1.1 + .25 * ray * exp(-r * 3.5))) * smoothstep(1., .6, r) * uWake, 1.); }`,
       }),
     );
     star.renderOrder = 3;

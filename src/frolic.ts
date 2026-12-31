@@ -132,7 +132,7 @@ export class Frolic {
             for (int i = 0; i < 2; i++) { float n = i == 0 ? .022 : .055; vec2 u = vP.xz * n + ring * .1, g = floor(u); vec2 h = fract(sin(vec2(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)))) * 43758.5453); float d = length(fract(u) - .5 - (h - .5) * .7), w = max(.07, far * n * .0016);
               c += mix(vec3(1.1, 1.7, 3.), vec3(3., 2., .9), step(.55, h.x)) * step(.55, h.y) * smoothstep(w, w * .2, d) * (.6 + .4 * sin(uTime * 3. + h.x * 60.)) * smoothstep(9000., 2500., far) * min(1., .07 / w) * smoothstep(.34, .16, w); }
             c += vec3(1.1, 1.3, 2.2) * max(ring, 0.) * .8;
-            gl_FragColor = vec4(c * edge * smoothstep(8., 90., far) * .8, 1.);
+            gl_FragColor = vec4(c * edge * smoothstep(8., 90., far) * .58, 1.);
           }`,
       }),
       at.length,
