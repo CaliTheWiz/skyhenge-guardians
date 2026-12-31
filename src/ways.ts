@@ -668,7 +668,7 @@ export class Ways {
     this.dynamo.fly();
     this.tracer.fly();
     this.tracer.trails(r);
-    this.volts.levin.trails(r);
+    this.volts.trails(r);
     this.swoop.trails(r);
     for (const q of this.rings) this.hoop(q, r);
   }

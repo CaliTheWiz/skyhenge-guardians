@@ -688,6 +688,8 @@ export class PlayerSkiff {
       this.lit[i].copy(c).multiplyScalar(3 / Math.max(c.r, c.g, c.b));
     });
   }
+  /** How many times as long as a plain one its boost lasts, for the level it has. */
+  stamina = 1;
   /** Changing ships in the air: the way it was going is kept, and everything that belongs to the ship starts fresh. */
   board() {
     this.boost = this.st.cell;
@@ -1019,7 +1021,7 @@ export class PlayerSkiff {
     const was = this.boosting;
     this.boosting = inp.boost && this.boost > 0;
     if (this.boosting && !was) this.dodgeT = 0;
-    if (this.boosting) this.boost = Math.max(0, this.boost - dt * (this.drift ? st.drain * 0.35 : st.drain));
+    if (this.boosting) this.boost = Math.max(0, this.boost - (dt * (this.drift ? st.drain * 0.35 : st.drain)) / this.stamina);
     else this.boost = Math.min(st.cell, this.boost + dt * (inp.boost ? 0 : 0.09)); // an empty cell refills once you let go
     if (this.boosting && !was && this.boostCd <= 0) {
       this.boostCd = 0.9;

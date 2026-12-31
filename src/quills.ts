@@ -472,7 +472,7 @@ export class Quills {
     const g = this.game;
     if ('face' in c) g.shotDir.copy(c.face as THREE.Vector3);
     else g.shotDir.copy(c.pos).sub(g.skiff.pos).normalize();
-    g.smite(c, c.pos.x, c.pos.y, c.pos.z, -g.shotDir.x, -g.shotDir.z, dmg);
+    g.smite(c, c.pos.x, c.pos.y, c.pos.z, -g.shotDir.x, -g.shotDir.z, dmg * g.might('gun', c));
   }
 
   /* ---------- the rake ---------- */
@@ -529,7 +529,7 @@ export class Quills {
       g.hits++;
       g.shotDir.copy(r.d);
       const { x, y, z } = c.pos;
-      g.smite(c, x, y, z, -r.d.x, -r.d.z, QUILL.rakeHit * g.skiff.st.dmg);
+      g.smite(c, x, y, z, -r.d.x, -r.d.z, QUILL.rakeHit * g.skiff.st.dmg * g.might('gun', c));
       _c.set(x, y, z);
       _b.copy(r.u).multiplyScalar(r.way);
       g.bay.salvo.split(_c, _b, 8, 0.25, 6);

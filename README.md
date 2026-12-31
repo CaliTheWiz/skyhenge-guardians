@@ -171,6 +171,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | The Arrow's held Dive and its boom, what the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and its decoy's Lance, and the Scorpion's tail that one ability grows |
 | `src/quills.ts` | The Arrow's gun as it is upgraded: bolts that swing wide, blades that come back, a ring of feathers, spears, and the talons that rake |
 | `src/volts.ts` | The Spark's gun as it is upgraded: lightning that jumps from one to the next, and a bolt that goes through and through |
+| `src/stingers.ts` | How the Spark's stingers look at each level of its gun |
 | `src/dynamo.ts` | The Spark's bomb as it is upgraded: lightning that runs back along its chain, and a ship that is charged by what it throws |
 | `src/tracer.ts` | The Spark's boost as it is upgraded: lightning at sharp turns, and a trail that can be lit |
 | `src/levin.ts` | The green lightning the Spark's upgrades are drawn with, and the small dragonfly made of it |

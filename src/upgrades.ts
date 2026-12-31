@@ -53,6 +53,15 @@ const ALL = new Map<UpgradeId, Upgrade>(CHASSIS_IDS.flatMap(k => upgradesOf(k)))
 export const plain = (id: UpgradeId) => ALL.get(id)!.at[0];
 export const most = (id: UpgradeId) => ALL.get(id)!.at[3];
 
+/** The oldest kind go by what they are for: the first is the gun's, the second the bomb's, the third the boost's. */
+const OF: readonly Kind[] = ['gun', 'bomb', 'boost'];
+/** What every level in use gives, whatever else it does: that much more damage from the gun or the bomb, and a boost that lasts that much longer.
+    Bosses feel far less of it, so that they stay a fight. */
+export const EACH = 0.2;
+export const EACH_BOSS = 0.05;
+/** Steps of the oldest kind that make for more damage by themselves, and get nothing on top. */
+const MORE: readonly UpgradeId[] = ['pellets', 'shock', 'burn', 'run', 'seam'];
+
 /** Runes for each step of an upgrade. One world pays about 200, which is meant to buy one or two of anything here. */
 export const PRICE = [80, 110, 150] as const;
 /** What each step cost while the upgrades in `GONE` were sold. */
@@ -381,6 +390,16 @@ export class Workshop {
     this.arms.set(k, { ...this.arms.get(k), [kind]: { way, level } });
     this.keep();
     return true;
+  }
+  /** The level in use of one kind, 0 to 3, whether it is a path's or a step of the oldest kind. */
+  now(k: ChassisId, kind: Kind): number {
+    if (LAID[k]) return this.arm(k, kind)?.level ?? 0;
+    const id = upgradesOf(k)[OF.indexOf(kind)]?.[0];
+    return id ? this.step(id) : 0;
+  }
+  /** How many levels' worth of damage a gun or a bomb gets on top of what its upgrade does by itself. */
+  might(k: ChassisId, kind: 'gun' | 'bomb'): number {
+    return MORE.includes(upgradesOf(k)[OF.indexOf(kind)]?.[0]) ? 0 : this.now(k, kind);
   }
   /** What the hull wears: a stage for each kind that is not plain any more, whichever they are. */
   worn(k: ChassisId): Readonly<Record<string, Stage | null>> {

@@ -174,9 +174,11 @@ export default async ({ browser, url }) => {
         game.lands.starhenge.freed = true;
         for (const m of sun.marks) game.lands.starhenge.struck(m, 99, 'shot');
         const earned = [];
-        game.locker.earn = k => (earned.push(k), true);
-        const look = game.skinOn,
-          stay = sun.heart.clone().addScaledVector(way, -260); // clear of its way round
+        for (const l of ['skyhenge', 'sandhenge', 'starhenge']) game.progress.beat(l); // or there would be no ship for it
+        delete game.locker.has; // and the real one again
+        const earn = game.locker.earn.bind(game.locker);
+        game.locker.earn = (k, by) => earn(k, by) && !!earned.push(k); // the real one: it takes no skin that is won some other way
+        const stay = sun.heart.clone().addScaledVector(way, -260); // clear of its way round
         const round = [];
         for (let i = 0; i < 60 * 26; i++) {
           s.pos.copy(stay);
@@ -213,14 +215,14 @@ export default async ({ browser, url }) => {
         out.rocked = s.rocked;
         Object.assign(out, { hidden2: +(out2 / 60).toFixed(2), beat: beat.size });
         for (let i = 0; i < 90; i++) game.tick(1 / 60);
-        return { ...out, earned, step: +step.toFixed(2), back: !flyer.visible && !sun.joining.ribbons.some(r => r.mesh.visible) && s.rocked < 0.05, same: game.skinOn === look, clouds: !!airs.chart.map };
+        return { ...out, earned, step: +step.toFixed(2), back: !flyer.visible && !sun.joining.ribbons.some(r => r.mesh.visible) && s.rocked < 0.05, now: `${game.ship} ${game.skinOn}`, clouds: !!airs.chart.map };
       });
       check(found.knocked > 5, 'a small rock is knocked away ' + JSON.stringify(found));
       check(found.sight && found.holds === found.sight, 'its cage holds until the world is free ' + found.holds + ' of ' + found.sight);
       check(found.hidden && found.seen > 900 && found.off <= 90 && !found.sign, 'the rock in the sun shows only to whoever flies right into it');
       check(found.jump < 0.02 && found.slow > 0.005, 'the sun grows all the way in, without a wait or a jump');
       check(found.sight === 4 && !found.early && found.round[0] > 90 && found.round[1] < 140, 'its cage breaks, and the creature flies round the island and waits');
-      check(found.won === 1 && found.earned.join() === 'phantom' && found.same, 'whoever flies up to it wins it at once, and the ship stays as it was');
+      check(found.won === 1 && found.earned.join() === 'phantom' && found.now === 'phantom relic', 'whoever flies up to it wins it at once, and flies it from the moment it is in ' + JSON.stringify([found.now, found.won, found.earned]));
       check(found.secs > 3 && found.step < 3 && found.beat > 15 && found.hidden2 < 0.6 && found.small < 0.15 && found.rocked > 0.5 && found.back, 'it winds round the ship in full view with its wings beating, never jumps, dives in, and the ship takes the blow');
       check(found.clouds, 'the clouds can be felt');
       // away again: the sky, the ship and the lens are as they were

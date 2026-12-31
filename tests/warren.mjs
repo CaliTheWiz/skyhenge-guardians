@@ -216,10 +216,10 @@ export default async ({ browser, url }) => {
       has = game.locker.earned.has('interceptor');
     for (t = 0; t < 10 && W.joining.on; t += 1 / 60) game.tick(1 / 60);
     for (let i = 0; i < 30; i++) game.tick(1 / 60);
-    return { fought, there, caught, has, came: +t.toFixed(1), gone: !b.visible, dead: s.dead, says: document.getElementById('toast').textContent };
+    return { fought, there, caught, has, came: +t.toFixed(1), gone: !b.visible, on: `${game.ship} ${game.skinOn}`, dead: s.dead, says: document.getElementById('toast').textContent };
   });
   check(!hawk.fought[0], "beating a level in the Arrow doesn't win its skin any more");
-  check(hawk.there && hawk.has && hawk.caught < 25 && hawk.came > 2 && hawk.came < 6 && hawk.gone, 'whoever comes near the hawk has it, and it goes into the ship ' + JSON.stringify(hawk));
+  check(hawk.there && hawk.has && hawk.caught < 25 && hawk.came > 2 && hawk.came < 6 && hawk.gone && hawk.on === 'interceptor relic', 'whoever comes near the hawk has it, and flies it as soon as it is in ' + JSON.stringify(hawk));
   check(!/skin|hawk|redtail/i.test(hawk.says), `without a word ("${hawk.says}")`);
   await reopen(page);
   await enter(page);

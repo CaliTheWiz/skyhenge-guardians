@@ -60,7 +60,7 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { PAY, POWERS, Workshop } from './upgrades';
+import { EACH, EACH_BOSS, PAY, POWERS, Workshop } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { boss as grand } from './gloom';
 import { HOW, Ways } from './ways';
@@ -499,6 +499,8 @@ function fillOf(id: string): HTMLElement {
 }
 /** How high the volcano's air rises while the Titan sits over it. */
 const TITAN_SEAT = 46;
+/** Seconds from a freed world to the moment you fly what it won. */
+const NEXT = 1.4;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const SPLIT_FOR = 0.75, // seconds the picture stays cut in two
   DRILL_END = 3.6;
@@ -2550,12 +2552,25 @@ export class GameManager {
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
+  /** A skin has been found. It is yours from then on, whatever becomes of the ship while it comes, and you fly it once it is in: see `become`. */
+  found(k: ChassisId) {
+    if (this.locker.earn(k, 'found')) this.home.stock(this.locker, this.progress);
+  }
+  /** What has just been won is what you fly from here on, wherever you are, with every upgrade it has: a ship, or a skin on its ship. */
+  become(k: ChassisId, skin: Skin = this.locker.of(k)) {
+    if (this.skiff.dead || !this.progress.has(k) || (skin === 'relic' && !this.locker.has(k))) return;
+    if (k !== this.ship) {
+      this.locker.wear(k, skin);
+      this.trade(k);
+      if (skin === 'relic') this.audio.wakeSkin(true);
+    } else if (skin !== this.skinOn) this.reskin();
+  }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
     const p = this.skiff.pos,
       [r, g, b] = CHASSIS_CONFIGS[k].glow;
     this.home.trade(k, () => this.pick(k, true), this.locker, this.progress);
-    this.home.carve(this.steps());
+    if (this.home.on) this.home.carve(this.steps());
     keepShip(k);
     this.skiff.board();
     this.heat = this.lanceK = this.lanceHold = 0;
@@ -2988,6 +3003,9 @@ export class GameManager {
     const { won } = this;
     this.hud.won({ score: this.score, gains: won ? [{ glyph: glyphOf(won), text: `New ship: ${CHASSIS_CONFIGS[won].name}` }] : [] });
     this.won = null;
+    // you fly it at once, or the skin this ship has won. When the Titan falls home comes up round you, with all of them on their stands
+    const next = won ?? (this.earned ? this.ship : null);
+    if (next && level !== 'skyhenge') this.bay.later(NEXT, () => this.become(next, won ? undefined : 'relic'));
   }
   /** Something hidden has been found. It pays once in a save, and that is all: nothing is said of it, and nothing on any screen tells that there is something to find. */
   find(id: FindId, pay: number = PAY.secret, at = this.skiff.pos) {
@@ -3388,6 +3406,10 @@ export class GameManager {
     this.fuel();
     this.pay(PAY[d.kind], d.pos);
     if (d.kind !== 'flanker') this.souls.spawn(d.pos, d.kind === 'brute');
+  }
+  /** What the level in use makes of a hit by the gun or the bomb. */
+  might(kind: 'gun' | 'bomb', c: Target) {
+    return this.below ? 1 : 1 + this.shop.might(this.ship, kind) * (grand(c) || c.kind === 'fox' ? EACH_BOSS : EACH);
   }
   /** Damage that comes in one lump: what a shield doesn't absorb carries on into the body. */
   smite(c: Target, x: number, y: number, z: number, nx: number, nz: number, dmg: number) {
@@ -4023,6 +4045,7 @@ export class GameManager {
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {
     this.skiff.fit(this.shop.worn(this.ship));
+    this.skiff.stamina = 1 + EACH * this.shop.now(this.ship, 'boost');
     this.ways.fit();
     this.skiff.plateBig = this.up('ram');
     this.skiff.lineMore = this.up('line') - CFG.slingLine;
@@ -4082,8 +4105,10 @@ export class GameManager {
     if (scatter) {
       s.vel.addScaledVector(this.rig.aim, -3);
       this.audio.scatter();
-    } else if (st.gun === 'sting') this.audio.sting();
-    else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
+    } else if (st.gun === 'sting') {
+      this.audio.sting();
+      this.ways.volts.stingers.fired(s.gun);
+    } else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
     else if (!this.ways.quills.arm || this.below) this.audio.pew();
   }
   /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -4129,8 +4154,8 @@ export class GameManager {
     if (hit) {
       this.hits++;
       this.shotDir.copy(dir);
-      this.smite(hit, x, y, z, -dir.x, -dir.z, s.st.dmg * (0.55 + this.heat * 1.35));
-      for (const c of next) if (c.alive) this.smite(c, c.pos.x, c.pos.y, c.pos.z, -dir.x, -dir.z, s.st.dmg * this.heat);
+      this.smite(hit, x, y, z, -dir.x, -dir.z, s.st.dmg * (0.55 + this.heat * 1.35) * this.might('gun', hit));
+      for (const c of next) if (c.alive) this.smite(c, c.pos.x, c.pos.y, c.pos.z, -dir.x, -dir.z, s.st.dmg * this.heat * this.might('gun', c));
     } else if (L < reach - 1) this.fx.hit(x, y, z, -dir.x, -dir.z, 3, 1.8, 0.6);
     const near = (p: THREE.Vector3, r: number) => {
       const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
@@ -4204,7 +4229,7 @@ export class GameManager {
       if (!c.alive || (c !== lock && c.pos.distanceTo(at) - Math.sqrt(reachOf(c)) > (lock ? wide : 2))) continue;
       this.shotDir.copy(isFoe(c) ? c.face : dir); // from behind its plate
       const soft = c.sh > 0 && !isFoe(c) ? 2 : 1; // a shield all round is still in the way, and wears twice as fast
-      this.strike(c, c.pos.x + rand(-0.4, 0.4) * r, c.pos.y + rand(-0.4, 0.4) * r, c.pos.z + rand(-0.4, 0.4) * r, -dir.x, -dir.z, st.dmg * soft * (c === lock ? 1 : 0.5));
+      this.strike(c, c.pos.x + rand(-0.4, 0.4) * r, c.pos.y + rand(-0.4, 0.4) * r, c.pos.z + rand(-0.4, 0.4) * r, -dir.x, -dir.z, st.dmg * soft * (c === lock ? 1 : 0.5) * this.might('gun', c));
     }
     for (const q of this.bay.barrels) if (q.alive && q.p.distanceToSquared(at) < 6) this.bay.light(q, 0.03);
     for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceToSquared(at) < 12) this.chip(h, st.dmg);
@@ -4268,11 +4293,11 @@ export class GameManager {
       this.fx.spark(x, y, z, Math.cos(a) * h * 30, u * 30, Math.sin(a) * h * 30, rand(0.2, 0.4), 0.07, 1.7, 3.6, 0.9, 0, 4);
     }
     this.audio.stingBurst(x, z);
-    this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4);
+    this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4 * this.might('gun', c));
     this.ways.volts.fifth(c);
     for (const q of this.targets)
       if (q !== c && q.alive && q.pos.distanceToSquared(c.pos) < R * R)
-        this.smite(q, q.pos.x, q.pos.y, q.pos.z, -this.shotDir.x, -this.shotDir.z, 2);
+        this.smite(q, q.pos.x, q.pos.y, q.pos.z, -this.shotDir.x, -this.shotDir.z, 2 * this.might('gun', q));
   }
   /** Crackling points left along a boost. Enemies that touch them burn, and shots that cross them fizzle. */
   liveWake(dt: number) {
@@ -4381,7 +4406,7 @@ export class GameManager {
       if (!c.alive || off(c.pos) > Math.sqrt(reachOf(c)) + wide) continue;
       hit.push(c);
       this.shotDir.copy(dir);
-      this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, power * (torn ? (grand(c) ? torn.boss : torn.hit) : 1));
+      this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, power * (torn ? (grand(c) ? torn.boss : torn.hit) : 1) * this.might('gun', c));
     }
     if (hit.length) this.hits++;
     for (const b of this.bay.barrels) if (b.alive && off(b.p) < 1.3 + wide) this.bay.light(b, 0.04);
@@ -4759,7 +4784,7 @@ export class GameManager {
     this.asBomb(() => {
       for (const c of this.targets)
         if (c.alive && c.pos.distanceTo(p) < Math.sqrt(reachOf(c)) + 3.5)
-          this.smite(c, p.x, p.y, p.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 6 : 4);
+          this.smite(c, p.x, p.y, p.z, -this.shotDir.x, -this.shotDir.z, (c.kind === 'core' ? 6 : 4) * this.might('bomb', c));
     });
     for (const b of this.bay.barrels) if (b.alive && b.p.distanceTo(p) < 5) this.bay.light(b, 0.05);
     for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < 6) this.chip(h, 3);
@@ -4873,7 +4898,7 @@ export class GameManager {
       this.audio.leap(to.x, to.z);
       this.shotDir.copy(to).sub(at).normalize();
       at.copy(to);
-      this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9 * harder(size));
+      this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, (next.kind === 'core' ? 26 : 9 * harder(size)) * this.might('bomb', next));
     }
     if (done.size > 1) this.hud.call(`${done.size} STRUCK`, 'hot');
     this.ways.dynamo.chained(from, [...done], size);
@@ -4986,20 +5011,21 @@ export class GameManager {
   }
   /** One target's share of a blast of size `n`. True if it broke. */
   blastHit(c: Target, full: boolean, p: THREE.Vector3, coreDamage: number, n = 0) {
+    const hard = harder(n) * this.might('bomb', c);
     if (c.kind === 'gong') {
-      this.ring(c, c.pos.x, c.pos.y, c.pos.z, 0, 0, (full ? 12 : 6) * harder(n));
+      this.ring(c, c.pos.x, c.pos.y, c.pos.z, 0, 0, (full ? 12 : 6) * hard);
       return !c.alive;
     }
-    if (c.kind === 'fox') return !!this.land?.struck(c, (full ? 1 : 0.5) * harder(n), 'bomb');
+    if (c.kind === 'fox') return !!this.land?.struck(c, (full ? 1 : 0.5) * hard, 'bomb');
     if (c.kind === 'core') {
       this.hud.mark('kill');
       this.score += 400;
-      this.coreHit(coreDamage * (full ? 1 : 0.6));
+      this.coreHit(coreDamage * (full ? 1 : 0.6) * this.might('bomb', c));
       return false;
     }
     if (c.kind === 'sand') {
       this.hud.mark('kill');
-      return !!this.land?.struck(c, (full ? 1 : 0.5) * harder(n), 'bomb');
+      return !!this.land?.struck(c, (full ? 1 : 0.5) * hard, 'bomb');
     }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
@@ -5012,7 +5038,7 @@ export class GameManager {
       const was = c.alive;
       // only the shackle nearest the blast feels its size, or one big bomb would break all four and skip most of the fight
       const first = !this.keeper.targets.some(q => q !== c && q.alive && q.pos.distanceToSquared(p) < c.pos.distanceToSquared(p));
-      this.keeperHit(c, (full ? 24 : 12) * (first ? harder(n) : 1));
+      this.keeperHit(c, (full ? 24 : 12) * (first ? harder(n) : 1) * this.might('bomb', c));
       return was && !c.alive;
     }
     if (isFoe(c)) {
@@ -5020,7 +5046,7 @@ export class GameManager {
       this.hud.mark('kill');
       c.sh = 0;
       c.hit = 1;
-      c.hp -= (full ? 12 : 6) * harder(n);
+      c.hp -= (full ? 12 : 6) * hard;
       if (c.hp > 0) return false;
       this.wreck(c);
       return true;
@@ -5103,7 +5129,7 @@ export class GameManager {
           b.life = 0;
           this.hits++;
           this.shotDir.set(ux, uy, uz);
-          this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
+          this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg * this.might('gun', c));
           if (q) this.ways.quills.met(b, q, c, ax + ux * t, ay + uy * t, az + uz * t);
           if (this.skiff.st.gun === 'sting') {
             this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);

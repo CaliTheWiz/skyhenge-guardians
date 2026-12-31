@@ -10,7 +10,9 @@
 import * as THREE from 'three';
 import { clamp, rand } from './config';
 import { Levin, big } from './levin';
+import { Stingers } from './stingers';
 import type { Flier } from './levin';
+import type { Line } from './kindling';
 import type { GameManager } from './main';
 import type { Target } from './types';
 
@@ -51,6 +53,7 @@ const _a = new THREE.Vector3(),
 export class Volts {
   arm: Charge | null = null;
   readonly levin: Levin;
+  readonly stingers = new Stingers();
   private readonly passes: Pass[] = [];
   private readonly ids = new WeakMap<Target, number>();
   private id = 0;
@@ -60,7 +63,14 @@ export class Volts {
     this.levin = new Levin(game);
   }
   fit(arm: Charge | null) {
+    const { bolts } = this.game;
     this.arm = arm;
+    bolts.head = 1.25 + 0.2 * (arm?.level ?? 0);
+    bolts.dress = (r, b, p, d) => {
+      const { on } = this;
+      if (on) this.stingers.bolt(r, b, p, d, on, this.game.skiff.st.reach * (this.game.land?.sight ?? 1));
+      return !!on;
+    };
   }
   /** The gun this ship fires now, or null for the plain one. The tutorial is flown plain. */
   get on(): Charge | null {
@@ -115,7 +125,7 @@ export class Volts {
       const thick = hit === VOLT.jump;
       this.levin.strike({ from: a.pos, to: b.pos, wide: (thick ? 0.42 : 0.32) + arm.level * 0.06, stray: 0.11, forks: arm.level, name: this.name(a, b) });
       this.levin.shower(b.pos, 2 + arm.level, 13);
-      this.hurt(b, hit, _a.copy(b.pos).sub(a.pos).normalize());
+      this.hurt(b, hit * g.might('gun', b), _a.copy(b.pos).sub(a.pos).normalize());
     }
     // the ends of the tree reach on into the air
     if (arm.level > 2)
@@ -221,8 +231,13 @@ export class Volts {
   /* ---------- every frame ---------- */
   update(dt: number) {
     this.quiet -= dt;
+    this.stingers.update(dt);
     this.levin.update(dt);
     if (this.passes.length) this.step(dt);
+  }
+  trails(r: Line) {
+    this.levin.trails(r);
+    if (this.on) this.stingers.guns(r, this.game.skiff, this.game.rig.aim, this.on);
   }
   /** What of it has wings. The list is begun anew here. */
   fly() {

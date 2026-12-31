@@ -539,9 +539,9 @@ export class Warren {
     at.position.copy(_p);
     if (Math.random() < dt * 22) fx.spark(_p.x + rand(-7, 7), _p.y + rand(-2, 2), _p.z + rand(-7, 7), rand(-2, 2), rand(-3, 1), rand(-2, 2), rand(1, 2.4), rand(0.1, 0.24), 2.2, 1.5, 0.6, 0, 0.6);
     if (!s.dead && _p.distanceTo(s.pos) < BIRD.near) {
-      game.locker.earn('interceptor', 'found'); // at once, whatever becomes of the ship while it comes
+      game.found('interceptor');
       game.find('hawk', 0);
-      this.joining.begin(bird, STOOP);
+      this.joining.begin(bird, 'interceptor', STOOP);
     }
     bird.flex(motion);
   }

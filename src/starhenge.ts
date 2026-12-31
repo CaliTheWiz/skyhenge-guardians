@@ -278,10 +278,7 @@ export class Starhenge implements Land {
       game.audio.riven(x, z, 1.2);
       game.rig.punch(8);
     };
-    sun.onTake = () => {
-      // it is won at once, whatever becomes of the ship while it comes
-      game.locker.earn(WINS);
-    };
+    sun.onTake = () => game.found(WINS);
   }
   readonly clock = null; // not a race
   get fallen() {

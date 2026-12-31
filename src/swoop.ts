@@ -216,7 +216,7 @@ export class Swoop {
   private bite(c: Target, p: THREE.Vector3, d: THREE.Vector3, hit: number) {
     const g = this.game;
     g.shotDir.copy(d);
-    g.asBomb(() => g.smite(c, p.x, p.y, p.z, -d.x, -d.z, hit));
+    g.asBomb(() => g.smite(c, p.x, p.y, p.z, -d.x, -d.z, hit * g.might('bomb', c)));
     for (const q of g.bay.barrels) if (q.alive && q.p.distanceTo(p) < 5) g.bay.light(q, 0.05);
     for (const h of g.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < 6) g.chip(h, 3);
   }
