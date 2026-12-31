@@ -42,7 +42,9 @@ export const GL_LIGHT = /* glsl */ `
 
 
 /** The woods are kept in this many parts, so that those round the back are left out. */
-const PARTS = 24;
+const PARTS = 24,
+  /** How near the middle of one has to be for its trees to have all of their leaves. */
+  NEAR = 620;
 const FLOCKS = 9,
   BIRDS = 26;
 
@@ -50,7 +52,7 @@ export class Garden {
   readonly root = new THREE.Group();
   /** Where water goes over the edge, and where it comes down. */
   readonly drops: { readonly top: THREE.Vector3; readonly foot: THREE.Vector3 }[] = [];
-  private readonly woods: { readonly mesh: THREE.InstancedMesh; readonly n: THREE.Vector3 }[] = [];
+  private readonly woods: { readonly mesh: THREE.InstancedMesh; readonly plain: THREE.InstancedMesh; readonly n: THREE.Vector3 }[] = [];
   constructor(
     private readonly globe: Globe,
     private readonly light: Record<string, THREE.IUniform>,
@@ -61,14 +63,19 @@ export class Garden {
     this.flocks();
     this.seeds();
   }
-  /** Only the side of the world that somebody can see. */
+  /** Only the side of the world that somebody can see, and only what is near in full. */
   update(eye: THREE.Vector3) {
     const to = _a.subVectors(eye, this.light.uHome.value as THREE.Vector3),
       far = to.length();
     to.divideScalar(far || 1);
     // as far round as the tops of the trees can be seen over the edge of it
     const least = Math.cos(Math.min(Math.PI, Math.acos(clamp(GLOBE.R / Math.max(far, GLOBE.R), 0, 1)) + 0.85));
-    for (const { mesh, n } of this.woods) mesh.visible = far > GLOBE.R - 60 && n.dot(to) > least;
+    for (const { mesh, plain, n } of this.woods) {
+      const seen = far > GLOBE.R - 60 && n.dot(to) > least,
+        near = _b.copy(to).multiplyScalar(far).addScaledVector(n, -GLOBE.R).lengthSq() < NEAR ** 2;
+      mesh.visible = seen && near;
+      plain.visible = seen && !near;
+    }
   }
   private *trees(): Making<void> {
     const { globe } = this,
@@ -106,17 +113,24 @@ export class Garden {
       part.own.push(thin, r(), smooth(-0.4, 0.8, Math.sin(p.x * 5 + 1) + Math.sin(p.z * 6 + 2) * 0.8 + (r() - 0.5) * 0.7));
       i++;
     }
-    const shape = tree(),
+    const shape = tree(9, true),
+      flat = tree(5, false),
       skin = this.bark();
     for (const o of parts) {
       if (!o.at.length) continue;
-      const g = shape.clone();
-      g.setAttribute('kind', new THREE.InstancedBufferAttribute(new Float32Array(o.own), 3));
-      const mesh = new THREE.InstancedMesh(g, skin, o.at.length);
+      const kind = new THREE.InstancedBufferAttribute(new Float32Array(o.own), 3),
+        of = (g: THREE.BufferGeometry) => {
+          const m = new THREE.InstancedMesh(g.clone(), skin, o.at.length);
+          m.geometry.setAttribute('kind', kind);
+          m.frustumCulled = false;
+          this.root.add(m);
+          return m;
+        },
+        mesh = of(shape),
+        plain = of(flat);
       o.at.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.frustumCulled = false;
-      this.root.add(mesh);
-      this.woods.push({ mesh, n: o.n });
+      plain.instanceMatrix = mesh.instanceMatrix;
+      this.woods.push({ mesh, plain, n: o.n });
       yield;
     }
   }
@@ -337,8 +351,8 @@ const _a = V(),
   _b = V(),
   _c = V(),
   _s = V();
-/** One tree, 1 high: a trunk that forks a little and three crowns, which the shader sets out. */
-function tree() {
+/** One tree, 1 high: a trunk that forks a little and three crowns, which the shader sets out. `round` is how many sides a crown has. */
+function tree(round: number, whole: boolean) {
   const pos: number[] = [],
     nor: number[] = [],
     part: number[] = [],
@@ -348,7 +362,7 @@ function tree() {
       nor.push(nx / d, ny / d, nz / d);
       part.push(k, out);
     };
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (whole ? 4 : 0); i++) {
     const c = (j: number, y: number, r: number) => {
       const a = (j / 4) * TAU;
       put(Math.cos(a) * r, y, Math.sin(a) * r, Math.cos(a), 0, Math.sin(a), 0, y);
@@ -363,12 +377,18 @@ function tree() {
   }
   // a crown is a low dome, hollow underneath
   for (let k = 1; k <= 3; k++)
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < round; i++) {
       const c = (j: number, r: number) => {
-        const a = (j / 9) * TAU,
+        const a = (j / round) * TAU,
           y = 1 - r * r * 1.25;
         put(Math.cos(a) * r, y, Math.sin(a) * r, Math.cos(a) * r, 0.75, Math.sin(a) * r, k, r);
       };
+      if (!whole) {
+        c(i, 0);
+        c(i + 1, 1);
+        c(i, 1);
+        continue;
+      }
       c(i, 0);
       c(i + 1, 0.6);
       c(i, 0.6);
