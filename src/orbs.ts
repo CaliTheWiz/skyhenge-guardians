@@ -4,6 +4,8 @@
    than a photograph of it. */
 import * as THREE from 'three';
 import { GL_NOISE, SUN, TIME } from './textures';
+import { TOUCH_DEVICE } from './touch';
+import type { Making } from './making';
 
 export type V3 = readonly [number, number, number];
 const v3 = (a: V3) => new THREE.Vector3(...a);
@@ -176,18 +178,48 @@ const NIGHT = /* glsl */ `
           s *= 1. - murk * .9;
           gl_FragColor = vec4(sqrt((c + s) / 6.), 1.);
         }`;
-/** Paints what a shader shows on the inside of a ball onto a cube. */
-function paint(gl: THREE.WebGLRenderer, size: number, mat: THREE.ShaderMaterial, R: number, mips: boolean) {
+/** Dots painted in one picture of the passage, and how long to wait for a shader before going on without it, in milliseconds. */
+const DOTS = 1 << (TOUCH_DEVICE ? 19 : 21),
+  PATIENCE = 3000;
+/** Paints what a shader shows on the inside of a ball onto a cube, a strip of one side at a time: a phone takes half a second over
+    a whole one of these, and nothing on screen moves while it does. */
+function* paint(gl: THREE.WebGLRenderer, size: number, mat: THREE.ShaderMaterial, R: number, mips: boolean): Making<THREE.WebGLCubeRenderTarget> {
   const to = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, depthBuffer: false }),
     from = new THREE.Scene(),
-    ball = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32), mat);
+    ball = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32), mat),
+    lens = new THREE.CubeCamera(R * 0.1, R * 2, to),
+    strips = Math.ceil((size * size) / DOTS),
+    tall = Math.ceil(size / strips);
   to.texture.anisotropy = 4;
   mat.side = THREE.BackSide;
   mat.depthTest = mat.depthWrite = false;
   ball.frustumCulled = false;
   from.add(ball);
-  new THREE.CubeCamera(R * 0.1, R * 2, to).update(gl, from);
-  gl.getContext().flush(); // one world at a time: a phone gives up on a page that asks for too much in one go
+  from.updateMatrixWorld();
+  lens.coordinateSystem = gl.coordinateSystem;
+  lens.updateCoordinateSystem();
+  lens.updateMatrixWorld();
+  // the shader is asked for first, and given a while to be built before anything waits for it
+  const home = gl.getRenderTarget();
+  gl.setRenderTarget(to, 0);
+  gl.compile(from, lens.children[0] as THREE.Camera);
+  gl.setRenderTarget(home);
+  const until = performance.now() + PATIENCE;
+  do yield 'wait';
+  while (performance.now() < until && !(gl.info.programs as unknown as { isReady?: () => boolean }[]).every(p => p.isReady?.() ?? true));
+  for (let side = 0; side < 6; side++)
+    for (let i = 0; i < strips; i++) {
+      const was = gl.getRenderTarget();
+      to.scissor.set(0, i * tall, size, tall);
+      to.scissorTest = true;
+      to.texture.generateMipmaps = mips && side === 5 && i === strips - 1; // once, when all of it is there
+      gl.setRenderTarget(to, side);
+      gl.render(from, lens.children[side] as THREE.Camera);
+      gl.setRenderTarget(was);
+      gl.getContext().flush();
+      yield 'wait';
+    }
+  to.scissorTest = false;
   ball.geometry.dispose();
   mat.dispose();
   return to;
@@ -216,12 +248,13 @@ export interface Look {
   /** How far down its ground lies, under the height ships fly at, once one of them is near. From afar it fills the whole of the ball. */
   readonly sunk?: number;
 }
+export type World = ReturnType<typeof world> extends Making<infer W> ? W : never;
 /** One world: a painted ball that its weather still moves over, and the air round it. */
-export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { value: number }, into: { value: THREE.Vector4 }) {
+export function* world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { value: number }, into: { value: THREE.Vector4 }) {
   const g = new THREE.Group(),
     storms = (o.storms ?? []).map(([lat, lon, w]) => new THREE.Vector4(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), w));
   while (storms.length < 4) storms.push(new THREE.Vector4(0, 1, 0, 0));
-  const skin = paint(
+  const skin = yield* paint(
     gl,
     size,
     new THREE.ShaderMaterial({
@@ -335,8 +368,8 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
   };
 }
 /** Heaps of cloud for the decks of air.ts, the same all over: how thick, how thick a step nearer the sun, and a broader pattern to break it up. */
-export function heaps(gl: THREE.WebGLRenderer, size: number) {
-  return paint(
+export function* heaps(gl: THREE.WebGLRenderer, size: number) {
+  const cube = yield* paint(
     gl,
     size,
     new THREE.ShaderMaterial({
@@ -357,13 +390,14 @@ export function heaps(gl: THREE.WebGLRenderer, size: number) {
     }),
     10,
     true,
-  ).texture;
+  );
+  return cube.texture;
 }
 /** How many times larger the sun is for a ship that has flown right into it. */
 export const SWELL = 12;
 /** The dark: far-off stars, cold threads of gas, and dust that shuts the stars out behind it. */
-export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }, near: { value: number }) {
-  const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
+export function* night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }, near: { value: number }) {
+  const skin = yield* paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
     dome = new THREE.Mesh(
       new THREE.SphereGeometry(10, 24, 16),
       new THREE.ShaderMaterial({

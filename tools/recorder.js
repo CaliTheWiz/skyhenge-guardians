@@ -3,7 +3,8 @@
    kept in the page's own store where there is one (a published artifact that declares `db`), and can be copied where not.
    "What is slow" on the pause screen holds the game still and times the same picture with one part switched off at a time.
    A frame costs it a few clock readings and sums. Only once a second, and on a hitch, does it count what is on screen.
-   Safari can't time the graphics chip, so a long frame with little code time in it means the chip, or the phone itself. */
+   Safari can't time the graphics chip. To tell what a long frame with little code time in it waited on, it notes whether
+   the page was held by something else, and when the chip was seen to be done with the picture before. */
 (build => {
   const SLOW = 25, // ms: under 40 frames a second
     HITCH = 50,
@@ -68,6 +69,8 @@
           return n;
         };
         if (game.skiff.boosting) out.push('boost');
+        const bought = game.ways?.tracer?.on;
+        if (bought) out.push(`${bought.way} ${bought.level}`);
         if (play - bombs < 4000) out.push('bomb');
         if (game.powerT > 0) out.push('boss power used');
         const shots = game.drones.orbs.items.filter(o => o.life > 0).length,
@@ -86,7 +89,7 @@
       return out.join(', ');
     }
 
-    function add(ms, cost) {
+    function add(ms, cost, wait) {
       const name = where();
       let p = places.get(name);
       if (!p)
@@ -127,7 +130,7 @@
           if (cost.shapes > 0) made.push(`${cost.shapes} new meshes`);
           hitches.push({
             ms,
-            text: `${clock(play)} ${name}: ${Math.round(ms)} ms, code ${Math.round(code)}${made.length ? ', ' + made.join(', ') : ''}; ${seen()}`,
+            text: `${clock(play)} ${name}: ${Math.round(ms)} ms, code ${Math.round(code)}${wait ? ', ' + wait : ''}${made.length ? ', ' + made.join(', ') : ''}; ${seen()}`,
           });
           hitches.sort((a, b) => b.ms - a.ms);
           hitches.length = Math.min(hitches.length, 8);
@@ -167,6 +170,34 @@
       }
     }
 
+    /* While a frame is late: how long the page itself was held, outside the game's code, and whether the chip was done. */
+    const gl = game.renderer.getContext();
+    let fence = null,
+      began = 0,
+      beat = 0,
+      held = 0,
+      before = 0, // the same for the frame before: a hold there can show up in the wait after it
+      looked = 0, // ms into the frame when it last asked
+      done = false; // whether the chip was done by then
+    setInterval(() => {
+      const now = performance.now();
+      held = Math.max(held, now - beat);
+      beat = now;
+      if (fence && !done && now - began > HITCH) {
+        looked = now - began;
+        done = gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED;
+      }
+    }, 10);
+    function waited() {
+      const out = [];
+      held = Math.max(held, performance.now() - beat);
+      const long = Math.max(held, before);
+      before = held;
+      if (long > 40) out.push(`page held ${Math.round(long)}`);
+      if (looked) out.push(`chip ${done ? 'done' : 'still drawing'} at ${Math.round(looked)}`);
+      return out.join(', ');
+    }
+
     const tick = game.tick,
       draw = game.draw,
       frame = game.frame;
@@ -188,7 +219,14 @@
     game.frame = now => {
       const paused = game.fsm.is('PAUSED');
       tickMs = drawMs = 0;
+      const wait = prev ? waited() : ''; // of the frame that has just ended, asked before this one's work
       frame(now); // asks for the next one itself, by way of this function
+      if (fence) gl.deleteSync(fence);
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      began = now;
+      beat = performance.now();
+      held = looked = 0;
+      done = false;
       if (paused || document.hidden) {
         last = 0;
         prev = null;
@@ -196,7 +234,7 @@
       }
       const ms = last ? now - last : 0;
       last = now;
-      if (prev && ms > 0 && ms < 8000 && now > skip) add(ms, prev);
+      if (prev && ms > 0 && ms < 8000 && now > skip) add(ms, prev, wait);
       prev = {
         tick: tickMs,
         draw: drawMs,
