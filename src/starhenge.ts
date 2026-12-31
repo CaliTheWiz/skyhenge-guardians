@@ -8,6 +8,7 @@ import { CRACKED, Deep, GIANT, HIGH, MOON, ORBS } from './deep';
 import { Frolic } from './frolic';
 import type { Awake } from './awake';
 import { Belly } from './belly';
+import { GLOBE } from './globe';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
 import { BLOWHOLE, CHIN } from './leviathan';
@@ -22,6 +23,7 @@ import { Spout } from './spout';
 import { SUN } from './textures';
 import { savedPlace } from './saves';
 import { PAY } from './upgrades';
+import type { Exit } from './homeward';
 import type { Account, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { Making } from './making';
@@ -30,7 +32,10 @@ import type { LandSave, SandMark, Target } from './types';
 
 /** Whose creature is on the rock in the sun. */
 const WINS = 'phantom';
+/** How far down the river one comes in. */
+const ENTER = 0.7;
 const V = () => new THREE.Vector3(),
+  _e = V(),
   _h = V(),
   _p = new THREE.Quaternion(),
   _q = new THREE.Quaternion(),
@@ -284,12 +289,61 @@ export class Starhenge implements Land {
         return ['belly', 0.74];
     }
   }
+  /** Where one comes in, for as long as one is still there and nothing has been fought. Once the whale is free, there, by the moon it throws the ship to, and on top of the
+      awake world. */
+  exits(): readonly Exit[] | null {
+    const { stage, hunt, game } = this;
+    if (stage === 'free') return (this.ways ??= [this.first(), this.byMoon(), this.onTop()]);
+    if (stage !== 'hunt') return null;
+    const { x, y, z } = (this.way ??= [this.first()])[0];
+    return !hunt.begun || (hunt.left === hunt.marks.length && game.skiff.pos.distanceToSquared(_e.set(x, y, z)) < 700 ** 2) ? this.way : null;
+  }
+  private way: readonly Exit[] | null = null;
+  private ways: readonly Exit[] | null = null;
+  /** A ring there that faces whoever looks from `eye`. */
+  private exit(at: THREE.Vector3, eye: THREE.Vector3): Exit {
+    return { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(eye.x - at.x, eye.z - at.z) };
+  }
+  /** Ahead on the river, and off to its side. */
+  private first() {
+    const s = this.deep.streams[1],
+      eye = s.spot(ENTER, 0, 6, V()),
+      way = s.spot(ENTER + 0.1, 0, 0, V()).sub(eye).normalize();
+    return this.exit(V().copy(eye).addScaledVector(way, 330).addScaledVector(_e.crossVectors(way, UP).normalize(), -95).addScaledVector(UP, 26), eye);
+  }
+  /** Between there and the great world, a little to the side of that. */
+  private byMoon() {
+    const eye = this.moonside(V()),
+      way = V().subVectors(GIANT.at, eye).normalize();
+    return this.exit(V().copy(eye).addScaledVector(way, 300).addScaledVector(_e.crossVectors(way, UP).normalize(), 90), eye);
+  }
+  /** Over the ground near the top of the awake world, where a ring that hangs straight stands as it should. */
+  private onTop() {
+    const { globe } = this.deep.awake,
+      n = V(),
+      best = V();
+    let most = -1;
+    for (let i = 0; i < 400; i++) {
+      const y = 1 - (i / 400) * 0.05,
+        k = Math.sqrt(1 - y * y);
+      n.set(Math.cos(i * 2.39996) * k, y, Math.sin(i * 2.39996) * k);
+      const room = Math.min(...globe.mouths.map(m => m.n.angleTo(n) * GLOBE.R - m.r), 120) + Math.min(globe.height(n), 40);
+      if (room > most) [most] = [room, best.copy(n)];
+    }
+    best.multiplyScalar(GLOBE.R + Math.max(globe.height(best), GLOBE.sea) + 30).add(GIANT.at);
+    return this.exit(best, _e.copy(MOON.at));
+  }
+  /** Where the ship is thrown to: over the moon, on its lit side. */
+  private moonside(to: THREE.Vector3) {
+    const up = V().subVectors(MOON.at, this.deep.feast.home).normalize();
+    return to.copy(SUN).addScaledVector(up, -SUN.dot(up)).setLength(MOON.R + 60).add(MOON.at);
+  }
   /** Down the river toward the great world, with all of it ahead. */
   enter({ from: kept }: Entry) {
     const { game, deep } = this,
       { skiff, camera } = game,
       s = deep.streams[1],
-      from = 0.7;
+      from = ENTER;
     game.bay.pickups.clear(() => true);
     game.eclipse = game.eclipseTo = 0;
     this.shut = { near: camera.near, far: camera.far };
@@ -682,7 +736,7 @@ export class Starhenge implements Land {
       way = V().set(0, 1, 0).addScaledVector(up, -up.y).normalize(),
       at = V().copy(deep.feast.home).addScaledVector(up, -1100).addScaledVector(_a.crossVectors(way, up), 900),
       // down by its lit side
-      go = V().subVectors(this.landing.copy(SUN).addScaledVector(up, -SUN.dot(up)).setLength(MOON.R + 60).add(MOON.at), at).normalize();
+      go = V().subVectors(this.moonside(this.landing), at).normalize();
     // the top of its head faces the way it throws the ship, so that whoever looks back looks straight down the hole they came out of, and it all but stands still for that
     way.addScaledVector(go, -way.dot(go)).normalize();
     whale.speed = whale.pace = 14;
