@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { BOSS, CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
 import { CRACKED, Deep, GIANT, HIGH, MOON, ORBS } from './deep';
 import { Frolic } from './frolic';
+import type { Awake } from './awake';
 import { Belly } from './belly';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
@@ -75,7 +76,7 @@ export class Starhenge implements Land {
   private songT = 0;
   marks: readonly Target[] = [];
   /** What is still to be built of the great world as it is once the whale is free. It is done bit by bit, during the fight. */
-  private rest: Works<void> | null = null;
+  private rest: Works<Awake> | null = null;
 
   constructor(private readonly game: GameManager) {}
   /** Builds the whole of it, which takes a second or more, with places to stop on the way. */
@@ -412,7 +413,10 @@ export class Starhenge implements Land {
       this.back();
     }
     belly.root.visible && belly.update(dt, s, playing);
-    if (this.rest && this.stage === 'belly') this.rest.step(3);
+    if (this.rest && this.stage === 'belly' && this.rest.step(3)) {
+      this.rest = null;
+      game.ahead(deep.awake.root); // and what draws it is ready before it is seen
+    }
     this.toss();
     this.spout.update();
     this.stream(dt);

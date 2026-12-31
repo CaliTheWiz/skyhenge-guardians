@@ -70,18 +70,21 @@ export class Awake {
     // down each of the holes, about the middle, and through under the hills
     for (const w of globe.ways) for (let i = w.deep ? 2 : 3; i < w.at.length - (w.deep ? 2 : 3); i += w.deep ? 4 : 5) this.leads.push(w.at[i].clone().add(at));
   }
-  *raise(): Making<void> {
+  /** Builds it all, with places to stop on the way. (Works only knows that something is done by what it comes to.) */
+  *raise(): Making<this> {
     const skin = yield* this.globe.raise();
     this.land(skin);
     yield;
-    this.blooms();
+    yield* this.blooms();
     yield;
-    this.glass(skin);
+    yield* this.glass(skin);
     yield;
     this.heart();
+    yield;
     this.sky();
     yield;
     this.built();
+    return this;
   }
   private land(g: THREE.BufferGeometry) {
     const m = new THREE.Mesh(
@@ -159,7 +162,7 @@ export class Awake {
     }
   }
   /** Flowers of glass on stalks of stone, as high as a house, in groves. */
-  private blooms() {
+  private *blooms(): Making<void> {
     const n = TOUCH_DEVICE ? 700 : 1300,
       g = flower(),
       im = new THREE.InstancedMesh(
@@ -188,8 +191,7 @@ export class Awake {
       ),
       hue = new Float32Array(n * 3),
       m = new THREE.Matrix4(),
-      grove = V(),
-      { globe } = this;
+      grove = V();
     let i = 0;
     for (const { n: up, h, r } of this.spots(601)) {
       // thick here, none there
@@ -204,15 +206,15 @@ export class Awake {
         t = r() ** 2;
       for (let j = 0; j < 3; j++) hue[i * 3 + j] = x[j] + (y[j] - x[j]) * t;
       if (++i === n) break;
+      if (i % 50 === 0) yield;
     }
-    void globe;
     im.count = i;
     g.setAttribute('hue', new THREE.InstancedBufferAttribute(hue, 3));
     im.frustumCulled = false;
     this.root.add(im);
   }
   /** Glass that stands in the walls of the caves, and rings with light as a ship goes by. */
-  private glass(skin: THREE.BufferGeometry) {
+  private *glass(skin: THREE.BufferGeometry): Making<void> {
     const pos = skin.attributes.position,
       nor = skin.attributes.normal,
       own = skin.attributes.own,
@@ -235,6 +237,7 @@ export class Awake {
       q = V();
     let i = 0;
     for (let tries = 0; tries < 60000 && i < n; tries++) {
+      if (tries % 1500 === 1499) yield;
       const j = (r() * pos.count) | 0;
       if (own.getX(j) < 14) continue;
       const rich = Math.sin(pos.getX(j) * 0.021) + Math.sin(pos.getY(j) * 0.024 + 1) + Math.sin(pos.getZ(j) * 0.019 + 2);
@@ -327,9 +330,9 @@ export class Awake {
           vertexShader: 'varying vec3 vP, vW; void main(){ vP = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: /* glsl */ `varying vec3 vP, vW; uniform samplerCube uHeaps; ${GL_LIGHT}
             void main(){ vec3 up = normalize(vP), q = up; float a = uTime * .004, c1 = cos(a), s1 = sin(a); q.xz = mat2(c1, s1, -s1, c1) * q.xz; vec4 h = textureCube(uHeaps, q);
-              float s = dot(up, uSun), far = length(vW - cameraPosition), k = smoothstep(.60, .86, h.r * .62 + h.b * .55) * smoothstep(40., 220., far) * .85, day = smoothstep(-.25, .2, s), l = clamp(.55 + (h.r - h.g) * 9., 0., 1.);
+              float s = dot(up, uSun), far = length(vW - cameraPosition), k = smoothstep(.64, .92, h.r * .62 + h.b * .55) * smoothstep(40., 220., far) * .85, day = smoothstep(-.25, .2, s), l = clamp(.55 + (h.r - h.g) * 9., 0., 1.);
               k *= smoothstep(.0, .25, abs(dot(normalize(vW - cameraPosition), up)));
-              vec3 c = mix(vec3(.08, .10, .26), mix(mix(vec3(.45, .34, .62), vec3(.55, .55, .95), smoothstep(0., .5, s)), mix(vec3(1.9, .8, .45), vec3(1.7, 1.4, 1.2), smoothstep(0., .4, s)), l), day);
+              vec3 c = mix(vec3(.08, .10, .26), mix(mix(vec3(.45, .34, .62), vec3(.55, .55, .95), smoothstep(0., .5, s)), mix(vec3(1.7, .75, .45), vec3(1.25, 1.05, 1.), smoothstep(0., .4, s)), l), day);
               gl_FragColor = vec4(c, k); }`,
         }),
       );

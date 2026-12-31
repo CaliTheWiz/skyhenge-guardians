@@ -169,7 +169,7 @@ export class Globe {
             s = f % 2 ? -1 : 1;
           high[o++] = this.rise((f < 2 ? d.set(s, u, v) : f < 4 ? d.set(u, s, v) : d.set(u, v, s)).normalize());
         }
-        if (j % 6 === 5) yield;
+        if (j % 2) yield;
       }
     // the ground, and the hollow
     for (let k = 0, o = 0; k <= N; k++) {
@@ -179,7 +179,7 @@ export class Globe {
           const r = d.length();
           field[o] = r < hollow + 40 ? hollow - r + 7 * lumps(d.x * 0.018, d.y * 0.018, d.z * 0.018) : r < R - 90 || r > R + 130 ? (r < R ? Math.max(-90, hollow - r) : 90) : Math.max(hollow - r, r - R - Math.max(this.height(d), GLOBE.sea));
         }
-      if (k % 4 === 3) yield;
+      if (k % 2) yield;
     }
     // the ways through it, each laid into that round its own middle
     const p = V(),
@@ -207,8 +207,8 @@ export class Globe {
                 h = Math.max(0, 14 - Math.abs(g - out)) / 14;
               field[o] = Math.max(g, out) + h * h * 14 * 0.25;
             }
+        if (s % 3 === 2) yield;
       }
-      yield;
     }
     return yield* this.skin();
   }
@@ -291,7 +291,7 @@ export class Globe {
           normal.push(n.x, n.y, n.z);
           own.push(R + Math.max(h, GLOBE.sea) - p.length(), h - GLOBE.sea);
         }
-      if (k % 4 === 3) yield;
+      if (k % 2) yield;
     }
     const at = (i: number, j: number, k: number) => spot[(k * N + j) * N + i];
     for (let k = 1; k < N; k++) {
@@ -306,7 +306,7 @@ export class Globe {
             else idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
           }
         }
-      if (k % 8 === 7) yield;
+      if (k % 4 === 3) yield;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

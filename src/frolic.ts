@@ -94,14 +94,14 @@ export class Frolic {
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         uniforms: { uTime: TIME, uK: { value: 0 } },
-        vertexShader: 'varying vec2 v; varying float vZ, vI, vD; uniform float uTime; void main(){ vI = float(gl_InstanceID); float z = fract(vI / 7. + uTime * .42); vZ = z; v = position.xy; vec3 p = vec3(position.xy * (34. + 90. * z), 20. + 330. * z * z); vec4 m = modelViewMatrix * vec4(p, 1.); vD = -m.z; gl_Position = projectionMatrix * m; }',
+        vertexShader: 'varying vec2 v; varying float vZ, vI, vD; uniform float uTime; void main(){ vI = float(gl_InstanceID); float z = fract(vI / 5. + uTime * .42); vZ = z; v = position.xy; vec3 p = vec3(position.xy * (42. + 100. * z), 20. + 330. * z * z); vec4 m = modelViewMatrix * vec4(p, 1.); vD = -m.z; gl_Position = projectionMatrix * m; }',
         fragmentShader: `varying vec2 v; varying float vZ, vI, vD; uniform float uTime, uK; void main(){ float r = length(v), a = atan(v.y, v.x), w = r - .86 - .035 * sin(a * 6. + vI * 2. + uTime * 5.) - .015 * sin(a * 17. - uTime * 9.), px = fwidth(r) * 1.2;
-          float line = smoothstep(.006 + px, .0, abs(w)) + .16 * smoothstep(.10, .0, abs(w)) * step(w, 0.) + .30 * smoothstep(.004 + px, .0, abs(w + .07));
+          float line = smoothstep(.006 + px, .0, abs(w)) + .07 * smoothstep(.10, .0, abs(w)) * step(w, 0.) + .30 * smoothstep(.004 + px, .0, abs(w + .07));
           gl_FragColor = vec4(mix(vec3(2.6, 1.6, .6), vec3(.4, 1.5, 2.4), smoothstep(.0, .7, vZ + .2 * sin(a * 2.))) * line * uK * .6 * smoothstep(0., .12, vZ) * smoothstep(1., .45, vZ) * smoothstep(4., 30., vD), 1.); }`,
       }),
-      7,
+      5,
     );
-    for (let i = 0; i < 7; i++) im.setMatrixAt(i, new THREE.Matrix4());
+    for (let i = 0; i < 5; i++) im.setMatrixAt(i, new THREE.Matrix4());
     im.frustumCulled = im.visible = false;
     im.renderOrder = 6;
     return im;
@@ -125,8 +125,9 @@ export class Frolic {
             for (int i = 0; i < 2; i++) { float t = uTime - uHit[i].w, d = length(vW - uHit[i].xyz); if (t < 14.) ring += sin(d * .045 - t * 9.) * smoothstep(t * 200. + 40., t * 200. - 60., d) * exp(-t * .28 - d * .0012) * step(d, 2000.); }
             float s = length(vW - uShip); ring += sin(s * .25 - uTime * 9.) * exp(-s * .02) * smoothstep(140., 60., s) * .7;
             vec2 q = vP.xz * .00055 + ring * .004; vec4 a = texture2D(uFolds, q + uTime * .004), b = texture2D(uFolds, q * 3.1 - uTime * .007 + a.xy * .12);
-            float edge = smoothstep(1., .55, r + (a.g - .5) * .5), band = smoothstep(.38, .75, a.b * .5 + b.g * .35 + b.a * .15);
-            vec3 c = mix(vec3(.05, .10, .42), vec3(.24, .42, .95), band) * (.24 + .42 * band) + vec3(.9, .45, .9) * smoothstep(.6, .85, a.a * .5 + b.b * .5) * .4;
+            // it lies still but for slow rings that run out over it, and has a bright shore
+            float w1 = r + (a.g - .5) * .10, edge = smoothstep(1., .93, w1), band = smoothstep(.35, .8, a.b * .5 + b.g * .35 + b.a * .15), run = pow(.5 + .5 * sin(w1 * 44. - uTime * 1.1), 10.) * (.35 + .65 * band);
+            vec3 c = mix(vec3(.05, .10, .40), vec3(.16, .32, .80), band) * (.30 + .22 * band) * mix(.7, 1.25, r) + vec3(.35, .75, 1.7) * (run * .22 + smoothstep(.055, .0, abs(w1 - .93)) * .38) + vec3(.7, .35, .9) * smoothstep(.62, .85, a.a * .5 + b.b * .5) * .22;
             // the stars in it, never smaller than they can be seen
             for (int i = 0; i < 2; i++) { float n = i == 0 ? .022 : .055; vec2 u = vP.xz * n + ring * .1, g = floor(u); vec2 h = fract(sin(vec2(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)))) * 43758.5453); float d = length(fract(u) - .5 - (h - .5) * .7), w = max(.07, far * n * .0016);
               c += mix(vec3(1.1, 1.7, 3.), vec3(3., 2., .9), step(.55, h.x)) * step(.55, h.y) * smoothstep(w, w * .2, d) * (.6 + .4 * sin(uTime * 3. + h.x * 60.)) * smoothstep(9000., 2500., far) * min(1., .07 / w) * smoothstep(.34, .16, w); }
