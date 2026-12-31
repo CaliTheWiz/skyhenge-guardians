@@ -9,6 +9,7 @@ import { Finish, Glow, SunShafts } from './post';
 import { SIGHT, lookFrom } from './sight';
 import { paintAhead } from './hulls';
 import { DEEP, HEAT, SUN, VEIL } from './textures';
+import { Planet } from './planet';
 import {
   CAMERA,
   BOSS,
@@ -782,6 +783,7 @@ export class GameManager {
     this.world = new WorldBuilder(this.scene);
     this.world.sun.shadow.mapSize.setScalar(this.look.shadow);
     this.world.environment(r);
+    this.world.planet = new Planet(GL_NOISE, SUN, ROUGH ? 256 : 2048);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
     this.mist = new Mist(this.scene);
@@ -1064,6 +1066,8 @@ export class GameManager {
     r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
     this.others();
+    const { planet } = this.world;
+    planet.compile(r);
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
     for (;;) {
       const done = list.filter(p => p.isReady?.() ?? true).length;
@@ -1072,6 +1076,8 @@ export class GameManager {
       await pause(40);
     }
     await pause(0);
+    // a save with no home yet has its planet painted while its first run is flown (`furnish`)
+    if (new Progress(furthest()).home) while (planet.paint(r)) await pause(0);
     this.warm();
     this.last = performance.now();
     this.primed = true;
@@ -2172,6 +2178,7 @@ export class GameManager {
   /** Skyhenge itself, once it has been won back: no score, and nothing can hurt you. */
   goHome() {
     if (!this.primed || !this.progress.home) return;
+    while (this.world.planet.paint(this.renderer)); // another save's menu may have come first
     const fresh = this.phase === STATE.TITLE,
       back = this.drill === 'home', // from the tutorial you come back to its obelisk
       done = this.drillT > 0,
@@ -2250,6 +2257,7 @@ export class GameManager {
     this.foes.release(-1);
     this.foes.reset();
     this.keeper.stay();
+    while (this.world.planet.paint(this.renderer)); // long done by now, as a rule
     const rise = home.arise(this.ship, this.locker, this.progress);
     this.livesHere();
     this.dawn.begin(x, z, [
@@ -2274,6 +2282,7 @@ export class GameManager {
   }
   /** Builds a little of what home needs before a run can turn into it. False once all of it is there. */
   private furnish() {
+    if (this.world.planet.paint(this.renderer)) return true;
     const fox = this.home.ready(this.ship, this.locker, this.progress);
     if (fox) this.ahead(this.home.stray.root);
     if (fox !== null) return true;

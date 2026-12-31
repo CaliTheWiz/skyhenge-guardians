@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
+import { BANKS, GL_OPEN, GL_PLANET, OPEN, PLANET } from './planet';
 import { CFG, HEAT_AT, MELT, PALETTE, clamp, hash2, seeded, smooth } from './config';
 import { GL_GRAIN, grain } from './grain';
 import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
@@ -268,7 +269,7 @@ export const GL_DEEP = /* glsl */ `
     Arrays of this kind are handed on as they are when uniforms are copied, so every material reads these two. */
 export const STORM = { value: new Float32Array([0, 1, 0, 0]) },
   BLOW = { value: new Float32Array([1, 0, 0, 0]) },
-  /** How little light gets into it, 0 to 1 (the second is not used). The great storm is dark inside, where a gust is pale. */
+  /** How little light gets into it, 0 to 1 (the second is no storm at all, but how far the planet under home shows: see planet.ts). The great storm is dark inside, where a gust is pale. */
   MURK = { value: new Float32Array([0, 0]) };
 /** How thick it is where the ship is, 0 to 1. No rays of the sun get in there. */
 export const VEIL = { value: 0 };
@@ -346,6 +347,8 @@ Object.assign(THREE.ShaderChunk, {
     gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)*warm), shade * (1. - fogOwn));
     vec3 fogDir = vFogRay / max(fogD, 1e-4);
     vec3 fogTone = skyBase(fogDir, fogColor.r);
+    // with the planet behind it, what lies lower than the lens has the planet's haze over it and not the horizon's
+    if (uMurk.y > 0.) fogTone = mix(fogTone, vec3(.60,.44,.52), smoothstep(-.02, -.12, fogDir.y) * .75 * uMurk.y * (1. - fogColor.g) * (1. - fogColor.r));
     if (fogColor.r < 0.) {
       // the desert's haze is sand, and comes over in clouds. fogColor.b is the time there
       vec3 at = vFogRay + cameraPosition;
@@ -375,7 +378,7 @@ export const skyMaterial = () =>
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, ...PLANET, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
     vertexShader: `
       varying vec3 vD;
       void main(){
@@ -391,6 +394,7 @@ export const skyMaterial = () =>
       ${GL_NOISE}
       uniform float uTime, uSun, uEcl, uDeep, uHot, uSand, uFair;
       varying vec3 vD;
+      ${GL_PLANET}
       float vn3(vec3 p){ float i = floor(p.z), f = p.z - i; f = f*f*(3.-2.*f); return mix(vn(p.xy + i * 37.17), vn(p.xy + (i + 1.) * 37.17), f); }
       /** The desert's sky: a bank of sand that stands all round, dunes in front of it, and torn clouds of more sand racing over. */
       vec3 storm(vec3 d, float a){
@@ -474,6 +478,7 @@ export const skyMaterial = () =>
           if (uFair < 1.) c = storm(d, a);
           if (uFair > 0.) c = mix(c, fair(d, a), smoothstep(-.35, .35, uFair * 1.7 - .85 + d.y * .5)); // it opens overhead first
         }
+        if (uBelow > 0. && uDeep < 1.) c = planet(d, c, a);
         // sun disc: its own little shader with limb shading, drifting granulation, haze bars and a turning corona
         vec3 sx = normalize(cross(vec3(0.,1.,0.), SUN_DIR)), sy = cross(SUN_DIR, sx);
         vec2 q = vec2(dot(d, sx), dot(d, sy)) / .086;
@@ -530,12 +535,13 @@ const GL_CUT = `
 /* =====================================================================
    CLOUD SEA
    ===================================================================== */
-/** Displaced vapour layer, seen from both sides. `feet` are where the waterfalls land: rings run out from them. `roots` are vec3(x, z, radius) where an island pierces it: those rings get swell and
+/** Displaced vapour layer, seen from both sides. At home it ends in torn edges, past which the planet shows (planet.ts). `feet` are where the waterfalls land: rings run out from them. `roots` are vec3(x, z, radius) where an island pierces it: those rings get swell and
     foam. `wells` are openings over the wind columns, where the layer funnels down and tears away. */
 export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[], feet: THREE.Vector2[]) {
   const holes = `
+    ${GL_OPEN}
     float well(vec2 q){
-      float e = 1e3;
+      float e = openAt(q);
       for (int i = 0; i < ${wells.length}; i++) e = min(e, length(q-uWell[i].xy) - uWell[i].z);
       return e;
     }
@@ -577,6 +583,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
     s.uniforms.uTime = TIME;
     s.uniforms.uIsl = { value: roots };
     s.uniforms.uWell = { value: wells };
+    Object.assign(s.uniforms, OPEN);
     s.uniforms.uFoot = { value: feet };
     s.uniforms.uCut = CLOUD_CUT.line;
     s.uniforms.uCutR = CLOUD_CUT.r;
@@ -673,7 +680,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
             // long before the sea runs out it has turned into the sky behind it, in drifts and not along a line
             float rim = length(vW-vec2(0.,${CFG.middle.toFixed(1)})) + (vn(vW*.006+uTime*.006)-.5)*260. + (vn(vW*.021-uTime*.01)-.5)*90.;
             vec3 beyond = mix(skyBase(fogDir, fogColor.r), deepBase(fogDir, fogColor.r, heatAt(cameraPosition.y)), fogColor.g); // the dome's own colour there
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, beyond, smoothstep(${MELT[0].toFixed(1)}, ${MELT[1].toFixed(1)}, rim));
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, beyond, smoothstep(${MELT[0].toFixed(1)}, ${MELT[1].toFixed(1)}, rim) * (1. - uBelow));
           `,
         );
   };
@@ -685,11 +692,12 @@ export function billowMaterial() {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.6 });
   mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uTime = TIME;
+    Object.assign(s.uniforms, OPEN);
     s.uniforms.uCut = CLOUD_CUT.line;
     s.uniforms.uCutR = CLOUD_CUT.r;
     s.uniforms.uGrain = { value: grain('puff') };
     s.vertexShader =
-      `uniform float uTime; varying float vK, vFar; varying vec4 vIn;\n${GL_NOISE}\n` +
+      `uniform float uTime; varying float vK, vFar; varying vec4 vIn;\n${GL_NOISE}\n${GL_OPEN}\n` +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -698,6 +706,7 @@ export function billowMaterial() {
           vec2 at = position.y*1.7+id*.37+uTime*.05;
           float puff = .86 + .30*vn(position.xz*2.1+at);
           transformed *= puff;
+          if (uBelow > 0.) transformed *= max(smoothstep(-46., -6., openAt(id)), step(.70, vn(id*.011+3.)) * smoothstep(570., 530., length(id-vec2(0.,${CFG.middle.toFixed(1)}))) * uBelow) * (1. - uBelow * smoothstep(${(BANKS - 50).toFixed(1)}, ${BANKS.toFixed(1)}, length(id-vec2(0.,${CFG.middle.toFixed(1)})))); // only heaps with cloud under them stay, and a few that hang alone. None as far out as BANKS: those are not drawn at all then
           // which way it faces: straight out, leaning away from where it swells
           vec2 lean = .30*(vec2(vn((position.xz+vec2(.2,0.))*2.1+at), vn((position.xz+vec2(0.,.2))*2.1+at)) - vn(position.xz*2.1+at))/(.2*puff);
           vec3 out1 = position - vec3(lean.x, 0., lean.y);

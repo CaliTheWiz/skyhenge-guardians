@@ -125,6 +125,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/springs.ts` | Where the falls come from: the pools on the islands, and the wells and holes the lava runs out of |
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/edges.ts` | Where the map stops, and the clouds that hide it |
+| `src/planet.ts` | The planet below home, and how the void lets go of its lands |
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
 | `src/warren.ts`, `src/burrow.ts`, `src/grotto.ts`, `src/walls.ts`, `src/aerie.ts`, `src/brink.ts`, `src/ooze.ts`, `src/hewn.ts` | What lies under the lava at home: its shape, the ways in, the lava that hangs there, what stands in it, the walls that break, and the great room |
 | `src/joining.ts` | How a skin found out in a world goes into the ship |

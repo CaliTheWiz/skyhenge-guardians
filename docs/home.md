@@ -150,6 +150,25 @@
 - **A crystal, shell, barrel or charge that would stand in a sealed ring's way is moved aside** (`ASIDE` in `src/layout.ts`), and nothing is taken out of the lists the map is dealt with, or all of the map would shift.
 - **The score and what was won stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place.
 
+## The planet below
+
+`src/planet.ts`, with where each land lies in `LAND` (`src/layout.ts`).
+
+- **Home is the top of the tallest volcano of one planet, and the worlds are places on that planet.** It ties the portals together without a word: each land lies about where its portal
+  is, seen from the middle, so what you see out there is what you fly into. Starhenge is the space above, so it has no land. The last world isn't on it either.
+- **The void lies on each land it still holds, and lets go when that world is freed.** When you come home from winning one, it waits a moment, so that the view is there, and then shrinks
+  away over some seconds (`hold`). It is progress to look at, with no list and no text.
+- **It has to stay calm.** Nothing on it moves or blinks, there is nothing to fly to, and from where you arrive the islands hide most of it. It opens out as you climb.
+  The clouds round home stay, and end in torn edges past the canyon's walls. The volcano looks as it did.
+- **It is only at home, and in the menu of a save that has one.** `uBelow` is 0 everywhere else, and then every shader does what it did before. In a run the clouds are shut: the sky has been taken, and
+  the view is part of what winning gives back. They draw apart as the run turns into home (`dawn`), and close while you dive under them, because the sealed canyon must not have holes in its lid.
+- **The clouds never open over the canyon** (`RIM_ROCK`). Its rock past that line is left out, or its square corners would show in the gaps.
+- **It is a picture, drawn by the sky's shader where nothing stands in front.** So it costs no shapes. The ground is painted once, in strips while the game loads, onto two pictures laid out in rings round the
+  mountain. Working it out in every picture made drawing up to a sixth slower, and dots of it flickered at the horizon. A save with no home yet doesn't wait for it: it is painted during its first run.
+- **The horizon drops faster with height than it really would**, or it would not look round from as low as a ship flies. The land itself doesn't move, or it would seem to slide.
+- The haze is thinner at home, or the far islands fade into a grey that the planet doesn't have.
+- To put a new world on it, give it a line in `LAND` in the direction of its portal, and its ground a colour in `src/planet.ts`.
+
 ## The passage
 
 `src/passage.ts`, run by `depart`, `pass` and `emerge` in `src/main.ts`.
