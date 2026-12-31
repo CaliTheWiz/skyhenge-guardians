@@ -437,11 +437,17 @@ export class Starhenge implements Land {
       if (far < 260 || this.at > 12) this.home();
     } else if (this.stage === 'free') {
       this.blow(dt);
+      // whoever has just come out sees the storm go down off the great world
+      if (deep.woken < 9) this.watch(dt, GIANT.at);
       const { orbit } = deep;
-      this.frolic.update(dt, s, !s.dead && !orbit.near && orbit.lured === Infinity && s.pos.distanceTo(GIANT.at) > 900);
+      this.frolic.update(dt, s, !s.dead && !orbit.near && orbit.lured === Infinity);
       if ((orbit.carried = this.frolic.riding)) {
-        this.sparkle(dt * 0.6);
-        game.rig.hold(0.5);
+        game.rig.hold(0.6);
+        // the song goes through a world, and whoever rides it round it
+        for (const o of orbit.orbs) {
+          const over = o === CRACKED ? 999 : orbit.over(o, s.pos);
+          if (over < 150) s.pos.addScaledVector(_a.subVectors(s.pos, o.at).normalize(), (150 - over) * (1 - Math.exp(-7 * dt)));
+        }
       }
       // it opens its mouth for whoever flies at it, and whoever goes in has it all over again
       const to = whale.throat(_a, _q),

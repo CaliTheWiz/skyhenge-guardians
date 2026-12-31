@@ -31,7 +31,8 @@ export function playground(mid: THREE.Vector3, to: THREE.Vector3) {
         down = smooth(0.1, 0.5, -go.y) * smooth(-LEAP * 0.4, LEAP * 0.3, p.y - mid.y);
       return V(0, 1, 0).applyAxisAngle(go, down * 1.5);
     });
-  return { way, back, pools: [1, 3, 5, 7].map(i => at((i * TAU) / 8)) };
+  // they lean toward the middle of it all, or nobody there would see more of them than an edge
+  return { way, back, pools: [1, 3, 5, 7].map(i => at((i * TAU) / 8)).map(p => new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, V().subVectors(mid, p).setLength(1.1).add(UP).normalize())).setPosition(p)) };
 }
 
 interface Wall {
@@ -48,6 +49,8 @@ export class Frolic {
   /** The wall that carries the ship, and for how long it has. */
   private wall: Wall | null = null;
   rode = 0;
+  /** Seconds until another may take it. */
+  private tired = 0;
   private readonly walls: Wall[];
   private readonly pools: THREE.InstancedMesh<THREE.CircleGeometry, THREE.ShaderMaterial>;
   private readonly splash = new Spout();
@@ -63,7 +66,7 @@ export class Frolic {
 
   constructor(
     private readonly whale: Whale,
-    pools: readonly THREE.Vector3[],
+    pools: readonly THREE.Matrix4[],
     private readonly level: number,
     private readonly audio: AudioEngine,
   ) {
@@ -77,10 +80,35 @@ export class Frolic {
       this.root.add(mesh);
       return { mesh, t: 99, n };
     });
+    this.rings = this.about();
+    this.root.add(this.rings);
     this.root.visible = false;
   }
+  /** What whoever rides it is in the middle of: the sound itself, ring after ring, that comes up from behind and runs on ahead. */
+  private about() {
+    const im = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: TIME, uK: { value: 0 } },
+        vertexShader: 'varying vec2 v; varying float vZ, vI, vD; uniform float uTime; void main(){ vI = float(gl_InstanceID); float z = fract(vI / 7. + uTime * .42); vZ = z; v = position.xy; vec3 p = vec3(position.xy * (34. + 90. * z), 20. + 330. * z * z); vec4 m = modelViewMatrix * vec4(p, 1.); vD = -m.z; gl_Position = projectionMatrix * m; }',
+        fragmentShader: `varying vec2 v; varying float vZ, vI, vD; uniform float uTime, uK; void main(){ float r = length(v), a = atan(v.y, v.x), w = r - .86 - .035 * sin(a * 6. + vI * 2. + uTime * 5.) - .015 * sin(a * 17. - uTime * 9.), px = fwidth(r) * 1.2;
+          float line = smoothstep(.006 + px, .0, abs(w)) + .16 * smoothstep(.10, .0, abs(w)) * step(w, 0.) + .30 * smoothstep(.004 + px, .0, abs(w + .07));
+          gl_FragColor = vec4(mix(vec3(2.6, 1.6, .6), vec3(.4, 1.5, 2.4), smoothstep(.0, .7, vZ + .2 * sin(a * 2.))) * line * uK * .6 * smoothstep(0., .12, vZ) * smoothstep(1., .45, vZ) * smoothstep(4., 30., vD), 1.); }`,
+      }),
+      7,
+    );
+    for (let i = 0; i < 7; i++) im.setMatrixAt(i, new THREE.Matrix4());
+    im.frustumCulled = im.visible = false;
+    im.renderOrder = 6;
+    return im;
+  }
+  private readonly rings: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** Pools of stars, level, with a skin that rings when something goes through it. */
-  private stars(at: readonly THREE.Vector3[]) {
+  private stars(at: readonly THREE.Matrix4[]) {
     const im = new THREE.InstancedMesh(
       new THREE.CircleGeometry(POOL, 72).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({
@@ -94,21 +122,21 @@ export class Frolic {
           varying vec3 vP, vW; uniform float uTime; uniform sampler2D uFolds; uniform vec3 uShip; uniform vec4 uHit[2];
           void main(){
             float r = length(vP.xz) / ${POOL.toFixed(1)}, far = length(vW - cameraPosition), ring = 0.;
-            for (int i = 0; i < 2; i++) { float t = uTime - uHit[i].w, d = length(vW.xz - uHit[i].xy); if (t < 14.) ring += sin(d * .045 - t * 9.) * smoothstep(t * 200. + 40., t * 200. - 60., d) * exp(-t * .28 - d * .0012) * step(d, 2000.); }
+            for (int i = 0; i < 2; i++) { float t = uTime - uHit[i].w, d = length(vW - uHit[i].xyz); if (t < 14.) ring += sin(d * .045 - t * 9.) * smoothstep(t * 200. + 40., t * 200. - 60., d) * exp(-t * .28 - d * .0012) * step(d, 2000.); }
             float s = length(vW - uShip); ring += sin(s * .25 - uTime * 9.) * exp(-s * .02) * smoothstep(140., 60., s) * .7;
-            vec2 q = vP.xz * .0011 + ring * .004; vec4 a = texture2D(uFolds, q + uTime * .004), b = texture2D(uFolds, q * 3.1 - uTime * .007 + a.xy * .12);
+            vec2 q = vP.xz * .00055 + ring * .004; vec4 a = texture2D(uFolds, q + uTime * .004), b = texture2D(uFolds, q * 3.1 - uTime * .007 + a.xy * .12);
             float edge = smoothstep(1., .55, r + (a.g - .5) * .5), band = smoothstep(.38, .75, a.b * .5 + b.g * .35 + b.a * .15);
-            vec3 c = mix(vec3(.05, .10, .42), vec3(.30, .55, 1.15), band) * (.30 + .55 * band) + vec3(.9, .45, .9) * smoothstep(.6, .85, a.a * .5 + b.b * .5) * .4;
+            vec3 c = mix(vec3(.05, .10, .42), vec3(.24, .42, .95), band) * (.24 + .42 * band) + vec3(.9, .45, .9) * smoothstep(.6, .85, a.a * .5 + b.b * .5) * .4;
             // the stars in it, never smaller than they can be seen
             for (int i = 0; i < 2; i++) { float n = i == 0 ? .022 : .055; vec2 u = vP.xz * n + ring * .1, g = floor(u); vec2 h = fract(sin(vec2(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)))) * 43758.5453); float d = length(fract(u) - .5 - (h - .5) * .7), w = max(.07, far * n * .0016);
-              c += mix(vec3(1.1, 1.7, 3.), vec3(3., 2., .9), step(.55, h.x)) * step(.55, h.y) * smoothstep(w, w * .2, d) * (.6 + .4 * sin(uTime * 3. + h.x * 60.)) * smoothstep(9000., 2500., far) * min(1., .07 / w); }
+              c += mix(vec3(1.1, 1.7, 3.), vec3(3., 2., .9), step(.55, h.x)) * step(.55, h.y) * smoothstep(w, w * .2, d) * (.6 + .4 * sin(uTime * 3. + h.x * 60.)) * smoothstep(9000., 2500., far) * min(1., .07 / w) * smoothstep(.34, .16, w); }
             c += vec3(1.1, 1.3, 2.2) * max(ring, 0.) * .8;
             gl_FragColor = vec4(c * edge * smoothstep(8., 90., far) * .8, 1.);
           }`,
       }),
       at.length,
     );
-    at.forEach((p, i) => im.setMatrixAt(i, _m.makeRotationY(i * 1.7).setPosition(p)));
+    at.forEach((m, i) => im.setMatrixAt(i, m));
     im.frustumCulled = false;
     im.renderOrder = 4;
     return im;
@@ -125,7 +153,7 @@ export class Frolic {
     }
     this.over = [CHIN, TAIL].map(z => this.whale.body.place(z, 0, 0, _a).y > this.level);
   }
-  /** `free` is whether the ship is out in the open, with nothing else that has a hold on it. */
+  /** `free` is whether the ship is out in the open, with nothing else that has a hold on it. While it is carried it only has to be there. */
   update(dt: number, s: PlayerSkiff, free: boolean) {
     if (!this.on) return;
     const { whale, walls, u } = this;
@@ -136,8 +164,8 @@ export class Frolic {
         over = p.y > this.level;
       if (over === this.over[i] || Math.abs(p.y - this.level) < 60) return; // (its tail beats)
       this.over[i] = over;
-      u.uHit.value[i].set(p.x, p.z, 0, TIME.value);
       p.y = this.level;
+      u.uHit.value[i].set(p.x, p.y, p.z, TIME.value);
       if (!i) this.splash.blow(p, _b.copy(whale.way).multiplyScalar(over ? 0.7 : -0.25).add(UP), _c.set(0, 0, 0), 0.75);
       this.onSplash(p, whale.way.y, !i);
     });
@@ -170,8 +198,14 @@ export class Frolic {
     this.carry(dt, s, free);
   }
   private carry(dt: number, s: PlayerSkiff, free: boolean) {
-    const speed = s.vel.length() || 1;
-    if (!this.wall && free && speed > 25)
+    const speed = s.vel.length() || 1,
+      { rings } = this,
+      k = rings.material.uniforms.uK;
+    k.value = damp(k.value, +!!this.wall, 5, dt);
+    rings.visible = k.value > 0.02;
+    rings.position.copy(s.pos);
+    this.tired -= dt;
+    if (!this.wall && free && this.tired < 0 && speed > 25)
       for (const w of this.walls) {
         if (w.t < 0.5 || w.t > SONG.lasts * 0.7) continue;
         const d = _a.subVectors(s.pos, w.mesh.position).length() - w.t * SONG.pace;
@@ -188,11 +222,13 @@ export class Frolic {
     const out = _a.subVectors(s.pos, wall.mesh.position),
       d = out.length();
     out.divideScalar(d || 1);
-    if (!free || wall.t > SONG.lasts * 0.93 || s.vel.dot(out) < speed * 0.1) {
+    if (s.dead || wall.t > SONG.lasts * 0.93 || s.vel.dot(out) < speed * 0.1) {
       this.wall = null;
+      this.tired = 4;
       this.onLeave();
       return;
     }
+    rings.quaternion.setFromUnitVectors(_c.set(0, 0, 1), out);
     // it goes on at the pace of the song, a little ahead of the wall, and wherever it likes along that
     const own = s.vel.dot(out),
       behind = wall.t * SONG.pace + 14 - d;
@@ -218,7 +254,7 @@ const wallMaterial = () =>
       varying vec3 vN, vW; uniform float uTime, uK, uRide; uniform vec3 uShip;
       void main(){
         vec3 n = normalize(vN), d = vW - cameraPosition; float far = length(d), f = 1. - abs(dot(n, d / far)), by = length(vW - uShip);
-        float line = .5 + .5 * sin(n.y * 260. + sin(atan(n.z, n.x) * 9. + uTime * 2.) * 1.6 - uTime * 6.), rim = pow(f, 7.);
+        float line = .5 + .5 * sin(n.y * 84. + sin(atan(n.z, n.x) * 9. + uTime * 2.) * 1.6 - uTime * 6.), rim = pow(f, 7.);
         vec3 c = mix(vec3(.25, .85, 1.5), vec3(1.7, 1., .45), .5 + .5 * sin(n.y * 5. + uTime)) * (rim * (.7 + .9 * line) + pow(f, 3.) * line * .05) * smoothstep(40., 700., far);
         float r = sin(by * .16 - uTime * 14.); c += vec3(1.5, 1.1, .6) * smoothstep(.55, 1., r) * exp(-by * .011) * (.10 + .5 * uRide) * smoothstep(230., 90., by);
         gl_FragColor = vec4(c * uK * smoothstep(3., 40., far), 1.);
@@ -227,5 +263,4 @@ const wallMaterial = () =>
 const UP = V(0, 1, 0),
   _a = V(),
   _b = V(),
-  _c = V(),
-  _m = new THREE.Matrix4();
+  _c = V();

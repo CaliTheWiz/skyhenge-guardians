@@ -151,6 +151,10 @@ export class Orbit {
         near = o;
       }
     }
+    if (this.carried) {
+      near = null;
+      held = 0;
+    }
     if (near !== this.near) this.swung = 0;
     this.near = near;
     const hold = near?.ground?.hold(p) ?? 1;
