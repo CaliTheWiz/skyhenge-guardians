@@ -177,7 +177,9 @@ export class ForgeScreen {
         b.setAttribute('aria-label', `${name}. ${line}.${own ? '' : ` ${price} runes.`}`);
       }
     }
-    if (!this.tabs.length || this.tab === 'boss') for (const id of shop.powers) mark(at(id), shop.power === id, false);
+    // while nothing is carried, what has been won is lit, and so is the way to it
+    this.el.list.querySelector('[data-tab="boss"]')?.classList.toggle('waits', !shop.power);
+    if (!this.tabs.length || this.tab === 'boss') for (const id of shop.powers) mark(at(id), shop.power === id, !shop.power);
     for (const [id, { says }] of upgradesOf(this.ship)) {
       const b = at(id),
         n = shop.step(id),

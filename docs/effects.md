@@ -246,6 +246,8 @@
   thumb has to leave the aiming stick to reach BOMB; sliding on BOMB turns the view as FIRE does. It grows only while there is one to
   throw, so it can be held while the next one comes back. A pause, or the phone taking the finger away for something of its own, forgets it:
   nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
+- **A full-size one is followed by a short rest** (`bombRest`): no other bomb can be held for that long, stored or free, the button dims, and the
+  free one takes that much longer to come back. Smaller ones cost nothing extra, or a quick tap would not be worth choosing.
 - **It locks on** to what the crosshair rests near for a moment (`LOCK` in `src/config.ts`), and then goes after it wherever you look. It never turns the ship or the view.
 - **Everything the bomb is going to hit gets a mark**, smaller than the target's own, and more snap in as it grows wide enough to reach them. Which those are is
   worked out for each kind of bomb in `src/caught.ts`: who is inside the blast or the pull, where the lightning will jump, who stands along the

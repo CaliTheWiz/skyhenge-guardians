@@ -424,7 +424,7 @@ export class SkyDragon {
   }
 
   /* ---------------------------------------------------------------- setting it up */
-  reset() {
+  reset(stirred = false) {
     this.phase = 'off';
     this.settled = false;
     this.doze = this.laid = this.shy = this.said = 0;
@@ -444,10 +444,11 @@ export class SkyDragon {
       g.ball.visible = g.tail.visible = g.seal.visible = g.wall.visible = g.pillar.visible = false;
     }
     this.jet.clear();
-    this.drops.clear();
-    this.surge.clear();
     this.tide.r = 0;
     this.helpT = -1;
+    if (stirred) return; // the lava it threw up goes on rolling, and `update` sees it out
+    this.drops.clear();
+    this.surge.clear();
     this.fx.fire.clear();
   }
   /** Drops whatever it was doing. */
@@ -938,7 +939,11 @@ export class SkyDragon {
   }
 
   update(dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
-    if (this.phase === 'off') return;
+    if (this.phase === 'off') {
+      this.drops.update(dt);
+      this.surge.update(dt);
+      return;
+    }
     this.t += dt;
     this.modeT += dt;
     this.stun = Math.max(0, this.stun - dt);

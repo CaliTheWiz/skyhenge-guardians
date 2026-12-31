@@ -117,6 +117,30 @@ export default async ({ browser, url }) => {
     check(a.lock && c.lock && c.marks > 1 && c.shown === c.marks - 1 && b.marks <= c.marks && !end.missed.length, `the ${SHIPS[ship]}: locked on, it marks ${at.map(q => q.marks).join(', ')} and hits all of them (missed: ${end.missed}; hit besides: ${end.more})`);
     check(!end.left, `the ${SHIPS[ship]}: and the marks are gone afterwards`);
   }
+  // after a full-size one, a short rest: a stored bomb can't be held, and the free one takes that much longer
+  const rest = async (frames) => {
+    await page.evaluate(stage, 'interceptor');
+    const r = await page.evaluate(() => document.getElementById('btnBomb').getBoundingClientRect().toJSON()),
+      at = [1, r.left + r.width / 2, r.top + r.height / 2];
+    await touch('touchStart', [at]);
+    await page.evaluate(n => go(n), frames);
+    await touch('touchEnd', []);
+    await page.evaluate(() => (go(2), (game.charges = 2)));
+    const free = await page.evaluate(() => game.bombT - game.skiff.st.bombCool);
+    await touch('touchStart', [at]);
+    const look = () => page.evaluate(() => (go(0), { n: game.size, ready: document.getElementById('btnBomb').classList.contains('ready') }));
+    await page.evaluate(() => go(70));
+    const soon = await look();
+    await page.evaluate(() => go(110));
+    const later = await look();
+    await touch('touchEnd', []);
+    await page.evaluate(() => go(200));
+    return { free, soon, later };
+  };
+  const full = await rest(130),
+    small = await rest(4);
+  check(full.soon.n === 0 && !full.soon.ready && full.later.n > 0 && full.later.ready && full.free > 1.5, 'a full-size bomb is followed by a rest ' + JSON.stringify(full));
+  check(small.soon.n > 0 && small.soon.ready && small.free <= 0, 'and a small one is not ' + JSON.stringify(small));
   check(!errors.length, 'held: no errors ' + errors.join(' | '));
   await context.close();
   // the same with the mouse, a key and a controller
