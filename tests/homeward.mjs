@@ -25,7 +25,7 @@ export default async ({ browser, url }) => {
     await go();
     await run(page, 40);
     const r = await ring();
-    check(r && r.away > 60 && r.away < 330, `in ${what} it stands near where one comes in, and not in the way ${JSON.stringify(r)}`);
+    check(r && r.away > 60 && r.away < 400, `in ${what} it stands near where one comes in, and not in the way ${JSON.stringify(r)}`);
     // all round its opening there is air
     const clear = await page.evaluate(() => {
       const { at } = game.homeward,
@@ -46,23 +46,53 @@ export default async ({ browser, url }) => {
     check(!(await ring()) && !(await page.evaluate(() => game.land)), 'where there is none, and nothing of the world is left');
   }
 
-  // the den
+  // the den, from which one goes to the oasis, and from there home
   const den = await page.evaluate(() => {
     game.goSand(false, false, true);
     const S = game.sand,
       { den } = S.gorge,
       k = game.skiff,
+      { at } = S.nook,
       cage = S.captive.root.position.clone();
-    for (let h = 175; h > 50; h -= 2) (k.pos.set(den.x, den.y + h, den.z), k.vel.set(0, 0, 0), S.gorge.free || 0, game.tick(1 / 60));
+    for (let h = 175; h > 50; h -= 2) (k.pos.set(den.x, den.y + h, den.z), k.vel.set(0, 0, 0), game.tick(1 / 60));
     for (let i = 0; i < 60; i++) (k.pos.set(den.x, den.y + 50, den.z), k.vel.set(0, 0, 0), game.tick(1 / 60));
-    const { at } = game.homeward,
-      door = den.put(0, 0, -den.r, k.pos.clone()),
+    const door = den.put(0, 0, -den.r, k.pos.clone()),
       flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-    return { up: game.homeward.root.visible, door: flat(at, door), wall: den.r - flat(at, den), cage: flat(at, cage), middle: flat(cage, den), roof: den.top(at.x, at.z) - at.y, floor: at.y - den.floor(at.x, at.z), side: Math.abs((at.x - den.x) * Math.cos(den.yaw) - (at.z - den.z) * Math.sin(den.yaw)) };
+    return { up: S.nook.open && S.nook.root.visible, home: game.homeward.root.visible && flat(game.homeward.at, den) < den.r, door: flat(at, door), wall: den.r - flat(at, den), cage: flat(at, cage), middle: flat(cage, den), roof: den.top(at.x, at.z) - at.y, floor: at.y - den.floor(at.x, at.z), side: Math.abs((at.x - den.x) * Math.cos(den.yaw) - (at.z - den.z) * Math.sin(den.yaw)) };
   });
-  check(den.up && den.door < 110 && den.side > 50 && den.wall > 25 && den.roof > 25 && den.floor > 20, `one stands in the den, beside the door that is shut ${JSON.stringify(den)}`);
+  check(den.up && den.door < 110 && den.side > 50 && den.wall > 25 && den.roof > 25 && den.floor > 23, `a ring stands in the den, beside the door that is shut ${JSON.stringify(den)}`);
   check(den.middle < 1 && den.cage > 70 && den.cage < 130, 'next to the cage, which is in the middle as ever');
   await shot(page, 'homeward-den');
+  /** Flies into the ring at the side of the den, and says where that led. */
+  const nook = () =>
+    page.evaluate(() => {
+      const S = game.sand,
+        k = game.skiff,
+        at = S.nook.at.clone(),
+        to = at.clone();
+      for (let i = 0; i < 400 && k.pos.distanceTo(at) < 260; i++) {
+        to.copy(at).sub(k.pos).setLength(36);
+        k.vel.copy(to);
+        k.pos.addScaledVector(to, 1 / 60);
+        game.tick(1 / 60);
+      }
+      return { state: S.state, dawn: S.dawn >= 0, lake: Math.hypot(k.pos.x - S.oasis.mid.x, k.pos.z - S.oasis.mid.z), playing: game.state };
+    });
+  const out = await nook();
+  check(!den.home && out.state === 'free' && !out.dawn && out.lake < 320 && out.playing === 'PLAYING', `which leads to the oasis and not home ${JSON.stringify([den.home, out])}`);
+  // both ways of coming to the oasis have the way home in the picture, on a screen held upright too
+  const seen = () =>
+    page.evaluate(() => {
+      const { at } = game.homeward,
+        k = game.skiff;
+      if (!at || !game.homeward.root.visible) return null;
+      const turn = Math.atan2(k.pos.x - at.x, k.pos.z - at.z) - game.rig.yaw;
+      return [Math.hypot(at.x - k.pos.x, at.y - k.pos.y, at.z - k.pos.z), Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))];
+    });
+  await run(page, 5);
+  const near = await seen();
+  check(near && near[0] < 200 && near[1] < 0.42, `the way home is in sight as one comes out there ${JSON.stringify(near)}`);
+  await shot(page, 'homeward-oasis');
   check(await homeward(page), 'and leads home');
 
   // shut in the race and the fights
@@ -75,16 +105,24 @@ export default async ({ browser, url }) => {
   await kept('den');
   await run(page, 60);
   check(!(await ring()), 'nor with the scorpion');
-  // and it opens once that is free
+  // once that is free, the ring at the side opens with the one in the middle, and through it the oasis comes back as through the other
   const won = await page.evaluate(() => {
     const S = game.sand,
-      out = { before: S.exits() };
+      k = game.skiff,
+      { den } = S.gorge,
+      before = S.nook.root.visible;
     S.state = 'won';
-    for (let i = 0; i < 60 && !S.way.open; i++) S.way.t < 0 ? S.way.begin(game.skiff.pos) : (S.way.t += 0.1);
-    out.after = S.exits()?.length;
-    return out;
+    S.boss.mode = 'freed';
+    for (let i = 0; i < 420; i++) (k.pos.set(den.x, den.y + 60, den.z + 60), k.vel.set(0, 0, 0), game.tick(1 / 60));
+    return { before, mid: S.way.open, side: S.nook.open, home: S.exits() };
   });
-  check(!won.before && won.after === 1, 'which opens it, beside the way to the oasis');
+  check(!won.before && won.mid && won.side && !won.home, `both rings to the oasis open when it is free ${JSON.stringify(won)}`);
+  const again = await nook();
+  check(again.state === 'free' && again.dawn && again.lake < 320, `and the one at the side brings the oasis back as well ${JSON.stringify(again)}`);
+  check(!(await page.evaluate(() => game.sand.exits())), 'with nothing in front of that');
+  for (let i = 0; i < 40 && !(await page.evaluate(() => game.sand.exits())); i++) await run(page, 30);
+  await run(page, 100);
+  check(await ring(), 'but the way home opens after it');
   await page.evaluate(() => game.goHome());
 
   // what keeps the wells

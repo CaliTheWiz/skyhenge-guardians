@@ -25,7 +25,7 @@
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **The way home is flown, not pressed** (`src/homeward.ts`). Every place that is calm has a ring with a teal light in it, and home's islands behind it at evening: Skyhenge's canyon and islands beside the start
-  of a run, the desert after a won race, at the oasis and in the den, and the fox's wood once the fox is free. Inside a race or a fight there is none, since leaving that is what the pause menu's Main menu is for, and home opens from there.
+  of a run, the desert after a won race and at the oasis, and the fox's wood once the fox is free. Inside a race or a fight there is none, since leaving that is what the pause menu's Main menu is for, and home opens from there.
   - It is the one ring everywhere, so knowing it once is knowing it. Its color is no other portal's, and the runes on it say what it is.
   - It is always there to be found without being in the way: beside the line one flies, never on it. The `homeward` test checks that every place has one, and that nobody can get stuck without.
   - Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was

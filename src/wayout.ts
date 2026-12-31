@@ -1,7 +1,8 @@
 /* SKYHENGE GUARDIANS / wayout.ts
    How one leaves the scorpion's den once it is free. The roof breaks open round the middle and the sun comes in, the stones lying there rise and close to
    a ring in the light, and in the ring stands a mirage of the oasis. It turns to face whoever is there, so it can be flown through from anywhere, and
-   nothing hurries anybody to do it. sand.ts takes the picture for the mirage and says what is on the other side. */
+   nothing hurries anybody to do it. A second ring stands to one side (`aside`), by the way in that the storm has shut. That one is there for good, whenever
+   somebody comes back down into the den. sand.ts takes the picture for the mirage and says what is on the other side. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, rand, seeded, smooth, wrapAngle } from './config';
@@ -34,6 +35,8 @@ const SLANT = [16, 11] as const;
 const RISE = 1.9,
   FLY = 1.15,
   OPEN = 3.9;
+/** How near a ship has to be, in metres, for the one at the side to be drawn. */
+const SEEN = 500;
 
 export class WayOut {
   /** Seconds since it began, or below 0. */
@@ -56,10 +59,12 @@ export class WayOut {
     stone: THREE.Material,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
+    /** Where the middle of the ring is, if it isn't the one in the middle of the den. That has nothing to do with the roof, and makes no sound of its own. */
+    private readonly aside: THREE.Vector3 | null = null,
   ) {
     this.root.visible = false;
     parent.add(this.root);
-    this.day();
+    if (!aside) this.day();
     this.arch(stone);
   }
   /** What the mirage is a picture of. */
@@ -89,7 +94,14 @@ export class WayOut {
     this.root.visible = true;
     this.ring.rotation.y = this.toward(ship);
     this.place();
-    this.audio.crumble();
+    if (!this.aside) this.audio.crumble();
+  }
+  /** Whole and open, as if it had always been there. */
+  stand() {
+    this.reset();
+    this.t = OPEN + 9;
+    this.ring.rotation.y = this.toward(_v.set(this.den.x, 0, this.den.z));
+    this.place();
   }
   private toward(p: THREE.Vector3) {
     return Math.atan2(p.x - this.at.x, p.z - this.at.z);
@@ -191,7 +203,7 @@ export class WayOut {
         cut.push(x0, y0, Z, x1, y0, Z, x1, y1, Z, x0, y0, Z, x1, y1, Z, x0, y1, Z);
       }
     sign.setAttribute('position', new THREE.Float32BufferAttribute(cut, 3));
-    ring.position.set(d.x, d.floor(d.x, d.z) + UP, d.z);
+    this.aside ? ring.position.copy(this.aside) : ring.position.set(d.x, d.floor(d.x, d.z) + UP, d.z);
     for (let i = 0; i < MANY; i++) {
       const o = new THREE.Mesh(kinds[i % 3 === 0 ? 1 : 0], stone),
         q = rng() * TAU,
@@ -264,7 +276,10 @@ export class WayOut {
       { ring, at, fx, audio, den: d } = this,
       now = (s: number) => was < s && this.t >= s;
     this.t += dt;
-    HOLES.forEach(([a, far, wide, on], i) => {
+    const gap = k.pos.distanceTo(at),
+      seen = gap < SEEN;
+    this.root.visible = !this.aside || seen;
+    if (!this.aside) HOLES.forEach(([a, far, wide, on], i) => {
       this.uSun.value[i] = smooth(on, on + 0.5, this.t) * (1 + 0.25 * smooth(on + 0.5, on + 0.1, this.t));
       if (!now(on)) return;
       const x = d.x + Math.cos(a) * far,
@@ -278,10 +293,12 @@ export class WayOut {
         fx.puff(x + Math.cos(u) * r, y - rand(0, 8), z + Math.sin(u) * r, rand(-7, 7), rand(-26, -5), rand(-7, 7), rand(1, 2.2), rand(2, 5), 0.95, 0.72, 0.44);
       }
     });
-    if (now(RISE)) audio.burrow(d.x, d.z, 1);
+    if (now(RISE) && !this.aside) audio.burrow(d.x, d.z, 1);
     if (now(OPEN)) {
-      audio.surge(7);
-      audio.gong(d.x, d.z, 0.7, 1);
+      if (!this.aside) {
+        audio.surge(7);
+        audio.gong(d.x, d.z, 0.7, 1);
+      }
       fx.flash(at.x, at.y, at.z, 46, 0.5, 3, 2, 0.8);
       fx.shock(at.x, at.y, at.z, 120, 1.3, 2.4, 1.5, 0.6);
     }
@@ -292,7 +309,7 @@ export class WayOut {
     ring.rotation.y += clamp(wrapAngle(this.toward(k.pos) - ring.rotation.y), -1, 1) * (1 - Math.exp(-1.6 * dt));
     this.place();
     // gold dust in the light, drawn to the ring
-    if (this.t > OPEN && Math.random() < dt * 34) {
+    if (this.t > OPEN && seen && Math.random() < dt * 34) {
       const a = rand(TAU),
         r = rand(1.3, 2.4) * R,
         c = Math.cos(ring.rotation.y),
@@ -302,7 +319,6 @@ export class WayOut {
       fx.spark(at.x + u * c + rand(-5, 5), at.y + v, at.z - u * s + rand(-5, 5), -u * c * 0.5, -v * 0.5, u * s * 0.5, rand(1, 1.8), rand(0.1, 0.22), 2.6, 1.7, 0.7, 0, 0.4);
     }
     if (!this.open || k.dead) return false;
-    const gap = k.pos.distanceTo(at);
     if (gap > R + 14) this.clear = true;
     return this.clear && gap < R * 0.8;
   }
