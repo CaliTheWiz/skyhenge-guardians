@@ -526,9 +526,17 @@ export class Sandhenge implements Land {
     world.followSun(cam.position, -Math.sin(yaw), -Math.cos(yaw));
     lookFrom(cam, world.sun, world.wells);
     this.boss.root.visible = false; // it is still in the den with you
+    // all but the desert and the sky is put away. Every lamp stays on, also the one the ship carries: lit by one lamp fewer,
+    // every shader in the picture would be built again, all at once, and the game would stand still for seconds
     const keep: THREE.Object3D[] = [g.root, world.dome],
-      off = world.scene.children.filter(o => o.visible && !(o instanceof THREE.Light) && !keep.includes(o)),
-      was = gl.getRenderTarget();
+      off: THREE.Object3D[] = [],
+      was = gl.getRenderTarget(),
+      put = (o: THREE.Object3D) => {
+        if (!o.visible || o instanceof THREE.Light) return;
+        if (o.getObjectByProperty('isLight', true)) o.children.forEach(put);
+        else off.push(o);
+      };
+    for (const o of world.scene.children) if (!keep.includes(o)) put(o);
     for (const o of off) o.visible = false;
     world.dome.position.copy(cam.position);
     gl.setRenderTarget(rt);

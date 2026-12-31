@@ -25,6 +25,10 @@
 - **The map depends on the order random numbers are drawn.** `WorldBuilder` places everything from one seeded generator, so one
   extra or missing draw while building scenery moves every island after it. The patina path keeps drawing the numbers it no
   longer uses for exactly this reason.
+- **One lamp fewer is every shader again.** A picture taken aside that hides something carrying a light, such as the ship with its
+  lamp, is drawn with fewer lights than the game, and everything in it needs a new shader, built with the game standing still. The
+  mirage in the den did that on every arrival in the desert, for seconds on some machines. Hide what is round the lamp, never the
+  lamp; `passage` counts the shaders built on arrival.
 - **Patina shaders are shared by key.** `patinaMaterial` compiles one program per key (`still`, `fade`, `mesh`, `prop`,
   `crystal`), not per material. A new key is a new program on every phone.
 - **A broken shader says nothing.** The build drops every `console` call, three.js's own included, so a shader that doesn't compile
