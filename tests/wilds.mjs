@@ -1,10 +1,10 @@
 /* Pictures of freed Starhenge's awake world, for judging its ground, rock, water and plants by eye. It checks nothing.
 
-   node tests/planet.mjs                      every place, sideways on a phone, into shots/planet/
-   PLANET=shore,wood node tests/planet.mjs    only some
-   PLANET_OUT=before                          into shots/before/
-   PLANET_SIZE=390x844 PLANET_SCALE=2         another size, or sharper
-   BUILD_DIR=/some/older/build PLANET_KEEP=1  of a build that is already there, to compare two versions from the same spot */
+   node tests/wilds.mjs                      every place, sideways on a phone, into shots/wilds/
+   WILDS=shore,wood node tests/wilds.mjs    only some
+   WILDS_OUT=before                          into shots/before/
+   WILDS_SIZE=390x844 WILDS_SCALE=2         another size, or sharper
+   BUILD_DIR=/some/older/build WILDS_KEEP=1  of a build that is already there, to compare two versions from the same spot */
 import fs from 'node:fs';
 import path from 'node:path';
 import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
@@ -204,14 +204,14 @@ const pose = v => {
   return `${Math.round(triangles / 1000)}k triangles, ${calls} draws, ${Math.round(Math.min(...time))} ms`;
 };
 
-const out = path.join(SHOTS, process.env.PLANET_OUT ?? 'planet'),
-  names = process.env.PLANET?.split(',') ?? Object.keys(PLACES),
-  [w, h] = (process.env.PLANET_SIZE ?? '844x390').split('x').map(Number);
-if (!process.env.PLANET_KEEP) build();
+const out = path.join(SHOTS, process.env.WILDS_OUT ?? 'wilds'),
+  names = process.env.WILDS?.split(',') ?? Object.keys(PLACES),
+  [w, h] = (process.env.WILDS_SIZE ?? '844x390').split('x').map(Number);
+if (!process.env.WILDS_KEEP) build();
 fs.mkdirSync(out, { recursive: true });
 const browser = await openBrowser(),
   site = await serve(),
-  { page, errors } = await openGame(browser, site.url, { w, h, phone: !process.env.PLANET_PC, seed: 3, scale: Number(process.env.PLANET_SCALE) || 1.5, sharp: true, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","sandhenge","starhenge"]}') });
+  { page, errors } = await openGame(browser, site.url, { w, h, phone: !process.env.WILDS_PC, seed: 3, scale: Number(process.env.WILDS_SCALE) || 1.5, sharp: true, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","sandhenge","starhenge"]}') });
 // a shader that does not compile draws nothing at all and says nothing
 await page.evaluate(() => {
   game.renderer.debug.checkShaderErrors = true;
