@@ -21,7 +21,7 @@
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
-  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` with `src/featherwork.ts` and `src/kindling.ts`, `src/volts.ts` and `src/dynamo.ts` with `src/levin.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
+  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` with `src/featherwork.ts` and `src/kindling.ts`, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` with `src/levin.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
@@ -50,6 +50,10 @@
   | Bomb: charged Dart | The hull spits thin lightning to both sides and downward, less as it runs out, and never upward, where the crosshair is. A Dart ends in thick arcs into all who stand near | A star of arcs and dripping sparks | `chargedUp`, then `forked` |
   | Bomb: lightning rod | An arc from the hull to each shot that comes close | The shot pops | `swallowed`, a step higher for each |
   | Bomb: buzzing wings | Four wings of thin lightning, half as long again as the hull's own vanes. They are kept faint, since a bright one so close to the lens hides everything ahead | They dim over their last two seconds | `buzzed` |
+  | Boost: sharp corners | A star of thick crooked arms that stands where the ship turned, a little further on, or its own trail would hide it | It fades in half a second | `cornered` |
+  | Boost: straight on, bolt turns | The star, and one long bolt out of it the way the ship was heading. Then the ship is carried off the new way on four wings of lightning and comes out in a second star | Whoever it goes through bursts once the ship is out on the other side, or the burst would be all there is to see | `cornered`, a note more for each |
+  | Boost: light the trail | A thin live thread lies along the trail. Let go, and thick lightning runs up it from the far end into the ship | Arcs thrown out of the hull to the sides and below | `fuseLit`, then `fuseBlown` |
+  | Boost: out the front, full blast | It goes on out of the nose as one bolt with a point. Then four wings snap open and it forks into everybody ahead, all with little glow, since so many lines seen from their ends would be a white wall | The wings dim | `fuseBlown`, with a run of notes |
   | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
   | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
   | Forked bolt, Static | Lightning from one enemy to another. Who is charged has arcs crawling over it | Gone in a blink | `arc` |

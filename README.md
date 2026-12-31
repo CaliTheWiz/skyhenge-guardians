@@ -172,6 +172,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/quills.ts` | The Arrow's gun as it is upgraded: bolts that swing wide, blades that come back, a ring of feathers, spears, and the talons that rake |
 | `src/volts.ts` | The Spark's gun as it is upgraded: lightning that jumps from one to the next, and a bolt that goes through and through |
 | `src/dynamo.ts` | The Spark's bomb as it is upgraded: lightning that runs back along its chain, and a ship that is charged by what it throws |
+| `src/tracer.ts` | The Spark's boost as it is upgraded: lightning at sharp turns, and a trail that can be lit |
 | `src/levin.ts` | The green lightning the Spark's upgrades are drawn with, and the small dragonfly made of it |
 | `src/stoop.ts` | The Arrow's boost as it is upgraded: a cone of burning air, toothed rings and wings of fire, or three sonic booms, each one faster, up to Mach 5 |
 | `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, two ropes that tie down and drag in, and the great hawk between them |

@@ -5335,6 +5335,7 @@ export class GameManager {
       }
       s.step(h, this.inp);
       this.ways.chain.carry(h);
+      this.ways.tracer.carry(h);
       if (alive) {
         this.contacts();
         this.hazards.contacts(s, this);

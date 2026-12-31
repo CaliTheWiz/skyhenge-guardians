@@ -9,7 +9,8 @@
              3  and it has four wings of lightning, which cut whatever it flies past
    Nothing here comes back to the ship: the dragonfly goes up and away when it is done. It is all drawn by levin.ts. */
 import * as THREE from 'three';
-import { TAU, harder, rand } from './config';
+import { harder, rand } from './config';
+import { big, wings } from './levin';
 import type { Flier, Levin } from './levin';
 import type { GameManager } from './main';
 import type { Target } from './types';
@@ -74,8 +75,7 @@ interface Run {
 const _a = new THREE.Vector3(),
   _d = new THREE.Vector3(),
   _q = new THREE.Quaternion(),
-  UP = new THREE.Vector3(0, 1, 0),
-  big = (c: Target) => c.kind === 'core' || c.kind === 'node' || c.kind === 'crystal' || c.kind === 'fox' || (c.kind === 'sand' && c.role === 'boss');
+  UP = new THREE.Vector3(0, 1, 0);
 
 export class Dynamo {
   arm: Spool | null = null;
@@ -88,7 +88,7 @@ export class Dynamo {
   private cutT = 0;
   private arcT = 0;
   private quiet = 0;
-  private readonly wings: Flier & { side: THREE.Vector3 } = { p: new THREE.Vector3(), d: new THREE.Vector3(), side: new THREE.Vector3(), size: 0, lit: 0 };
+  private readonly wings = wings();
 
   constructor(
     private readonly game: GameManager,
@@ -106,20 +106,11 @@ export class Dynamo {
   clear() {
     this.runs.length = this.left = this.fed = this.wings.lit = 0;
   }
-  private reach(c: Target) {
-    return Math.sqrt(this.game.reachOf(c));
-  }
-  private open(c: Target) {
-    return c.alive && c.kind !== 'gong' && c.kind !== 'seal' && c.kind !== 'part' && !('turned' in c && c.turned > 0);
-  }
   private hurt(c: Target, dmg: number, d: THREE.Vector3) {
     const g = this.game,
       { x, y, z } = c.pos;
     g.shotDir.copy(d);
     g.smite(c, x, y, z, -d.x, -d.z, dmg * (c.kind === 'part' ? DYNAMO.part : big(c) ? DYNAMO.big : 1));
-  }
-  private shower(p: THREE.Vector3, n: number, pace: number) {
-    for (let i = 0; i < n; i++) this.game.fx.spark(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), rand(-pace, pace), rand(-pace * 0.3, pace), rand(-pace, pace), rand(0.25, 0.6), rand(0.07, 0.15), 1, 3.3, 0.7, 26, 0.8);
   }
 
   /* ---------- along the chain and back ---------- */
@@ -178,7 +169,7 @@ export class Dynamo {
       if (alone && !o.leg) {
         const a = 0.75 + o.lap * Math.PI * 0.8;
         _d.copy(o.at[0]).sub(this.game.skiff.pos).setY(0).normalize();
-        const R = this.reach(c) + 13;
+        const R = this.levin.reach(c) + 13;
         this.leap(o, _a.set(-_d.z, 0, _d.x).multiplyScalar(Math.cos(a) * R).add(o.at[0]).setY(o.at[0].y + Math.sin(a) * R), sec, 0.5);
       } else {
         _d.copy(o.at[i]).sub(o.p).normalize();
@@ -194,7 +185,7 @@ export class Dynamo {
   }
   private land(o: Run, c: Target, dmg: number, step: number) {
     const g = this.game;
-    this.shower(o.p, 4, 15);
+    this.levin.shower(o.p, 4, 15);
     g.fx.flash(o.p.x, o.p.y, o.p.z, 2.6, 0.09, 1, 2.8, 0.7);
     if (this.quiet <= 0) {
       this.quiet = 0.04;
@@ -225,7 +216,7 @@ export class Dynamo {
       const c = o.prey;
       o.p.copy(f.p);
       this.land(o, c, o.dmg * DYNAMO.hunt, 8 + (o.left % 3));
-      g.bay.salvo.crackle(c.pos, this.reach(c) + 0.4, 3, 0.2);
+      g.bay.salvo.crackle(c.pos, this.levin.reach(c) + 0.4, 3, 0.2);
       o.met.set(c, (o.met.get(c) ?? 0) + 1);
       o.left--;
       o.idle = 0;
@@ -239,7 +230,7 @@ export class Dynamo {
       for (const c of g.targets) {
         const been = o.met.get(c) ?? 0,
           D = c.pos.distanceTo(f.p);
-        if (!this.open(c) || D > DYNAMO.far || been >= (big(c) ? 2 : 4)) continue;
+        if (!this.levin.open(c) || D > DYNAMO.far || been >= (big(c) ? 2 : 4)) continue;
         const k = D + been * 200;
         if (k < least && g.world.sight(f.p, c.pos)) ((least = k), (o.prey = c));
       }
@@ -268,16 +259,7 @@ export class Dynamo {
     this.fed = 0;
     this.game.audio.chargedUp(this.on.level);
     this.arcT = 0;
-    this.burst(this.game.skiff.pos, 6, 7, 0.12);
-  }
-  /** Thick lightning out of a point on every side, but for upward, where the crosshair is. */
-  private burst(p: THREE.Vector3, n: number, far: number, wide = 0.4) {
-    const turn = rand(TAU);
-    for (let i = 0; i < n; i++) {
-      const a = turn + (i / n) * TAU,
-        R = far * rand(0.7, 1.1);
-      this.levin.strike({ from: p, to: p.clone().add(_a.set(Math.cos(a) * R, rand(-0.5, 0.1) * far, Math.sin(a) * R)), wide, life: 0.26, stray: 0.13, forks: 2, run: 0.04, point: true });
-    }
+    this.levin.burst(this.game.skiff.pos, 6, 7, 0.12);
   }
   /** A Dart has struck. */
   dashed(c: Target, p: THREE.Vector3, d: THREE.Vector3) {
@@ -286,14 +268,14 @@ export class Dynamo {
     if (arm?.way !== 'charge' || this.left <= 0) return;
     const more = DYNAMO.dart + this.fed;
     this.fed = 0;
-    this.burst(p, 5, 13);
-    this.shower(p, 14, 26);
+    this.levin.burst(p, 5, 13);
+    this.levin.shower(p, 14, 26);
     g.audio.forked(p.x, p.z, 5);
-    const near = g.targets.filter(o => o !== c && this.open(o) && o.pos.distanceTo(p) - this.reach(o) < DYNAMO.near && g.world.spots(p, o.pos));
+    const near = g.targets.filter(o => o !== c && this.levin.open(o) && o.pos.distanceTo(p) - this.levin.reach(o) < DYNAMO.near && g.world.spots(p, o.pos));
     near.sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p));
     for (const o of near.slice(0, DYNAMO.spread[arm.level - 1])) {
       this.levin.strike({ from: p, to: o.pos, wide: 0.55, life: 0.32, stray: 0.1, forks: 2, run: 0.04 });
-      this.shower(o.pos, 5, 15);
+      this.levin.shower(o.pos, 5, 15);
       this.hurt(o, DYNAMO.beside, _a.copy(o.pos).sub(p).normalize().clone());
     }
     if (c.alive) this.hurt(c, more, d);
@@ -319,7 +301,7 @@ export class Dynamo {
         this.fed = Math.min(DYNAMO.full, this.fed + DYNAMO.fed);
         this.levin.strike({ from: s.pos, to: o.p.clone(), wide: 0.2, life: 0.24, stray: 0.12, forks: 2 });
         g.fx.flash(o.p.x, o.p.y, o.p.z, 3, 0.1, 1, 2.9, 0.7);
-        this.shower(o.p, 7, 18);
+        this.levin.shower(o.p, 7, 18);
         g.audio.swallowed(o.p.x, o.p.z, this.fed);
         g.drones.fizz(o);
         break;
@@ -329,10 +311,10 @@ export class Dynamo {
     this.cutT = DYNAMO.beat;
     let cut = 0;
     for (const c of [...g.targets]) {
-      if (!this.open(c) || c.pos.distanceTo(s.pos) - this.reach(c) > DYNAMO.span) continue;
+      if (!this.levin.open(c) || c.pos.distanceTo(s.pos) - this.levin.reach(c) > DYNAMO.span) continue;
       cut++;
       this.levin.strike({ from: s.pos, to: c.pos, wide: 0.22, life: 0.18, stray: 0.14, forks: 2 });
-      this.shower(c.pos, 3, 18);
+      this.levin.shower(c.pos, 3, 18);
       this.hurt(c, DYNAMO.cut, _a.copy(c.pos).sub(s.pos).normalize().clone());
     }
     if (cut) g.audio.buzzed(s.pos.x, s.pos.z);
@@ -368,16 +350,9 @@ export class Dynamo {
     if (!open && w.lit < 0.02) w.lit = 0;
   }
   /** What of it has wings. */
-  fly(all: Flier[]) {
+  fly() {
+    const all = this.levin.fliers;
     for (const o of this.runs) if (o.flier) all.push(o.flier);
-    const w = this.wings;
-    if (w.lit <= 0) return;
-    const s = this.game.skiff;
-    s.root.getWorldQuaternion(_q);
-    w.p.copy(s.pos);
-    w.d.set(0, 1, 0).applyQuaternion(_q);
-    w.side.set(1, 0, 0).applyQuaternion(_q);
-    w.size = 4.6 * (0.6 + 0.4 * w.lit);
-    all.push(w);
+    if (this.wings.lit > 0) this.levin.wear(this.wings, this.wings.lit);
   }
 }

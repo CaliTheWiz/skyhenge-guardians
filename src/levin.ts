@@ -3,9 +3,10 @@
    second and throw off forks, and the little dragonfly that the last level of a path can turn into, which is drawn out of the same lines.
    All of it goes into the ribbons that salvo.ts draws in one go, so it costs no draws of its own. Who strikes what is in volts.ts. */
 import * as THREE from 'three';
-import { clamp, rand } from './config';
+import { TAU, clamp, rand } from './config';
 import type { Line } from './kindling';
 import type { GameManager } from './main';
+import type { Target } from './types';
 
 export interface Stroke {
   /** Both ends. They may belong to something that moves: the stroke goes with them. */
@@ -18,6 +19,8 @@ export interface Stroke {
   forks?: number;
   /** Seconds it takes to get there. */
   run?: number;
+  /** How much of a glow it has round it, 0 to 1. Many together, or one seen from its end, need less. */
+  glow?: number;
   /** It ends in the air, in a point. */
   point?: boolean;
   /** One with the same name that is still lit is lit again, not laid over it: a gun that keeps hitting holds one stroke, not a bundle. */
@@ -39,6 +42,8 @@ export interface Flier {
   /** Only its four wings, which lie in the plane of `d` and this: for a ship to wear. */
   side?: THREE.Vector3;
 }
+export type Wings = Flier & { side: THREE.Vector3 };
+export const wings = (): Wings => ({ p: new THREE.Vector3(), d: new THREE.Vector3(), side: new THREE.Vector3(), size: 0, lit: 0 });
 const N = 16,
   MOST = 48,
   /** Seconds until a stroke is laid afresh. */
@@ -48,12 +53,17 @@ const N = 16,
     .getPoints(24)
     .map(p => [p.x, p.y] as const),
   VEIN: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0.03], [0.58, 0.05], [0.9, 0.02]],
+  _a = new THREE.Vector3(),
+  _t = new THREE.Quaternion(),
   _d = new THREE.Vector3(),
   _u = new THREE.Vector3(),
   _w = new THREE.Vector3(),
   _p = new THREE.Vector3(),
   _q = new THREE.Vector3(),
   _s = new THREE.Vector3();
+
+/** The big ones, which stand through any of this and feel less of it. */
+export const big = (c: Target) => c.kind === 'core' || c.kind === 'node' || c.kind === 'crystal' || c.kind === 'fox' || (c.kind === 'sand' && c.role === 'boss');
 
 export class Levin {
   private readonly all: Lit[] = [];
@@ -65,14 +75,46 @@ export class Levin {
   clear() {
     this.all.length = this.fliers.length = 0;
   }
-  strike({ from, to, wide = 0.5, life = 0.24, stray = 0.1, forks = 2, run = 0, point = false, name = '' }: Stroke) {
+  strike({ from, to, wide = 0.5, life = 0.24, stray = 0.1, forks = 2, run = 0, glow = 1, point = false, name = '' }: Stroke) {
     const old = name ? this.all.find(o => o.name === name) : undefined;
     if (old && old.t < old.life) {
       old.t = Math.min(old.t, old.run);
       return;
     }
     if (this.all.length >= MOST) this.all.shift();
-    this.all.push({ from, to, wide, life: this.game.bay.salvo.calm ? life * 1.4 : life, stray, forks, run, point, name, t: 0, next: 0, off: new Float32Array((N + 1) * 2), tips: [] });
+    this.all.push({ from, to, wide, life: this.game.bay.salvo.calm ? life * 1.4 : life, stray, forks, run, glow, point, name, t: 0, next: 0, off: new Float32Array((N + 1) * 2), tips: [] });
+  }
+  /** Sparks that drip from where it lands. */
+  shower(p: THREE.Vector3, n: number, pace: number) {
+    for (let i = 0; i < n; i++) this.game.fx.spark(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), rand(-pace, pace), rand(-pace * 0.3, pace), rand(-pace, pace), rand(0.25, 0.6), rand(0.07, 0.15), 1, 3.3, 0.7, 26, 0.8);
+  }
+  /** Thick strokes out of a point on every side, but for upward, where the crosshair is. */
+  burst(p: THREE.Vector3, n: number, far: number, wide = 0.4, glow = 1) {
+    const turn = rand(TAU);
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * TAU,
+        R = far * rand(0.7, 1.1);
+      this.strike({ from: p, to: p.clone().add(_a.set(Math.cos(a) * R, rand(-0.5, 0.1) * far, Math.sin(a) * R)), wide, glow, life: 0.26, stray: 0.13, forks: 2, run: 0.04, point: true });
+    }
+  }
+  /** Whether it may find its way there by itself. Shackles are broken by whoever aims at them. */
+  open(c: Target) {
+    return c.alive && c.kind !== 'gong' && c.kind !== 'seal' && c.kind !== 'part' && !('turned' in c && c.turned > 0);
+  }
+  /** How far out a target can be hit. */
+  reach(c: Target) {
+    return Math.sqrt(this.game.reachOf(c));
+  }
+  /** Puts wings on the ship, this bright. */
+  wear(w: Wings, lit: number) {
+    const s = this.game.skiff;
+    s.root.getWorldQuaternion(_t);
+    w.p.copy(s.pos);
+    w.d.set(0, 1, 0).applyQuaternion(_t);
+    w.side.set(1, 0, 0).applyQuaternion(_t);
+    w.lit = lit;
+    w.size = 4.6 * (0.6 + 0.4 * lit);
+    this.fliers.push(w);
   }
   private lay(o: Lit) {
     // the middle is thrown aside, then the middle of each half by less, and so on down
@@ -117,8 +159,10 @@ export class Levin {
         r.start(cap);
         for (let i = 0; i <= n; i++) {
           const p = at(i);
-          // thinner close to the lens, where one stroke would fill half the picture
-          r.to(p.x, p.y, p.z, Math.min(1, p.distanceTo(eye) / 22) * o.wide * wide * (0.5 + 0.5 * lit) * (o.point ? Math.min(1, 0.15 + (1 - i / n) * 3) : 1), hot ? 0.8 : 0.16, hot ? 2.9 : 1.75, hot ? 0.62 : 0.3, hot, lit * solid);
+          // thinner close to the lens, where one stroke would fill half the picture, and with less of a glow. It leaves the ship thin too
+          const near = Math.min(1, p.distanceTo(eye) / 30),
+            dim = 0.3 + 0.7 * near;
+          r.to(p.x, p.y, p.z, near * (o.run ? Math.min(1, 0.35 + (i / n) * 3) : 1) * o.wide * wide * (0.5 + 0.5 * lit) * (o.point ? Math.min(1, 0.15 + (1 - i / n) * 3) : 1), (hot ? 0.8 : 0.16) * dim, (hot ? 2.9 : 1.75) * dim, (hot ? 0.62 : 0.3) * dim, hot, lit * solid * (hot ? 1 : near * near * o.glow));
         }
         r.end();
       }
@@ -126,11 +170,12 @@ export class Levin {
         if (f.seat > far * N) continue;
         _q.copy(at(Math.min(n, Math.round((f.seat / N / far) * n))));
         _s.copy(_d).multiplyScalar(f.x * L).addScaledVector(_u, f.y * L).addScaledVector(_w, f.z * L);
+        const by = 0.3 + 0.7 * Math.min(1, _q.distanceTo(eye) / 30);
         r.start(1.6);
         for (let i = 0; i <= 5; i++) {
           const k = i / 5,
             kink = (i % 2 ? 0.05 : -0.05) * L * k * (1 - k) * 2;
-          r.to(_q.x + _s.x * k + _u.x * kink, _q.y + _s.y * k + _u.y * kink + _w.y * kink, _q.z + _s.z * k + _u.z * kink, o.wide * 0.6 * (1 - k * 0.7), 0.6, 2.5, 0.5, 1, lit * 0.85);
+          r.to(_q.x + _s.x * k + _u.x * kink, _q.y + _s.y * k + _u.y * kink + _w.y * kink, _q.z + _s.z * k + _u.z * kink, o.wide * 0.6 * (1 - k * 0.7) * by, 0.6 * by, 2.5 * by, 0.5 * by, 1, lit * 0.85);
         }
         r.end();
       }

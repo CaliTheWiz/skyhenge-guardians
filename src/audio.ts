@@ -1347,6 +1347,28 @@ export class AudioEngine {
     const { pan, vol, wet } = this.place(x, z);
     for (let i = 0; i < 3; i++) this.tone('triangle', 210 + i * 14, 290, 0.028, 0.12 * vol, { at: i * 0.034, attack: 0.003, wet, pan });
   }
+  /** A sharp turn in a boost: a crack like a whip, with a second and a third note for what else goes off with it. */
+  cornered(level: number) {
+    if (!this.ctx) return;
+    const k = rand(0.96, 1.04);
+    this.hiss('lowpass', 3600, 500, 0.08, 0.34, 0.8, 0.2);
+    for (let i = 0; i < level; i++) this.tone('triangle', 520 * k * 1.5 ** i, 260 * k * 1.5 ** i, 0.09, 0.16 - i * 0.03, { at: i * 0.035, attack: 0.002, wet: 0.25 });
+    this.tone('sine', 150, 58, 0.14, 0.26, { attack: 0.002, wet: 0.15 });
+  }
+  /** Lightning on its way up the trail behind the ship: a rush that climbs, longer trails from further down. */
+  fuseLit(k: number) {
+    if (!this.ctx) return;
+    this.tone('triangle', 180 - k * 60, 880, 0.21, 0.17, { attack: 0.03, wet: 0.25 });
+    this.hiss('bandpass', 500, 3200, 0.21, 0.2 + k * 0.1, 0.9, 0.2);
+  }
+  /** It gets there, and goes on out of the nose if it can. */
+  fuseBlown(k: number, level: number) {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 3400, 300, 0.12, 0.36 + k * 0.14, 0.7, 0.3);
+    this.tone('sine', 140, 40, 0.24 + k * 0.14, 0.36 + k * 0.12, { attack: 0.002, wet: 0.3 });
+    if (level > 1) this.tone('triangle', 990, 330, 0.16, 0.17, { attack: 0.002, wet: 0.35 });
+    if (level > 2) for (let i = 0; i < 4; i++) this.tone('triangle', 495 * 2 ** ((i * 5) / 12), 660 * 2 ** ((i * 5) / 12), 0.06, 0.08, { at: 0.05 + i * 0.03, attack: 0.003, wet: 0.4 });
+  }
   /** Lightning down onto one of those struck: a crack and a short thump, each lower than the last. */
   rod(x: number, z: number, i: number) {
     if (!this.ctx) return;

@@ -9,7 +9,7 @@
    The stingers are the pool's own and fly as they always did, so no level lands later than the one before. */
 import * as THREE from 'three';
 import { clamp, rand } from './config';
-import { Levin } from './levin';
+import { Levin, big } from './levin';
 import type { Flier } from './levin';
 import type { GameManager } from './main';
 import type { Target } from './types';
@@ -46,8 +46,7 @@ const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _f = new THREE.Vector3(),
   _u = new THREE.Vector3(),
-  _w = new THREE.Vector3(),
-  big = (c: Target) => c.kind === 'core' || c.kind === 'part' || c.kind === 'node' || c.kind === 'crystal' || c.kind === 'fox' || (c.kind === 'sand' && c.role === 'boss');
+  _w = new THREE.Vector3();
 
 export class Volts {
   arm: Charge | null = null;
@@ -72,13 +71,6 @@ export class Volts {
     this.passes.length = 0;
     this.levin.clear();
   }
-  private reach(c: Target) {
-    return Math.sqrt(this.game.reachOf(c));
-  }
-  /** Whether lightning may find its way there by itself. Shackles are broken by whoever aims at them. */
-  private open(c: Target) {
-    return c.alive && c.kind !== 'gong' && c.kind !== 'seal' && c.kind !== 'part' && !('turned' in c && c.turned > 0);
-  }
   private hurt(c: Target, dmg: number, d: THREE.Vector3) {
     const g = this.game,
       { x, y, z } = c.pos;
@@ -95,7 +87,7 @@ export class Volts {
   /* ---------- from one to the next ---------- */
   /** The nearest to `c` that nobody has been to yet. */
   private near(c: Target, been: Set<Target>): Target | null {
-    const near = this.game.targets.filter(o => !been.has(o) && this.open(o) && o.pos.distanceTo(c.pos) - this.reach(o) - this.reach(c) < VOLT.far).sort((a, b) => a.pos.distanceToSquared(c.pos) - b.pos.distanceToSquared(c.pos));
+    const near = this.game.targets.filter(o => !been.has(o) && this.levin.open(o) && o.pos.distanceTo(c.pos) - this.levin.reach(o) - this.levin.reach(c) < VOLT.far).sort((a, b) => a.pos.distanceToSquared(c.pos) - b.pos.distanceToSquared(c.pos));
     return near.find(o => this.game.world.spots(c.pos, o.pos)) ?? null;
   }
   /** A stinger went into something. */
@@ -122,7 +114,7 @@ export class Volts {
     for (const [a, b, hit] of legs) {
       const thick = hit === VOLT.jump;
       this.levin.strike({ from: a.pos, to: b.pos, wide: (thick ? 0.42 : 0.32) + arm.level * 0.06, stray: 0.11, forks: arm.level, name: this.name(a, b) });
-      this.shower(b.pos, 2 + arm.level);
+      this.levin.shower(b.pos, 2 + arm.level, 13);
       this.hurt(b, hit, _a.copy(b.pos).sub(a.pos).normalize());
     }
     // the ends of the tree reach on into the air
@@ -137,10 +129,6 @@ export class Volts {
       g.audio.forked(c.pos.x, c.pos.z, legs.length);
     }
   }
-  /** Sparks that drip from where it lands. */
-  private shower(p: THREE.Vector3, n: number, pace = 13) {
-    for (let i = 0; i < n; i++) this.game.fx.spark(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), rand(-pace, pace), rand(-pace * 0.3, pace), rand(-pace, pace), rand(0.25, 0.6), rand(0.07, 0.15), 1, 3.3, 0.7, 26, 0.8);
-  }
 
   /* ---------- through and through ---------- */
   /** The fifth stinger went in. */
@@ -149,7 +137,7 @@ export class Volts {
       g = this.game;
     if (arm?.way !== 'blitz' || !c.alive || c.kind === 'gong' || c.kind === 'seal') return;
     const s = g.skiff,
-      R = this.reach(c) + VOLT.beyond,
+      R = this.levin.reach(c) + VOLT.beyond,
       n = [1, 2, 5][arm.level - 1],
       flip = rand() < 0.5 ? -1 : 1;
     _f.copy(c.pos).sub(s.pos).normalize();
@@ -179,15 +167,15 @@ export class Volts {
     this.levin.strike({ from: a, to: mid, wide: 0.46, life: 0.3, stray: 0.05, forks: 2, run: VOLT.beat * 0.4 });
     this.levin.strike({ from: mid, to: b, wide: 0.46, life: 0.34, stray: 0.06, forks: 2, run: VOLT.beat * 0.8, point: true });
     for (const q of [...g.targets]) {
-      if (o.done.has(q) || !this.open(q)) continue;
+      if (o.done.has(q) || !this.levin.open(q)) continue;
       const k = clamp(_a.copy(q.pos).sub(a).dot(way), 0, L);
-      if (_a.copy(a).addScaledVector(way, k).distanceTo(q.pos) > this.reach(q) + VOLT.wide) continue;
+      if (_a.copy(a).addScaledVector(way, k).distanceTo(q.pos) > this.levin.reach(q) + VOLT.wide) continue;
       o.done.add(q);
       this.hurt(q, dmg * VOLT.beside, way);
     }
-    this.shower(c.pos, 7, 24);
+    this.levin.shower(c.pos, 7, 24);
     g.fx.flash(c.pos.x, c.pos.y, c.pos.z, 3.2, 0.09, 1, 2.9, 0.7);
-    g.bay.salvo.crackle(c.pos, this.reach(c) + 0.4, 3, 0.2);
+    g.bay.salvo.crackle(c.pos, this.levin.reach(c) + 0.4, 3, 0.2);
     g.audio.zapped(c.pos.x, c.pos.z, o.n);
     if (!o.n) g.rig.shake(0.08);
     if (c.alive) this.hurt(c, dmg, way);
@@ -236,11 +224,10 @@ export class Volts {
     this.levin.update(dt);
     if (this.passes.length) this.step(dt);
   }
-  /** The list of what has wings now, begun anew with its own. */
-  fliers(): Flier[] {
+  /** What of it has wings. The list is begun anew here. */
+  fly() {
     const all = this.levin.fliers;
     all.length = 0;
     for (const o of this.passes) if (o.flier) all.push(o.flier);
-    return all;
   }
 }

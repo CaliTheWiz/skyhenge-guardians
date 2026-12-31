@@ -883,7 +883,7 @@ export class PlayerSkiff {
     this.vel.addScaledVector(d, hop);
   }
   /** The way the keys are pushing, in the world. Straight ahead when they aren't. */
-  private heading(inp: FlightInput) {
+  heading(inp: FlightInput) {
     const S = Math.sin(inp.yaw),
       C = Math.cos(inp.yaw),
       sp = Math.sin(inp.pitch),
