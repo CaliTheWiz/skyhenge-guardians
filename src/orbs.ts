@@ -362,17 +362,17 @@ export function heaps(gl: THREE.WebGLRenderer, size: number) {
 /** How many times larger the sun is for a ship that has flown right into it. */
 export const SWELL = 12;
 /** The dark: far-off stars, cold threads of gas, and dust that shuts the stars out behind it. */
-export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }, near: { value: number }) {
+export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }, near: { value: number }, lit: { value: THREE.Vector4 }) {
   const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
     dome = new THREE.Mesh(
       new THREE.SphereGeometry(10, 24, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { uSkin: { value: skin.texture }, uSun: { value: SUN }, uVeil: into, uNear: near, uTime: TIME },
+        uniforms: { uSkin: { value: skin.texture }, uSun: { value: SUN }, uVeil: into, uNear: near, uTime: TIME, uLit: lit },
         vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vD; uniform samplerCube uSkin; uniform vec3 uSun; uniform vec4 uVeil; uniform float uNear, uTime; ${GL_NOISE}
+          varying vec3 vD; uniform samplerCube uSkin; uniform vec3 uSun; uniform vec4 uVeil, uLit; uniform float uNear, uTime; ${GL_NOISE}
           void main(){
             vec3 d = normalize(vD), c = textureCube(uSkin, d).rgb + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
             float r = acos(clamp(dot(d, uSun), -1., 1.));
@@ -385,8 +385,11 @@ export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { v
               vec3 fire = vec3(2.2, .85, .2) * smoothstep(.35, .8, f + .35 * exp(-(e - 1.) * 5.)) * exp(-(e - 1.) * 3.2);
               sun = mix(sun, mix(face, sun * .5 + fire, smoothstep(.97, 1.02, e)), smoothstep(.05, .7, uNear) * smoothstep(.06, .03, q));
             }
+            // as far as the light has come over it, and in front of that a bright edge
+            float at = uLit.w - acos(clamp(dot(d, uLit.xyz), -1., 1.)) + (c.r + c.b) * .5, on = smoothstep(-.02, .45, at); c = c * c * 6.; c = max(mix(vec3(dot(c, vec3(.3, .5, .2))), c, 1.3), 0.) * mix(.024, 1.18, on);
+            if (uLit.w > 0. && uLit.w < 4.) c += (c * 5. + vec3(.30, .19, .09)) * smoothstep(-.12, .0, at) * smoothstep(.6, .0, at);
             // deep in a world's air the stars go, and its own colour comes instead
-            gl_FragColor = vec4(c * c * 6. * (1. - .85 * uVeil.w) + uVeil.rgb + sun, 1.);
+            gl_FragColor = vec4(c * (1. - .85 * uVeil.w) + uVeil.rgb + sun, 1.);
           }`,
       }),
     );

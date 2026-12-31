@@ -419,6 +419,7 @@ export class Starhenge implements Land {
           // while it lasts there is a world again for it to eat
           deep.feast.clear();
           deep.wake(-1);
+          deep.stars.set(false);
           deep.wreck.show(false);
           this.hang(false);
           hunt.begin(0.2);
@@ -634,6 +635,7 @@ export class Starhenge implements Land {
     this.place(from, go, ORBIT.most, _b.subVectors(from, way));
     this.spout.blow(at, go, _c.copy(way).multiplyScalar(whale.speed), 1);
     whale.exhale(1, 7);
+    deep.stars.rise(at, go);
     this.breathed = 0;
     game.rig.still = 1;
     this.burst(at, 130, 160, [3, 1.9, 0.7], 0.8, 2.4);
@@ -746,6 +748,7 @@ export class Starhenge implements Land {
     this.wake(99);
     this.hunt.float(0.2);
     this.breathed = 12;
+    this.deep.stars.set(true);
     this.deep.wreck.show(true);
     this.hang(true);
   }

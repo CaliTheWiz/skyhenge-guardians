@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Awake } from './awake';
 import { AIR, Airs, GL_AIR, lowered } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
+import { Starfall } from './starfall';
 import { Feast } from './feast';
 import { Whale } from './whale';
 import { Wreck } from './wreck';
@@ -103,6 +104,8 @@ export class Deep {
   /** The great world, once its storm has gone, and seconds since that began, or -1. */
   awake!: Awake;
   woken = -1;
+  /** The stars, and whether there are any. */
+  readonly stars = new Starfall();
 
   constructor(
     private readonly map: WorldBuilder,
@@ -143,7 +146,7 @@ export class Deep {
       this.airs.faces.push(w.skin);
       return w.root;
     };
-    this.root.add(night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near));
+    this.root.add(night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near, this.stars.sky), this.stars.mesh);
     yield;
     this.root.add(world({
       at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
@@ -441,6 +444,7 @@ export class Deep {
   begin() {
     this.orbit.begin();
     this.wake(-1);
+    this.stars.set(false);
     this.airs.begin();
     this.ice.clear();
     this.feast.clear();
@@ -538,7 +542,8 @@ export class Deep {
     const met = this.airs.update(dt, lens, ship, vel, this.orbit.up),
       pierced = this.ice.update(dt, lens, ship, vel);
     this.airs.near.forEach((k, i) => this.worlds[i].sink(lowered(k)));
-    this.rouse(dt, ship);
+    this.rouse();
+    this.stars.update(dt);
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
     if (this.eaten) this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);
@@ -554,7 +559,7 @@ export class Deep {
     this.orbit.orbs = ago < 0 ? ORBS : [this.awake.orb, CRACKED, MOON];
   }
   /** The storm sinks into the ground it hid, and is gone. */
-  private rouse(_dt: number, _ship: THREE.Vector3) {
+  private rouse() {
     const { awake, woken } = this,
       [{ ball, thin, sink }] = this.worlds,
       k = smooth(0, 6, woken);
