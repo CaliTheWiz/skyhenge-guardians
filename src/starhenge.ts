@@ -612,20 +612,25 @@ export class Starhenge implements Land {
       at = V().copy(deep.feast.home).addScaledVector(up, -1100).addScaledVector(_a.crossVectors(way, up), 900),
       // down by its lit side
       go = V().subVectors(this.landing.copy(SUN).addScaledVector(up, -SUN.dot(up)).setLength(MOON.R + 60).add(MOON.at), at).normalize();
-    whale.speed = whale.pace = 60;
-    whale.float(_a.copy(at).addScaledVector(up, -BLOWHOLE.y).addScaledVector(way, CHIN - BLOWHOLE.z), way, up);
+    // the top of its head faces the way it throws the ship, so that whoever looks back looks straight down the hole they came out of, and it all but stands still for that
+    way.addScaledVector(go, -way.dot(go)).normalize();
+    whale.speed = whale.pace = 14;
+    whale.float(_a.copy(at).addScaledVector(go, -BLOWHOLE.y).addScaledVector(way, CHIN - BLOWHOLE.z), way, go);
     whale.to.copy(whale.at).addScaledVector(way, 30000);
-    whale.back.copy(up);
+    whale.back.copy(go);
+    whale.body.place(BLOWHOLE.z, 0, BLOWHOLE.y, at);
     this.hole.copy(at);
-    const from = V().copy(at).addScaledVector(up, 8);
+    // the ship begins down in it, and is seen to come out
+    const from = V().copy(at).addScaledVector(go, -BLOWHOLE.deep * 0.75);
     this.place(from, go, ORBIT.most, _b.subVectors(from, way));
-    this.spout.blow(at, go, _c.copy(way).multiplyScalar(60), 1);
+    this.spout.blow(at, go, _c.copy(way).multiplyScalar(whale.speed), 1);
+    whale.exhale(1, 7);
     this.breathed = 0;
     game.rig.still = 1;
     this.burst(at, 130, 160, [3, 1.9, 0.7], 0.8, 2.4);
     this.burst(at, 70, 90, [1.6, 1.9, 3], 0.9, 2);
     for (const [r, t] of [[160, 0.9], [420, 1.6], [900, 2.6]] as const) game.fx.shock(at.x, at.y, at.z, r, t, 2.6, 1.8, 1, false);
-    game.fx.flash(at.x, at.y, at.z, 340, 1, 3, 2.2, 1.1);
+    game.fx.flash(at.x, at.y, at.z, 240, 0.5, 3, 2.2, 1.1);
     game.wave(at, 1);
     game.audio.burstOut();
     game.audio.breach(1, 0);
@@ -669,7 +674,8 @@ export class Starhenge implements Land {
       from = _d.subVectors(pos, this.hole).dot(go) - 500;
     this.jet.rush(dt, on, 1700, (s, a, r, at, way) => {
       // a wide sleeve round the way there, turning as it goes, with the ship in the middle
-      const R = 26 + 190 * r * r,
+      const off = from + s, // out of the hole itself, and wider from there
+        R = (26 + 190 * r * r) * smooth(-250, 900, off),
         b = a + s * 0.0016;
       at.copy(this.hole).addScaledVector(go, from + s).addScaledVector(x, Math.cos(b) * R).addScaledVector(y, Math.sin(b) * R);
       way.copy(go);
@@ -677,6 +683,10 @@ export class Starhenge implements Land {
   }
   private jetOn = 0;
   private readonly jet = new Jet(240, 1250, 1.7);
+  /** The ship is on its way up out of the blowhole, where the skin of the whale stops nothing. */
+  private get rising() {
+    return this.stage === 'race' && this.at < 0.9;
+  }
   /** Where the blowhole was when it blew. */
   private readonly hole = V();
   /** Sparks come off the ship as it goes. */
@@ -706,6 +716,7 @@ export class Starhenge implements Land {
     const at = body.place(BLOWHOLE.z, 0, BLOWHOLE.y, _a, _q),
       up = _b.set(0, 0.93, 0.36).applyQuaternion(_q);
     this.spout.blow(at, up, _c.copy(way).multiplyScalar(speed), 0.42);
+    this.deep.whale.exhale(0.6, 2.4);
     const [d, pan] = this.heard(at);
     game.audio.breach(smooth(3000, 200, d) * 0.6, pan);
     if (at.distanceTo(s.pos) < 90) s.vel.addScaledVector(up, 120);
@@ -793,6 +804,7 @@ export class Starhenge implements Land {
       s.pos.add(_a);
       for (const t of s.trails) t.carry(_a);
     }
+    if (this.rising) return;
     if (s.dead || s.phased || deep.feast.pull || ((this.stage === 'free' || deep.feast.on) && n.z > CHIN * 0.3 && whale.body.gape > 0.2)) return;
     // off its chin the lens comes round with the ship, or that would go on into its face
     if ((this.vault = Math.max(0, this.vault - dt)) > 0) {
@@ -1004,7 +1016,7 @@ export class Starhenge implements Land {
     if (this.stage !== 'gulp') {
       // over its hide, however low the ship goes
       const n = this.deep.whale.near(at, _lens);
-      if (n.deep > -9) at.addScaledVector(n.off, n.deep + 9);
+      if (n.deep > -9 && !this.rising) at.addScaledVector(n.off, n.deep + 9);
     }
     for (const o of ORBS) {
       const d = at.distanceTo(o.at);

@@ -262,14 +262,42 @@ export default async ({ browser, url }) => {
   r = await page.evaluate(() => {
     const L = land();
     L.out();
-    pass(1);
+    // up out of its blowhole: the ship begins under its skin, comes through the hole and nowhere else, and the top of its head faces the way it goes
+    const { whale } = L.deep,
+      s = game.skiff,
+      V = s.pos.constructor,
+      n = { off: new V() },
+      hole = { deep: whale.near(s.pos, n).deep, off: 0, lens: 0 },
+      rest = p => {
+        const q = p.clone().sub(L.hole),
+          up = new V(0, 1, 0).applyQuaternion(whale.body.ways[n.bone]);
+        return Math.sqrt(Math.max(0, q.lengthSq() - q.dot(up) ** 2));
+      };
+    pass(1, () => {
+      if (whale.near(s.pos, n).deep > 0) hole.off = Math.max(hole.off, rest(s.pos));
+      if (whale.near(game.camera.position, n).deep > 0) hole.lens = Math.max(hole.lens, rest(game.camera.position));
+      return false;
+    });
+    hole.out = whale.near(s.pos, n).deep;
+    hole.faces = n.off.dot(s.pos.clone().sub(L.hole).normalize());
     const race = now(),
       back = L.reached()?.at;
     const secs = pass(12, () => L.stage === 'free'),
       moon = game.skiff.pos.distanceTo(L.deep.orbit.orbs[2].at);
     pass(3);
-    return { race, back, secs, moon, end: now(), state: game.state, left: L.reached() };
+    // nothing of the void is left on any part of it, from its chin to the tips of its fins and tail
+    const { position } = whale.body.root.children[0].geometry.attributes,
+      { bare } = whale.body,
+      holds = whale.body.own.uHold.value;
+    let crust = 0;
+    for (let i = 0; i < position.count; i++) {
+      const p = new V().fromBufferAttribute(position, i);
+      if (!holds.some((h, k) => bare[k] - 250 > p.distanceTo(new V(h.x, h.y, h.z)))) crust++;
+    }
+    return { hole, crust, race, back, secs, moon, end: now(), state: game.state, left: L.reached() };
   });
+  check(r.crust === 0 && r.crust !== undefined, `nothing of the void's crust is left on it once it is free (${r.crust} points)`);
+  check(r.hole.deep > 40 && r.hole.off < 45 && r.hole.lens < 60 && r.hole.out < -100 && r.hole.faces > 0.9, 'the ship comes up through its blowhole, which faces the way it goes ' + say(r.hole));
   check(r.race.stage === 'race' && r.back === 'belly' && !r.race.world, 'out of the top of its head, and the world it ate is gone ' + say(r.race));
   check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.end.shadow && !r.race.shadow && r.state === 'PLAYING', 'a few seconds on the world is free and the Shadow won, with islands where the other one stood, and flying goes on ' + say(r.end));
 

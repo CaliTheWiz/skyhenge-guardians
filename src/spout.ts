@@ -52,6 +52,8 @@ export class Spout {
             float s = aHow.x * mix(.5, 1.9, vMist * sqrt(k) + (1. - vMist) * .3) * (.45 + .55 * uHard) * smoothstep(0., .06, k);
             vec4 m = viewMatrix * vec4(p, 1.); m.xy += position.xy * s * (vMist > .5 ? 1. : clamp(-m.z / 420., 1., 3.)); gl_Position = projectionMatrix * m;
             float on = smoothstep(1., .45, k) * smoothstep(vMist > .5 ? 60. : 6., vMist > .5 ? 260. : 40., -m.z);
+            // straight down on it, all of it lies on top of itself, and nobody could see the hole that it comes out of
+            on *= 1. - (vMist > .5 ? .8 : .75 * smoothstep(.5, .1, far)) * smoothstep(.75, .98, abs(dot(normalize(m.xyz), mat3(viewMatrix) * uUp)));
             vC = (vMist > .5 ? vec3(.5, .36, .26) * .12 * smoothstep(.0, .1, k) : mix(vec3(2.6, 1.7, .7), vec3(1.5, 1.9, 2.8), step(.78, fract(aGo.x * 7.3))) * (.75 + .25 * sin(uTime * 9. + aGo.x * 40.))) * on;
           }`,
           fragmentShader: 'varying vec2 vP; varying vec3 vC; varying float vMist; void main(){ float r = length(vP); if (r > 1.) discard; float a = abs(vP.x * vP.y); gl_FragColor = vec4(vC * (vMist > .5 ? (1. - r * r) * (1. - r * r) : exp(-r * r * 30.) * 2.4 + exp(-a * 260.) * pow(1. - r, 2.) * .8), 1.); }',
@@ -80,7 +82,7 @@ export class Spout {
       new THREE.ShaderMaterial({
         ...glow,
         vertexShader: `attribute float aI; uniform float uTime, uT0; uniform vec3 uAt, uUp; varying vec2 v; varying float vK, vD; void main(){ ${frame} float t = uTime - uT0 - aI * .24, k = t / 2.4; vK = k; float h = (1. - exp(-t * 1.1)) * ${(TALL * 1.25).toFixed(1)}, R = 24. + 250. * pow(max(k, 0.), .8) + 20. * mod(aI, 3.); v = position.xy; vec3 p = uAt + uUp * h + (x * position.x + y * position.y) * R; vec4 m = viewMatrix * vec4(p, 1.); vD = length(m.xyz); gl_Position = k < 0. || k > 1. ? vec4(0., 0., 2., 1.) : projectionMatrix * m; }`,
-        fragmentShader: 'varying vec2 v; varying float vK, vD; uniform float uTime; uniform sampler2D uFolds; void main(){ float r = length(v), e = (r - .62) / .38, a = atan(v.y, v.x) / 6.28318; float n = texture2D(uFolds, vec2(a * 4., r * .9 - uTime * .6)).g; float f = (exp(-pow((e - .82) * 9., 2.)) * 1.5 + e * (1. - e) * smoothstep(.35, .7, n) * 1.6) * pow(1. - vK, 1.6) * smoothstep(0., .05, vK) * smoothstep(10., 120., vD); gl_FragColor = vec4(mix(vec3(1.4, 1.1, 1.5), vec3(2.8, 1.9, .9), 1. - vK) * f, 1.); }',
+        fragmentShader: 'varying vec2 v; varying float vK, vD; uniform float uTime; uniform sampler2D uFolds; void main(){ float r = length(v), e = (r - .62) / .38, a = atan(v.y, v.x) / 6.28318; float n = texture2D(uFolds, vec2(a * 4., r * .9 - uTime * .6)).g; float f = (exp(-pow((e - .82) * 9., 2.)) * 1.5 + e * (1. - e) * smoothstep(.35, .7, n) * 1.6) * pow(1. - vK, 1.6) * smoothstep(0., .05, vK) * smoothstep(60., 480., vD); gl_FragColor = vec4(mix(vec3(1.4, 1.1, 1.5), vec3(2.8, 1.9, .9), 1. - vK) * f, 1.); }',
       }),
     );
     this.great = [column, rings];

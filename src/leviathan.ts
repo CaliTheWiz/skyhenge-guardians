@@ -64,7 +64,10 @@ export const finned = (z: number, x: number, y: number) => {
 };
 
 /** Where it breathes, on top of its head: how far along, and how far over its spine. */
-export const BLOWHOLE = { z: 19.5 * S, y: girth(19.5 * S).over + 2 } as const;
+const VENT = { z: 15.9, long: 1.75, wide: 1.35, rim: 1.6, tall: 0.42, deep: 2.6 } as const;
+export const BLOWHOLE = { z: VENT.z * S, y: (at(OVER, VENT.z) + VENT.tall * 0.5) * S, deep: VENT.deep * S } as const;
+/** Whether a place on its back is on the lips of that, or in it. */
+const vented = (x: number, z: number, more = 1) => Math.hypot(x / (VENT.wide * S), (z / S - VENT.z) / VENT.long) < VENT.rim * more;
 
 /** The crystals that hold the crust on: how far along, and where round it, 0 on its right, a quarter turn on its back. */
 export const HOLDS: readonly (readonly [z: number, a: number])[] = [[21, 0.5], [16, 0.2], [16, 0.8], [3, 0.5], [-8, 0.12], [-8, 0.88], [-20, 0.5], [-32, 0.3], [-32, 0.7]].map(([z, a]) => [z * S, a * Math.PI] as const);
@@ -91,6 +94,8 @@ const enum Kind {
   Eye,
   Tongue,
   Glass,
+  Lips,
+  Vent,
 }
 type Point = [x: number, y: number, z: number, glow?: number];
 /** A sheet of points at a time. Built three times, with its mouth shut, half open and open, always in the same order. */
@@ -111,7 +116,7 @@ class Sheets {
         const p = row(j / nv);
         this.pos.push(p[0] * S, p[1] * S, p[2] * S);
         this.how.push(p[3] ?? 0, kind, this.fin, i / nu);
-        this.hard.push(kind === Kind.Skin ? this.solid : 0);
+        this.hard.push(kind === Kind.Skin || kind === Kind.Lips ? this.solid : 0);
         if (i === nu || j === nv) continue;
         const a = o + i * (nv + 1) + j,
           b = a + nv + 1;
@@ -250,14 +255,41 @@ function shape(gape: number) {
     const t = (z - HZ) / 29;
     return -2.2 * t ** 2 + 1.2 * Math.sin(t * Math.PI) + gape * 5.5 * Math.max(0, t) ** 1.2;
   };
+  // (it grows out of the back without a step)
+  const brow = (z: number) => {
+    const k = smooth(HZ, HZ + 5, z);
+    return { side: lerp(0.92, 0.9, k), over: lerp(0.92, 0.8, k), ridge: 0.45 * k * (1 - smooth(40, 46, z)) };
+  };
   s.add(44, 32, u => {
     const z = lerp(HZ, 46, u),
-      ridge = 0.45 * (1 - smooth(40, 46, z));
+      { side, over, ridge } = brow(z);
     return v => {
       const c = Math.cos(v * Math.PI);
-      return [at(HEAD, z) * pow(c, 0.9), arch(z) + at(BROW, z) * Math.sin(v * Math.PI) ** 0.8 + ridge * Math.exp(-((c / 0.1) ** 2)), z];
+      return [at(HEAD, z) * pow(c, side), arch(z) + at(BROW, z) * Math.sin(v * Math.PI) ** over + ridge * Math.exp(-((c / 0.1) ** 2)), z];
     };
   }, Kind.Skin, true);
+  // where it breathes: two heavy lips round a hole that goes down into it. The skin under them is left out by the shader
+  const top = (x: number, z: number) => {
+      const front = z > HZ,
+        { side, over, ridge } = brow(z),
+        c = (Math.abs(x) / at(front ? HEAD : HALF, z)) ** (1 / side),
+        n = Math.sqrt(1 - c * c) ** over;
+      return front ? arch(z) + at(BROW, z) * n + ridge * Math.exp(-((c / 0.1) ** 2)) : at(OVER, z) * n;
+    },
+    lip = (u: number, b: number) => VENT.tall * smooth(1, 0.4, u) * (1 - 0.55 * smooth(0.35, 0, u)) * (1 + 0.45 * Math.sin(b)) - 0.08 * smooth(0.85, 1, u),
+    round = (r: number, b: number) => [VENT.wide * r * Math.cos(b), VENT.z + VENT.long * r * Math.sin(b)] as const;
+  s.add(14, 56, u => v => {
+    const b = v * TAU,
+      [x, z] = round(lerp(1, VENT.rim, u), b);
+    return [x, top(x, z) + lip(u, b), z];
+  }, Kind.Lips);
+  s.add(26, 56, u => v => {
+    const b = v * TAU,
+      down = Math.min(1, u / 0.94),
+      [x, z] = round((1 - 0.45 * down) * (1 + 0.05 * Math.sin(down * 34) * smooth(0, 0.15, down)) * (u < 1 ? 1 : 0), b),
+      [x0, z0] = round(1, b);
+    return [x, lerp(top(x0, z0) + lip(0, b), at(OVER, VENT.z) - VENT.deep, down), z, down];
+  }, Kind.Vent);
   s.add(120, 44, u => {
     const z = lerp(HZ - 4, 46, u),
       ends = smooth(HZ - 3, HZ + 4, z) * smooth(46, 40, z);
@@ -455,6 +487,8 @@ const GL_SPINE = /* glsl */ `
     n = turned(q, n);
   }
 `;
+/** How far whatever sits on its brow goes up with that as its mouth opens. */
+const GL_LIFT = `uniform float uGape; float lifted(vec3 p){ return uGape * ${(5.5 * S).toFixed(1)} * pow(max(0., (p.z - ${(HZ * S).toFixed(1)}) / ${(29 * S).toFixed(1)}), 1.2) * step(0., p.y); }`;
 /** How much of the crust is gone at a point of the body at rest, from 0 to 1, and how near the burning edge of that is. */
 const GL_FREED = /* glsl */ `
   uniform vec4 uHold[${HOLDS.length}];
@@ -481,9 +515,11 @@ export class Leviathan {
   /** Its spine: places in the world, from its tail to its chin, and how it is turned at each. */
   readonly bones = Array.from({ length: BONES }, () => V());
   readonly ways = Array.from({ length: BONES }, () => new THREE.Quaternion());
-  /** How far open its mouth is, and how its eyes look: 0 the void's, 1 its own. */
+  /** How far open its mouth is, and whose it is: 0 the void's, 1 its own. */
   gape = 0;
   waking = 0;
+  /** How hard it breathes out, 0 to 1: that opens its blowhole, and lights it from within. */
+  breath = 0;
   /** How loud it sings, 0 to 1: what is in its throat shines the brighter for it. */
   song = 0;
   /** Its fins: up and forward, right and left. */
@@ -502,6 +538,7 @@ export class Leviathan {
     uGape: { value: 0 },
     uWaking: { value: 0 },
     uSong: { value: 0 },
+    uBreath: { value: 0 },
     uTime: TIME,
     uFolds: { value: folds() },
     uRunes: { value: runePage() },
@@ -520,16 +557,19 @@ export class Leviathan {
       uniforms: this.own,
       side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
-        attribute vec3 pos1, pos2, normal1; attribute vec4 how; uniform float uGape; ${GL_SPINE}
+        attribute vec3 pos1, pos2, normal1; attribute vec4 how; uniform float uGape, uBreath; ${GL_SPINE}
         varying vec3 vW, vN, vO; varying vec4 vHow; varying vec3 vUp;
         void main(){
           float g = uGape, a = (g - .5) * (g - 1.) * 2., b = -4. * g * (g - 1.), c = g * (g - .5) * 2.;
           vec3 p = position * a + pos1 * b + pos2 * c, n = normalize(mix(normal, normal1, g));
-          vO = p; vHow = how; if (how.y > .5 && abs(how.y - 2.5) > 1.) p.xy *= 1. - .3 * uMeal.y; laid(p, n, how.z, how.w); vW = p; vN = n;
+          vO = p; vHow = how; if (how.y > .5 && how.y < 5.5 && abs(how.y - 2.5) > 1.) p.xy *= 1. - .3 * uMeal.y;
+          // between two breaths its blowhole is only a slit
+          if (how.y > 5.5) { float k = (how.y > 6.5 ? 1. : pow(1. - how.w, 1.5)) * (1. - smoothstep(0., .7, uBreath)); p.x *= 1. - .62 * k; p.z = mix(p.z, ${(VENT.z * S).toFixed(1)}, .12 * k); }
+           laid(p, n, how.z, how.w); vW = p; vN = n;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
         }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vW, vN, vO; varying vec4 vHow; uniform float uWaking, uSong, uTime, uGape; uniform sampler2D uFolds;
+        varying vec3 vW, vN, vO; varying vec4 vHow; uniform float uWaking, uSong, uTime, uGape, uBreath; uniform sampler2D uFolds;
         ${GL_AIR} ${GL_FREED} ${GL_CRUST} ${glRunes({ named: name })}
         // how much of the day gets to a place in its mouth: all of it at the lips, less at the corners, and none at all down its throat
         float maw(vec3 p){ float d = dot(vec2(p.z - ${(46 * S).toFixed(1)}, p.y), vec2(.83, -.57)); return smoothstep(${(-31 * S).toFixed(1)}, ${(-3 * S).toFixed(1)}, d) * smoothstep(0., .5, uGape); }
@@ -549,7 +589,7 @@ export class Leviathan {
           vec3 m = normalize(n - (A * s.x + B2 * s.y) * .8), r = reflect(-V, m);
           float hollow = smoothstep(.2, .6, l2.z) * .6 + smoothstep(.25, .6, l3.z) * .4; hollow = mix(.8, hollow, mid);
           // veins, and the void in some of them
-          float v1 = abs(b.b - .5 + (c.r - .5) * .16), v2 = abs(c.g - .5), vein = smoothstep(.04, .008, v1) + smoothstep(.045, .01, v2) * .45 * close, bad = smoothstep(.5, .85, a.g + (b.r - .5) * .5 + (c.b - .5) * .3) * (tongue ? .6 : 1.);
+          float v1 = abs(b.b - .5 + (c.r - .5) * .16), v2 = abs(c.g - .5), vein = smoothstep(.04, .008, v1) + smoothstep(.045, .01, v2) * .45 * close, bad = smoothstep(.5, .85, a.g + (b.r - .5) * .5 + (c.b - .5) * .3) * (tongue ? .6 : 1.) * (1. - uWaking);
           vec3 k = mix(vec3(.05, .01, .022), vec3(.15, .034, .05), smoothstep(.25, .75, a.r * .4 + b.g * .35 + c.a * .25)); if (tongue) k = mix(vec3(.032, .01, .024), vec3(.085, .024, .042), smoothstep(.3, .7, a.r * .5 + b.g * .3 + c.a * .2)) * (.7 + .6 * mix(.5, l4.z, closer));
           k *= tongue ? .65 + .35 * hollow : .3 + .7 * hollow; k = mix(k, vec3(.075, .012, .07), clamp(vein, 0., 1.) * .6); k = mix(k, vec3(.014, .01, .026), bad * .92);
           float day = maw(p) * (down ? smoothstep(.2, .0, vHow.x) : 1.), L = dot(m, uSun), lit = max(L, 0.), soft = max(L * .5 + .5, 0.), f = pow(clamp(1. - dot(m, V), 0., 1.), 4.);
@@ -562,6 +602,9 @@ export class Leviathan {
         void main(){
           vec3 V = normalize(cameraPosition - vW), n = normalize(vN); n *= sign(dot(n, V) + 1e-5);
           float kind = floor(vHow.y + .5), far = distance(cameraPosition, vW);
+          float vent = length((vO.xz - vec2(0., ${(VENT.z * S).toFixed(1)})) / vec2(${(VENT.wide * S).toFixed(1)}, ${(VENT.long * S).toFixed(1)})); bool lips = kind > 5.5 && kind < 6.5; if (lips) kind = 0.;
+          if (vO.y > 0. && !lips && abs(vHow.z) < .5 && (kind < .5 && vent < 1.3 || kind > .5 && kind < 1.5 && vHow.x > .01 && vent < .8)) discard; // its blowhole goes through here
+          if (kind > 4.5 && kind < 5.5 && uWaking > .5) discard; // these went with the void
           if (uGape > .3 && kind < .5 && (!gl_FrontFacing || dot(vN, V) < 0.) && abs(vHow.z) < .5) kind = 9.; // its throat, from within
           // laid flat: along it, and round it from its back down either side
           float girth = max(length(vO.xy), 30.), round = atan(abs(vO.x), vO.y); vec2 u = abs(vHow.z) > .5 ? vO.xz : vec2(vO.z, round * mix(${(54 * BIG).toFixed(1)}, girth, .2) * sign(vO.x));
@@ -571,7 +614,12 @@ export class Leviathan {
           vec3 o; float L, rim; if (abs(vHow.z) > .5 && vHow.w < .075 + .05 * uGape) discard; // the root of a fin, which would be seen from within
           vec2 free = freed(vO, a.a * .6 + b.g * .4); if (kind > .5) free = vec2(1., 0.);
           if (kind > 8.) o = vec3(0.); // behind all that there is nothing
-          else if (kind > 4.5) { // the void's own teeth
+          else if (kind > 6.5) { // down its blowhole: wet and dark, with the light of what it breathes out at the bottom
+            float d = vHow.x, rib = .5 + .5 * sin(d * 34.); vec3 m = normalize(n + (T * lean.x + B * lean.y) * .5);
+            o = mix(vec3(.05, .05, .13), vec3(.05, .012, .03), smoothstep(0., .2, d)) * (.4 + .6 * rib) * (${LIGHT} * max(dot(m, uSun), 0.) + vec3(.2, .16, .45)) * (1. - .8 * smoothstep(.1, .8, d));
+            o += mix(vec3(.9, .1, .8) * .25, vec3(3.2, 1.9, .7) * (.22 + uBreath * .8), uWaking) * (pow(d, 2.4) + .1 * uBreath * rib) * (.7 + .6 * fine);
+            if (dot(vN, V) < 0.) o = vec3(0.); // from within there is nothing to see of it
+          } else if (kind > 4.5) { // the void's own teeth
             vec3 m = normalize(n + (T * lean.x + B * lean.y) * .5); float r = pow(1. - max(dot(m, V), 0.), 3.), dark = maw(vO);
             o = vec3(.02, .015, .035) * (${LIGHT} * max(dot(m, uSun), 0.) * dark + vec3(.5, .4, 1.)) + (${LIGHT} * .5 * pow(max(dot(reflect(-V, m), uSun), 0.), 40.) + vec3(.35, .22, .95) * r) * (.06 + .94 * dark) + vec3(1.3, .2, .95) * smoothstep(.75, 1., fine + .35 * (1. - vHow.x)) * .5 * (.1 + dark);
           } else if (kind > .5 && kind < 1.5 || kind > 3.5) o = flesh(vO, n, V, kind, far);
@@ -607,6 +655,8 @@ export class Leviathan {
             // the stars it has eaten shine out between the folds of its throat
             float flow = .5 + texture2D(uFolds, vec2(vO.z * .004 - uTime * .03, u.y * .004)).b;
             o += vec3(2., 1.2, .46) * pow(vHow.x, 1.6) * flow * 1.5;
+            // a band of gold let into its lips, cut across like the edge of a coin
+            if (lips) { float e = vHow.w, w = fwidth(e) + .02, on = smoothstep(.26 - w, .26 + w, e) * smoothstep(.5 + w, .5 - w, e), cut = smoothstep(.1, .2, abs(fract(atan(vO.x, vO.z - ${(VENT.z * S).toFixed(1)}) * ${(48 / TAU).toFixed(4)}) - .5)); o = mix(o, vec3(.55, .32, .1) * (${LIGHT} * L * .6 + vec3(.2, .13, .34)) * (.35 + .65 * cut) + vec3(3., 1.9, .7) * (pow(max(dot(reflect(-V, n), uSun), 0.), 14.) * .5 + uBreath * .35 * cut), on); o += vec3(2.4, 1.4, .5) * uBreath * smoothstep(.3, 0., e) * .5; }
             // over all that, the crust
             if (free.x < .999) {
               vec4 p = plates(u * vec2(.0052, .008) + (a.gb - .5) * 1.1), p2 = plates(u * .1 + 9.); float near = smoothstep(1600., 300., far), close = smoothstep(150., 30., far);
@@ -665,8 +715,10 @@ export class Leviathan {
       }
     for (let i = 0; i < 90; i++) {
       const z = lerp(-46, 40, r()) * S,
-        g = (girth(z).over / 58) * (0.6 + 0.4 * r());
-      put(z, (0.5 + (r() - 0.5) * 0.9 * r() ** 0.4) * Math.PI, (6 + 12 * r() ** 2) * (0.4 + 0.6 * g), (1.5 + 3 * r()) * (0.4 + 0.6 * g));
+        g = (girth(z).over / 58) * (0.6 + 0.4 * r()),
+        a = (0.5 + (r() - 0.5) * 0.9 * r() ** 0.4) * Math.PI;
+      if (vented(girth(z).side * Math.cos(a), z, 1.1)) continue; // none stands in its breath
+      put(z, a, (6 + 12 * r() ** 2) * (0.4 + 0.6 * g), (1.5 + 3 * r()) * (0.4 + 0.6 * g));
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -676,7 +728,7 @@ export class Leviathan {
       geo,
       new THREE.ShaderMaterial({
         uniforms: this.own,
-        vertexShader: `attribute vec3 root; uniform float uGape; ${GL_SPINE} ${GL_FREED} varying vec3 vW, vN; varying float vUp; void main(){ vec3 p = root + (position - root) * (1. - freed(root, .3).x), n = normal; vUp = length(position - root); p.y += uGape * ${(5.5 * S).toFixed(1)} * pow(max(0., (root.z - ${(HZ * S).toFixed(1)}) / ${(29 * S).toFixed(1)}), 1.2) * step(0., root.y); laid(p, n, 0., 0.); vW = p; vN = n; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+        vertexShader: `attribute vec3 root; ${GL_LIFT} ${GL_SPINE} ${GL_FREED} varying vec3 vW, vN; varying float vUp; void main(){ vec3 p = root + (position - root) * (1. - freed(root, .3).x), n = normal; vUp = length(position - root); p.y += lifted(root); laid(p, n, 0., 0.); vW = p; vN = n; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
         fragmentShader: `varying vec3 vW, vN; varying float vUp; uniform float uTime; ${GL_AIR} void main(){ vec3 n = normalize(vN), V = normalize(cameraPosition - vW); float L = max(dot(n, uSun), 0.), r = pow(1. - max(dot(n, V), 0.), 3.);
           vec3 o = vec3(.036, .026, .06) * (${LIGHT} * L + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, n), uSun), 0.), 30.) * .5 + vec3(.4, .22, 1.) * r * .6 + vec3(1.3, .2, .9) * exp(-vUp * .3) * (.5 + .3 * sin(uTime * 1.7)); gl_FragColor = vec4(misty(o, vW), 1.); }`,
       }),
@@ -700,29 +752,31 @@ export class Leviathan {
     for (let i = 0; i < 15; i++) {
       const z = 14 - i * 3.9,
         k = 1 - i / 17;
-      lay(z, Math.PI / 2, 5.6 * k + 1, 5.4 * k + 1.2, 0.1, i % 2 ? REGALIA.plate : REGALIA.lit);
+      if (i) lay(z, Math.PI / 2, 5.6 * k + 1, 5.4 * k + 1.2, 0.1, i % 2 ? REGALIA.plate : REGALIA.lit); // none lies over its blowhole
       if (i < 11)
         for (const e of [-1, 1]) {
           lay(z - 1.6, Math.PI / 2 + e * 0.62, 4.6 * k + 0.6, 4.8 * k + 0.9, 0.08, i % 2 ? REGALIA.lit : REGALIA.plate);
         }
     }
-    for (let i = 0; i < 6; i++) lay(20 + i * 4.1, Math.PI / 2, 5.4 * (1 - i / 7.5), 4.6 * (1 - i / 7.5) + 1, 0.06, i % 2 ? REGALIA.plate : REGALIA.lit);
+    for (let i = 1; i < 6; i++) lay(20 + i * 4.1, Math.PI / 2, 5.4 * (1 - i / 7.5), 4.6 * (1 - i / 7.5) + 1, 0.06, i % 2 ? REGALIA.plate : REGALIA.lit);
     for (let i = 0; i < 34; i++) {
       const { p } = on((18 + r() * 25) * S, (r() < 0.5 ? 0.12 + r() * 0.25 : 0.88 - r() * 0.25) * Math.PI);
       b.add(new THREE.IcosahedronGeometry((0.28 + r() * 0.3) * S, 1), M(p.x, p.y, p.z), 0xffffff, { gold: 1 });
     }
     const patch: ShaderPatch = sh => {
         Object.assign(sh.uniforms, this.own);
-        sh.vertexShader = `${GL_SPINE} ${GL_FREED} varying vec3 vRest, vLaid;\n${sh.vertexShader
-          .replace('#include <beginnormal_vertex>', 'vec3 laidP = position, laidN = normal; float bareK = freed(position, .3).x; laidP -= normal * 7. * (1. - bareK); laid(laidP, laidN, 0., 0.); vRest = position; vLaid = laidP; vec3 objectNormal = laidN;')
+        sh.vertexShader = `${GL_LIFT} ${GL_SPINE} ${GL_FREED} varying vec3 vRest, vLaid;\n${sh.vertexShader
+          .replace('#include <beginnormal_vertex>', 'vec3 laidP = position, laidN = normal; float bareK = freed(position, .3).x; laidP -= normal * 7. * (1. - bareK); laidP.y += lifted(position); laid(laidP, laidN, 0., 0.); vRest = position; vLaid = laidP; vec3 objectNormal = laidN;')
           .replace('#include <begin_vertex>', 'vec3 transformed = laidP;')}`;
         sh.fragmentShader = `varying vec3 vRest, vLaid; ${GL_AIR} ${GL_FREED}\n${sh.fragmentShader
-          .replace('void main() {', 'uniform sampler2D uFolds; void main() { if (freed(vRest, .3).x < .02) discard;')
+          .replace('void main() {', 'uniform sampler2D uFolds; uniform float uWaking; void main() { if (freed(vRest, .3).x < .02) discard;')
           .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
             { // hammered and worn, and chased with fine gold lines that run from rim to rim
               vec2 u = vRest.xz; float n = texture2D(uFolds, u * .021).g * .6 + texture2D(uFolds, u * .11).b * .4, f = texture2D(uFolds, u * .5).a, w = fwidth(u.x) + fwidth(u.y);
               float run = abs(fract((abs(u.x) * .8 - u.y) / 13.) - .5) * 13., wire = smoothstep(.5 + w, .25, run) * smoothstep(1.6, .4, w), dark = 1. - step(.55, max(diffuseColor.r, diffuseColor.g) * 1.2);
-              diffuseColor.rgb *= mix(1., .12 + .75 * n * (.5 + .9 * f), dark); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .1), wire * dark * .8);
+              // dark for as long as the void has it, and pale stone after that: nothing on it may look like what it was freed of
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.64, .56, .42), dark * uWaking);
+              diffuseColor.rgb *= mix(1., mix(.12, .45, uWaking) + .75 * n * (.5 + .9 * f), dark); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .1), wire * dark * .8);
             }`)
           .replace('#include <fog_fragment>', 'gl_FragColor.rgb = misty(gl_FragColor.rgb, vLaid);')}`;
       },
@@ -766,6 +820,7 @@ export class Leviathan {
     own.uGape.value = this.gape;
     own.uWaking.value = this.waking;
     own.uSong.value = this.song;
+    own.uBreath.value = this.breath;
   }
 }
 const _a = V(),

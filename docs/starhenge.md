@@ -30,6 +30,10 @@ its size.
 - **Guns reach further out here** (`sight` in `src/starhenge.ts`). A ship passes a crystal at about 200 m/s, and with the reach they have elsewhere that was half a second in range: a crystal took
   three passes or more. Now one good pass breaks it.
 - **Its crystals are Skyhenge's, many times as large** (`src/crowned.ts`): the same crown, which opens and loses its plates as the crystal is hurt, or nobody can tell a hit from a miss at that speed.
+- **Its blowhole is a hole** (`VENT` in `src/leviathan.ts`): two lips with a band of gold in them, and a way down that can be seen into. The skin over it is left out by the shader, so nothing may be laid on its back
+  there. It is a slit between two breaths and opens with each one (`exhale`). The top of its head faces the way it throws the ship, the ship begins down in the hole, and whoever turns round looks straight
+  back into it: so what is blown out is thin when seen from right above.
+- **Free, there is nothing on it that could be taken for the void.** Crust, thorns, the glass teeth and the bad veins in its mouth are gone, and its own plates, which were dark, turn to pale stone (`uWaking`).
 - **Its mouth stays all but shut until it eats.** The throat is black: no light, so that it looks as deep as it is.
 - **It is never put anywhere.** `swim` in `src/swim.ts` finds a way from where the whale is, and how it is headed, to any one of a few places it could be, round both worlds and the ship, and it swims
   that way at its own pace. To eat the world it may come up from any side, as long as that is across the view. A chase that steers at a point missed it by a kilometre or more, and had to jump.

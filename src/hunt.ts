@@ -239,7 +239,7 @@ export class Hunt {
         u.uFlare.value = flare;
       } else {
         gems.hide(i);
-        if (m.hp <= 0) body.bare[i] = Math.min(BURNT, body.bare[i] + dt * 260);
+        if (m.hp <= 0 && body.bare[i] < BURNT) body.bare[i] = Math.min(BURNT, body.bare[i] + dt * 260); // (once it is free there is more gone than that)
       }
     });
   }

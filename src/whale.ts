@@ -36,6 +36,8 @@ export class Whale {
   /** How loud it sings, and how wide it opens its mouth for whoever comes, 0 to 1. */
   song = 0;
   welcome = 0;
+  /** How hard it breathes out, and for how many seconds more before that dies down. */
+  private puff = { hard: 0, left: 0 };
   /** Where in a stroke of its tail it is. */
   private beat = 0;
   /** Where its head has been, the newest first, and which way its back was turned there. */
@@ -152,10 +154,17 @@ export class Whale {
     this.roam(dt);
     this.limber(dt, this.wants);
   }
+  /** It breathes out through the top of its head, so hard and for so long. */
+  exhale(hard: number, secs: number) {
+    this.puff = { hard, left: secs };
+    this.body.breath = Math.max(this.body.breath, hard);
+  }
   /** Its mouth and its fins, and all of it laid out. */
   private limber(dt: number, { gape, flap, back }: Whale['wants']) {
     const { body } = this,
       { fins } = body;
+    this.puff.left -= dt;
+    if (this.puff.left < 0) body.breath = damp(body.breath, 0, 0.45, dt);
     body.gape = damp(body.gape, gape, this.jaw, dt);
     flap += body.gape * 0.6; // clear of its throat, which swells to where they hang
     fins.x = damp(fins.x, flap, 1.6, dt);
