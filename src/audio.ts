@@ -1419,6 +1419,37 @@ export class AudioEngine {
     this.tone('sine', 98, 31, 0.7, 0.36, { attack: 0.004, wet: 0.4 });
     this.tone('triangle', 233, 87, 0.45, 0.06, { at: 0.05, attack: 0.03, wet: 0.7 });
   }
+  /** A shadow is ripped off whoever cast it: cloth tearing upward, and a voice that goes with it. */
+  tornLoose(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 4; i++) this.hiss('bandpass', 700 + i * 330, 1100 + i * 380, 0.05, 0.15 * vol, 1.6, wet + 0.2, pan, i * 0.03);
+    this.tone('sine', 131, 208, 0.4, 0.16 * vol, { at: 0.05, attack: 0.06, wet: wet + 0.4, pan });
+  }
+  /** It cuts someone: one dry slash. The big one's has weight under it. */
+  clawed(x: number, z: number, big: boolean) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = rand(0.94, 1.06);
+    this.hiss('bandpass', 2100 * k, 600, big ? 0.16 : 0.07, (big ? 0.26 : 0.16) * vol, 1.2, wet + 0.1, pan);
+    this.tone('triangle', 330 * k, 98, 0.1, 0.08 * vol, { attack: 0.002, wet: wet + 0.2, pan });
+    if (big) this.tone('sine', 92, 29, 0.6, 0.55 * vol, { attack: 0.004, wet: wet + 0.2, pan });
+  }
+  /** All of them run together into one, and it stands up: three low voices that sink while they grow. */
+  towers(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const [i, f] of [98, 73.4, 49].entries()) this.tone(i ? 'sine' : 'triangle', f * 1.12, f, 1.1, (i ? 0.26 : 0.12) * vol, { at: i * 0.05, attack: 0.22, wet: wet + 0.4, pan });
+    this.hiss('lowpass', 200, 900, 0.7, 0.2 * vol, 0.9, wet + 0.3, pan);
+  }
+  /** A shadow of the ship darts off: a breath with a note falling away behind it. */
+  dartsOut(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 392 * 2 ** ([0, 3, 7, 10, 12][n % 5] / 12);
+    this.tone('triangle', f, f * 0.5, 0.18, 0.08 * vol, { attack: 0.004, wet: wet + 0.3, pan });
+    this.hiss('bandpass', 1500, 700, 0.12, 0.12 * vol, 1, wet + 0.2, pan);
+  }
   /** The Lance out of the dark: a low blow under the shot. */
   ambush() {
     if (!this.ctx) return;

@@ -21,6 +21,9 @@ import { Stoop } from './stoop';
 import { Swoop } from './swoop';
 import { Shades } from './shades';
 import { Gloom } from './gloom';
+import { Haunt } from './haunt';
+import { Umbra } from './umbra';
+import { Veil } from './veil';
 import { Chain } from './chain';
 import { BLOW, Tail, VENOM } from './tail';
 import type { GameManager } from './main';
@@ -133,7 +136,10 @@ export class Ways {
   readonly dynamo: Dynamo;
   readonly tracer: Tracer;
   readonly stoop: Stoop;
+  readonly umbra: Umbra;
+  readonly veil: Veil;
   readonly gloom: Gloom;
+  readonly haunt: Haunt;
   private readonly kindling: Kindling;
 
   constructor(
@@ -150,7 +156,10 @@ export class Ways {
     this.volts = new Volts(game);
     this.dynamo = new Dynamo(game, this.volts.levin);
     this.tracer = new Tracer(game, this.volts.levin);
-    this.gloom = new Gloom(scene, game);
+    this.umbra = new Umbra(scene, game);
+    this.veil = new Veil(game, this.umbra);
+    this.gloom = new Gloom(game, this.umbra, this.veil);
+    this.haunt = new Haunt(game, this.umbra, this.veil);
     this.shades = new Shades(scene, game, id => this.has(id));
   }
   /** Whether the ship being flown works this way. */
@@ -169,7 +178,9 @@ export class Ways {
     this.volts.fit(spark && shop.arm(spark, 'gun'));
     this.dynamo.fit(spark && shop.arm(spark, 'bomb'));
     this.tracer.fit(spark && shop.arm(spark, 'boost'));
+    if (ship === 'phantom') this.umbra.light();
     this.gloom.fit(null); // not in the forge yet
+    this.haunt.fit(null);
   }
   /** A freed boss has lent something, and its button is there. */
   get lent() {
@@ -184,6 +195,9 @@ export class Ways {
     this.dynamo.clear();
     this.tracer.clear();
     this.gloom.clear();
+    this.haunt.clear();
+    this.veil.clear();
+    this.umbra.clear();
     this.swoop.clear();
     this.stoop.clear();
     this.kindling.clear();
@@ -584,7 +598,11 @@ export class Ways {
   }
   /** What the Arrow's upgraded gun, bomb and boost look like now. `ahead` is the unspent part of a step. */
   paint(ahead: number) {
-    this.gloom.draw();
+    this.umbra.draw(() => {
+      this.veil.draw();
+      this.gloom.draw();
+      this.haunt.draw();
+    });
     this.kindling.draw(() => {
       this.quills.draw(ahead);
       this.swoop.draw(ahead);
@@ -600,6 +618,9 @@ export class Ways {
     this.dynamo.update(dt);
     this.tracer.update(dt);
     this.gloom.update(dt, playing);
+    this.haunt.update(dt, playing);
+    this.veil.update(dt, playing);
+    this.umbra.update(dt);
     this.swoop.update(dt);
     this.stoop.update(dt);
     this.kindling.update(dt);
@@ -641,6 +662,7 @@ export class Ways {
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
     this.shades.trails(r);
     this.quills.trails(r);
+    this.haunt.trails(r);
     this.volts.fly();
     this.dynamo.fly();
     this.tracer.fly();

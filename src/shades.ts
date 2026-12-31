@@ -164,7 +164,7 @@ export class Shades {
   }
   /** A bomb was thrown, which gives it away. */
   heard() {
-    this.game.ways.gloom.heard();
+    this.game.ways.veil.clear();
     this.quiet = 0;
     this.show(false);
   }
@@ -277,14 +277,15 @@ export class Shades {
     q.body.visible = false;
     for (let i = 0; i < 12; i++) this.game.fx.spark(q.p.x + rand(-1, 1), q.p.y + rand(-1, 1), q.p.z + rand(-1, 1), rand(-4, 4), rand(2, 12), rand(-4, 4), rand(0.4, 0.9), rand(0.1, 0.22), 1.1, 0.55, 2.8, 0, 1.4);
   }
-  /** The nearest thing to `p` worth fighting, but for `not` and those already on this side. Enemies come before what does not move. */
-  foe(p: THREE.Vector3, far: number, not: Target | null = null, all = false) {
+  /** The nearest thing to `p` worth fighting, but for `not` and those already on this side. Enemies come before what does not move, and those
+      that `met` counts the fewest times before the rest. */
+  foe(p: THREE.Vector3, far: number, not: Target | null = null, all = false, met?: ReadonlyMap<Target, number>) {
     const g = this.game;
     let best: Target | null = null,
-      d = far;
+      d = met ? 1e9 : far;
     for (const c of g.targets) {
-      if (!c.alive || c === not || c.kind === 'gong' || c.kind === 'fox' || c.kind === 'seal' || (!all && isHost(c) && c.turned > 0)) continue;
-      const q = c.pos.distanceTo(p) * (isHost(c) || c.kind === 'sand' ? 1 : 1.8);
+      if (!c.alive || (met && c.pos.distanceTo(p) > far) || c === not || c.kind === 'gong' || c.kind === 'fox' || c.kind === 'seal' || (!all && isHost(c) && c.turned > 0)) continue;
+      const q = c.pos.distanceTo(p) * (isHost(c) || c.kind === 'sand' ? 1 : 1.8) + (met?.get(c) ?? 0) * far;
       if (q < d) ((d = q), (best = c));
     }
     return best;

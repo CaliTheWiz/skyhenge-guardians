@@ -175,6 +175,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/tracer.ts` | The Spark's boost as it is upgraded: lightning at sharp turns, and a trail that can be lit |
 | `src/levin.ts` | The green lightning the Spark's upgrades are drawn with, and the small dragonfly made of it |
 | `src/gloom.ts` | The Shadow's gun as it is upgraded: a ship that fades while its Lance charges and rips the air open, and enemies that get up again on its side |
+| `src/haunt.ts` | The Shadow's bomb as it is upgraded: enemies' own shadows torn loose and turned on them, up to a giant made of all of them, and a Vortex that looks like the ship and draws their fire |
+| `src/veil.ts` | The Shadow out of sight, for whichever of its upgrades hides it |
 | `src/umbra.ts` | The black fire with deep space in it that the Shadow's upgrades are drawn with: tears, slits, holes, flames and hooded figures |
 | `src/stoop.ts` | The Arrow's boost as it is upgraded: a cone of burning air, toothed rings and wings of fire, or three sonic booms, each one faster, up to Mach 5 |
 | `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, two ropes that tie down and drag in, and the great hawk between them |

@@ -68,8 +68,10 @@ export function caught(g: GameManager, t: Target, n: number, out: Target[]) {
   else if (kind === 'sun') add(within(21 * wider(n)));
   else if (kind === 'well') {
     const near = within(blastOf(kind, n)),
-      drawn = within(CFG.wellFar * wider(n));
-    add(c => near(c) || (drawn(c) && (c.kind === 'drone' || c.kind === 'flanker' || c.kind === 'brute')));
+      { haunt } = g.ways,
+      drawn = within(CFG.wellFar * wider(n) * haunt.pull),
+      darts = haunt.darts(at, n);
+    add(c => near(c) || (drawn(c) && (c.kind === 'drone' || c.kind === 'flanker' || c.kind === 'brute' || (c.kind === 'turret' && haunt.on?.way === 'own'))) || darts.includes(c));
   } else if (kind === 'storm') {
     const on = new Set<Target>(),
       p = _q.copy(at);

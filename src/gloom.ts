@@ -9,7 +9,9 @@
    What it is drawn with is umbra.ts. ways.ts owns one of these and tells it which level is in use. */
 import * as THREE from 'three';
 import { clamp, rand, smooth } from './config';
-import { FIGURE, FLAME, SLIT, TEAR, Umbra } from './umbra';
+import { FIGURE, SLIT, TEAR } from './umbra';
+import type { Umbra } from './umbra';
+import type { Veil } from './veil';
 import type { GameManager } from './main';
 import type { Level } from './upgrades';
 import type { Target } from './types';
@@ -72,14 +74,7 @@ const _a = new THREE.Vector3(),
 export const boss = (c: Target) => c.kind === 'core' || c.kind === 'part' || (c.kind === 'sand' && c.role === 'boss');
 
 export class Gloom {
-  readonly umbra = new Umbra();
   private arm: Dark | null = null;
-  private lit = false;
-  /** Out of sight, for how much longer whatever the Lance does, and how far the flames have closed over the hull. */
-  dark = false;
-  private stay = 0;
-  private cloak = 0;
-  private hidden = 0;
   /** The next Lance needs no charging. */
   private ready = false;
   /** This Lance is a rip, and whom it has beaten. */
@@ -88,16 +83,13 @@ export class Gloom {
   private count = 0;
 
   constructor(
-    private readonly scene: THREE.Scene,
     private readonly game: GameManager,
+    private readonly umbra: Umbra,
+    private readonly veil: Veil,
   ) {}
   fit(arm: Dark | null) {
     if (arm?.way !== this.arm?.way || arm?.level !== this.arm?.level) this.clear();
     this.arm = arm;
-    if (!arm || this.lit) return;
-    this.lit = true;
-    this.scene.add(this.umbra.mesh);
-    this.game.ahead(this.umbra.mesh);
   }
   get on() {
     const g = this.game;
@@ -107,36 +99,22 @@ export class Gloom {
     return this.on?.way === way ? this.on.level : 0;
   }
   clear() {
-    this.show(false);
-    this.stay = this.cloak = 0;
     this.ready = this.rip = false;
     this.risen.length = 0;
-    this.umbra.clear();
   }
 
   /* ---------- out of sight ---------- */
-  private show(dark: boolean) {
-    if (this.dark === dark) return;
-    this.dark = dark;
-    this.game.skiff.shroud(dark);
-  }
   /** The trigger is down: how far the Lance is charged already. */
   charged(k: number) {
     if (!this.ready) return k;
     this.ready = false;
     return 1;
   }
-  /** A bomb gives it away. */
-  heard() {
-    this.stay = 0;
-    this.ready = false;
-    this.show(false);
-  }
   /** The Lance goes off, charged this far. How much harder and wider it is. */
   fired(k: number, aim: THREE.Vector3) {
     const g = this.game;
-    this.rip = this.dark && k >= GLOOM.ripFrom && this.level('hide') > 1;
-    if (this.dark && this.stay <= 0) this.show(false);
+    this.rip = this.veil.dark && k >= GLOOM.ripFrom && this.level('hide') > 1;
+    this.veil.fired();
     if (this.level('rise') > 1 && k > 0.3) this.volley(k, aim);
     if (!this.rip) return null;
     g.audio.rip();
@@ -163,7 +141,7 @@ export class Gloom {
       _u.set(-_d.z, 0, _d.x).normalize();
       _w.copy(UP).multiplyScalar(Math.cos(0.42)).addScaledVector(_u, Math.sin(0.42) * (this.count++ % 2 ? 1 : -1));
       umbra.open(SLIT, _b.copy(at).addScaledVector(_w, -R), at.clone().addScaledVector(_w, R), R * 0.32, 0.44, { rise: 0.05, hold: 0.25 });
-      this.embers(at, _d, 34, 46);
+      this.umbra.embers(at, _d, 34, 46);
       for (const c of [...g.targets]) {
         if (!c.alive || hit.includes(c) || boss(c) || c.kind === 'gong' || c.pos.distanceTo(at) - Math.sqrt(g.reachOf(c)) > GLOOM.ripNear) continue;
         const { x, y, z } = c.pos;
@@ -174,9 +152,8 @@ export class Gloom {
       }
     }
     if (this.rip && this.level('hide') > 2 && hit.some(c => !c.alive)) {
-      this.stay = GLOOM.stay;
+      this.veil.hold(GLOOM.stay);
       this.ready = true;
-      this.show(true);
       g.audio.unseen();
     }
     this.rip = false;
@@ -186,17 +163,8 @@ export class Gloom {
   private wound(c: Target, k: number) {
     const R = clamp(Math.sqrt(this.game.reachOf(c)), 1.5, 4.5) * (0.6 + 0.6 * k) * (c.alive ? 0.8 : 1.35);
     this.umbra.hole(c.pos, R, c.alive ? 0.28 : 0.5);
-    this.embers(c.pos, _d, c.alive ? 8 : 20, 26);
+    this.umbra.embers(c.pos, _d, c.alive ? 8 : 20, 26);
   }
-  /** Sparks of the fire, violet and blue, thrown along `d`. */
-  private embers(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number) {
-    for (let i = 0; i < n; i++) {
-      const v = pace * rand(0.3, 1),
-        blue = i % 3 === 0;
-      this.game.fx.spark(p.x, p.y, p.z, (d.x * 0.7 + rand(-1, 1)) * v, (d.y * 0.7 + rand(-0.8, 1)) * v, (d.z * 0.7 + rand(-1, 1)) * v, rand(0.3, 0.75), rand(0.08, 0.2), blue ? 0.6 : 1.5, blue ? 1.3 : 0.55, 3.5, 6, 2);
-    }
-  }
-
   /* ---------- what gets up ---------- */
   /** Something was beaten. True if it is dealt with here. */
   fell(c: Target) {
@@ -224,7 +192,7 @@ export class Gloom {
       g.audio.shadeUp(at.x, at.z);
       this.umbra.hole(at, size * 2.6, 0.45);
     }
-    this.embers(p, UP, 14, 16);
+    this.umbra.embers(p, UP, 14, 16);
   }
   private hurl(q: Risen) {
     const g = this.game;
@@ -280,7 +248,7 @@ export class Gloom {
       g.shotDir.copy(d);
       g.smite(c, x, y, z, -d.x, -d.z, Math.max(1, GLOOM.shot * k * k) * (boss(c) ? GLOOM.shotBoss[this.level('rise') - 1] : 1));
       _d.copy(d);
-      this.embers(c.pos, _d, 6, 24);
+      this.umbra.embers(c.pos, _d, 6, 24);
     }
   }
   /** It throws itself into someone and comes apart. */
@@ -291,7 +259,7 @@ export class Gloom {
     this.risen.splice(this.risen.indexOf(q), 1);
     g.audio.shadeBurst(x, z);
     this.umbra.hole(q.p, 6 * size, 0.55, 1.2);
-    this.embers(q.p, _d.copy(q.v).normalize(), 30, 40);
+    this.umbra.embers(q.p, _d.copy(q.v).normalize(), 30, 40);
     for (const c of [...g.targets]) {
       if (!c.alive || c.kind === 'gong' || (c !== q.on && c.kind === 'part')) continue;
       if (c !== q.on && c.pos.distanceTo(q.p) - Math.sqrt(g.reachOf(c)) > GLOOM.burst) continue;
@@ -304,27 +272,19 @@ export class Gloom {
   update(dt: number, playing: boolean) {
     const g = this.game,
       s = g.skiff;
-    if (!this.lit) return;
     if (!this.on || s.dead) {
-      if (this.dark || this.risen.length) this.clear();
-      this.umbra.update(dt);
+      if (this.risen.length) this.clear();
       return;
     }
     if (this.level('hide')) {
-      const was = this.dark;
-      if (playing) this.stay = Math.max(0, this.stay - dt);
-      if (this.stay <= 0) this.ready = false;
-      if (playing) this.show(this.stay > 0 || (g.inp.fire && g.lanceK >= GLOOM.fade));
-      if (this.dark && !was) g.audio.fadeOut();
-      this.hidden = this.dark ? this.hidden + dt : 0;
-      this.cloak += ((this.dark ? 1 : g.inp.fire ? g.lanceK / GLOOM.fade : 0) - this.cloak) * (1 - Math.exp(-(this.dark ? 16 : 9) * dt));
+      if (this.veil.left <= 0) this.ready = false;
+      this.veil.wish(g.inp.fire && g.lanceK >= GLOOM.fade, g.inp.fire ? g.lanceK / GLOOM.fade : 0);
     }
     if (this.risen.length) {
       _u.set(-g.rig.aim.z, 0, g.rig.aim.x).normalize().applyAxisAngle(_d.copy(g.rig.aim).normalize(), s.over);
       const by = this.risen.filter(q => !q.thrown);
       for (const q of [...this.risen]) this.fly(q, dt, by.indexOf(q), playing);
     }
-    this.umbra.update(dt);
   }
   private fly(q: Risen, dt: number, rank: number, playing: boolean) {
     const g = this.game,
@@ -357,7 +317,7 @@ export class Gloom {
     if (q.left <= 0) {
       if (lv > 1 && playing) this.hurl(q);
       if (!q.thrown) {
-        this.embers(q.p, UP, 12, 10);
+        this.umbra.embers(q.p, UP, 12, 10);
         this.risen.splice(this.risen.indexOf(q), 1);
       }
       return;
@@ -372,35 +332,20 @@ export class Gloom {
     q.v.copy(s.vel);
     q.home = Math.min(1, q.home + dt * 2.5);
   }
-  /** One picture. */
+  /** One picture, while the umbra is drawn. */
   draw() {
-    if (!this.lit) return;
-    const g = this.game,
-      s = g.skiff,
-      { umbra } = this;
-    umbra.draw(() => {
-      if (this.cloak > 0.03 && this.level('hide') && !s.dead) {
-        // flames close over the hull from behind it, and burn low round where it is for as long as it is hidden
-        const k = this.cloak * (1 - 0.55 * smooth(0.18, 0.6, this.hidden)),
-          { eye } = g.rig;
-        _d.copy(s.pos).sub(eye).normalize();
-        _u.crossVectors(_d, UP).normalize();
-        _w.crossVectors(_u, _d);
-        _a.copy(s.pos).addScaledVector(_d, 2.4).addScaledVector(_w, -1.9);
-        umbra.put(FLAME, _a, _b.copy(_a).addScaledVector(_w, 4.2 + 1.2 * k), 5.6, k, 3, 1, 7);
-      }
-      for (const q of this.risen) {
-        const up = smooth(0, GLOOM.up, q.age),
-          go = q.thrown ? 1 : smooth(0, 0.5, q.left),
-          S = GLOOM.tall * q.size * (0.5 + 0.5 * up) * (1 - q.home * (1 - GLOOM.small[Math.max(0, this.level('rise') - 1)]));
-        if (q.thrown) {
-          // thrown, it is drawn out along its way
-          _d.copy(q.v).normalize();
-          _w.copy(UP).multiplyScalar(0.55).addScaledVector(_d, 1).normalize();
-          umbra.put(TEAR, _a.copy(q.p).addScaledVector(_d, -Math.min(16, q.thrown * 60)), q.p, 1.5, 0.8, q.own);
-        } else _w.copy(UP);
-        umbra.put(FIGURE, _a.copy(q.p).addScaledVector(_w, -S), _b.copy(q.p).addScaledVector(_w, S), S * 0.78, up * go, q.own, 0.9, 3, q.thrown ? 0 : 1 - smooth(0.7, 1.3, q.age));
-      }
-    });
+    const { umbra } = this;
+    for (const q of this.risen) {
+      const up = smooth(0, GLOOM.up, q.age),
+        go = q.thrown ? 1 : smooth(0, 0.5, q.left),
+        S = GLOOM.tall * q.size * (0.5 + 0.5 * up) * (1 - q.home * (1 - GLOOM.small[Math.max(0, this.level('rise') - 1)]));
+      if (q.thrown) {
+        // thrown, it is drawn out along its way
+        _d.copy(q.v).normalize();
+        _w.copy(UP).multiplyScalar(0.55).addScaledVector(_d, 1).normalize();
+        umbra.put(TEAR, _a.copy(q.p).addScaledVector(_d, -Math.min(16, q.thrown * 60)), q.p, 1.5, 0.8, q.own);
+      } else _w.copy(UP);
+      umbra.put(FIGURE, _a.copy(q.p).addScaledVector(_w, -S), _b.copy(q.p).addScaledVector(_w, S), S * 0.78, up * go, q.own, 0.9, 3, q.thrown ? 0 : 1 - smooth(0.7, 1.3, q.age));
+    }
   }
 }

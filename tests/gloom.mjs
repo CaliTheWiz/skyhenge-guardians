@@ -95,7 +95,7 @@ export default async ({ browser, url }) => {
   const boss = await page.evaluate(() => {
     fresh({ way: 'hide', level: 3 });
     const { gloom } = game.ways;
-    gloom.dark = true;
+    game.ways.veil.hold(1);
     const t = gloom.fired(1, game.rig.aim.clone());
     tidy();
     return t.boss;

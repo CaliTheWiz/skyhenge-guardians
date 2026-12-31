@@ -4564,7 +4564,10 @@ export class GameManager {
         b.life = 9;
         b.v.set(0, 0, 0);
         if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
-        else this.audio.well(x, z, b.well);
+        else {
+          this.audio.well(x, z, b.well);
+          this.ways.haunt.opened(b);
+        }
       } else if (hit && !(b.kind === 'swarm' && this.ways.swoop.open(b))) this.explode(b);
     }
   }
@@ -4736,7 +4739,7 @@ export class GameManager {
   drag(b: Bomb, dt: number) {
     b.well -= dt;
     b.age += dt;
-    const R = CFG.wellFar * wider(b.n);
+    const R = CFG.wellFar * wider(b.n) * this.ways.haunt.pull;
     for (const c of this.targets) {
       if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
       const D = _v1.copy(b.p).sub(c.pos).length();
@@ -4859,6 +4862,7 @@ export class GameManager {
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
+    if (b.kind === 'well') this.ways.haunt.shut(p, b.n);
     const again = b.kind === 'siege' ? this.up('shock') : 0;
     if (again) this.aftershock(p.clone(), R * again, harder(b.n) * again);
     this.hitstop = CFG.hitstop * (1.6 + b.n * 0.25);
