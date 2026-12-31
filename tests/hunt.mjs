@@ -148,8 +148,13 @@ export default async ({ browser, url }) => {
     L.struck(guards.marks[at], 99, 'shot');
     pass(1);
     out.shot = guards.at(1);
-    stand(guards.posts[1].at.clone().addScaledVector(guards.posts[1].up, 260).addScaledVector(s.vel.clone().set(0, 0, 0), 1), guards.posts[1].at);
-    pass(1.2);
+    // for the picture: from the side, and turned to it again once the ship has come to rest
+    const { at: here, up } = guards.posts[2],
+      side = up.clone().set(0.3, 0.5, 0.8).cross(up).normalize();
+    stand(here.clone().addScaledVector(up, 70).addScaledVector(side, 230), here);
+    pass(1.6);
+    stand(s.pos.clone(), here);
+    pass(0.3);
     return out;
   });
   check(say(r.n) === '[3,2,3,2,3,2,3]' && r.back === 1, 'two or three keep each crystal about the worlds, and one group is on the whale ' + say(r));
