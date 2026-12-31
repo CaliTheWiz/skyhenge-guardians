@@ -79,7 +79,7 @@ export const PATHS = {
         levels: [
           { name: 'Side shots', line: 'Bolts swing out wide and hit from the side' },
           { name: 'Second pass', line: 'A bolt that misses turns round and comes back' },
-          { name: 'Ring of feathers', line: 'Hold fire to ring your target with feathers. Let go to strike' },
+          { name: 'Ring of feathers', line: 'Hold fire: five feathers ring your target, then strike as one' },
         ],
       },
       claw: {

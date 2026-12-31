@@ -96,23 +96,33 @@ export default async ({ browser, url }) => {
   // the ring
   const ring = await on(plume(3), {}, () => {
     game.mouse = true;
-    fly(70);
+    for (let i = 0; i < 90 && up() < 3; i++) fly(1);
     const held = [up(), 500 - row[0].hp];
     game.mouse = false;
     fly(4);
     const drawn = 500 - row[0].hp;
-    fly(40);
+    fly(60);
     return [...held, drawn, 500 - row[0].hp, up()];
   });
-  check(ring[0] >= 6 && ring[1] === 0, `feathers wait round the target while FIRE is held (${ring[0]}, ${ring[1]} harm)`);
-  check(ring[2] <= 2 && ring[3] >= ring[0] * 1.4 && ring[4] === 0, `let go, and they strike together, harder than one by one (${ring[3]})`);
-  const full2 = await on(plume(3), {}, () => {
-    let most = 0;
+  check(ring[0] === 3 && ring[1] === 0, `feathers wait round the target while FIRE is held (${ring[0]}, ${ring[1]} harm)`);
+  check(ring[2] === 0 && ring[3] >= 4.5 && ring[4] === 0, `let go early, and those that are there strike together, harder than one by one (${ring[3]})`);
+  // held down: nothing, then a whole ring at once, over and over. Near, far, and while the target moves. One that is early may already wait for the next ring
+  const hold = (o, sway) => on(plume(3), o, `() => {
+    const hits = [];
+    let most = 0, was = 500;
     game.mouse = true;
-    fly(300, () => (most = Math.max(most, up())));
-    return [most, 500 - row[0].hp];
-  });
-  check(full2[0] <= 12 && full2[1] > 20, `a full ring holds ${full2[0]}, and those that came first go in while you go on shooting (${full2[1]})`);
+    fly(300, i => {
+      most = Math.max(most, up());
+      if (row[0].hp < was) hits.push(+(was - row[0].hp).toFixed(1));
+      was = row[0].hp;
+      row[0].pin.y += Math.sin(i * 0.07) * ${sway};
+    });
+    return { most, hits };
+  }`);
+  for (const [say, o, sway] of [['close by', { far: 25 }, 0], ['further off', { far: 50 }, 0], ['far off', { far: 100 }, 0], ['on the move', { far: 50 }, 0.5]]) {
+    const { most, hits } = await hold(o, sway);
+    check(most <= 6 && hits.length >= 6 && hits.every(h => h === 7.5), `held on one enemy, every fifth feather sets off all five by itself, ${say} (${most} at most, hits of ${hits})`);
+  }
   const next = await on(plume(3), { hp: 8 }, () => {
     game.mouse = true;
     fly(90);
