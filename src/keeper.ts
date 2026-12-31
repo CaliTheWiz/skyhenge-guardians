@@ -855,7 +855,7 @@ export class SkyDragon {
   }
   /** How far it can open its wings where it stands: the rim of the crater is close. */
   private get broad() {
-    return this.top === this.day.bed ? 0.55 : 1;
+    return this.top === this.day.bed ? 0.4 : 1;
   }
   /** How far it drops off: right off to sleep on a broad roost, and only its head goes down a little on a tall one, which is too narrow to lie on. */
   private get sleepy() {
@@ -1624,8 +1624,13 @@ export class SkyDragon {
         // a few strokes and a glide, hard work uphill, and none at all well downhill
         effort = clamp(0.48 + k.v.y / 26 + (this.speed < pace * 0.7 ? 0.3 : 0), 0.08, 1);
         spread = lerp(0.62, 1, smooth(9, 26, this.crags.near(c.at(c.s + 14, _b), _n)));
-        // off its bed it goes out through the break in the rim, which is narrower than its wings
-        if (sky) spread = lerp(spread, 0.55, smooth(48, 36, p.y) * smooth(92, 74, Math.hypot(p.x - PEAK.x, p.z - PEAK.z)));
+        if (sky) {
+          // it draws its wings in where there is little room for them; most of all over the crater, and in the break in its rim, which it leaves by
+          const over = smooth(114, 96, Math.hypot(p.x - PEAK.x, p.z - PEAK.z));
+          spread = lerp(0.68, 1, smooth(14, 34, this.day.room(_b.x, _b.y, _b.z)));
+          spread = Math.min(spread, lerp(1, 0.5, smooth(98, 76, p.y) * over));
+          spread = lerp(spread, 0.35, smooth(66, 46, p.y) * over);
+        }
         if (lava) {
           if (c.left < 176) {
             this.to('dive');
@@ -1949,7 +1954,7 @@ export class SkyDragon {
             stretch = smooth(0.4, 1.1, T) * smooth(3, 2, T) * (this.lazed < 4 ? 1 : 0); // it opens its wings once as it settles
           foot = 1;
           footRate = 14;
-          spread = 0.1 + 0.8 * stretch;
+          spread = 0.1 + 0.8 * stretch * this.broad;
           raise = 0.6 * stretch;
           effort = 0;
           arch = lerp(this.top?.broad ? 0.9 : 0.45, 0.25, z);

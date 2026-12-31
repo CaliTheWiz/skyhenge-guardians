@@ -41,6 +41,11 @@ export interface WingBones {
   arm: number[];
   fingers: number[][];
 }
+/** How large its wings are, against 1 for a pair 100 m from tip to tip, which looked too small to lift 123 m of it; and how much thicker their bones are for that. */
+const WIDE = 1.4,
+  STOUT = 1.24;
+/** Out from its shoulder, by how far that was on the small ones. */
+const outward = (side: number, x: number, z: number) => [side * (4.2 + (x - 4.2) * WIDE), 4.4, 1 + (z - 1) * WIDE] as const;
 export const BONES = {
   chest: joint(0, 0, 0),
   loin: joint(0, 0, -10),
@@ -63,13 +68,13 @@ export const BONES = {
   wings: sides.map(
     (side): WingBones => ({
       side,
-      arm: [joint(side * 4.2, 4.4, 1), joint(side * 14.2, 4.4, -2.4), joint(side * 27.2, 4.4, 4)],
+      arm: [joint(side * 4.2, 4.4, 1), joint(...outward(side, 14.2, -2.4)), joint(...outward(side, 27.2, 4))],
       fingers: [
         [0.95, 0.3, 24],
         [0.83, -0.56, 25],
         [0.45, -0.89, 23],
         [0.05, -1, 19],
-      ].map(([x, z, long]) => row(KNUCKLES + 1, i => [side * (27.2 + (x * long * i) / KNUCKLES), 4.4, 4 + (z * long * i) / KNUCKLES])),
+      ].map(([x, z, long]) => row(KNUCKLES + 1, i => outward(side, 27.2 + (x * long * i) / KNUCKLES, 4 + (z * long * i) / KNUCKLES))),
     }),
   ),
   frill: sides.map(side => row(FRILL, i => {
@@ -206,7 +211,7 @@ const hindleg = (x: number, y: number, z: number) => {
   return melt(d, limb(x, y, z, HIND[2], HIND[3], 1.1, 1.05), 0.7);
 };
 const wingroot = (x: number, y: number, z: number) =>
-  melt(limb(x, y, z, [2.6, 3.4, 0], WING[0], 3, 2.5), limb(x, y, z, WING[0], WING[1], 2.4, 1.15), 1.5);
+  melt(limb(x, y, z, [2.6, 3.4, 0], WING[0], 3, 2.5), limb(x, y, z, WING[0], WING[1], 2.4, 1.15 * STOUT), 1.5);
 const breast = (x: number, y: number, z: number) => egg(x, y, z, [2.7, -4.6, 3.6], [2.9, 3, 4.6]);
 /** The whole animal, for x at or left of the middle. */
 const hide = (x: number, y: number, z: number) => {
@@ -862,19 +867,19 @@ function wings(m: Mesher, w: Mesher) {
       arm = W.arm.map(at),
       wrist = arm[2];
     rod(m, {
-      pts: [lerp3(arm[0], arm[1], 0.45), lerp3(arm[0], arm[1], 0.75), arm[1], lerp3(arm[1], arm[2], 0.3), lerp3(arm[1], arm[2], 0.7), wrist, [wrist[0] + s * 1.4, wrist[1], wrist[2] + 0.5]],
-      r: [1.35, 1.25, 1.4, 1.5, 0.98, 1.12, 0.3],
+      pts: [lerp3(arm[0], arm[1], 0.45 / WIDE), lerp3(arm[0], arm[1], 0.75), arm[1], lerp3(arm[1], arm[2], 0.3), lerp3(arm[1], arm[2], 0.7), wrist, [wrist[0] + s * 1.4, wrist[1], wrist[2] + 0.5]],
+      r: [1.35, 1.25, 1.4, 1.5, 0.98, 1.12, 0.3].map(r => r * STOUT),
       n: 10,
       steps: 30,
       tie: p => chain(p, [...W.arm, W.fingers[0][1]], 2.6),
-      skin: (a, t) => [((a / TAU) * 8 + 80) % 80, t * 20, 0.9, 0.55],
+      skin: (a, t) => [((a / TAU) * 8 + 80) % 80, t * 20 * WIDE, 0.9, 0.55],
     });
     // the thumb: a hooked claw at the wrist, which it climbs with
     rod(m, { pts: [[wrist[0], wrist[1] + 0.2, wrist[2] + 0.6], [wrist[0] - s * 0.4, wrist[1] + 0.9, wrist[2] + 3], [wrist[0] + s * 0.5, wrist[1] + 0.5, wrist[2] + 5.2], [wrist[0] + s * 1.6, wrist[1] - 0.9, wrist[2] + 6.4]], r: [0.85, 0.7, 0.4, 0.01], n: 8, steps: 12, tie: stuck(W.arm[1]), colour: () => IVORY, gold: t => (t > 0.45 ? 1 : 0) });
     // gold at elbow and wrist
     for (const [i, r] of [
-      [1, 1.62],
-      [2, 1.36],
+      [1, 1.62 * STOUT],
+      [2, 1.36 * STOUT],
     ] as const) {
       const c = V3(...arm[i]),
         d = V3(...arm[i]).sub(V3(...arm[i - 1])).normalize();
@@ -888,7 +893,7 @@ function wings(m: Mesher, w: Mesher) {
           if (i === 7) p.add(L(1).p.clone().sub(L(0.9).p).multiplyScalar(0.9));
           return p.toArray() as unknown as P3;
         }),
-        r: [0.82, 0.62, 0.66, 0.44, 0.46, 0.3, 0.24, 0.01].map(r => r * (n ? 0.92 : 1.12)),
+        r: [0.82, 0.62, 0.66, 0.44, 0.46, 0.3, 0.24, 0.01].map(r => r * STOUT * (n ? 0.92 : 1.12)),
         n: 7,
         steps: 28,
         tie: (_, t) => L(t * 1.0).tie,
@@ -898,7 +903,7 @@ function wings(m: Mesher, w: Mesher) {
     });
     // the skin: from finger to finger, and from the last one in to the flank as far back as the hips
     const flip = s > 0;
-    for (let n = 0; n < FINGERS - 1; n++) web(w, line(W.fingers[n]), line(W.fingers[n + 1]), { along: 12, across: 8, sag: 1.1, cut: n ? 0.2 : 0.24, id: n, flip });
+    for (let n = 0; n < FINGERS - 1; n++) web(w, line(W.fingers[n]), line(W.fingers[n + 1]), { along: 12, across: 8, sag: 1.1 * WIDE, cut: n ? 0.2 : 0.24, id: n, flip });
     const last = line(W.fingers[FINGERS - 1]),
       edge = (u: number) => {
         // the front edge of the inner web runs along the arm, from the wrist in to the shoulder
@@ -930,7 +935,7 @@ function wings(m: Mesher, w: Mesher) {
           foot = a.p.clone().lerp(b.p, u),
           bow = top.p.clone().sub(REST[W.arm[2]].clone().lerp(flank(0).p, u)),
           p = foot.addScaledVector(bow, 1 - t);
-        p.y -= hang * 1.6 * t0;
+        p.y -= hang * 1.6 * WIDE * t0;
         const lead = (1 - t) ** 2,
           tie: Tie = [...top.tie.map(([q, x]) => [q, x * lead] as const), ...a.tie.map(([q, x]) => [q, x * (1 - u) * (1 - lead)] as const), ...b.tie.map(([q, x]) => [q, x * u * (1 - lead)] as const)],
           sum = new Map<number, number>();
@@ -1049,7 +1054,7 @@ const VERT_AT = /* glsl */ `
     vCurse = max(vCurse, uCurse[2] * (1. - (abs(zz + 14.6) + down) / 26.));
     vCurse = max(vCurse, uCurse[3] * (1. - (abs(zz + 29.5) + down) / 24.));
     vCurse = max(vCurse, uCurse[4] * (1. - abs(zz + 46.) / 42.));
-    vCurse = max(0., mix(vCurse, uCurse[2] * (1. - (abs(position.x) - 7.) / 46.), wing));
+    vCurse = max(0., mix(vCurse, uCurse[2] * (1. - (abs(position.x) - 7.) / ${(46 * WIDE).toFixed(1)}), wing));
     vCurse += uCurse[0] * .42 * smoothstep(3.4, .8, length((vec3(abs(position.x), position.yz) - vec3(${EYE[0]}, ${EYE[1]}, ${(HEAD_Z + EYE[2]).toFixed(2)})) * vec3(1., 1.3, .7)));
   }
 `;

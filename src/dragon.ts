@@ -548,7 +548,7 @@ export class Dragon {
     }
     // a big wing turns slowly, a little faster standing in the air than flying along; and it hurries down and floats up
     this.turning = damp(this.turning, this.gliding ? 0 : 1, this.gliding ? 5 : 9, dt);
-    const pace = lerp(2.75, 4.1, hover) * (0.82 + 0.26 * effort) * (1 - 0.3 * limp) * (1 + 0.35 * k.heft),
+    const pace = lerp(2.55, 4, hover) * (0.82 + 0.26 * effort) * (1 - 0.3 * limp) * (1 + 0.35 * k.heft),
       round = Math.floor(this.beat / TAU);
     this.beat += dt * pace * this.turning * (1 - HURRY * Math.cos(this.beat + EARLY));
     if (Math.floor(this.beat / TAU) > round) {
