@@ -12,6 +12,7 @@ import { REGAL, patinaMaterial } from './patina';
 import { glRunes, runePage } from './runes';
 import { folds } from './stream';
 import { TIME } from './textures';
+import type { Making } from './making';
 import { REGALIA, carving, plate } from './titan';
 import { M } from './world';
 import type { ShaderPatch } from './types';
@@ -390,11 +391,16 @@ function shape(gape: number) {
   }
   return s;
 }
-function skin() {
-  const poses = [0, 0.5, 1].map(shape),
+/** Its shape, with places to stop on the way: in one go the picture stands still while it is worked out. */
+export function* whaleSkin(): Making<THREE.BufferGeometry> {
+  const poses: Sheets[] = [],
     g = new THREE.BufferGeometry(),
     n = new THREE.BufferGeometry();
-  poses.forEach((s, i) => {
+  for (const gape of [0, 0.5, 1]) {
+    poses.push(shape(gape));
+    yield;
+  }
+  for (const [i, s] of poses.entries()) {
     const p = new THREE.Float32BufferAttribute(s.pos, 3);
     n.setAttribute('position', p);
     n.setIndex(s.idx);
@@ -402,7 +408,8 @@ function skin() {
     n.computeVertexNormals();
     g.setAttribute(i ? `pos${i}` : 'position', p);
     if (i !== 1) g.setAttribute(i ? 'normal1' : 'normal', n.attributes.normal);
-  });
+    yield;
+  }
   g.setAttribute('how', new THREE.Float32BufferAttribute(poses[0].how, 4));
   measure(poses);
   g.setIndex(poses[0].idx);
@@ -544,9 +551,8 @@ export class Leviathan {
     uRunes: { value: runePage() },
   };
 
-  constructor() {
-    const g = skin(),
-      hide = new THREE.Mesh(g, this.hide());
+  constructor(g: THREE.BufferGeometry) {
+    const hide = new THREE.Mesh(g, this.hide());
     hide.frustumCulled = false;
     this.root.add(hide, this.thorns(), this.armour());
   }

@@ -15,7 +15,7 @@ const THROAT = { back: 25 * S, low: 4 * S } as const;
 
 export class Whale {
   readonly root = new THREE.Group();
-  readonly body = new Leviathan();
+  readonly body: Leviathan;
   /** Out in open space: where its head is, which way it goes, which way its back is turned, how fast it is, and where it is going. */
   readonly at = V();
   readonly way = V(1, 0, 0);
@@ -52,7 +52,8 @@ export class Whale {
   /** The moment it makes up its mind. */
   onCall: (p: THREE.Vector3) => void = () => {};
 
-  constructor() {
+  constructor(skin: THREE.BufferGeometry) {
+    this.body = new Leviathan(skin);
     this.root.add(this.body.root);
   }
   get head() {

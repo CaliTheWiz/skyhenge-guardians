@@ -189,6 +189,15 @@ class Volume {
     this.inner.scale.setScalar(Math.max(orb.R - 92, ground + 2));
     this.outer.scale.setScalar(orb.R + w.top * 1.25);
   }
+  /** Has its shaders built on the way in. Left to the first picture they are seen in, that picture waits for them. */
+  warm(gl: THREE.WebGLRenderer) {
+    this.wakes.paint(gl, this.flat, this.root.position, this.round);
+    this.wakes.clear();
+    const was = gl.getRenderTarget();
+    gl.setRenderTarget(this.pages[1]);
+    gl.render(this.sheet, this.flat);
+    gl.setRenderTarget(was);
+  }
   /** Before the picture: the same view, small. */
   paint(gl: THREE.WebGLRenderer, camera: THREE.Camera, size: THREE.Vector2) {
     if (!this.root.visible) return;

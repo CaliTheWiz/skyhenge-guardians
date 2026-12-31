@@ -11,7 +11,18 @@ const LAYER = 2,
   /** Seconds to wait for shaders before going on without them. A chip may never say that it is done. */
   PATIENCE = 6,
   /** Corners in one go. */
-  LOAD = 30000;
+  LOAD = 30000,
+  /** How many things are drawn unseen in one picture: at first, at least and at most. However slow it goes, all of them are through
+      in `PICTURES` of them, so that no passage drags on. */
+  FEW = 8,
+  LEAST = 4,
+  MOST = 48,
+  PICTURES = 90,
+  /** Corners in one picture for each of those. */
+  EACH = 8000,
+  /** Milliseconds from one picture to the next that say there is room for more, or for less. */
+  QUICK = 25,
+  SLOW = 45;
 type Drawn = THREE.Mesh | THREE.Points | THREE.Sprite;
 const drawn = (o: THREE.Object3D): o is Drawn => o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite;
 
@@ -58,15 +69,25 @@ export class Readying {
         p.getUniforms?.();
         if (performance.now() - t > 1) yield;
       }
-      for (let i = 0; i < list.length; ) {
-        const some: Drawn[] = [];
-        for (let n = 0; i < list.length && n < LOAD && some.length < 12; i++) {
-          some.push(list[i]);
-          n += list[i].geometry.attributes.position?.count ?? 0;
+      // A new shape costs a phone several milliseconds of the graphics chip's time, which no clock here shows. So only so many go in one
+      // picture, and how long the picture then took says whether the next may have more
+      const least = Math.max(LEAST, Math.ceil(list.length / PICTURES));
+      for (let i = 0, share = Math.max(FEW, least); i < list.length; ) {
+        for (let n = 0, corners = 0; i < list.length && n < share && corners < share * EACH; ) {
+          const some: Drawn[] = [];
+          for (let load = 0; i < list.length && n < share && load < LOAD && some.length < 12; i++, n++) {
+            some.push(list[i]);
+            const count = list[i].geometry.attributes.position?.count ?? 0;
+            load += count;
+            corners += count;
+          }
+          this.draw(some, into);
+          for (const o of some) known.add(o);
         }
-        this.draw(some, into);
-        for (const o of some) known.add(o);
-        yield;
+        const from = performance.now();
+        yield 'wait';
+        const took = performance.now() - from;
+        share = took < QUICK ? Math.max(least, Math.min(MOST, share * 2)) : took > SLOW ? Math.max(least, share >> 1) : share;
       }
     } finally {
       into.dispose();

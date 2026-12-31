@@ -11,7 +11,7 @@ import { SUN, TIME } from './textures';
 import { swim } from './swim';
 import type { End } from './swim';
 import type { Whale } from './whale';
-import type { world as look } from './orbs';
+import type { World } from './orbs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far under a world it is when anybody first sees it, how fast it comes, and where along its body the world is when it begins to shut its mouth, when that takes hold of
@@ -66,7 +66,7 @@ export class Feast {
   constructor(
     root: THREE.Object3D,
     private readonly whale: Whale,
-    private readonly world: ReturnType<typeof look>,
+    private readonly world: World,
     glow: THREE.Vector3,
     air: THREE.Vector3,
     private readonly orb: Orb,
