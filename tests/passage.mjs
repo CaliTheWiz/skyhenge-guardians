@@ -39,15 +39,20 @@ export default async ({ browser, url }) => {
       await count(page);
       const way = await page.evaluate(async () => {
         const p = game.passage,
-          out = { on: p.on, stage: game.stage, hud: document.body.classList.contains('passing'), ticks: 0, half: 0, blank: 0, unseen: 0 };
+          out = { on: p.on, stage: game.stage, hud: document.body.classList.contains('passing'), ticks: 0, half: 0, blank: 0, unseen: 0 },
+          shaders = () => game.renderer.info.programs.length;
+        let had = 0; // the shaders there were before the step that came out on the other side
         while (game.stage === 'home' && out.ticks < 5000) {
           out.blank = p.blank;
+          had = shaders();
           game.tick(1 / 60);
           out.ticks++;
           if (game.works.sandhenge) out.half++; // begun, and not done
           else if (game.sand) window.first ??= tally();
           if (out.ticks % 20 === 0) await new Promise(r => setTimeout(r));
         }
+        game.draw();
+        out.built = shaders() - had;
         game.scene.traverse(o => (out.unseen += (o.isMesh || o.isPoints) && !game.readying.known.has(o) ? 1 : 0));
         return { ...out, after: game.stage, level: game.level, lens: game.camera.layers.mask, off: !p.on && !p.root.visible, clear: !document.body.classList.contains('passing'), haze: game.haze };
       });
@@ -55,6 +60,7 @@ export default async ({ browser, url }) => {
       check(way.half > 20 && way.after === 'away' && way.level === 'sandhenge', `the desert is built there in ${way.half} pictures`);
       check(way.blank === 1 && way.haze > 1.09, 'the last picture of it and the first of the desert are nothing but light');
       check(!way.unseen, 'and by then everything has been handed to the graphics chip');
+      check(way.built < 1, `arriving builds no shaders, which would hold the game up for seconds: ${way.built}`);
       check(way.lens === 1 && way.off && way.clear, 'nothing of the passage is left');
       const other = await openGame(browser, url, { w: 480, h: 270, before: won });
       await other.page.evaluate(() => (game.goHome(), game.fetch('sandhenge')));
