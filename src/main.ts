@@ -4521,6 +4521,7 @@ export class GameManager {
     s.vel.addScaledVector(_aim, (kind === 'siege' ? -14 : -7) * wider(n));
     this.rig.shake((kind === 'siege' ? 0.4 : 0.22) + n * 0.06);
     this.audio.bombAway(s.st.bomb, n);
+    this.ways.dynamo.thrown(n);
   }
   stepBombs(dt: number) {
     const w = this.world;
@@ -4841,6 +4842,7 @@ export class GameManager {
       this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9 * harder(size));
     }
     if (done.size > 1) this.hud.call(`${done.size} STRUCK`, 'hot');
+    this.ways.dynamo.chained(from, [...done], size);
   }
   explode(b: Bomb) {
     this.bay.douse(b, true);

@@ -36,9 +36,11 @@ export interface Flier {
   readonly d: THREE.Vector3;
   size: number;
   lit: number;
+  /** Only its four wings, which lie in the plane of `d` and this: for a ship to wear. */
+  side?: THREE.Vector3;
 }
 const N = 16,
-  MOST = 40,
+  MOST = 48,
   /** Seconds until a stroke is laid afresh. */
   FLICK = 0.045,
   /** Half of a wing's outline, out along its front edge and home along its back one, then its two veins. */
@@ -131,15 +133,19 @@ export class Levin {
     }
     for (const f of this.fliers) this.insect(r, f);
   }
-  /** Four wings that beat faster than the eye, and a long body that whips after the head. */
-  private insect(r: Line, f: Flier) {
-    if (f.lit <= 0) return;
-    // its wings lie half flat and half turned to the lens, or from behind it would be a line
-    _d.copy(f.d).normalize();
+  /** Its wings turned to the lens, or from behind it would be a line. */
+  private face(f: Flier) {
     _s.copy(this.game.rig.eye).sub(f.p).normalize();
     if (Math.abs(_s.dot(_d)) > 0.8) _d.addScaledVector(_q.set(0, 1, 0), 0.9).normalize(); // seen from straight behind it rears up
     _u.crossVectors(_d, _s).normalize();
-    const S = Math.min(f.size, f.p.distanceTo(this.game.rig.eye) * 0.075), // near the lens it would be all there is to see
+  }
+  /** Four wings that beat faster than the eye, and a long body that whips after the head. */
+  private insect(r: Line, f: Flier) {
+    if (f.lit <= 0) return;
+    _d.copy(f.d).normalize();
+    if (f.side) _u.copy(f.side);
+    else this.face(f);
+    const S = f.side ? f.size : Math.min(f.size, f.p.distanceTo(this.game.rig.eye) * 0.075), // near the lens it would be all there is to see
       calm = this.game.bay.salvo.calm,
       beat = calm ? 0 : Math.sin(this.t * 95) * 0.2,
       jit = calm ? 0 : 0.05,
@@ -160,10 +166,12 @@ export class Levin {
             }
             r.end();
           };
-        line(WING, 0.09, 0, 0.32, 2.4);
-        line(WING, 0.042, 1, 1, 1.8);
-        line(VEIN, 0.03, 1, 0.9, 1.3);
+        // the ship's own are close to the lens: thin and faint, or their glow would hide all that is ahead
+        line(WING, f.side ? 0.03 : 0.09, 0, f.side ? 0.1 : 0.32, 2.4);
+        line(WING, f.side ? 0.02 : 0.042, 1, f.side ? 0.7 : 1, 1.8);
+        line(VEIN, f.side ? 0.011 : 0.03, 1, f.side ? 0.3 : 0.9, 1.3);
       }
+    if (f.side) return;
     for (const [wide, hot, lit] of [[0.17, 0, 0.45], [0.075, 1, 1]] as const) {
       r.start(3);
       for (let i = 0; i <= 8; i++) {

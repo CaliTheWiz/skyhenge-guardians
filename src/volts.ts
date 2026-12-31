@@ -11,7 +11,6 @@ import * as THREE from 'three';
 import { clamp, rand } from './config';
 import { Levin } from './levin';
 import type { Flier } from './levin';
-import type { Line } from './kindling';
 import type { GameManager } from './main';
 import type { Target } from './types';
 
@@ -237,9 +236,11 @@ export class Volts {
     this.levin.update(dt);
     if (this.passes.length) this.step(dt);
   }
-  trails(r: Line) {
-    this.levin.fliers.length = 0;
-    for (const o of this.passes) if (o.flier) this.levin.fliers.push(o.flier);
-    this.levin.trails(r);
+  /** The list of what has wings now, begun anew with its own. */
+  fliers(): Flier[] {
+    const all = this.levin.fliers;
+    all.length = 0;
+    for (const o of this.passes) if (o.flier) all.push(o.flier);
+    return all;
   }
 }

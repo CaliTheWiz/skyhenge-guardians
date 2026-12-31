@@ -1319,6 +1319,34 @@ export class AudioEngine {
     this.tone('triangle', f * 2.4, f, 0.09, 0.15 * vol, { attack: 0.002, wet: wet + 0.2, pan });
     if (!n) this.tone('sine', 160, 52, 0.16, 0.34 * vol, { attack: 0.002, wet, pan });
   }
+  /** The Storm running along its chain again: a chirp, a step higher the longer it goes on. */
+  zipped(x: number, z: number, step: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 370 * 2 ** ([0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24][Math.min(step, 10)] / 12);
+    this.tone('triangle', f, f * 1.9, 0.055, 0.12 * vol, { attack: 0.002, wet: wet + 0.2, pan });
+    this.hiss('bandpass', 1700, 2800, 0.04, 0.09 * vol, 1.2, wet, pan);
+  }
+  /** The ship takes on a charge: a hum that climbs and stays. */
+  chargedUp(level: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 98, 196, 0.5, 0.24, { attack: 0.05, wet: 0.25 });
+    for (let i = 0; i < 2 + level; i++) this.tone('triangle', 294 * 1.5 ** i * 0.8, 294 * 1.5 ** i, 0.1, 0.07, { at: 0.06 + i * 0.07, attack: 0.004, wet: 0.3 });
+  }
+  /** A shot is drawn into the hull: a gulp, upside down, higher for each. */
+  swallowed(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol } = this.place(x, z),
+      f = 240 * 2 ** ((n * 2) / 12);
+    this.tone('sine', f * 2.2, f, 0.1, 0.22 * vol, { attack: 0.003, wet: 0.2, pan });
+    this.tone('triangle', f, f * 3, 0.06, 0.09 * vol, { at: 0.08, attack: 0.003, wet: 0.3, pan });
+  }
+  /** Wings of lightning going through something: a short flutter. */
+  buzzed(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 3; i++) this.tone('triangle', 210 + i * 14, 290, 0.028, 0.12 * vol, { at: i * 0.034, attack: 0.003, wet, pan });
+  }
   /** Lightning down onto one of those struck: a crack and a short thump, each lower than the last. */
   rod(x: number, z: number, i: number) {
     if (!this.ctx) return;

@@ -246,6 +246,7 @@ export class Chain {
     s.rollCd = 0.08;
     this.hit(c, dmg, d);
     if (this.has('fork')) this.fork(c, p, dmg);
+    g.ways.dynamo.dashed(c, p, d);
   }
   private fork(c: Target, p: THREE.Vector3, dmg: number) {
     const g = this.game;
