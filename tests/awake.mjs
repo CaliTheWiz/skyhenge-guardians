@@ -30,8 +30,9 @@ export default async ({ browser, url }) => {
         };
         window.now = () => {
           const L = land(),
-            { awake, stars, orbit, whale } = L.deep;
-          return { stage: L.stage, lit: +stars.sky.value.w.toFixed(1), awake: awake.root.visible, ground: orbit.orbs.includes(awake.orb), storm: L.deep.worlds[0].ball.visible, plays: L.frolic.on && L.frolic.root.visible, whale: Math.round(whale.speed) };
+            { awake, stars, orbit, whale } = L.deep,
+            V = game.skiff.pos.constructor;
+          return { stage: L.stage, lit: +stars.sky.value.w.toFixed(1), awake: awake.root.visible, ground: orbit.orbs.includes(awake.orb), storm: L.deep.worlds[0].ball.visible, plays: L.frolic.on && L.frolic.root.visible, whale: Math.round(whale.speed), pikes: L.pikes.marks.filter(m => m.alive).length, sores: awake.blight.marks.filter(m => m.alive).length, exits: (L.exits() ?? []).map(e => Math.round(awake.globe.depth(new V(e.x, e.y, e.z).sub(awake.root.position)))) };
         };
         game.skiff.damage = () => false;
       });
@@ -46,6 +47,9 @@ export default async ({ browser, url }) => {
     pass(1);
     const out = { hunt: now() },
       L = land();
+    out.first = out.hunt.exits.length;
+    pass(4);
+    out.pikes = now().pikes;
     L.hunt.begun = true;
     L.go('belly');
     pass(3);
@@ -57,16 +61,60 @@ export default async ({ browser, url }) => {
     L.out();
     pass(0.1);
     out.race = now();
+    pass(3);
+    out.half = now();
     pass(12, () => L.stage === 'free');
     out.moon = now();
     pass(8);
     out.end = now();
+    L.adrift = 20;
+    out.text = L.sign();
+    L.adrift = 0;
     return out;
   });
   check(asleep(r.hunt) && asleep(r.belly), 'the sky is dark and the great world a storm for as long as the whale is not free ' + say([r.hunt, r.belly]));
   check(r.ready, 'what is to wake is built by the time it is wanted');
   check(r.race.lit >= 0 && r.race.lit < 1 && r.moon.lit > r.race.lit, 'the stars go out of the blowhole and on over the sky ' + say([r.race, r.moon]));
   check(alive(r.end), 'the storm goes down, and there is a world under it ' + say(r.end));
+  check(r.race.storm && r.half.storm && r.half.awake, 'it is seen to go, on the way to the moon ' + say(r.half));
+  check(r.pikes && !r.end.pikes && !r.text, 'the pikes go with the void, and nothing says where to fly any more ' + say([r.pikes, r.end.pikes, r.text]));
+  check(r.first === 1 && !r.belly.exits.length && !r.race.exits.length && r.end.exits.length === 3 && r.end.exits.every(d => d > 25), 'the ring home hangs where one comes in, not during the fight, and in three places after it ' + say([r.first, r.end.exits]));
+
+  // the void's crystals there: one is shot at from the air, and what was dead round it lives
+  r = await page.evaluate(() => {
+    const L = land(),
+      { awake } = L.deep,
+      { blight } = awake,
+      { ground } = awake.orb,
+      s = game.skiff,
+      out = { all: now().sores, rooms: blight.sores.map(q => Math.round(awake.globe.depth(q.at))), fell: [] },
+      merge = game.touch.merge.bind(game.touch);
+    for (const i of [0, 5]) {
+      const q = blight.sores[i],
+        m = blight.marks[i],
+        side = q.up.clone().cross(q.up.clone().set(0.3, 1, 0.2)).normalize();
+      // from wherever there is a clear way to it
+      let from = null;
+      for (let k = 0; k < 24 && !from; k++) {
+        const p = m.pos.clone().addScaledVector(side.clone().applyAxisAngle(q.up, k * 0.6), i ? 85 : 230).addScaledVector(q.up, 60);
+        if ([0, 0.2, 0.4, 0.6, 0.8].every(f => ground.clear(p.clone().lerp(m.pos, f)) > 8)) from = p;
+      }
+      if (!from) {
+        out.fell.push('no way');
+        continue;
+      }
+      L.place(from, m.pos.clone().sub(from), 0.3);
+      game.touch.merge = (inp, dt) => (merge(inp, dt), Object.assign(inp, { fire: true }));
+      const secs = pass(12, () => (toward(m.pos), game.keys.clear(), !m.alive));
+      game.touch.merge = merge;
+      out.fell.push(+secs.toFixed(1));
+      out.dead ??= awake.light.uBlight.value[i].w;
+    }
+    pass(6);
+    return { ...out, still: awake.light.uBlight.value[0].w, end: now().sores, kept: game.progress.healed };
+  });
+  check(r.all === 6 && r.rooms.every(d => d > 15 && d < 40), 'the void has left six crystals on the awake world, each clear of the ground ' + say(r.rooms));
+  check(r.fell.every(t => t > 0) && r.dead > 0 && !r.still && r.end === 4, 'they break, out on the ground and inside, and what was dead round them lives ' + say(r));
 
   // down one of the ways to the hollow in the middle, past the light there, and up another
   r = await page.evaluate(() => {
@@ -231,5 +279,6 @@ export default async ({ browser, url }) => {
   check(alive(r.back), 'whoever comes back finds it lit and awake ' + say(r.back));
   check(r.again.stage === 'hunt' && asleep(r.again), 'going in through its mouth brings the dark and the storm back ' + say([r.secs, r.again]));
   check(alive(r.end), 'and it can all be won again ' + say(r.end));
+  check(r.back.sores === 4 && !r.again.sores && r.end.sores === 4, 'crystals that are broken there stay broken, also when the whale is fought again ' + say([r.back.sores, r.again.sores, r.end.sores]));
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
 };

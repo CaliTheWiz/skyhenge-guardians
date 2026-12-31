@@ -75,12 +75,19 @@ The place has to change as much as Skyhenge does when its eclipse ends, or Sandh
 
 - **The sky is all but black before** (`lit` in `night`, `src/orbs.ts`). The threads of gas are left at a fortieth, enough for a crystal or the whale to stand out against. The stars leave by the blowhole behind the
   ship and light the sky as they go over it, in about five seconds (`src/starfall.ts`). It is one number, the angle they have got to, so the night has no second picture to load.
-- **The great world wakes** (`wake` in `src/deep.ts`). The storm sinks into its ground and is gone, and the painted ball makes way for `Awake`. The other one was eaten and stays debris.
+- **The great world wakes** (`wake` in `src/deep.ts`). The storm tears open in bands while the ship is on its way from the blowhole to the moon (`part` in `src/orbs.ts`), with
+  the view turned that way, so that it is seen going and not found gone. The land is there underneath from the first hole on (`Awake`). The other world was eaten and stays debris.
 - **Its shape is one field of distances** (`src/globe.ts`), 112 cells to a side: hills, rivers, five ways down to a hollow in its middle, and two more under the hills. The skin that is drawn is laid over that field, and the
   ship, the shots and the lens ask the same field. Nothing has a shape of its own for being bumped into, so there is no wall that cannot be seen and no hole that cannot be flown into.
 - **Up lets go under the ground** (`hold` in `Ground`, `src/orbit.ts`). Over the hills up leads off the world as everywhere. In a cave that would roll the view all the way through, so there a ship flies as in open space, and slower.
 - **Its ground never breaks a ship.** A soft push begins 13 m off, and what gets through that slides (`hills` in `src/starhenge.ts`). This is a place to look round in.
 - **The caves are lit by what the sky is lit by:** stars in the rock, and a small sun in the hollow, with three rings of gold about it. Dark rock with a glow in the cracks is the lava tunnel's look and stays there. The small sun mends whoever comes close.
+- **It has to read as a living world from far off, and not as a moon** (`src/garden.ts`). What does that is water, dark woods, snow on the highest ground, and shade: every point of the skin knows how open it lies and whether a hill stands before the
+  sun (`lies` in `src/globe.ts`), and clouds throw shadows. Close by it is what moves: trees that give in the wind, falls, flocks that open out round a ship, seeds in the air. The graphics card does all of that, and woods round the back are left out.
+- **The void has left six crystals there** (`src/blight.ts`), four on the ground and two inside, so that there is something to do that changes the place. The ground round each is dead: one list of places and widths (`uBlight`) tells the land, the
+  trees, the flowers and the caves, so they can't disagree. When one breaks life runs outward from it, and light goes on over the land. Broken ones are kept in the save (`healed`), also when the whale is fought again.
+- **What the void had in the rivers goes with it:** no pikes, and nothing at the top of the screen that says where to go.
+- **The ring home** (`exits`) hangs where one comes in, by the moon and over the top of the awake world. It hangs straight up, so on a round world only a place near the top will do. Before the whale is free there is only the first, until the hunt has begun.
 - **It is built while nobody waits for it.** All of it takes about half a second on a computer, so it is made in steps of 3 ms while the ship is inside the whale (`rest`), and what is left of it when the ship gets out is done at once. Only a
   save that is free already pays for it while loading. Keep each step short: `yield` in `raise` is where it may stop.
 - **What is in the caves is not drawn** until a ship is near enough to look in (`inner` in `src/awake.ts`).
