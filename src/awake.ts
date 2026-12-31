@@ -22,7 +22,9 @@ import type { Orb } from './orbit';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Lies between every colour there: gold sun, violet sky, and the light from within. `p` and `up` are the world's own. */
 const GL_LIGHT = /* glsl */ `
-  uniform vec3 uSun, uWaker, uHome; uniform float uTime, uWake;
+  uniform vec3 uSun, uWaker, uHome; uniform vec4 uSong; uniform float uTime, uWake;
+  // how much of the whale's song is going over a place
+  float sung(vec3 w){ return uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(w - uSong.xyz) - uSong.w)) * smoothstep(3300., 1800., uSong.w); }
   // light on something that faces n, at p, so far under the ground
   vec3 lamp(vec3 p, vec3 n, float under){
     float r = length(p); vec3 up = p / r; float s = dot(up, uSun), day = smoothstep(-.18, .22, s), out1 = smoothstep(26., -4., under);
@@ -50,7 +52,7 @@ export class Awake {
   /** Where lights hang that lead down into it. */
   readonly leads: THREE.Vector3[] = [];
   readonly globe: Globe;
-  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uFolds: { value: folds() } };
+  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() } };
 
   constructor(
     at: THREE.Vector3,
@@ -111,7 +113,7 @@ export class Awake {
             c = mix(c, vec3(.50, .40, .32) * (.7 + .5 * tooth), smoothstep(8., 2., high + grain * 5.) * open * smoothstep(.7, .85, flat1) * .8); // shores
             vec3 o = c * lamp(vP, nb, under);
             // lights in what grows, that come up by night and round whoever passes
-            float s = dot(up, uSun), dark = smoothstep(.25, -.15, s), by = length(vW - uWaker), wave = smoothstep(170., 20., by);
+            float s = dot(up, uSun), dark = smoothstep(.25, -.15, s), by = length(vW - uWaker), wave = max(smoothstep(170., 20., by), sung(vW));
             float px = fwidth(r) + far * .0012; vec3 q = vP * .16, i = floor(q), h = h33(i); float dot1 = length(fract(q) - .5 - (h - .5) * .6), seed = step(.80 - .25 * wave, h13(i + 7.));
             float spot = seed * smoothstep(.20, .04, dot1) * smoothstep(700., 260., far);
             o += grown * mix(vec3(.25, 1.5, 1.2), vec3(1.9, .55, 1.5), smoothstep(.0, 1., (kind - .5) * 2.6 + high * .017 - .1)) * (spot * (.25 + 1.4 * dark + 1.6 * wave) + (.045 * dark + .10 * wave) * grain * 2.);
@@ -166,13 +168,13 @@ export class Awake {
           uniforms: this.light,
           side: THREE.DoubleSide,
           vertexShader: /* glsl */ `
-            attribute vec4 leaf; attribute vec3 hue; varying vec3 vP, vN, vW, vHue; varying vec2 vL; varying float vOpen; uniform vec3 uWaker, uSun, uHome; uniform float uTime;
+            attribute vec4 leaf; attribute vec3 hue; varying vec3 vP, vN, vW, vHue; varying vec2 vL; varying float vOpen; uniform vec3 uWaker, uSun, uHome; uniform vec4 uSong; uniform float uTime;
             void main(){
               vec3 foot = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), s = dot(normalize(foot), uSun), by = length(foot + uHome - uWaker);
               // shut by day, half open by night, and wide for whoever passes
-              float open = clamp(mix(.16, .55, smoothstep(.2, -.2, s)) + smoothstep(210., 70., by), 0., 1.) + .04 * sin(uTime * 1.3 + foot.x);
-              vec3 p = position; float a = leaf.x, out1 = leaf.y; // a petal turns down about its foot
-              if (leaf.z > .5) { float t = mix(1.42, .42, open) - out1 * .5 * open, l = out1 * .62; p = vec3(cos(a) * (.05 + l * cos(t)), 1. + l * sin(t), sin(a) * (.05 + l * cos(t))) + vec3(-sin(a), 0., cos(a)) * leaf.w * mix(.5, 1., open); }
+              float open = clamp(mix(.16, .55, smoothstep(.2, -.2, s)) + max(smoothstep(210., 70., by), uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(foot + uHome - uSong.xyz) - uSong.w))), 0., 1.) + .04 * sin(uTime * 1.3 + foot.x);
+              vec3 p = position * mix(1., .6, smoothstep(700., 1800., length(foot + uHome - cameraPosition))); float a = leaf.x, out1 = leaf.y; // a petal turns down about its foot
+              if (leaf.z > .5) { float t = mix(1.42, .42, open) - out1 * .5 * open, l = out1 * .62; p = p.y * vec3(cos(a) * (.05 + l * cos(t)), 1. + l * sin(t), sin(a) * (.05 + l * cos(t))) + vec3(-sin(a), 0., cos(a)) * leaf.w * mix(.5, 1., open); }
               p.xz += vec2(sin(uTime * .8 + foot.z), cos(uTime * .7 + foot.x)) * .035 * p.y * p.y;
               vec4 q = instanceMatrix * vec4(p, 1.); vP = q.xyz; vN = mat3(instanceMatrix) * (leaf.z > .5 ? vec3(-cos(a) * .7, .7, -sin(a) * .7) : normal) / big; vHue = hue; vL = vec2(leaf.z, out1); vOpen = open;
               vec4 w = modelMatrix * q; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -388,6 +390,10 @@ export class Awake {
   /** How high open water is under a point, or how far over it is, if there is any there. */
   wet(p: THREE.Vector3) {
     return this.globe.height(_o.subVectors(p, this.root.position)) < GLOBE.sea;
+  }
+  /** Listens to that song. */
+  hear(song: { value: THREE.Vector4 }) {
+    this.light.uSong.value = song.value;
   }
   /** Seen or not, and how far it has come awake, 0 to 1. */
   show(k: number) {

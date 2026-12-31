@@ -14,6 +14,7 @@ import { TIME } from './textures';
 import { gemMaterial } from './titan';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
+import { HIGH } from './deep';
 import type { Lair } from './deep';
 import type { SandMark } from './types';
 import type { Near, Whale } from './whale';
@@ -70,7 +71,7 @@ export class Hunt {
   private callT = 6;
   private flown = 0;
   /** The way it swims: places as far apart as one another, and how far along it its head is. */
-  private readonly step: number;
+  private step: number;
   private s = 0;
   onStart: () => void = () => {};
   /** A crystal has broken: where, and how many are left. */
@@ -81,14 +82,17 @@ export class Hunt {
   constructor(
     private readonly whale: Whale,
     /** Round both worlds and back to where it began. */
-    private readonly belt: readonly THREE.Vector3[],
+    private belt: readonly THREE.Vector3[],
     /** Which way its back is turned at each of those. */
-    private readonly inward: readonly THREE.Vector3[],
+    private inward: readonly THREE.Vector3[],
     /** Where the crystals hang that are not in its back. */
     private readonly lairs: readonly Lair[],
     private readonly audio: AudioEngine,
+    /** Where it swims once it is free, and which way its back is turned there. */
+    private readonly play: { readonly way: readonly THREE.Vector3[]; readonly back: readonly THREE.Vector3[] },
   ) {
     this.step = belt[0].distanceTo(belt[1]);
+    this.hunted = { way: belt, back: inward };
     const mat = gemMaterial();
     Object.assign(mat.uniforms, AIR);
     mat.fragmentShader = `${GL_AIR}\n${mat.fragmentShader.replace('gl_FragColor = vec4(c, 1.);', 'gl_FragColor = vec4(misty(c, vW), 1.);')}`;
@@ -121,6 +125,7 @@ export class Hunt {
   begin(from = 0.55) {
     const { whale } = this;
     this.begun = this.free = false;
+    this.round(this.hunted.way, this.hunted.back);
     whale.body.waking = 0;
     this.left = HOLDS.length;
     this.rest = 3;
@@ -132,6 +137,12 @@ export class Hunt {
     this.marks.forEach(m => Object.assign(m, { hp: HP, hit: 0, alive: false }));
     for (const w of this.walls) w.on = w.mesh.visible = false;
     this.float(from);
+  }
+  private readonly hunted: { readonly way: readonly THREE.Vector3[]; readonly back: readonly THREE.Vector3[] };
+  private round(way: readonly THREE.Vector3[], back: readonly THREE.Vector3[]) {
+    this.belt = way;
+    this.inward = back;
+    this.step = way[0].distanceTo(way[1]);
   }
   /** Puts it on its way round, so far along. */
   float(u: number) {
@@ -149,6 +160,7 @@ export class Hunt {
     const { whale } = this;
     this.begin();
     this.free = true;
+    this.round(this.play.way, this.play.back);
     this.left = 0;
     for (const m of this.marks) m.hp = 0;
     whale.body.bare.fill(3200);
@@ -201,7 +213,7 @@ export class Hunt {
     }
     if (this.begun) this.idle += dt;
     if (this.left && this.begun && this.ridden > 1.5 && (this.rest -= dt) < 0) this.start(s, n);
-    whale.song = damp(whale.song, this.walls.some(w => w.on && w.kind === 'song') ? 1 : 0, 2.4, dt);
+    if (!this.free) whale.song = damp(whale.song, this.walls.some(w => w.on && w.kind === 'song') ? 1 : 0, 2.4, dt);
     this.run(dt, s, high);
     RINGS.forEach(({ p, n: way }, i) => {
       body.place(p.z, p.x, p.y, _a, _q);
@@ -257,6 +269,12 @@ export class Hunt {
         d = belt[j].distanceToSquared(whale.at);
       if (d < best) [best, i0] = [d, j];
     }
+    if (best > 1500 ** 2)
+      belt.forEach((q, j) => {
+        // it has been put somewhere else: on from the nearest place there is that lies ahead of it
+        const d = _a.subVectors(q, whale.at).lengthSq() * (_a.dot(whale.way) > 0 ? 1 : 4);
+        if (d < best) [best, i0] = [d, j];
+      });
     this.s = i0 * step;
     let near = Infinity,
       j0 = 0;
@@ -266,8 +284,9 @@ export class Hunt {
     });
     let err = j0 * step + 2900 - this.s;
     err -= Math.round(err / L) * L;
-    whale.pace = damp(whale.pace, high < 420 ? 165 : clamp(200 + err * 0.09, 120, 420), 0.8, dt);
-    whale.nimble = 0.24;
+    // free, it goes as it likes, slowest at the top of a leap
+    whale.pace = this.free ? 250 - 70 * smooth(0, 700, whale.at.y - HIGH) : damp(whale.pace, high < 420 ? 165 : clamp(200 + err * 0.09, 120, 420), 0.8, dt);
+    whale.nimble = this.free ? 0.4 : 0.24;
     whale.wring = 0.5;
     whale.jaw = 1.1;
     const to = at(this.s + 750);

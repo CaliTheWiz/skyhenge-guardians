@@ -4,7 +4,8 @@
    their own: docs/starhenge.md says which. */
 import * as THREE from 'three';
 import { BOSS, CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
-import { CRACKED, Deep, GIANT, MOON, ORBS } from './deep';
+import { CRACKED, Deep, GIANT, HIGH, MOON, ORBS } from './deep';
+import { Frolic } from './frolic';
 import { Belly } from './belly';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
@@ -48,6 +49,8 @@ export class Starhenge implements Land {
   deep!: Deep;
   pikes!: Pikes;
   hunt!: Hunt;
+  /** And what the whale does when nobody hunts it. */
+  frolic!: Frolic;
   /** Its inside. */
   belly!: Belly;
   /** How far the fight with the whale has come: the hunt, its open mouth, the inside of it, the way out, and after that. */
@@ -104,8 +107,34 @@ export class Starhenge implements Land {
     this.pikes.onDart = p => game.audio.dart(p.x, p.z);
     this.pikes.onBite = (_p, way) => this.bitten(way);
     const belt = this.deep.belt(),
+      play = this.deep.play(),
       { sun, airs, whale, feast } = this.deep,
-      hunt = (this.hunt = new Hunt(whale, belt.way, belt.inward, this.deep.lairs(), game.audio));
+      hunt = (this.hunt = new Hunt(whale, belt.way, belt.inward, this.deep.lairs(), game.audio, play)),
+      frolic = (this.frolic = new Frolic(whale, play.pools, HIGH, game.audio));
+    this.deep.root.add(frolic.root);
+    this.deep.awake.hear(frolic.heard);
+    frolic.onSplash = (p, up, head) => {
+      const [d, pan] = this.heard(p),
+        k = smooth(5500, 500, d);
+      game.audio.breach((head ? 0.9 : 0.5) * k, pan);
+      game.rig.shake((head ? 0.35 : 0.2) * k);
+      if (head && up > 0) {
+        game.audio.leviathan(k, pan);
+        this.breathed = 23; // and it blows at the top of its leap
+      }
+    };
+    frolic.onCatch = () => {
+      game.audio.whoosh(1);
+      game.audio.pierce();
+      game.rig.punch(9);
+      game.wave(game.skiff.pos, 0.6);
+    };
+    frolic.onLeave = () => {
+      orbit.carried = false;
+      orbit.swift = Math.max(orbit.swift, 3);
+      game.skiff.kick(0.5);
+      game.audio.whoosh(0.6);
+    };
     this.deep.root.add(hunt.root);
     yield;
     const belly = (this.belly = new Belly(game.audio));
@@ -264,6 +293,7 @@ export class Starhenge implements Land {
     this.belly.leave();
     this.hunt.begin();
     this.freed = game.progress.done('starhenge');
+    this.frolic.begin(false);
     this.hang(false);
     this.warmed = 0;
     if (this.freed) this.release();
@@ -407,6 +437,12 @@ export class Starhenge implements Land {
       if (far < 260 || this.at > 12) this.home();
     } else if (this.stage === 'free') {
       this.blow(dt);
+      const { orbit } = deep;
+      this.frolic.update(dt, s, !s.dead && !orbit.near && orbit.lured === Infinity && s.pos.distanceTo(GIANT.at) > 900);
+      if ((orbit.carried = this.frolic.riding)) {
+        this.sparkle(dt * 0.6);
+        game.rig.hold(0.5);
+      }
       // it opens its mouth for whoever flies at it, and whoever goes in has it all over again
       const to = whale.throat(_a, _q),
         off = _b.subVectors(to, s.pos),
@@ -420,6 +456,7 @@ export class Starhenge implements Land {
           deep.feast.clear();
           deep.wake(-1);
           deep.stars.set(false);
+          this.frolic.begin(false);
           deep.wreck.show(false);
           this.hang(false);
           hunt.begin(0.2);
@@ -661,6 +698,7 @@ export class Starhenge implements Land {
     this.game.audio.chime(7);
     deep.orbit.shut = null;
     this.wake();
+    this.frolic.begin(true);
     this.hang(true);
     this.game.earn(3000);
     if (this.freed) return;
@@ -747,6 +785,7 @@ export class Starhenge implements Land {
     this.deep.feast.clear(true);
     this.wake(99);
     this.hunt.float(0.2);
+    this.frolic.begin(true);
     this.breathed = 12;
     this.deep.stars.set(true);
     this.deep.wreck.show(true);

@@ -9,6 +9,7 @@ import { Starfall } from './starfall';
 import { Feast } from './feast';
 import { Whale } from './whale';
 import { Wreck } from './wreck';
+import { playground } from './frolic';
 import { WAKER, raise, stand } from './henges';
 import { IceRing } from './icering';
 import { Orbit } from './orbit';
@@ -26,7 +27,7 @@ import type { Collider, EnergyRing, Hull, Tree } from './types';
 import type { VFXPool, WorldBuilder } from './world';
 
 /** So far up that nothing of the map below has any say here. */
-const HIGH = 4000;
+export const HIGH = 4000;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const GIANT: Orb = { at: V(0, HIGH, -9000), R: 820, reach: 560, give: 78 };
 const TO = V(0.9, 0.06, 0.3).normalize(),
@@ -404,6 +405,10 @@ export class Deep {
         return GIANT.at.clone().addScaledVector(TO, APART * k).sub(p).normalize();
       }),
     };
+  }
+  /** And the way it swims once it is free. */
+  play() {
+    return playground(GIANT.at.clone().addScaledVector(TO, APART / 2).setY(HIGH), TO);
   }
   /** Where the crystals hang that hold the whale and are not on it: one in plain sight, the rest behind and under things. */
   lairs(): Lair[] {

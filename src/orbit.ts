@@ -88,6 +88,8 @@ export class Orbit {
   /** The same, but only for as long as a ship is pointed at it, and something that swims there and pulls like a world. */
   goal: THREE.Vector3 | null = null;
   extra: Orb | null = null;
+  /** Something else has hold of the ship, and brings it wherever it goes. */
+  carried = false;
   /** Far out, and on the way back to a world or a river. */
   homing = false;
   /** Somewhere shut off from all the worlds: only these pull there, if any, there is no way back to bend to, and a ship goes as fast as `pace` at the most. */
@@ -105,6 +107,7 @@ export class Orbit {
     this.high = Infinity;
     this.wasHeld = false;
     this.shut = this.goal = this.extra = null;
+    this.carried = false;
   }
   /** Which way is up from here on, all at once. */
   stand(up: THREE.Vector3) {
@@ -168,7 +171,7 @@ export class Orbit {
         _w.copy(o.at);
       }
     }
-    if (this.shut) far = 0;
+    if (this.shut || this.carried) far = 0;
     // out to the lure, or back from it: whichever the ship is pointed at
     this.lured = Infinity;
     let sure = 0; // and no doubt about it: the way back lets go bit by bit as a ship turns to the lure
