@@ -29,7 +29,16 @@ its size.
   A round shape of its own let ships in: its jaw and throat hang up to 200 m outside of one. Change its shape and there is nothing else to change. Its side fins and its tail do not stop a ship.
 - **Whoever meets it head on goes up and over its back** (`vault` in `src/starhenge.ts`). The view comes round with the ship for a second, or the nose stays pointed into its face and the ship circles its chin.
 - **Guns reach further out here** (`sight` in `src/starhenge.ts`). A ship passes a crystal at about 200 m/s, and with the reach they have elsewhere that was half a second in range: a crystal took
-  three passes or more. Now one good pass breaks it.
+  three passes or more. The crystals of the hunt can be aimed at from further still (`far` on their marks, 720 m), and a shot at one lives long enough to get there. One good pass breaks one.
+- **To a ship that closes in on it, the whale lies still** (`tow`, from 1150 m off for whoever is headed for it, from 560 m for anyone else). It takes the ship along, and what the ship has fired, and a crystal's `vel` is told as the ship sees it. Shots used to be led by how fast
+  the crystal went through space, which jerked by 30 m/s several times a second, so they went to all sides of it. Two things may not come back: a step in its spine or in which way its back is turned from one frame to
+  the next (`pose` in `src/whale.ts`), and leading a shot by a speed that was read off two frames without smoothing it. A ship that is after a crystal which hangs in space is not taken along when the whale goes by.
+- **Its hide does not hold a ship** (`soft` in `src/orbit.ts`). Drawn down to it like to a world, nobody could stay up beside a crystal, and as its body bent the view was turned off whatever was aimed at. Now it only says
+  which way is up, and the lens rolls to that round the crosshair.
+- **What is behind its body is not a target** (`look` in `src/hunt.ts`), as nothing else would stop a shot from that far.
+- **Its crystals are kept** (`src/guards.ts`) by two or three of the stone fish of the rivers, larger, that go round them like sharks and leave one at a time. Only one group is on the whale, which has enough to throw at a
+  ship by itself. They go with their crystal and do not come back. The class takes any list of places, moving ones too.
+- **All it does to a rider ends with its last crystal** (`rage`), also what is already running along its body, and its rings go too. From then on there is only the world it eats to look at.
 - **Its crystals are Skyhenge's, many times as large** (`src/crowned.ts`): the same crown, which opens and loses its plates as the crystal is hurt, or nobody can tell a hit from a miss at that speed.
 - **Its blowhole is a hole** (`VENT` in `src/leviathan.ts`): two lips with a band of gold in them, and a way down that can be seen into. The skin over it is left out by the shader, so nothing may be laid on its back
   there. It is a slit between two breaths and opens with each one (`exhale`). The top of its head faces the way it throws the ship, the ship begins down in the hole, and whoever turns round looks straight
@@ -63,7 +72,8 @@ its size.
 - **The room, the vessels, the ribs and what a ship can touch shut by one number** (`uClench`; `wall` says it in the code, `GL_CLENCH` on the graphics card). Change one and change the other.
 - **The ship is driven out, it does not have to find the way.** `drive` in `src/shaft.ts` takes it round the heart, never through it, and up. That is the one place here that turns the view by itself (`face`).
 - **The whale throws the ship about twice**: on its way in, and from the shaft until most of the way to the moon (`toss` in `src/starhenge.ts`, `thrown` on the ship). Only the hull whirls. Where the ship is and the view stay as they are,
-  because a view that turned with it would make people ill.
+  because a view that turned with it would make people ill. From the first pull until it is let go at the moon a ship flies neither forward nor back, and has no boost and no Space move (`swept`): pushing against what carries
+  it only made it stutter.
 - **Everything lives by the heart's beat**: its light in the walls, the pulses along the vessels, and each stroke with which the room shuts.
 
 ## The islands in the debris

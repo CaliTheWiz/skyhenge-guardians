@@ -90,15 +90,17 @@ export class Whale {
     this.pose();
   }
   /** Its hide as something to fly round, wherever on it the ship is. */
-  readonly hull = { at: V(), R: 1, reach: 430 };
+  readonly hull = { at: V(), R: 1, reach: 430, soft: true };
   private readonly was = { z: 0, x: 0, y: 0, p: V(), on: false };
-  /** How far whatever is at a ship's place on it has gone since the last time anybody asked. */
+  /** How far its hide has gone, where a ship is nearest to it, since the last time anybody asked. (Not the ship's own place: far out, that swings a long way with every bend of its body.) */
   carry(n: Near, to: THREE.Vector3) {
     const { was, body, hull } = this;
     if (was.on) body.place(was.z, was.x, was.y, to).sub(was.p);
     else to.set(0, 0, 0);
-    Object.assign(was, { z: n.z, x: n.x, y: n.y, on: true });
-    body.place(n.z, n.x, n.y, was.p);
+    const far = Math.hypot(n.x, n.y) || 1,
+      k = Math.min(1, Math.max(0.1, (far + n.deep + 60) / far));
+    Object.assign(was, { z: n.z, x: n.x * k, y: n.y * k, on: true });
+    body.place(was.z, was.x, was.y, was.p);
     body.place(n.z, 0, 0, hull.at);
     return to;
   }
@@ -186,7 +188,8 @@ export class Whale {
       if (d < this.gone) b.copy(this.at).lerp(been[0].p, d / Math.max(1e-3, this.gone));
       else b.lerpVectors(been[j].p, been[j + 1].p, Math.min(1, x - j));
       // it swims from the middle back, with all of its tail
-      b.addScaledVector(_ups[i].copy(been[j].up), BIG * 0.4 * (5 + 72 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4));
+      // (which way its back is turned goes from one place to the next as well, or all of it jerks each time it gets to one)
+      b.addScaledVector(_ups[i].copy(d < this.gone ? this.up : been[j].up).lerp(d < this.gone ? been[0].up : been[j + 1].up, d < this.gone ? d / Math.max(1e-3, this.gone) : Math.min(1, x - j)), BIG * 0.4 * (5 + 72 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4));
     });
     // nothing this large bends in one place
     for (let n = 0; n < 10; n++) {
