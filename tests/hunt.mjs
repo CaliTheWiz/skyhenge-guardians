@@ -216,6 +216,10 @@ export default async ({ browser, url }) => {
     out.gulp = held(() => L.stage === 'belly');
     pass(0.5);
     out.free = !s.swept;
+    // the first time out wins a ship, which is flown a moment later. Ships are not all as fast, so that is over before they are compared
+    L.out();
+    out.won = pass(14, () => L.stage === 'free') > 0;
+    pass(3);
     // forward, back or neither: it is out as soon
     out.race = [1, 0, -1].map(k => {
       L.out();
@@ -233,7 +237,7 @@ export default async ({ browser, url }) => {
     return out;
   });
   check(r.gulp.secs > 0 && !r.gulp.boost && r.gulp.fly < 90 && r.gulp.trick === false && r.free, 'drawn in, a ship neither flies nor boosts, and inside it does again ' + say(r));
-  check(r.race.every(t => t > 0 && Math.abs(t - r.race[1]) < 0.15), 'blown out, it gets to the moon as soon whatever is held');
+  check(r.won && r.race.every(t => t > 0 && Math.abs(t - r.race[1]) < 0.15), 'blown out, it gets to the moon as soon whatever is held');
   check(!r.again[0] && r.again[1] > 20, 'and flies by itself once it is there');
 
   await run(page, 1);
