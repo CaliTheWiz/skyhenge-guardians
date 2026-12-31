@@ -56,7 +56,7 @@ under the sand, and nothing in it that means any harm but what still sits round 
 - **Five wells lie on the open way to the den, each clogged by a crystal of the void** (`src/wells.ts`). Shoot the crystal, or bomb it, and the water
   shoots up behind it, falls back to a fountain and fills a pool, and it goes green round it: an oasis for each. Shooting is all it takes, since a crystal
   stuck in a well with water hissing past it says so by itself. How many are open is kept in the save (`springs` in `src/progress.ts`).
-  - **Guards of the void sit round each crystal** (`KEPT` in `src/wells.ts`): scorpions, scarabs or cobras, the same as before the scorpion's fight and out of the same class (`src/guards.ts`), by turns.
+  - **Guards of the void sit round each crystal** (`KEPT` in `src/wells.ts`): scorpions, scarabs or cobras, the same as before the scorpion's fight and out of the same class (`src/keepers.ts`), by turns.
     They sleep until somebody comes near, come back as long as their crystal stands, and fall to pieces for good with it. So a clogged well is a small fight of one's own choosing, and the desert gets calmer with every well.
   - They can knock a ship out, but nothing is lost by it: it is back in the air a moment later, short of the same well with its hull whole, and away from the wells the hull mends by itself. There is no score and no rune for them, or it would pay to leave a crystal standing.
   - `src/hollows.ts` has where they lie and the ground round them, as sums that draw nothing. The sand, the ship, the water (`TARNS` in `src/pools.ts`) and the plants all ask it, so they can't disagree. Each pool has a shape of its own.

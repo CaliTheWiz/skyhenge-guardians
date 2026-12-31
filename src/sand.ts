@@ -12,7 +12,7 @@ import { Furrows } from './furrows';
 import { Gale } from './gale';
 import { Gust } from './gust';
 import { Squall } from './squall';
-import { Guards } from './guards';
+import { Keepers } from './keepers';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
 import { Oasis } from './oasis';
@@ -91,7 +91,7 @@ export class Sandhenge implements Land {
   raiders!: Raiders;
   sting!: Sting;
   secrets!: Secrets;
-  guards!: Guards;
+  guards!: Keepers;
   hold!: Hold;
   boss!: Scorpion;
   oasis!: Oasis;
@@ -202,7 +202,7 @@ export class Sandhenge implements Land {
     yield;
     this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
     yield;
-    this.guards = new Guards(g, fx, audio);
+    this.guards = new Keepers(g, fx, audio);
     yield;
     this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio, this.guards);
     yield;

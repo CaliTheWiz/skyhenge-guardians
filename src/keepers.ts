@@ -1,4 +1,4 @@
-/* SKYHENGE GUARDIANS / guards.ts
+/* SKYHENGE GUARDIANS / keepers.ts
    What serves the void scorpion and keeps the void's crystals in the desert, one way or another: young scorpions that throw molten glass, scarabs that
    fly round theirs with their shells shut, and cobras that breathe the storm. There is one band of each kind, and it is sent to a `Post`: to the three
    crystals past the gate (hold.ts), and once the desert is free, to whichever well still has a crystal in it and is near (wells.ts). They sleep under
@@ -63,7 +63,7 @@ export interface Band {
   post: Post | null;
 }
 
-export class Guards {
+export class Keepers {
   readonly marks: SandMark[] = [];
   readonly bands: Readonly<Record<Kind, Band>>;
   private readonly drops: { o: THREE.Mesh; v: THREE.Vector3; t: number }[] = [];

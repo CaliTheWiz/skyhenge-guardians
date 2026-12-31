@@ -395,7 +395,7 @@ const living = async ({ browser, url }) => {
     r.resetState();
     return tell;
   });
-  check(views.length === 7 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
+  check(views.length === 8 && views.every(v => v.range > 90 && v.depth > 60), 'every portal, and the ring that leads home, has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
   check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals: which are open and which are sealed can be told by looking at them
   const looks = await page.evaluate(() => {

@@ -203,7 +203,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
-| `src/guards.ts` | The scorpions, scarabs and cobras of the void that sit round a crystal in the desert, before it is free and after |
+| `src/keepers.ts` | The scorpions, scarabs and cobras of the void that sit round a crystal in the desert, before it is free and after |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

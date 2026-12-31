@@ -1,19 +1,19 @@
 /* SKYHENGE GUARDIANS / hold.ts
    What the void has hold of in the desert: past the gate stand three of its crystals, grown the way crystals grow in sand, in a rose
-   of blades, with the ground gone bad round each. Every one is kept by something else that serves the scorpion and lives here (guards.ts),
+   of blades, with the ground gone bad round each. Every one is kept by something else that serves the scorpion and lives here (keepers.ts),
    and the cobras hold a storm up round the last. With a crystal goes everything that kept it, and the sand is clean. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, damp, rand, seeded, smooth } from './config';
 import { GATE } from './gorge';
-import { STIR, shellMaterial } from './guards';
+import { STIR, shellMaterial } from './keepers';
 import { fill } from './raiders';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial, sweep } from './titan';
 import { GeoBatch } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
-import type { Guards, Kind, Post } from './guards';
+import type { Keepers, Kind, Post } from './keepers';
 import type { GameManager } from './main';
 import type { SandMark } from './types';
 import type { VFXPool } from './world';
@@ -57,7 +57,7 @@ export class Hold {
     private readonly near: (o: THREE.Object3D, s0: number, s1?: number) => unknown,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    private readonly guards: Guards,
+    private readonly guards: Keepers,
   ) {
     const shell = shellMaterial(),
       rose = this.petals(),

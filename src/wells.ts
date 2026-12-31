@@ -10,7 +10,7 @@ import { datePalm, palmMaterials } from './flora';
 import { HOLLOWS, LAIN, WELL, bowl, brim } from './hollows';
 import { blades, bloom, grassMaterial, growing, lakeMaterial } from './oasis';
 import { LUSH, TARNS, layTarns } from './pools';
-import { STIR } from './guards';
+import { STIR } from './keepers';
 import { fill } from './raiders';
 import { boulder } from './stones';
 import { TIME } from './textures';
@@ -19,7 +19,7 @@ import { SWASH } from './water';
 import { GeoBatch, M, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
-import type { Guards, Kind, Post } from './guards';
+import type { Keepers, Kind, Post } from './keepers';
 import type { GameManager } from './main';
 import type { Making } from './making';
 import type { Strata } from './strata';
@@ -136,7 +136,7 @@ export class Wells {
     private readonly st: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    private readonly guards: Guards,
+    private readonly guards: Keepers,
   ) {
     this.bits = new THREE.InstancedMesh(gem(2.3, 5, 1401, 0), gemMaterial(), this.fly.length);
     tint(this.bits.material as THREE.ShaderMaterial, 0);
