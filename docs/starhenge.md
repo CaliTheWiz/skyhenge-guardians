@@ -115,6 +115,7 @@ Now and then one comes by once the whale is free (`src/comet.ts`), so that there
 
 - **It has to be noticed.** It comes in where the view is, never from behind a world (`come`), across the picture, or its tail would be a point. A sound of its own comes from where it is. From far off its tail is drawn wider and brighter
   than it is close to, and its light never gets smaller than a tenth of the picture. The view is not turned to it.
+- **It has one tail.** The second one that real comets have, straight away from the sun, read as a beam of light standing on it.
 - **It comes by fast and then slows down**, so that it is chased and not met. Whoever is headed for it goes three times their own speed (`goal` in `src/orbit.ts`), and is taken along bit by bit from 1,500 m behind it. The slowest ship catches it.
 - **In its tail it lies still.** A ship there is told by how far behind the head and how far to a side it is (`Berth` in `src/comettail.ts`), and is put back there after each step, so it stays in the tail round every bend. The view turns with it (`bend` in
   `src/orbit.ts`), and so does what was fired. No world pulls meanwhile. Flying out to the side is all it takes to leave.

@@ -205,6 +205,7 @@ export class Starhenge implements Land {
     };
     belly.onBreak = (p, left, heart) => {
       this.shatter(p, left);
+      game.pay(PAY.crystal, p);
       if (left || !heart) return;
       // what lived on it goes with the void
       for (const m of belly.spindles.marks) if (m.alive && belly.spindles.hurt(m, 99)) this.felled(m);
@@ -264,6 +265,7 @@ export class Starhenge implements Land {
     };
     hunt.onBreak = (p, left) => {
       this.shatter(p, left);
+      game.pay(PAY.crystal, p);
       if (!left) this.go('gulp');
     };
     sun.onBreak = (p, left) => {
@@ -814,6 +816,8 @@ export class Starhenge implements Land {
     this.comet.begin(true);
     this.hang(true);
     this.game.earn(3000);
+    // out of the stars before the ship: the whale itself is a long way behind by now
+    this.game.pay(PAY.whale, _c.copy(this.game.skiff.vel).setLength(45).add(pos));
     if (this.freed) return;
     this.freed = true;
     this.game.cleared(this.id);

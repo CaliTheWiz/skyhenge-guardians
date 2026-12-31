@@ -1,10 +1,10 @@
 /* SKYHENGE GUARDIANS / comettail.ts
    What a comet leaves behind it: the way it has come, kept as places at even distances, and the light that hangs along that. From far off it is a long stroke across the sky,
-   gold near the head and blue further back, with a second, thinner one that points straight away from the sun as those of real comets do. From inside it is a passage of light that streams by. */
+   gold near the head and blue further back. From inside it is a passage of light that streams by. */
 import * as THREE from 'three';
 import { TAU, clamp, seeded, smooth } from './config';
 import { folds } from './stream';
-import { SUN, TIME } from './textures';
+import { TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -60,14 +60,13 @@ export class Tail {
       uTime: TIME,
       uWay: { value: this.way },
       uFolds: { value: folds() },
-      uSun: { value: SUN },
       /** How bright all of it is, how far a ship is inside it, how far it has turned to gold, and how far it has come, for whatever hangs still while the head goes on. */
       uOn: { value: 0 },
       uIn: { value: 0 },
       uGold: { value: 0 },
       uRun: { value: 0 },
     };
-    this.root.add(this.sheath(), this.dust(TOUCH_DEVICE ? 620 : 1100), this.ion());
+    this.root.add(this.sheath(), this.dust(TOUCH_DEVICE ? 620 : 1100));
     for (const o of this.root.children) o.frustumCulled = false;
   }
   /** Puts the head there, going that way, as if it had come straight from behind. */
@@ -250,29 +249,6 @@ export class Tail {
       }),
     );
     m.renderOrder = 4;
-    return m;
-  }
-  /** The other tail: gas, blown straight off by the sun, whichever way the head goes. */
-  private ion() {
-    const g = new THREE.PlaneGeometry(2, 1, 6, 40).translate(0, 0.5, 0),
-      m = new THREE.Mesh(
-        g,
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          uniforms: this.u,
-          vertexShader: /* glsl */ `
-            varying vec2 v; varying float vD; uniform vec3 uSun; ${GL_WAY}
-            void main(){ v = position.xy; float s = position.y; vec3 at = mid(0.) - uSun * (s * 3900. + 24.), w = normalize(cross(uSun, at - cameraPosition)); vec4 p = viewMatrix * vec4(at + w * position.x * (30. + 210. * s), 1.); vD = -p.z; gl_Position = projectionMatrix * p; }`,
-          fragmentShader: /* glsl */ `
-            varying vec2 v; varying float vD; uniform sampler2D uFolds; uniform float uTime, uOn, uIn;
-            void main(){ float s = v.y, x = v.x, e = 1. - x * x; vec4 a = texture2D(uFolds, vec2(x * .35 + .1, s * 1.1 - uTime * .05)), b = texture2D(uFolds, vec2(x * 1.1 + a.x * .2, s * 2.3 - uTime * .11)); float t = smoothstep(.3, .8, a.g * .5 + b.b * .5);
-              gl_FragColor = vec4((vec3(.10, .42, 1.5) * (.25 + t) + vec3(.5, 1.2, 2.) * pow(t, 4.) * .8) * e * e * pow(1. - s, 1.7) * smoothstep(0., .012, s) * smoothstep(40., 420., vD) * uOn * (.55 - .4 * uIn), 1.); }`,
-        }),
-      );
-    m.renderOrder = 3;
     return m;
   }
 }
