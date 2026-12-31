@@ -88,10 +88,12 @@ told is out in about a minute and a half.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
   hands. What bars the way: a crystal, a fall of rock, a great crystal and a crystal that shoots for theirs, and two
-  stone doors (`GATES`) for looking round and the ring, and for boost. Without that a new player is through it before a thing has sunk in.
+  stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
+- **The ring's door waits for the ring alone.** It parts the moment one is flown through, and its line stays up as the ship goes on. A ring
+  throws the ship at the door, so a door that also waited for the line to be read, or for the player to have looked round, was still shut when the ship got there.
 - **The vault's own door waits for no lesson.** The push that breaks the ship out opens it, wide by the time the ship is there. A ship that has just learnt to go forward is at that door in
-  two seconds, before anybody has looked round. So looking round is learnt on the way to the ring, and has until the next door. Only what the player turns
-  counts for it (`CameraRig.turned`), since the bends turn the view as well. A ring flown through before its line came up counts too.
+  two seconds, before anybody has looked round. So looking round is learnt on the way to the ring, and no door waits for it, only the lines after it. Only
+  what the player turns counts for it (`CameraRig.turned`), since the bends turn the view as well. A ring flown through before its line came up counts too.
 - **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
   until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
   doing what the line says would teach that boost is a mistake.

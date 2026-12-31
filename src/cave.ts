@@ -147,10 +147,11 @@ const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
   },
   { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
-/** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. The last of them is the vault's own,
-    which has not moved for an age and takes its time. It waits for no lesson: the push that breaks the ship out starts it, or the ship would be there first. */
-const GATES: readonly { s: number; after?: Step; slow?: number }[] = [
-  { s: 348, after: Step.ring },
+/** Stone doors that slide apart. The first is for the rings, and parts as soon as one has been flown through; the next opens once boost's lesson is done. The
+    other lessons have something of their own in the way. The last is the vault's own, which has not moved for an age and takes its time. It waits for no
+    lesson: the push that breaks the ship out starts it, or the ship would be there first. */
+const GATES: readonly { s: number; ring?: boolean; after?: Step; slow?: number }[] = [
+  { s: 348, ring: true },
   { s: 1174, after: Step.boost },
   { s: DOOR, slow: 1.1 },
 ];
@@ -246,7 +247,7 @@ export class Cave {
   /** One of the first two rings has been flown through, whichever line was up. */
   private hopped = false;
   /** The stone doors, two halves each, and how far each is open. */
-  private readonly gates: { s: number; after?: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
+  private readonly gates: { s: number; ring?: boolean; after?: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
@@ -928,7 +929,7 @@ export class Cave {
       if (jar) return out.copy(jar.p);
     }
     if (this.step === Step.shell && this.s > 740 && (shells.some(h => h.deep && h.hp > 0) || charges.some(c => c.deep && !c.away))) return out.copy(this.shell);
-    if (this.step === Step.ring && this.s > 200) return this.place(HOPS[this.s > HOPS[0] ? 1 : 0], 0, 0, out);
+    if (!this.hopped && this.s > 200) return this.place(HOPS[this.s > HOPS[0] ? 1 : 0], 0, 0, out);
     return g ? out.copy(g.pos) : this.place(Math.min(this.s + 45, this.long), 0, 0, out);
   }
   /** What a shot fired along `dir` was probably meant for, if that is a jar or the shell: down here they draw fire a little, so
@@ -978,7 +979,7 @@ export class Cave {
         if (d.o.scale.x < 0.5) d.o.visible = false;
       }
     for (const [i, g] of this.gates.entries()) {
-      if ((g.after === undefined ? this.open : this.step > g.after) && g.open < 1) {
+      if ((g.ring ? this.hopped : g.after === undefined ? this.open : this.step > g.after) && g.open < 1) {
         g.open = Math.min(1, g.open + dt / (g.slow ?? PART));
         // grit runs down the edges as they part
         const c = this.at(g.s);
@@ -1057,7 +1058,11 @@ export class Cave {
     this.turned = rig.turned;
     if (Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift) > 0.25) this.vault.burst(game);
     if (!this.open && this.vault.since > STIR) this.unbar(game);
-    this.hopped ||= this.rings.some((r, i) => i < 2 && r.cool > 0);
+    // whatever line is up: a ring speeds the ship at the door past it
+    if (!this.hopped && this.rings.some((r, i) => i < 2 && r.cool > 0)) {
+      this.hopped = true;
+      this.grind(game);
+    }
     if (this.t < 0.4 || this.step === Step.run) return; // not in the same breath
     const l = LESSONS[this.step];
     if (this.since < 0) {
@@ -1112,12 +1117,9 @@ export class Cave {
     }
   }
   private next(game: GameManager) {
-    const { audio, rig } = game;
+    const { audio } = game;
     audio.chime(this.step % 5);
-    if (this.step === Step.ring || this.step === Step.boost) {
-      audio.crumble();
-      rig.shake(0.35);
-    }
+    if (this.step === Step.boost) this.grind(game);
     this.step++;
     this.since = -1;
     this.rest = 1.1;
@@ -1125,6 +1127,11 @@ export class Cave {
     this.line = '';
     game.hud.hold('');
     if (this.step === Step.run) game.hud.toast('The tunnel is falling in. *Get out*');
+  }
+  /** A stone door starting to part. */
+  private grind({ audio, rig }: GameManager) {
+    audio.crumble();
+    rig.shake(0.35);
   }
   /** The vault's own door grinds open, wide before the ship is there. */
   private unbar(game: GameManager) {

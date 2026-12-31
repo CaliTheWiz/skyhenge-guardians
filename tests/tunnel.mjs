@@ -323,6 +323,29 @@ export default async ({ browser, url }) => {
         await launch(60);
         check((await shown()) === OUT, 'and the first one has still had it');
       }
+      // a ring is enough for the door past it, though the ship has not looked round yet and the ring's line has never been up
+      await page.evaluate(() => localStorage.removeItem('skyhenge-tunnel'));
+      await launch();
+      const ring = await page.evaluate(() => {
+        const c = game.tunnel,
+          k = game.skiff;
+        game.keys.add('KeyW');
+        for (let i = 0; i < 60; i++) game.tick(1 / 60);
+        const p = c.at(240);
+        k.reset(p.x, p.z, p.yaw, p.y - 30);
+        k.pos.y = k.mark.y = p.y;
+        c.s = 240;
+        c.step = 1;
+        c.since = -1;
+        c.line = '';
+        game.rig.yaw = game.inp.yaw = p.yaw;
+        game.rig.pitch = game.inp.pitch = 0;
+        let i = 0;
+        for (; i < 600 && c.s < 338; i++) game.tick(1 / 60);
+        game.keys.clear();
+        return { open: c.gates[0].open, step: c.step, at: Math.round(c.s), frames: i };
+      });
+      check(ring.open === 1 && ring.step === 1 && ring.frames < 600, `${name}: the door past the rings is wide before the ship is there, on a ring alone ${JSON.stringify(ring)}`);
       // the crystal that shoots: nothing thrown at it counts, and its own shot sent back does, by the button a player has
       await page.evaluate(() => localStorage.removeItem('skyhenge-tunnel'));
       await launch();
