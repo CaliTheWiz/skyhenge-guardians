@@ -70,6 +70,25 @@ export default async ({ browser, url }) => {
         odd = a.findIndex((q, i) => q !== b[i]);
       check(a.length > 200 && a.length === b.length && odd < 0, `piece by piece it is the same desert as in one go: ${a.length} meshes` + (odd < 0 ? '' : ` ${a[odd]} / ${b[odd]}`));
       await other.context.close();
+      // Starhenge paints its haze with shaders of its own, which no drawing ahead of time sees
+      const space = await openGame(browser, url, { w: 480, h: 270, before: won });
+      await space.page.evaluate(() => game.goHome());
+      await run(space.page, 30);
+      await enter(space.page, 'starhenge');
+      const met = await space.page.evaluate(async () => {
+        const shaders = () => game.renderer.info.programs.length;
+        let had = 0,
+          n = 0;
+        while (game.stage === 'home' && n < 5000) {
+          had = shaders();
+          game.tick(1 / 60);
+          if (++n % 20 === 0) await new Promise(r => setTimeout(r));
+        }
+        game.draw();
+        return { level: game.level, built: shaders() - had };
+      });
+      check(met.level === 'starhenge' && met.built < 1, `nor does arriving in Starhenge: ${met.built}`);
+      await space.context.close();
       // the second time there is nothing to wait for
       await page.evaluate(() => (game.toTitle(), game.goHome()));
       await run(page, 5);

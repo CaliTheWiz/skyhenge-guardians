@@ -6,6 +6,7 @@ import { AIR, Airs, GL_AIR, lowered } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { Feast } from './feast';
 import { Whale } from './whale';
+import { whaleSkin } from './leviathan';
 import { Wreck } from './wreck';
 import { WAKER, raise, stand } from './henges';
 import { IceRing } from './icering';
@@ -18,7 +19,7 @@ import { SunRock } from './sunrock';
 import { SUN, TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
 import type { Current, Orb } from './orbit';
-import type { Look } from './orbs';
+import type { Look, World } from './orbs';
 import type { Place } from './henges';
 import type { Collider, EnergyRing, Hull, Tree } from './types';
 import type { VFXPool, WorldBuilder } from './world';
@@ -85,7 +86,7 @@ export class Deep {
   private readonly beadU = { uTime: TIME };
   /** The air of both worlds. */
   airs!: Airs;
-  private readonly worlds: ReturnType<typeof look>[] = [];
+  private readonly worlds: World[] = [];
   /** The loose rocks a ship could run into: where, and how big. */
   private readonly lumps: Lump[] = [];
   private readonly adrift = new Set<Lump>();
@@ -120,35 +121,37 @@ export class Deep {
         },
       ],
       gl,
-      heaps(gl, TOUCH_DEVICE ? 512 : 1024),
+      yield* heaps(gl, TOUCH_DEVICE ? 512 : 1024),
     );
     this.root.add(this.airs.root);
-    yield;
-    this.whale = new Whale();
+    this.airs.volume.warm(gl);
+    yield 'wait';
+    this.whale = new Whale(yield* whaleSkin());
     this.root.add(this.whale.root);
     yield;
-    const world = (o: Look, size: number) => {
-      const w = look(gl, o, size, TIME, this.airs.veil);
-      this.worlds.push(w);
-      this.airs.faces.push(w.skin);
+    const { airs, worlds } = this;
+    function* world(o: Look, size: number) {
+      const w = yield* look(gl, o, size, TIME, airs.veil);
+      worlds.push(w);
+      airs.faces.push(w.skin);
       return w.root;
-    };
-    this.root.add(night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near));
+    }
+    this.root.add(yield* night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near));
     yield;
-    this.root.add(world({
+    this.root.add(yield* world({
       at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
       c: [[0.03, 0.018, 0.09], [0.035, 0.12, 0.2], [0.42, 0.3, 0.3], [1, 0.66, 0.34]],
       storms: [[0.35, -2.3, 0.2], [-0.45, 2.7, 0.12], [0.75, -0.9, 0.09], [-0.2, 0.9, 0.1]],
       air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.05, sunk: 215, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
     }, TOUCH_DEVICE ? 1024 : 2048));
     yield;
-    this.root.add(world({
+    this.root.add(yield* world({
       at: CRACKED.at, R: CRACKED.R, kind: 'crust', seed: 5.2, crack: 1, pits: 0.9, lit: 1.05,
       c: [[0.05, 0.028, 0.05], [0.13, 0.075, 0.08], [0.31, 0.2, 0.16], [0.55, 0.4, 0.3]],
       glow: [0.62, 0.55, 1.9], air: [0.24, 0.21, 0.62], dusk: [1.2, 0.4, 0.3], haze: 0.06, sunk: 165,
     }, 1024));
     yield;
-    this.root.add(world({
+    this.root.add(yield* world({
       at: MOON.at, R: MOON.R, kind: 'crust', seed: 9, pits: 1.6, lit: 0.8,
       c: [[0.07, 0.05, 0.08], [0.17, 0.13, 0.15], [0.36, 0.29, 0.28], [0.6, 0.5, 0.44]],
       air: [0.1, 0.12, 0.2], dusk: [0.2, 0.14, 0.12], haze: 0.02,

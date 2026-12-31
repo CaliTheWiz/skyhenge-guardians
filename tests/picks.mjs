@@ -38,7 +38,7 @@ export const TESTS = {
   star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes henges icering sunrock joining wake lands leviathan whale swim hunt mends belly gut heart shaft spindles feast sunder spout wreck crowned' },
   whale: { s: 60, of: 'starhenge deep whale swim leviathan hunt belly shaft feast sunder spout wreck crowned henges mirror saves progress' },
   belly: { s: 60, of: 'starhenge hunt mends belly gut heart shaft spindles crowned henges orbit saves' },
-  passage: { s: 170, sharp: true, of: 'passage making carver chisel voxels readying lands sand strata wastes vistas portals' },
+  passage: { s: 170, sharp: true, of: 'passage making carver chisel voxels readying lands sand strata wastes vistas portals orbs air' },
   flight: { s: 150, of: 'entities helm upgrades ways' },
   nose: { s: 95, of: 'entities helm starscale redtail glasswing follow' },
   plane: { s: 230, of: 'helm touch entities ordnance' },

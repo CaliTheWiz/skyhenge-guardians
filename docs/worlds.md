@@ -17,6 +17,11 @@
   - No piece should take longer than about 30 ms on a computer. Put a `yield` after each thing that is built and inside long loops. A small world can be `function* (game) { return new X(game); }`.
   - Carving (`carveGeometry`) is put off by itself and done in between, so a shape's `aLook` isn't there yet in the lines after it. Don't copy or merge a shape that has just been carved.
   - `src/readying.ts` then has every shader built and draws everything once where nobody sees it. It finds what is new by itself, hidden things too.
+    It hands over only a few new shapes in each picture, more while the pictures stay quick: the graphics chip does that work after the code has moved
+    on, so no clock in the code sees it, and dozens of shapes at once stopped a phone for half a second.
+  - A shader that a world draws by itself, into a picture of its own, is in no scene that `readying` can see. Draw it once while building, or the first
+    picture after arriving waits for it (`warm` in `src/air.ts`).
+  - Big pictures painted on the graphics chip are painted a strip in each picture (`paint` in `src/orbs.ts`), for the same reason.
   - What can't be split goes in `enter`, the first time only, like the desert's reflections. That runs behind a picture that is nothing but light.
   - Without the passage (`go` from a test or a menu) the same pieces are built all at once. The `passage` test checks that both come out the same.
 - **`enter` puts everything in its place and `end` puts everything away**, as often as somebody comes and goes. `reset` has run just before `enter`, so anything `main.ts` keeps is as at
