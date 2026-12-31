@@ -293,12 +293,13 @@ export const PAY = {
   flanker: 2,
   turret: 3,
   brute: 6,
-  crystal: 4,
+  crystal: 4, // the whale's twenty-five too
   node: 5,
   part: 4, // one of the Dragon's shackles
   freed: 20,
   titan: 60,
   scorpion: 40,
+  whale: 40,
   rose: 4, // a crystal in the desert
   shard: 2, // and one on the scorpion
   well: 15, // a well opened on the way to the den
@@ -306,7 +307,10 @@ export const PAY = {
   fox: 40,
   secret: 15, // something hidden, the first time a save finds it
   vein: 8, // the same at a dead end under the lava, of which there are six
-} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'well' | 'race' | 'secret' | 'vein', number>>;
+  wish: 1, // a light out of the comet's tail, up to 23 of them
+  slab: 3, // one of the seven slabs of ice it is shut in
+  comet: 24, // and what the stone in it was full of
+} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'whale' | 'rose' | 'shard' | 'well' | 'race' | 'secret' | 'vein' | 'wish' | 'slab' | 'comet', number>>;
 
 /** What a save has in runes, and what it has spent them on. */
 export class Workshop {

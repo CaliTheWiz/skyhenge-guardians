@@ -51,6 +51,7 @@ export default async ({ browser, url }) => {
       gates = belly.webs.filter(w => w.gate >= 0),
       out = [];
     pass(1);
+    const had = game.shop.runes;
     for (const w of gates) {
       const mine = belly.held.filter((_, i) => !belly.broken.includes(i)).slice(0, w.gate === 2 ? 3 : 2),
         try_ = () => {
@@ -66,8 +67,10 @@ export default async ({ browser, url }) => {
       for (const m of mine) L.struck(m, 999, 'shot');
       out.push({ shut, guards, open: try_(), kept: JSON.parse(localStorage.getItem('skyhenge-place') ?? 'null')?.broken });
     }
-    return out;
+    const paid = game.shop.runes - had;
+    return out.map(o => ({ ...o, paid }));
   });
+  check(r[0].paid === 28, 'the seven crystals of the gates pay ' + r[0].paid);
   check(r.length === 3 && r.every(g => g.shut && g.open), 'each gate throws a ship back until its crystals are gone, and lets it through after that ' + say(r));
   check(r.every(g => g.guards >= 2), 'something guards each of them ' + r.map(g => g.guards).join());
   check(r.map(g => g.kept?.length).join() === '2,4,7', 'every gate that opens is kept');

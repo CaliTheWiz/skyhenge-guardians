@@ -194,6 +194,9 @@
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
 
+- **The comet of freed Starhenge** has a set of its own: a tail of long threads in three sleeves that streams past whoever is in it, lumps of clear ice with a streak of frost before them (`cometTell` before they come, `lumpBy` past the ship, `lumpBurst`),
+  slabs that go in a puff of frost with a bell a step higher each time (`slabOff`), and gold from end to end when its stone opens (`cometOpen`). Coming and going by are `cometFar` and `cometBy`, its tail breathes with `cometTail`, and a light out of it is `wish`.
+
 ## What the ships sound like
 
 - **Each ship is a different instrument, not one engine at seven pitches** (`src/engines.ts`). The first six used to share one engine,

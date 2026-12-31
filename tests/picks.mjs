@@ -41,6 +41,7 @@ export const TESTS = {
   mirror: { s: 150, of: 'mirror robbed ripple stray progress gorge ruins wastes' },
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
   star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes guards henges icering sunrock joining wake lands leviathan whale swim hunt mends belly gut heart shaft spindles feast sunder spout wreck crowned awake garden soil scatter grove verge tors cascades petals lodes blight globe starfall frolic' },
+  comet: { s: 90, of: 'comet comettail iceheart starhenge orbit deep whale runes upgrades' },
   awake: { s: 90, of: 'awake garden soil scatter grove verge tors cascades petals lodes blight guards homeward globe starfall frolic starhenge deep orbit orbs air whale swim leviathan hunt spout henges' },
   hunt: { s: 40, of: 'starhenge hunt guards pikes orbit whale swim mends feast entities touch' },
   whale: { s: 60, of: 'starhenge deep whale swim leviathan hunt belly shaft feast sunder spout wreck crowned henges mirror saves progress' },

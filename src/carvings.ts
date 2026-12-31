@@ -122,6 +122,9 @@ export const STARS = {
   pillars: [['LIGHT', 'MADE', 'THE', 'SHADOW'], ['SHADOW', 'LOVES', 'THE', 'LIGHT']],
   /** The rings about the light inside the great world, from the smallest out: 22, 28 and 34 round, give or take. */
   heart: ['I SLEPT UNDER THE STORM', 'EVERY WORLD HAS A LIGHT IN IT', 'THE WHALE SINGS AND I AM AWAKE NOW'],
+  /** The stone in the comet: three rows round it, 22, 27 and 22 with the gap at the end, and the lights in its tail, six to a word. */
+  comet: ['I WAS A STAR LONG AGO ', 'ALL THAT SHINES COMES HOME ', 'WISH WELL AND FLY FAR '],
+  wishes: ['FRIEND', 'THANKS', 'SHINE ', 'WANDER', 'BRIGHT', 'FOLLOW'],
 } as const;
 /** In gold down either flank of the creatures that are too large for anything smaller. */
 export const BEASTS = { whale: 'STARS SLEEP IN ME' } as const;

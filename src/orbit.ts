@@ -132,6 +132,11 @@ export class Orbit {
     this.tilt.premultiply(q).normalize();
     this.back.copy(this.tilt).invert();
   }
+  /** What carries the ship has come round a bend: the view goes with it, and what is in the crosshair stays there. */
+  bend(q: THREE.Quaternion) {
+    this.turn(q);
+    this.up.applyQuaternion(q);
+  }
   /** Height over the ground of one of them. */
   over(o: Orb, p: THREE.Vector3) {
     return p.distanceTo(o.at) - o.R;
