@@ -479,6 +479,7 @@ export const GRID = 28,
   /** How many of the finer ones there are to a side of one piece (strata.ts). */
   TILE = 28;
 const EDGE = 460; // how far from the old course a ship can go out there
+const ELSEWHERE = 420; // this far along the line from a spot, what comes near it is another part of the course
 const GLIDE = 22; // metres a second, while there is something to look at in front of it
 const STEP_UP = 3.4; // how much higher than a ship the rock at the oasis may be for the ship to be lifted onto it
 /** Whether a thing is there while there is a course, once that lies under the sand, or both. */
@@ -957,6 +958,14 @@ export class Gorge {
   clear(x: number, z: number, pad: number) {
     return this.room(x, z) >= pad;
   }
+  /** Whether the desert past a bank of the main line would lie across another part of it there. `s` and `wide` are where that bank is and how
+      far out. A stretch close by counts no wider than this one, or than its own floor: where the line opens out, its wide places would
+      take away the ground behind the banks just before and after them, and leave nothing to see from that side. */
+  crosses(x: number, z: number, s: number, wide: number) {
+    return (this.cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? []).some(
+      q => Math.hypot(q.x - x, q.z - z) < (Math.abs(q.s - s) > ELSEWHERE ? q.r : Math.max(Math.min(q.r, wide), q.r - q.run)) + 1.5,
+    );
+  }
   /** Height of the desert away from the line. */
   land(x: number, z: number) {
     const d = this.room(x, z);
@@ -1002,7 +1011,7 @@ export class Gorge {
       let d = 20;
       for (; d < OUT; d += 20) {
         m.place(s, k * (rim + d + 40), 0, p);
-        const from = middle.some(q => Math.abs((q as Mark).s - s) > 420 && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < ((q as Mark).r + 30) ** 2);
+        const from = middle.some(q => Math.abs((q as Mark).s - s) > ELSEWHERE && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < ((q as Mark).r + 30) ** 2);
         if (from) break;
       }
       out[i] = Math.max(0, Math.min(d - 20, turn > 1e-4 ? 0.72 / turn - rim : OUT));
