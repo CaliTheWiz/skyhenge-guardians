@@ -3,7 +3,7 @@
    RUNES=2000 puts that many runes in the first save, for trying upgrades.
    SHIP=dragonfly starts the first save in that ship.
    Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game.
-   A speed recorder (tools/recorder.js) notes how smoothly it ran, behind the "Speed report" button under that list. QUIET=1 leaves it out. */
+   A speed recorder (tools/recorder.js) notes how smoothly it ran, behind the "Speed report" button on the pause screen; "What is slow" there times the picture with parts switched off. QUIET=1 leaves it out. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
