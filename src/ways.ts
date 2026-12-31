@@ -13,6 +13,7 @@ import { CFG, TAU, clamp, rand } from './config';
 import { Torrent } from './torrent';
 import { Kindling } from './kindling';
 import { Quills } from './quills';
+import { Volts } from './volts';
 import { Stoop } from './stoop';
 import { Swoop } from './swoop';
 import { Shades } from './shades';
@@ -124,6 +125,7 @@ export class Ways {
   readonly shades: Shades;
   readonly quills: Quills;
   readonly swoop: Swoop;
+  readonly volts: Volts;
   readonly stoop: Stoop;
   private readonly kindling: Kindling;
 
@@ -138,6 +140,7 @@ export class Ways {
     this.quills = new Quills(scene, game, this.kindling);
     this.swoop = new Swoop(game, this.kindling);
     this.stoop = new Stoop(game, this.kindling);
+    this.volts = new Volts(game);
     this.shades = new Shades(scene, game, id => this.has(id));
   }
   /** Whether the ship being flown works this way. */
@@ -161,6 +164,7 @@ export class Ways {
     this.chain.reset();
     this.shades.reset();
     this.quills.clear();
+    this.volts.clear();
     this.swoop.clear();
     this.stoop.clear();
     this.kindling.clear();
@@ -572,6 +576,7 @@ export class Ways {
     this.chain.update(dt, playing);
     this.shades.update(dt, playing);
     this.quills.update(dt, playing);
+    this.volts.update(dt);
     this.swoop.update(dt);
     this.stoop.update(dt);
     this.kindling.update(dt);
@@ -613,6 +618,7 @@ export class Ways {
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
     this.shades.trails(r);
     this.quills.trails(r);
+    this.volts.trails(r);
     this.swoop.trails(r);
     for (const q of this.rings) this.hoop(q, r);
   }

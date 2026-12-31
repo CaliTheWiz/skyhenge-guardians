@@ -1302,6 +1302,23 @@ export class AudioEngine {
     this.tone('triangle', 330, 990, 0.07, 0.11 * vol, { attack: 0.003, wet, pan });
     this.hiss('bandpass', 1800, 800, 0.06, 0.16 * vol, 1.2, wet, pan, 0.05);
   }
+  /** A stinger's lightning jumping on: a quick bubbling run upward, a note for each enemy it finds. */
+  forked(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = rand(0.97, 1.03);
+    for (let i = 0; i < Math.min(n, 5); i++) this.tone('triangle', 420 * k * 2 ** ((i * 4) / 12), 700 * k * 2 ** ((i * 4) / 12), 0.05, 0.075 * vol, { at: i * 0.018, attack: 0.003, wet: wet + 0.15, pan });
+    this.hiss('bandpass', 1500 * k, 2600, 0.05, 0.1 * vol, 1.4, wet, pan);
+  }
+  /** Lightning right through something: a snap with a drop under it, higher every time it comes back through. */
+  zapped(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 330 * 2 ** ([0, 5, 9, 12, 17][Math.min(n, 4)] / 12);
+    this.hiss('lowpass', 3400, 500, 0.07, 0.3 * vol, 0.8, wet + 0.1, pan);
+    this.tone('triangle', f * 2.4, f, 0.09, 0.15 * vol, { attack: 0.002, wet: wet + 0.2, pan });
+    if (!n) this.tone('sine', 160, 52, 0.16, 0.34 * vol, { attack: 0.002, wet, pan });
+  }
   /** Lightning down onto one of those struck: a crack and a short thump, each lower than the last. */
   rod(x: number, z: number, i: number) {
     if (!this.ctx) return;

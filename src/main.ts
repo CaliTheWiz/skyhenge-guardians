@@ -4243,6 +4243,7 @@ export class GameManager {
     }
     this.audio.stingBurst(x, z);
     this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4);
+    this.ways.volts.fifth(c);
     for (const q of this.targets)
       if (q !== c && q.alive && q.pos.distanceToSquared(c.pos) < R * R)
         this.smite(q, q.pos.x, q.pos.y, q.pos.z, -this.shotDir.x, -this.shotDir.z, 2);
@@ -5062,6 +5063,7 @@ export class GameManager {
           if (this.skiff.st.gun === 'sting') {
             this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
             this.ways.chain.stung(c, b.dmg);
+            this.ways.volts.met(c);
           }
           break;
         }
