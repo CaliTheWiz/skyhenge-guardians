@@ -13,7 +13,7 @@ import { GL_FOLD } from './orbs';
 import { folds } from './stream';
 import { STARS } from './carvings';
 import { carved } from './runes';
-import { TIME } from './textures';
+import { TIME, surfaceTexture } from './textures';
 import { TOUCH_DEVICE } from './touch';
 import { GeoBatch } from './world';
 import type { Lump } from './deep';
@@ -36,7 +36,7 @@ export class Awake {
   readonly garden: Garden;
   /** What is left of the void there. */
   readonly blight: Blight;
-  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null }, ...blightLight() };
+  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null }, uRock: { value: null as THREE.Texture | null }, ...blightLight() };
 
   constructor(
     at: THREE.Vector3,
@@ -61,6 +61,8 @@ export class Awake {
   /** Builds it all, with places to stop on the way. (Works only knows that something is done by what it comes to.) */
   *raise(): Making<this> {
     this.root.add(this.inner);
+    this.light.uRock.value = surfaceTexture('cliff');
+    yield;
     const skin = yield* this.globe.raise();
     this.land(skin);
     yield;
@@ -86,12 +88,14 @@ export class Awake {
         uniforms: this.light,
         vertexShader: 'attribute vec4 own; varying vec3 vP, vN, vW; varying vec4 vO; void main(){ vP = position; vN = normal; vO = own; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uFolds; uniform samplerCube uHeaps; ${GL_LIGHT} ${GL_BLIGHT} ${GL_FOLD} ${wooded.gl}
+          varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uFolds, uRock; uniform samplerCube uHeaps; ${GL_LIGHT} ${GL_BLIGHT} ${GL_FOLD} ${wooded.gl}
           vec4 tri(vec3 p, vec3 b){ return texture2D(uFolds, p.yz) * b.x + texture2D(uFolds, p.zx + .37) * b.y + texture2D(uFolds, p.xy + .71) * b.z; }
+          // cut rock as it is everywhere, for what is seen from close by
+          vec4 rock(vec3 p, vec3 b){ vec4 c = texture2D(uRock, p.yz) * b.x + texture2D(uRock, p.zx + .37) * b.y + texture2D(uRock, p.xy + .71) * b.z; return vec4(c.g, c.r, c.r, c.g); }
           void main(){
             vec3 n = normalize(vN), up = normalize(vP), b = pow(abs(n), vec3(4.)); b /= b.x + b.y + b.z;
             float far = length(vW - cameraPosition), r = length(vP), under = vO.x, high = vO.y, near = smoothstep(420., 60., far);
-            vec4 big = tri(vP * .0011, b), mid = tri(vP * .011, b), fine = tri(vP * .055, b);
+            vec4 big = tri(vP * .0011, b), mid = tri(vP * .011, b), fine = rock(vP * .034, b);
             float grain = dot(mid.gba, vec3(.4, .35, .25)), tooth = dot(fine.gba, vec3(.4, .35, .25));
             // the light finds the small shapes too
             vec3 nb = normalize(n + (mid.gba - .5) * .55 + (fine.agb - .5) * .75 * near); // straight from the pattern: worked out from the pixels next door it comes out in blocks
