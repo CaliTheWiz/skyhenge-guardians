@@ -29,7 +29,7 @@
 - **Every world hides a piece of the broken mirror once it is free** (`Fragment` in `src/mirror.ts`; [why](fox.md)). It brings its own shape, cut so that the five fit together, its
   light, and what happens when a ship comes to it. The world gives it a place to hang that is found by looking round, not by a sign.
 - **`exits` says where the way home stands just now** (`src/homeward.ts`), as a list of places, or null while there is none, such as in a fight. `main.ts` does the rest: the ring opens at the nearest, and flying through it goes home.
-  Every world needs one wherever it is calm, as there is no button for it. Give it a place near where one arrives and beside the way, not in it.
+  Every world needs one wherever it is calm, as there is no button for it. Give it a place near where one arrives and beside the way, not in it, about 100 m across that is free, and say what its altar lies on (`Bed` in `src/altar.ts`).
 - **`struck` is the only way something in a world is hurt.** The number it is given is for one shot. For a bomb it is 1 for a full hit, and the world says what that is worth.
 - Skyhenge and home are older and still live in `src/main.ts`.
 - The tests call the worlds `game.sand` and `game.fox`. The game doesn't: `openGame` in `tests/lib.mjs` adds those names.

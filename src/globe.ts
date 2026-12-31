@@ -73,6 +73,8 @@ export interface Mouth {
 export class Globe {
   readonly ways: Way[] = [];
   readonly mouths: Mouth[] = [];
+  /** A level clearing near the top, where nothing grows and what hangs straight stands as it should: that is where the way home is. */
+  readonly glade = { n: V(0, 1, 0), r: 66 };
   /** Distance to the ground at every corner of the grid, more than nothing in the open and less inside the rock. */
   private readonly field = new Float32Array((N + 1) ** 3);
   /** How high the ground stands over or under GLOBE.R, in every direction. */
@@ -121,6 +123,16 @@ export class Globe {
       open(p, 50);
       open(q, 50);
     }
+    // as far from every hole as there is near the top
+    const n = V();
+    let most = -1e9;
+    for (let i = 0; i < 300; i++) {
+      const y = 1 - (i / 300) * 0.045,
+        k = Math.sqrt(1 - y * y);
+      n.set(Math.cos(i * 2.39996) * k, y, Math.sin(i * 2.39996) * k);
+      const room = Math.min(210, ...this.mouths.map(m => m.n.angleTo(n) * GLOBE.R - m.r)) - i * 0.05;
+      if (room > most) [most] = [room, this.glade.n.copy(n)];
+    }
   }
   /** How high the ground is that way, worked out from scratch. */
   private rise({ x, y, z }: THREE.Vector3) {
@@ -145,6 +157,10 @@ export class Globe {
       const d = Math.acos(clamp(n.x * x + n.y * y + n.z * z, -1, 1)) * GLOBE.R;
       if (d < r * 3) h = lerp(h, 10 + 15 * Math.exp(-(((d - r * 1.25) / (r * 0.3)) ** 2)), smooth(r * 2.6, r * 1.5, d));
     }
+    // level is level to whoever stands there, not round like the world
+    const { n, r } = this.glade,
+      d = Math.acos(clamp(n.x * x + n.y * y + n.z * z, -1, 1)) * GLOBE.R;
+    if (d < r * 2.1) h = lerp(h, ((GLOBE.R + 24) * n.y) / y - GLOBE.R, smooth(r * 2.1, r, d));
     return Math.min(h, 104);
   }
   /** How high the ground is that way over GLOBE.R. */

@@ -36,7 +36,6 @@ interface Rose {
   readonly mark: SandMark;
   readonly glow: THREE.ShaderMaterial;
   readonly bad: THREE.ShaderMaterial;
-  readonly ray: THREE.Mesh;
   readonly stone: { x: number; z: number; r: number; top: number };
   readonly post: Post;
   hp: number;
@@ -85,22 +84,8 @@ export class Hold {
       root.rotation.y = i * 2.1;
       this.add(root, q.s);
       const bad = this.blight(q.s, q.a),
-        ray = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.6, 2.6, 260, 18, 1, true),
-          new THREE.ShaderMaterial({
-            transparent: true,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            uniforms: { uTime: TIME },
-            vertexShader: 'varying vec2 vU; varying float vR; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
-            fragmentShader: `varying vec2 vU; varying float vR; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 9., vU.y * 11. - uTime * 1.3)), a = vR * vR * (1. - vU.y) * (.45 + .75 * n); gl_FragColor = vec4(mix(vec3(.26, .07, .5), vec3(1.5, .3, .95), n * vR), a * .8); }`,
-          }),
-        ),
         stone = { x: at.x, z: at.z, r: 13.4, top: at.y + 17 },
-        R: Rose = { i, at, root, mark, glow, bad, ray, stone, post: { at, heart: mark.pos, wide: 14, under: (x, z) => this.under(x, z, q.s) }, hp: q.hp, gone: -1 };
-      ray.position.copy(at).y += 138;
-      ray.renderOrder = 4;
-      this.add(ray, q.s - 500, q.s);
+        R: Rose = { i, at, root, mark, glow, bad, stone, post: { at, heart: mark.pos, wide: 14, under: (x, z) => this.under(x, z, q.s) }, hp: q.hp, gone: -1 };
       g.blocks.push(stone);
       this.marks.push(mark);
       root.traverse(m => (m.renderOrder = STANDS));
@@ -270,7 +255,7 @@ export class Hold {
     this.roses.forEach((r, i) => {
       r.hp = ROSES[i].hp;
       r.gone = -1;
-      r.root.visible = r.ray.visible = true;
+      r.root.visible = true;
       r.root.children[0].visible = true;
       r.mark.alive = false;
       r.bad.uniforms.uK.value = 1;
@@ -285,7 +270,7 @@ export class Hold {
   clear(which: readonly number[] = this.roses.map((_, i) => i)) {
     for (const r of which.map(i => this.roses[i])) {
       r.gone = 9;
-      r.root.visible = r.ray.visible = r.mark.alive = false;
+      r.root.visible = r.mark.alive = false;
       r.bad.uniforms.uK.value = 0;
       r.stone.r = 0;
       r.stone.top = -1e4;
@@ -322,7 +307,7 @@ export class Hold {
       k = game.skiff;
     r.gone = 0;
     r.mark.alive = false;
-    r.root.children[0].visible = r.ray.visible = false;
+    r.root.children[0].visible = false;
     r.stone.r = 0;
     r.stone.top = -1e4;
     this.guards.scatter(ROSES[r.i].kind);

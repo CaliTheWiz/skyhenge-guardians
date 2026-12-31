@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { DROP, FALL, GATE, Gorge, IN, LAKE, MOUTH, ROOF, SEAM, SKYLIGHT, START } from './gorge';
+import { FOOT } from './altar';
 import { Captive, HELD } from './captive';
 import { Furrows } from './furrows';
 import { Gale } from './gale';
@@ -66,11 +67,10 @@ const SPRING = { at: [[-112, 32, 0], [0, 84, 62]], bomb: [112, 32, 0], back: 12,
 const BREAK = 0.9;
 const LATE = 9330, // where you are put for the scorpion alone
   PAST = GATE + 30; // and for the crystals
-/** Where the ring that leads home stands: ahead of where one comes in and to the side, so that it is seen at once and in nobody's way; past the gate, for
-    whoever has had enough before the scorpion. How far along, how far to the side, and how far the middle is over the sand. The den has none: from there
-    one goes to the oasis, and there it hangs over the near shore, in the picture both for whoever comes in from home and for whoever comes out of the den
-    (`lookout`), and clear of the flat rock. */
-const LEAVE = { roam: [IN + 200, -86, 25], oasis: [LAKE.s - 108, -53, 48], gate: [GATE + 175, -84, 24] } as const;
+/** Where the ring that leads home stands: how far along and how far to the side. Both are flat for 50 m round, as its altar takes that. One is on the sand by the near
+    shore of the lake, in the picture for whoever comes in from home, before the race and after it, and for whoever comes out of the den (`lookout`), and clear
+    of the flat rock. The other is past the gate, for whoever has had enough before the scorpion. The den has none: from there one goes to the oasis. */
+const LEAVE = { lake: [LAKE.s - 153, 34], gate: [GATE + 250, 34] } as const;
 /** The ring in the den that is there for good: how far to the right of the way in, which the storm has shut, how high and how far in. */
 const NOOK = [66, 27, -92] as const;
 /** What the pause screen says of each place that is kept. */
@@ -368,16 +368,16 @@ export class Sandhenge implements Land {
   /** While looking round, at the crystals, and in the desert once it is free. Nobody leaves a race or a fight through it. */
   exits(): readonly Exit[] | null {
     const { state: s, gorge: g } = this;
-    if (s === 'roam') return [(this.leave.roam ??= this.exit(LEAVE.roam))];
+    if (s === 'roam') return [(this.leave.lake ??= this.exit(LEAVE.lake))];
     if (s === 'done') return g.held ? null : [(this.leave.gate ??= this.exit(LEAVE.gate))];
     // not while the oasis comes back, which is what there is to look at then
-    return s === 'free' && this.dawn < 0 ? [(this.leave.oasis ??= this.exit(LEAVE.oasis))] : null;
+    return s === 'free' && this.dawn < 0 ? [(this.leave.lake ??= this.exit(LEAVE.lake))] : null;
   }
-  private readonly leave: { roam?: Exit; gate?: Exit; oasis?: Exit } = {};
-  private exit([s, a, b]: readonly [number, number, number]): Exit {
+  private readonly leave: { lake?: Exit; gate?: Exit } = {};
+  private exit([s, a]: readonly [number, number]): Exit {
     const g = this.gorge,
       { x, z } = g.place(s, a, 0, _p);
-    return { x, y: g.height(x, z) + b, z, yaw: g.at(s).yaw + Math.sign(a) * 0.35 };
+    return { x, y: g.height(x, z) + FOOT, z, yaw: g.at(s).yaw - 0.35, bed: { soil: 0xd9b277, ground: (u, v) => g.height(u, v) } };
   }
   /** From the gate on there is a place to come back to: the crystals, then the chase, and then the den. */
   reached(): Pick<LandSave, 'at' | 'broken'> | null {
@@ -531,7 +531,7 @@ export class Sandhenge implements Land {
     const at = LAKE.s - 245,
       m = this.oasis.mid;
     this.gorge.place(at, -72, 0, out).y = this.gorge.at(at).y + 84;
-    return { at, yaw: Math.atan2(out.x - m.x, out.z - m.z) - 0.19, pitch: -0.28 };
+    return { at, yaw: Math.atan2(out.x - m.x, out.z - m.z) - 0.19, pitch: -0.34 };
   }
   /** What the mirage in the den shows: the oasis as it is when it is green, from further in than where one comes out. Taken once, on the way in, when
       nothing of the desert is on the screen yet. Everything there has been drawn once after that, so that coming out does not wait for it. */

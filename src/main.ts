@@ -149,8 +149,8 @@ const SLICE = 8;
 const DUSK = [0.02, 0.01, 0.05] as const;
 /** The light at the far end of the passage to each world, which that world then comes out of. */
 const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9], home: [0.99, 0.86, 0.78] };
-/** The ring that leads home: ahead and to the left of where a run of Skyhenge begins, so that an upright phone shows it too, and clear of the way round the speed rings. */
-const LEAVE: readonly Exit[] = [{ x: riverA(START_Z) - 36, y: CFG.lavaY + 62, z: START_Z - 124, yaw: 0.3 }];
+/** The ring that leads home: ahead of where a run of Skyhenge begins and a little to the left, so that an upright phone shows it too, on a rock that stands in the lava, and clear of the way round the speed rings. */
+const LEAVE: readonly Exit[] = [{ x: -56, y: -92, z: 136, yaw: 0.4, bed: { soil: 0x8a6a72, small: true } }];
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -2276,7 +2276,10 @@ export class GameManager {
   private furnish() {
     const fox = this.home.ready(this.ship, this.locker, this.progress);
     if (fox) this.ahead(this.home.stray.root);
-    return fox !== null;
+    if (fox !== null) return true;
+    const more = this.homeward.altar.step();
+    if (more === false) this.ahead(this.homeward.altar.root);
+    return more !== null;
   }
   private furnishT = 0;
   /** While that goes on: each thing in its turn, and then the portals, once you are where you can see them. */
@@ -5567,7 +5570,7 @@ export class GameManager {
       this.furnish();
     }
     this.land?.update(dt, them, playing);
-    if (!this.home.on && this.homeward.update(dt, this.exits(), s.pos) && this.flying && !s.dead) this.going = 'home';
+    if (!this.home.on && this.homeward.update(dt, this.exits(), s) && this.flying && !s.dead) this.going = 'home';
     if (!this.home.on && (this.home.seen || this.home.sealed)) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying && s.hull <= 0) this.land?.down ? this.land.down() : this.lose('hull');

@@ -5,15 +5,17 @@
    the ring stands at the nearest of those places and nowhere while there are none. Nothing is written about it: it is cut like the rings at
    home, its light is the light of home's runes, and one can see where it goes. What is behind it is on main.ts. */
 import * as THREE from 'three';
+import { Altar } from './altar';
 import { carveGeometry } from './bake';
 import { HOMEWARD } from './carvings';
-import { TAU, clamp, damp, rand, seeded, smooth } from './config';
+import { TAU, rand, seeded, smooth } from './config';
 import { CARVED, patinaMaterial } from './patina';
 import { LOOKS, PANE, sheetMaterial } from './portals';
 import { carved } from './runes';
 import { GL_NOISE, TIME } from './textures';
 import { VISTAS } from './vistas';
 import { GeoBatch, M, box } from './world';
+import type { Bed } from './altar';
 import type { AudioEngine } from './audio';
 import type { Portals, Sheet } from './portals';
 import type { VFXPool } from './world';
@@ -24,6 +26,8 @@ export interface Exit {
   readonly y: number;
   readonly z: number;
   readonly yaw: number;
+  /** What the piece of home round it lies on. */
+  readonly bed?: Bed;
 }
 /** How big it is next to the rings at home, and so how far its opening and its stones reach from the middle, in metres. */
 const SIZE = 0.8,
@@ -38,13 +42,14 @@ export class Homeward {
   readonly root = new THREE.Group();
   /** Where it stands, or null. */
   at: Exit | null = null;
+  /** What of home has come through with it. */
+  readonly altar: Altar;
   private readonly sheet: Sheet;
   private readonly door: THREE.InstancedBufferAttribute;
   private readonly hit: THREE.InstancedBufferAttribute;
   private readonly uOpen = { value: 0 };
   /** 0 to 1: how far it has come up. */
   private up = 0;
-  private near = 0;
   private spread = 0;
   /** Nothing has been shown yet of the place the ship is in, so whatever stands there has always stood there. */
   private fresh = true;
@@ -104,6 +109,7 @@ export class Homeward {
     pane.frustumCulled = glow.frustumCulled = false;
     root.add(stone, runes, pane, glow);
     scene.add(root);
+    this.altar = new Altar(scene);
     this.sheet = portals.hang(root, 'home', true);
     this.door.setX(0, VISTAS.indexOf('home'));
   }
@@ -114,14 +120,16 @@ export class Homeward {
   /** Gone, and the next place the ship is in is a new one. */
   reset() {
     this.root.visible = false;
+    this.altar.hide();
     this.at = null;
     this.up = 0;
     this.fresh = true;
     this.was.setScalar(NaN);
   }
   /** Goes to the nearest of the places it may stand just now. True on the frame the ship flies through it. */
-  update(dt: number, exits: readonly Exit[] | null, ship: THREE.Vector3) {
+  update(dt: number, exits: readonly Exit[] | null, skiff: { readonly pos: THREE.Vector3; readonly vel: THREE.Vector3 }) {
     const { root, was, fx } = this,
+      ship = skiff.pos,
       far = (e: Exit) => Math.hypot(e.x - ship.x, e.y - ship.y, e.z - ship.z);
     let next: Exit | null = null;
     for (const e of exits ?? []) if (!next || far(e) < far(next)) next = e;
@@ -134,6 +142,7 @@ export class Homeward {
         if (next) {
           root.position.set(next.x, next.y, next.z);
           root.rotation.y = next.yaw;
+          if (next.bed) this.altar.lie(next.bed, root.position, next.yaw);
           if (!this.up) this.audio.arrive();
         }
         was.setScalar(NaN);
@@ -142,16 +151,20 @@ export class Homeward {
     this.fresh = false;
     const { at, up } = this;
     root.visible = !!at && up > 0;
+    if (!at?.bed || !up) this.altar.hide();
     if (!at) return false;
     const d = far(at),
       grown = 1 - (1 - up) ** 3;
+    if (at.bed && up) {
+      this.altar.update(dt, up, TIME.value, d, fx);
+      this.altar.keep(skiff);
+    }
     root.scale.setScalar(SIZE * (0.35 + 0.65 * grown));
     root.rotation.z = (1 - grown) * -1.4;
     if (d < 900 && this.portals.bring('home')) this.spread = Math.min(1, this.spread + dt * 0.55);
-    this.near = damp(this.near, clamp(1.25 - d / (130 * SIZE), 0, 1), 5, dt);
     this.uOpen.value = up * (0.92 + 0.08 * Math.sin(TIME.value * 1.9));
     // never shut, or the void would fill it as it does the sealed ones at home: until it is up there is only its light in it
-    this.door.setXYZW(0, this.door.getX(0), 1, Math.min(this.spread, smooth(0.3, 1, up)), this.near);
+    this.door.setXYZW(0, this.door.getX(0), 1, Math.min(this.spread, smooth(0.3, 1, up)), 1); // and in focus from however far off, since it is by what is in it that one knows where it goes
     this.door.needsUpdate = true;
     const h = this.hit;
     h.setZ(0, h.getZ(0) + dt);

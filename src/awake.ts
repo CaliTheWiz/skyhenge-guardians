@@ -169,7 +169,7 @@ export class Awake {
         k = Math.sqrt(1 - z * z);
       p.set(Math.cos(a) * k, Math.sin(a) * k, z);
       const h = globe.height(p);
-      if (h < GLOBE.sea + 5 || globe.mouths.some(m => m.n.angleTo(p) * GLOBE.R < m.r * 1.5)) continue;
+      if (h < GLOBE.sea + 5 || globe.mouths.some(m => m.n.angleTo(p) * GLOBE.R < m.r * 1.5) || globe.glade.n.angleTo(p) * GLOBE.R < globe.glade.r + 14) continue;
       yield { n: p.clone(), h, r };
     }
   }

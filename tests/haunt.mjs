@@ -7,6 +7,7 @@ const air = () => {
   window.loose = false;
   window.fresh = (arm, { at = [[50, 0, 0]], hp = 500 } = {}) => {
     const g = game;
+    chance(5); // or what the rest of the game has used of it so far decides whom the enemies hit when they turn on each other
     g.pick('phantom');
     g.checkpoint = { ship: 'phantom', broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
     g.start(true);
@@ -126,7 +127,7 @@ export default async ({ browser, url }) => {
   const b = await each(bait, crowd, run);
   check(b.every(q => Math.abs(q.drew - b[0].drew) < 5), `it goes off when it always did (${b.map(q => q.drew)} steps)`);
   check(b[1].then[1] + b[1].then[2] === 0 && b[2].then[1] + b[2].then[2] > 0, `at level 2 they hit each other (${b.map(q => q.then.slice(1, 3))})`);
-  check(b[2].end[3] < b[3].end[3] && b[3].first > 0 && b[3].first < b[3].drew, `at level 3 shadows of the ship reach whoever stayed away, before it goes off (${b.map(q => q.end[3])})`);
+  check(b[2].then[3] < b[3].then[3] && b[3].first > 0 && b[3].first < b[3].drew, `at level 3 shadows of the ship reach whoever stayed away, before it goes off (${b.map(q => q.then[3])})`);
   check(b.every(q => q.left === 0), 'and all of it is gone in the end');
 
   // what is marked while it is held, and what a boss feels

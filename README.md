@@ -189,6 +189,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/homeward.ts` | The ring that leads home, the same one in every world |
+| `src/altar.ts` | The piece of home that ring stands on: its floor and stones, trees, and the turf that spreads from it over the world's own ground |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/wells.ts`, `src/hollows.ts`, `src/captive.ts` | The five wells in the free desert, the ground they lie in, and what is held in the den until they are open |

@@ -83,7 +83,7 @@ export class Blight {
         k = Math.sqrt(1 - z * z);
       p.set(Math.cos(a) * k, Math.sin(a) * k, z);
       const h = globe.height(p);
-      if (h < 12 || h > 48 || this.sores.some(s => s.up.angleTo(p) < 1.25) || globe.mouths.some(m => m.n.angleTo(p) * GLOBE.R < m.r + 90)) continue;
+      if (h < 12 || h > 48 || this.sores.some(s => s.up.angleTo(p) < 1.25) || globe.mouths.some(m => m.n.angleTo(p) * GLOBE.R < m.r + 90) || globe.glade.n.angleTo(p) * GLOBE.R < 170) continue;
       // level enough, and mostly dry
       const x = q.set(-p.y, p.x, 0).normalize().clone(),
         y = V().crossVectors(p, x);

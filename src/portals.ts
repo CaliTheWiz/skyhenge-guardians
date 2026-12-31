@@ -71,6 +71,7 @@ export const sheetMaterial = (page: THREE.Texture) =>
       ${list('vec3', 'RIM', l => l.rim)}
       ${list('vec3', 'EDGE', l => l.edge)}
       ${list('int', 'GRAIN', l => [l.grain])}
+      const int HOME = ${VISTAS.indexOf('home')}; // little but the view is to be seen in it, from edge to edge
       uniform float uTime;
       uniform sampler2DArray uPage;
       varying vec2 vP;
@@ -179,7 +180,7 @@ export const sheetMaterial = (page: THREE.Texture) =>
         c += lip * (max(glint, 0.) * .2 + pow(max(glint, 0.), 3.) * .3) * (.4 + .6 * life);
 
         // the rim
-        float e = smoothstep(.70, 1., r), b = band(k, vP, r, t);
+        float e = smoothstep(world == HOME ? .84 : .70, 1., r), b = band(k, vP, r, t);
         c = mix(c, rim * (.35 + .8 * b), e * e * (.5 + .3 * b));
         c += lip * (e * e * b * .28 + smoothstep(.95, 1., r) * .9);
 

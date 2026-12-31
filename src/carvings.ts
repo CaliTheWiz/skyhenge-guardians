@@ -27,6 +27,8 @@ export const DOORS: Readonly<Record<Vista, readonly [string, string]>> = {
 };
 /** The ring that leads home from every world: a rune to a stone, 21 round, the last left blank. */
 export const HOMEWARD = 'THE WAY HOME IS OPEN ';
+/** What stands round that ring, a piece of home in another world: round its floor, one rune to a stone's width; four words down the obelisks; and both sides of the gates. */
+export const ALTAR = { floor: 'ALL SKIES LEAD HOME LITTLE GUARDIAN ', tall: 'HOME KEEPS YOUR LIGHT', gate: ['COME HOME', 'FLY FREE'] } as const;
 /** The rings in the tunnel behind a portal: 20 runes round, with the gap at the end. */
 export const PASSAGE = 'SAFE ROADS GUARDIAN ';
 /** Speed rings: 3, 2, 3 and 3 runes. */
