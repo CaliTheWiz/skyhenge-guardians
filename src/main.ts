@@ -6198,7 +6198,7 @@ export class GameManager {
     if (stage === 'home') return [this.world.warren!.dark ? 'warren' : 'home'];
     if (stage === 'warden') return ['titan', 0.74];
     if (stage === 'keeper') return ['dragon', 0.74];
-    return stage === 'islands' ? ['islands'] : [this.below ? 'tunnel' : 'canyon'];
+    return stage === 'islands' ? ['islands'] : ['tunnel', this.below ? 0 : 0.6];
   }
   /** Moves the listener and finds the loudest waterfall. */
   listen() {

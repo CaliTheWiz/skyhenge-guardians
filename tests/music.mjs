@@ -13,7 +13,7 @@ import { apart, print, wav } from './sounds.mjs';
 
 const RATE = 32000,
   // how lively each is when nothing much goes on there, and at its height
-  HEAT = { title: [0.04], home: [0.1, 0.4], wood: [0.1, 0.4], tunnel: [0.1, 0.45], warren: [0.1, 0.45], hunt: [0.1, 0.9], belly: [0.74, 1], collapse: [0.74, 1], deep: [0.1, 0.5], canyon: [0.2, 0.9], islands: [0.2, 0.9], dragon: [0.74, 1], titan: [0.74, 1], desert: [0.1, 0.5], race: [0.5, 0.95], scorpion: [0.74, 1], fox: [0.74, 1] };
+  HEAT = { title: [0.04], home: [0.1, 0.4], wood: [0.1, 0.4], tunnel: [0.1, 0.9], warren: [0.1, 0.45], hunt: [0.1, 0.9], belly: [0.74, 1], collapse: [0.74, 1], deep: [0.1, 0.5], islands: [0.2, 0.9], dragon: [0.74, 1], titan: [0.74, 1], desert: [0.1, 0.5], race: [0.5, 0.95], scorpion: [0.74, 1], fox: [0.74, 1] };
 
 /** Runs in the page. */
 const record = async ([id, heat, sec, rate]) => {
@@ -130,7 +130,7 @@ const places = async (browser, url, errors) => {
       go('menu again', () => game.toTitle());
       return heard;
     }),
-    want = { menu: 'title', canyon: 'canyon', dragon: 'dragon', islands: 'islands', titan: 'titan', won: 'home', lost: 'canyon', tunnel: 'tunnel', home: 'home', desert: 'desert', line: 'race', race: 'race', done: 'desert', chase: 'scorpion', fight: 'scorpion', wood: 'wood', fox: 'fox', 'under home': 'warren', stars: 'hunt', hunt: 'hunt', gulp: 'belly', belly: 'belly', away: 'collapse', free: 'deep', 'menu again': 'title' },
+    want = { menu: 'title', canyon: 'tunnel', dragon: 'dragon', islands: 'islands', titan: 'titan', won: 'home', lost: 'tunnel', tunnel: 'tunnel', home: 'home', desert: 'desert', line: 'race', race: 'race', done: 'desert', chase: 'scorpion', fight: 'scorpion', wood: 'wood', fox: 'fox', 'under home': 'warren', stars: 'hunt', hunt: 'hunt', gulp: 'belly', belly: 'belly', away: 'collapse', free: 'deep', 'menu again': 'title' },
     wrong = Object.keys(want).filter(k => at[k] !== want[k]);
   check(!wrong.length, `every place asks for its own tune (${wrong.length ? wrong.map(k => `${k} plays ${at[k]}`).join(', ') : Object.keys(want).join(', ')})`);
   // from tune to tune, for real: the last one must be the one that is heard, and nothing of the others may stay plugged in
@@ -139,7 +139,7 @@ const places = async (browser, url, errors) => {
       s = a.score;
     await a.ctx.resume();
     let gone = 0;
-    for (const id of ['canyon', 'dragon', 'islands', 'title']) {
+    for (const id of ['tunnel', 'dragon', 'islands', 'title']) {
       a.play(id);
       for (let i = 0; i < 60; i++) s.update(0.5);
       // counted from the start, because on a slow machine the first can be gone before the last begins

@@ -50,7 +50,7 @@ export interface Track {
 }
 const track = (t: Track) => t;
 
-/* Skyhenge's own tune. It is in everything that belongs to the guardians: slow on the menu, as a waltz at home, under the canyon, in full over
+/* Skyhenge's own tune. It is in everything that belongs to the guardians: low on the menu, as a waltz at home, in full over
    the islands, and in the minor when the Titan has the sky. */
 const THEME = 'A4:4 D5:8 E5:4 | F#5:12 E5:4 | D5:6 C#5:2 B4:8 | D5:16 | B4:4 D5:8 E5:4 | F#5:6 G5:2 F#5:4 D5:4 | E5:12 C#5:4 | E5:16',
   ANSWER = 'F#5:4 B5:8 A5:4 | F#5:12 E5:4 | D5:4 G5:8 F#5:4 | E5:12 D5:4 | F#5:6 E5:2 D5:4 A4:4 | B4:4 D5:12 | E5:16 | C#5:8 E5:8';
@@ -105,13 +105,14 @@ export const TRACKS = {
       { by: 'jingle', vol: 0.21, wet: 0.3, pan: 0.4, at: 0.34, say: { A: '..x.x.', B: '..x.x.' } },
     ],
   }),
-  /** The way out of the volcano, from the moment the ship wakes: a mountain that is coming down. A heart beats under it, and a low string never stops. */
+  /** The way out of the volcano, from the moment the ship wakes, and the canyon over the lava that it leads to: a mountain that is coming down. A heart beats under it, and a low
+      string never stops. Out in the open the drums and running notes join in, for good. */
   tunnel: track({
-    bpm: 104, beat: 4, bar: 16, vol: 0.79, echo: 3, form: 'IABAC',
+    bpm: 104, beat: 4, bar: 16, vol: 0.84, echo: 3, form: 'IABAC',
     chords: { I: 'Bm:4', A: 'Bm:4 G:2 C:2', B: 'Em:2 Bm:2 C:2 F#m:2', C: 'G:2 D:2 Em:2 F#m:2' },
     parts: [
-      { by: 'drone', vol: 0.29, low: 'B1', wide: true, wet: 0.4, say: { '*': 'b:32' } },
-      { by: 'bows', vol: 0.3, low: 'D3', wet: 0.3, pan: -0.25, say: { '*': 'b! r b b r b b r b! r b b r b f f', I: 'b! r b b r b b r b r b b r b b r | b! r b b r b b r b r b b r b b r | b! r b b r b b r b! r b b r b b r | b! r b b f b b f o! r b b f b f f' } },
+      { by: 'drone', vol: 0.28, low: 'B1', wide: true, wet: 0.4, say: { '*': 'b:32' } },
+      { by: 'bows', vol: 0.32, low: 'D3', wet: 0.3, pan: -0.25, say: { '*': 'b! r b b r b b r b! r b b r b f f', I: 'b! r b b r b b r b r b b r b b r | b! r b b r b b r b r b b r b b r | b! r b b r b b r b! r b b r b b r | b! r b b f b b f o! r b b f b f f' } },
       { by: 'hum', vol: 0.12, low: 'F#3', wide: true, wet: 0.8, say: { B: '*:32', C: '*:32' } },
       { by: 'stone', vol: 0.74, wet: 0.5, echo: 0.35, pan: 0.2, say: {
         A: 'F#4:3 B4:3 D5:2 r:8 | r:4 C#5:3 B4:3 F#4:6 | F#4:3 B4:3 E5:2 D5:2 r:6 | r:16 | D4:3 G4:3 B4:2 r:8 | r:4 A4:3 G4:3 D4:6 | E4:3 G4:3 C5:2 B4:2 r:6 | r:16',
@@ -122,10 +123,17 @@ export const TRACKS = {
         A: 'r:64 | r:8 D4:4 E4:4 | D4:12 B3:4 | r:8 E4:4 G4:4 | C4:16',
         C: 'r:4 D4:8 E4:4 | F#4:16 | r:4 D4:8 E4:4 | A4:16 | r:4 B4:8 A4:4 | G4:12 E4:4 | F#4:28 r:4' } },
       { by: 'taiko', vol: 1.1, wet: 0.4, say: { '*': 'X..x........x... | X..x......o.x.x.', I: 'X..x........x... | X..x........x... | X..x....X..x.... | X..x..X.x.x.xxXX' } },
-      { by: 'frame', vol: 1, wet: 0.35, say: { '*': '......x...x..... | ......x...o.o.x.', I: '................' } },
-      { by: 'bass', vol: 0.3, low: 'B1', wet: 0.15, say: { '*': 'b:6 b:4 f:4 b:2', I: 'r:64' } },
-      { by: 'shaker', vol: 0.2, wet: 0.2, pan: -0.3, at: 0.2, say: { '*': 'o.x.o.x.o.x.o.xo' } },
-      { by: 'tom', vol: 0.54, wet: 0.3, pan: 0.3, at: 0.34, say: { '*': '..x..x....x..x.x' } },
+      { by: 'frame', vol: 1.1, wet: 0.35, say: { '*': '......x...x..... | ......x...o.o.x.', I: '................' } },
+      { by: 'bass', vol: 0.31, low: 'B1', wet: 0.15, say: { '*': 'b:6 b:4 f:4 b:2', I: 'r:64' } },
+      { by: 'shaker', vol: 0.19, wet: 0.2, pan: -0.3, at: 0.2, say: { '*': 'o.x.o.x.o.x.o.xo' } },
+      { by: 'tom', vol: 0.57, wet: 0.3, pan: 0.3, at: 0.34, say: { '*': '..x..x....x..x.x' } },
+      // from here on it is what the canyon adds
+      { by: 'koto', vol: 0.12, low: 'D4', wet: 0.4, echo: 0.2, pan: 0.35, at: 0.5, say: { '*': '0 1 2 3 2 1 3 2 4 3 2 1 2 3 1 2' } },
+      { by: 'strings', vol: 0.13, low: 'B3', wide: true, wet: 0.4, at: 0.5, say: { '*': '*:32' } },
+      { by: 'kick', vol: 0.79, wet: 0, pump: 0.35, at: 0.5, say: { '*': 'X...x...X...x...' } },
+      { by: 'snare', vol: 0.22, wet: 0.3, at: 0.5, say: { '*': '....X.......X... | ....X.......X..x' } },
+      { by: 'choir', vol: 0.072, low: 'D4', wide: true, wet: 0.6, at: 0.72, say: { B: '*:32', C: '*:32' } },
+      { by: 'hat', vol: 0.11, wet: 0.1, pan: -0.35, at: 0.76, say: { '*': 'xoxoxoxoxoxoxoxo' } },
     ],
   }),
   /** The tunnels under home, which nobody is in a hurry to leave: the way out of the volcano again, at rest. */
@@ -145,28 +153,6 @@ export const TRACKS = {
       { by: 'frame', vol: 1.1, wet: 0.4, at: 0.18, say: { '*': 'x.....x...x..... | x.....x...o.o...' } },
       { by: 'bass', vol: 0.32, low: 'B1', wet: 0.15, at: 0.24, say: { '*': 'b:6 b:4 f:4 b:2' } },
       { by: 'shaker', vol: 0.22, wet: 0.2, pan: -0.3, at: 0.34, say: { '*': 'o.x.o.x.o.x.o.xo' } },
-    ],
-  }),
-  /** Skyhenge's canyon, over the lava. The game's first tune: its chords, its pace and its running notes, with the theme low down on a horn. */
-  canyon: track({
-    bpm: 122, beat: 4, bar: 16, vol: 1, echo: 3, form: 'ABAC',
-    chords: { A: 'Dmaj9:2 Bm:2 Gmaj7:2 A:2', B: 'Bm:2 Gmaj7:2 Em7:2 A:2', C: 'G:2 A:2 Bm:2 A:2' },
-    parts: [
-      { by: 'synth', vol: 0.15, low: 'D3', wide: true, wet: 0.35, say: { '*': '*:32' } },
-      { by: 'strings', vol: 0.11, low: 'A3', wide: true, wet: 0.4, at: 0.5, say: { '*': '*:32' } },
-      { by: 'bass', vol: 0.22, low: 'G1', wet: 0.05, short: 0.9, upto: 0.55, say: { '*': 'b:3 b:3 b:2 b:3 f:3 b:2' } },
-      { by: 'bass', vol: 0.17, low: 'G1', wet: 0.05, short: 0.9, at: 0.55, say: { '*': 'b b:2 b b:2 o b b:2 b b f o:2 b' } },
-      { by: 'koto', vol: 0.15, low: 'D4', wet: 0.4, echo: 0.3, pan: 0.3, upto: 0.5, say: { '*': '0:2 1:2 2:2 3:2 2:2 1:2 3:2 2:2' } },
-      { by: 'koto', vol: 0.099, low: 'D4', wet: 0.4, echo: 0.2, pan: 0.3, at: 0.5, say: { '*': '0 1 2 3 2 1 3 2 4 3 2 1 2 3 1 2' } },
-      { by: 'horn', vol: 0.41, wet: 0.5, pan: -0.15, at: 0.16, say: {
-        A: 'A3:4 D4:8 E4:4 | F#4:16 | r:32 | B3:4 D4:8 E4:4 | F#4:12 D4:4 | E4:16 | r:16',
-        B: 'F#4:4 B4:8 A4:4 | F#4:16 | D4:4 G4:8 F#4:4 | D4:16 | E4:4 G4:8 F#4:4 | E4:8 D4:8 | C#4:12 D4:4 | E4:16' } },
-      { by: 'choir', vol: 0.073, low: 'D4', wide: true, wet: 0.6, at: 0.36, say: { C: '*:32' } },
-      { by: 'kick', vol: 0.59, wet: 0, pump: 0.5, at: 0.18, say: { '*': 'X...x...X...x...' } },
-      { by: 'tom', vol: 0.69, wet: 0.3, pan: -0.3, at: 0.3, say: { '*': '......x.......o. | ......x...x.x.o.' } },
-      { by: 'shaker', vol: 0.19, wet: 0.1, pan: 0.35, at: 0.34, say: { '*': 'o.x.o.x.o.x.o.xo' } },
-      { by: 'snare', vol: 0.21, wet: 0.3, at: 0.5, say: { '*': '....X.......X... | ....X.......X..x' } },
-      { by: 'hat', vol: 0.1, wet: 0.1, pan: -0.35, at: 0.62, say: { '*': 'xoxoxoxoxoxoxoxo' } },
     ],
   }),
   /** The Sky Dragon in its chains: big drums rolling in threes, and a lament over them, because it is a prisoner. */
