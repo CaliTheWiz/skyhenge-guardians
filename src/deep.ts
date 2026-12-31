@@ -51,6 +51,8 @@ export interface Bead {
   readonly mesh: THREE.Mesh;
   /** Seconds until it is back. */
   out: number;
+  /** Leads down into the great world, and is there only once that is awake. */
+  readonly under?: boolean;
 }
 /** A rock a ship could run into. A small one is `loose`: it is knocked away, tumbles off, and after a while is back where it was. */
 export interface Lump {
@@ -190,7 +192,6 @@ export class Deep {
     this.wreck = new Wreck(this.feast.home, E1, E2, POLE);
     this.root.add(this.wreck.root);
     yield* this.wreck.raise();
-    yield* this.awake.raise();
     this.root.visible = false;
     this.map.scene.add(this.root);
   }
@@ -206,16 +207,16 @@ export class Deep {
         fragmentShader: `varying vec2 v; uniform float uTime; void main(){ float r = length(v); if (r > 1.) discard; float a = abs(v.x) + abs(v.y), k = exp(-a * a * 26.) * 3.5 + smoothstep(.05, .0, abs(r - .62 - .05 * sin(uTime * 4.))) * .9 + exp(-r * 5.) * .35 * (1. - r);
           gl_FragColor = vec4(vec3(1.7, 1.05, .38) * k, 1.); }`,
       }),
+      hang = (at: THREE.Vector3, under = false) => {
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.position.copy(at);
+        mesh.scale.setScalar(7);
+        mesh.renderOrder = 5;
+        this.root.add(mesh);
+        this.beads.push({ at, mesh, out: 0, under });
+      },
       put = (o: Orb, from: number, to: number, n: number) => {
         for (let i = 0; i < n; i++) hang(round(o, from + ((to - from) * (i + 0.5)) / n, BEAD.high));
-      },
-      hang = (at: THREE.Vector3) => {
-          const mesh = new THREE.Mesh(g, mat);
-          mesh.position.copy(at);
-          mesh.scale.setScalar(7);
-          mesh.renderOrder = 5;
-          this.root.add(mesh);
-          this.beads.push({ at, mesh, out: 0 });
       };
     put(GIANT, CROSS + 0.36, TAU - CROSS - 0.36, 26);
     put(CRACKED, Math.PI - CROSS - 0.42, CROSS - Math.PI + 0.42, 15);
@@ -231,6 +232,7 @@ export class Deep {
         if (d < best) [best, a] = [d, b];
       }
     for (let i = 0; i < 12; i++) hang(this.ice.spot(r + Math.sin(i * 0.8) * 14, a + (i - 5.5) * 0.034, Math.sin(i * 1.1) * 3));
+    for (const at of this.awake.leads) hang(at, true);
   }
   /** Loose rock: thick beside the rivers, and hanging in the air of both worlds, so that there is something to see go by. */
   private stones() {
@@ -438,6 +440,7 @@ export class Deep {
   /* ---- going in and coming out ---- */
   begin() {
     this.orbit.begin();
+    this.wake(-1);
     this.airs.begin();
     this.ice.clear();
     this.feast.clear();
@@ -522,7 +525,7 @@ export class Deep {
     for (const b of this.beads) {
       b.out = Math.max(0, b.out - dt);
       // the line of them hangs in what is left of a world as it did round it, but not while that comes apart
-      b.mesh.visible = !b.out && !(this.feast.torn >= 0 && b.at.distanceToSquared(this.feast.home) < 700 ** 2);
+      b.mesh.visible = !b.out && (!b.under || this.woken > 4) && !(this.feast.torn >= 0 && b.at.distanceToSquared(this.feast.home) < 700 ** 2);
     }
     this.speck.uCam.value.copy(lens);
     this.speck.uVel.value.copy(vel);
@@ -544,6 +547,11 @@ export class Deep {
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
     for (const l of this.adrift) this.tumble(l, dt);
     return { met, pierced };
+  }
+  /** Begins to wake the great world, or has it awake already, so many seconds ago. With -1 it sleeps under its storm again. */
+  wake(ago = 0) {
+    this.woken = ago;
+    this.orbit.orbs = ago < 0 ? ORBS : [this.awake.orb, CRACKED, MOON];
   }
   /** The storm sinks into the ground it hid, and is gone. */
   private rouse(_dt: number, _ship: THREE.Vector3) {
@@ -590,9 +598,13 @@ export class Deep {
     return smooth(-4, 16, this.airs.under(p));
   }
   /** The rock a ship at this point is touching. */
-  rock(p: THREE.Vector3) {
+  rock(p: THREE.Vector3): Lump | undefined {
     const { feast } = this,
       lost = (feast.gone || feast.torn >= 0) && p.distanceTo(feast.home) < CRACKED.R + 520;
+    if (this.woken >= 0 && p.distanceToSquared(GIANT.at) < 760 ** 2) {
+      const l = this.awake.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2);
+      if (l) return l;
+    }
     return feast.sunder.solid(p) ?? this.wreck.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));
   }
   /** A light the ship has just flown through. */

@@ -14,8 +14,10 @@ import { carved } from './runes';
 import { TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
 import { GeoBatch } from './world';
+import type { Lump } from './deep';
 import type { Place } from './henges';
 import type { Making } from './making';
+import type { Orb } from './orbit';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Lies between every colour there: gold sun, violet sky, and the light from within. `p` and `up` are the world's own. */
@@ -28,7 +30,7 @@ const GL_LIGHT = /* glsl */ `
     vec3 sky = mix(vec3(.13, .15, .38), vec3(.30, .34, .66), day) * (.55 + .45 * dot(n, up));
     // what comes up through the holes: more of it the deeper, and all of it from the middle
     float deep = smoothstep(${(GLOBE.R - 20).toFixed(1)}, ${GLOBE.hollow.toFixed(1)}, r);
-    vec3 core = mix(vec3(.62, .42, .95), vec3(1.5, .92, .62), deep * deep) * (.08 + .92 * pow(max(.5 - .5 * dot(n, up), 0.), 2.)) * (.22 + .75 * deep * deep) * smoothstep(-2., 30., under);
+    vec3 core = mix(vec3(.62, .42, .95), vec3(1.15, .70, .78), deep * deep) * (.08 + .92 * pow(max(.5 - .5 * dot(n, up), 0.), 2.)) * (.22 + .55 * deep * deep) * smoothstep(-2., 30., under);
     return (sun + sky) * out1 + core * uWake + vec3(.045, .04, .13) * (1. + .6 * smoothstep(0., 60., under));
   }
   // the air between, thin and blue, gold toward the sun
@@ -41,6 +43,12 @@ const GL_LIGHT = /* glsl */ `
 
 export class Awake {
   readonly root = new THREE.Group();
+  /** What it is to a ship that flies by. */
+  readonly orb: Orb;
+  /** What stands on it that a ship could run into, once it is built. */
+  readonly lumps: Lump[] = [];
+  /** Where lights hang that lead down into it. */
+  readonly leads: THREE.Vector3[] = [];
   readonly globe: Globe;
   private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uFolds: { value: folds() } };
 
@@ -54,6 +62,11 @@ export class Awake {
     this.globe = new Globe(e1, e2, pole);
     this.root.position.copy(at);
     this.light.uHome.value.copy(at);
+    const { globe } = this,
+      own = (p: { readonly x: number; readonly y: number; readonly z: number }) => _o.set(p.x - at.x, p.y - at.y, p.z - at.z);
+    this.orb = { at, R: GLOBE.R + 30, reach: 720, ground: { hold: p => 1 - globe.within(own(p)), clear: p => globe.depth(own(p)), off: (p, to) => globe.out(own(p), to) } };
+    // down each of the holes, about the middle, and through under the hills
+    for (const w of globe.ways) for (let i = w.deep ? 2 : 3; i < w.at.length - (w.deep ? 2 : 3); i += w.deep ? 4 : 5) this.leads.push(w.at[i].clone().add(at));
   }
   *raise(): Making<void> {
     const skin = yield* this.globe.raise();
@@ -83,8 +96,7 @@ export class Awake {
             vec4 big = tri(vP * .0011, b), mid = tri(vP * .011, b), fine = tri(vP * .055, b);
             float grain = dot(mid.gba, vec3(.4, .35, .25)), tooth = dot(fine.gba, vec3(.4, .35, .25));
             // the light finds the small shapes too
-            float bump = grain * 7. + tooth * 1.3 * near; vec3 dx = dFdx(vW), dy = dFdy(vW), rx = cross(dy, n), ry = cross(n, dx); float det = dot(dx, rx);
-            vec3 nb = normalize(abs(det) * n - sign(det) * (dFdx(bump) * rx + dFdy(bump) * ry) * mix(.35, .8, near));
+            vec3 nb = normalize(n + (mid.gba - .5) * .55 + (fine.agb - .5) * .75 * near); // straight from the pattern: worked out from the pixels next door it comes out in blocks
             float flat1 = dot(n, up), open = smoothstep(16., 3., under), wet = (1. - smoothstep(-1.5, .5, high)) * open * step(.6, flat1);
             // cut rock: pale, in beds that run level round the world, warmer the deeper they lie
             float bed = r * .13 + mid.r * .8 + tooth * .3, part = abs(fract(bed) - .5), line = smoothstep(.5, .36, part), tone = h13(vec3(floor(bed)));
@@ -213,7 +225,7 @@ export class Awake {
           fragmentShader: /* glsl */ `varying vec3 vP, vN, vW; varying float vH, vI; ${GL_LIGHT}
             void main(){ vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), d = normalize(vW - cameraPosition); float r = length(vP), k = smoothstep(${GLOBE.R.toFixed(1)}, ${GLOBE.hollow.toFixed(1)}, r), by = smoothstep(130., 15., length(vW - uWaker));
               vec3 c = mix(mix(vec3(.12, .75, 1.), vec3(.85, .3, 1.1), step(.5, vI)), vec3(1.5, .78, .25), smoothstep(.45, .95, k + (vI - .5) * .3));
-              float f = pow(1. - abs(dot(n, d)), 2.); gl_FragColor = vec4(c * (.10 + .55 * vH * vH + .5 * f + by * (.6 + 1.6 * vH)) + lamp(vP, n, 40.) * c * .25 + vec3(1.5) * pow(max(dot(reflect(d, n), -normalize(vP)), 0.), 20.) * k, 1.); }`,
+              float f = pow(1. - abs(dot(n, d)), 2.); gl_FragColor = vec4(c * (.05 + .28 * vH * vH + .9 * f + by * (.25 + 1.5 * vH * vH)) * (.6 + .8 * abs(dot(n, normalize(vec3(.4, .8, .3))))) + lamp(vP, n, 40.) * c * .45 + vec3(1.5) * pow(max(dot(reflect(d, n), -normalize(vP)), 0.), 20.) * k, 1.); }`,
         }),
         n,
       ),
@@ -351,12 +363,31 @@ export class Awake {
       (i % 3 ? temples : obelisks).push([stand(down(n, -2), n, V(Math.cos(a), Math.sin(a), 0.4)), 0.8 + 0.6 * r()]);
       if (++i === 22) break;
     }
-    raise(this.root, { rings: [], gates, temples, obelisks, kerbs: [], crags: [] });
+    for (const l of raise(this.root, { gates, temples, obelisks })) this.lumps.push({ at: l.at.add(this.root.position), r: l.r });
   }
   /** The rings about the light in its middle. */
   readonly rings: { readonly group: THREE.Group; readonly R: number; readonly axis: THREE.Vector3; readonly rate: number }[] = [];
   update() {
     for (const { group, axis, rate } of this.rings) group.quaternion.setFromAxisAngle(axis, 1 + TIME.value * rate);
+  }
+  /** Whether a ship at a point meets one of the rings: `off` is then the way it has to go, and how far. */
+  ring(p: THREE.Vector3, off: THREE.Vector3) {
+    if (p.distanceToSquared(this.root.position) > 190 ** 2) return false;
+    for (const [i, { group, R }] of this.rings.entries()) {
+      _s.subVectors(p, this.root.position).applyQuaternion(_q.copy(group.quaternion).invert());
+      const w = 5 + i,
+        k = R / (Math.hypot(_s.x, _s.z) || 1);
+      off.set(_s.x * (1 - k), _s.y - clamp(_s.y, -w, w), _s.z * (1 - k));
+      const d = off.length();
+      if (d > 5 || !d) continue;
+      off.multiplyScalar((5 - d) / d).applyQuaternion(group.quaternion);
+      return true;
+    }
+    return false;
+  }
+  /** How high open water is under a point, or how far over it is, if there is any there. */
+  wet(p: THREE.Vector3) {
+    return this.globe.height(_o.subVectors(p, this.root.position)) < GLOBE.sea;
   }
   /** Seen or not, and how far it has come awake, 0 to 1. */
   show(k: number) {
@@ -365,6 +396,7 @@ export class Awake {
   }
 }
 const UP = V(0, 1, 0),
+  _o = V(),
   _s = V(),
   _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4();
