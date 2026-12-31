@@ -212,7 +212,7 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts` what the Spark's gun turns into and `src/chain.ts` what its other ways do and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts` and `src/dynamo.ts` what the Spark's gun and bomb turn into and `src/chain.ts` what its other ways do and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
 show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark, and `src/nightworks.ts` and `src/abysswing.ts` for the Shadow. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 

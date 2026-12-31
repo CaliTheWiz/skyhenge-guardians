@@ -44,7 +44,9 @@ const N = 16,
   /** Seconds until a stroke is laid afresh. */
   FLICK = 0.045,
   /** Half of a wing's outline, out along its front edge and home along its back one, then its two veins. */
-  WING: readonly (readonly [number, number])[] = [[0, 0], [0.22, 0.1], [0.5, 0.17], [0.8, 0.17], [1, 0.05], [0.88, -0.09], [0.55, -0.12], [0.22, -0.06], [0, 0]],
+  WING: readonly (readonly [number, number])[] = new THREE.CatmullRomCurve3([[0, 0], [0.2, 0.06], [0.5, 0.12], [0.8, 0.15], [1, 0.06], [0.88, -0.09], [0.55, -0.12], [0.22, -0.06], [0, 0]].map(([x, y]) => new THREE.Vector3(x, y)))
+    .getPoints(24)
+    .map(p => [p.x, p.y] as const),
   VEIN: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0.03], [0.58, 0.05], [0.9, 0.02]],
   _d = new THREE.Vector3(),
   _u = new THREE.Vector3(),
@@ -91,7 +93,8 @@ export class Levin {
     _w.crossVectors(d, _u.normalize());
   }
   trails(r: Line) {
-    const { calm } = this.game.bay.salvo;
+    const { calm } = this.game.bay.salvo,
+      { eye } = this.game.rig;
     for (const o of this.all) {
       if (o.t >= o.next || (calm && !o.next)) {
         this.lay(o);
@@ -114,7 +117,8 @@ export class Levin {
         r.start(cap);
         for (let i = 0; i <= n; i++) {
           const p = at(i);
-          r.to(p.x, p.y, p.z, o.wide * wide * (0.5 + 0.5 * lit) * (o.point ? Math.min(1, 0.15 + (1 - i / n) * 3) : 1), hot ? 0.8 : 0.16, hot ? 2.9 : 1.75, hot ? 0.62 : 0.3, hot, lit * solid);
+          // thinner close to the lens, where one stroke would fill half the picture
+          r.to(p.x, p.y, p.z, Math.min(1, p.distanceTo(eye) / 22) * o.wide * wide * (0.5 + 0.5 * lit) * (o.point ? Math.min(1, 0.15 + (1 - i / n) * 3) : 1), hot ? 0.8 : 0.16, hot ? 2.9 : 1.75, hot ? 0.62 : 0.3, hot, lit * solid);
         }
         r.end();
       }
@@ -148,7 +152,7 @@ export class Levin {
     const S = f.side ? f.size : Math.min(f.size, f.p.distanceTo(this.game.rig.eye) * 0.075), // near the lens it would be all there is to see
       calm = this.game.bay.salvo.calm,
       beat = calm ? 0 : Math.sin(this.t * 95) * 0.2,
-      jit = calm ? 0 : 0.05,
+      jit = calm ? 0 : 0.022,
       put = (along: number, out: number, wide: number, hot: number, lit: number) => {
         _p.copy(f.p).addScaledVector(_d, along * S).addScaledVector(_u, out * S);
         r.to(_p.x, _p.y, _p.z, wide * S, hot ? 0.8 : 0.16, hot ? 2.9 : 1.8, hot ? 0.62 : 0.32, hot, lit * f.lit);
@@ -168,7 +172,7 @@ export class Levin {
           };
         // the ship's own are close to the lens: thin and faint, or their glow would hide all that is ahead
         line(WING, f.side ? 0.03 : 0.09, 0, f.side ? 0.1 : 0.32, 2.4);
-        line(WING, f.side ? 0.02 : 0.042, 1, f.side ? 0.7 : 1, 1.8);
+        line(WING, f.side ? 0.017 : 0.042, 1, f.side ? 0.7 : 1, 1.8);
         line(VEIN, f.side ? 0.011 : 0.03, 1, f.side ? 0.3 : 0.9, 1.3);
       }
     if (f.side) return;
