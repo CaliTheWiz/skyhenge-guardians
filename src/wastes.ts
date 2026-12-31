@@ -8,8 +8,9 @@ import * as THREE from 'three';
 import { TAU, clamp, fbm, hash2, lerp, seeded, smooth } from './config';
 import { edgeSmall } from './bake';
 import { ALONG, fabric } from './fabric';
-import { lamp, obelisk, post, stand } from './masonry';
-import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, SKYLIGHT, WRECKS } from './gorge';
+import { plume } from './secrets';
+import { FLARES, lamp, obelisk, post, stand } from './masonry';
+import { ENTRY, GATE, GRID_A, GRID_ON, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, SKYLIGHT, START, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, MURK, STORM, TIME } from './textures';
 import { grain } from './grain';
@@ -98,7 +99,7 @@ export class Wastes {
   *raise(): Making<void> {
     this.survey();
     for (const [from, to] of STANDS) yield* this.stands(from, to);
-    for (const what of [this.giants, this.markers, this.bones]) {
+    for (const what of [this.giants, this.markers, this.masts, this.bones]) {
       what.call(this);
       yield;
     }
@@ -227,6 +228,25 @@ export class Wastes {
       });
       this.st.wear(wood.build(), 'wood', 0.12, s);
     }
+  }
+  /** What tells the gateway at the start from any other ruin a long way off: masts higher than its pylons with long flags on them, cloth that hangs from its beam, and the fires. */
+  private masts() {
+    const s = ENTRY.s,
+      wood = quarry(s + 11),
+      at = this.st.frame(s),
+      low = this.st.foot(at, s);
+    for (const k of [-1, 1]) {
+      for (const [i, out] of [4, 12.5].entries()) {
+        const a = k * (ENTRY.half + out),
+          y = low(a, 8);
+        limb(wood, [V(a, y - 1, 8), V(a + 0.1, 34, 7.6), V(a, 66 - i * 5, 7.2)], t => [0.85 - 0.45 * t, 0.85 - 0.45 * t], 10, 0x7a5230, { at, rows: 6, code: ALONG.y });
+        for (const h of [14, 28, 42]) wood.add(turned([[0.8, -0.5], [1, -0.35], [1, 0.35], [0.8, 0.5]], 12), at.clone().multiply(M(a, h, 7.8)), 0xffffff, GOLD);
+        wood.add(turned([[0.4, -1], [0.9, -0.7], [0.6, 0], [1.3, 1], [1, 2.2], [0.1, 5]], 12), at.clone().multiply(M(a, 66 - i * 5, 7.2)), 0xffffff, GOLD);
+        this.flags.push({ m: at.clone().multiply(M(a, 65 - i * 5, 7.2, 0, k > 0 ? -0.3 : 0.3, 0, 2.1)), c: i ? 2 : k > 0 ? 1 : 0 });
+      }
+      for (const [i, a] of [16, 25].entries()) this.flags.push({ m: at.clone().multiply(M(k * a - 3.6, ENTRY.under + 0.2, 0, 0, 0, 0, 1.7)), c: (i + (k > 0 ? 1 : 0)) % 2 });
+    }
+    this.st.wear(wood.build(), 'wood', 0.12, s, s, false, 'both');
   }
   /** Banners on both sides of the way to the line. They begin where the sand does, past the last of the green round the pools. */
   private avenue() {
@@ -439,6 +459,9 @@ export class Wastes {
     for (const w of g.main.barriers) if (!w.arch) for (let a = -g.at(w.s).w; a <= g.at(w.s).w; a += 9) keep(w.s, a, 8);
     for (const q of g.main.pillars) if (q.kind === 'column') keep(q.s, q.a, q.r * 1.5 + 3);
     for (const k of [-1, 1]) for (const d of [26, 40, 54]) keep(GATE, k * d, 11);
+    for (const a of [-20, -8, 8, 20]) keep(GATE, a, 7);
+    for (const k of [-1, 1]) keep(ENTRY.s, k * (ENTRY.half + 8), 14);
+    for (const a of [0, ...GRID_A]) keep(START + GRID_ON - (a ? 0 : 9), a, 9);
     keep(-1330, 42, 24);
     const h = g.hulk;
     for (const [z, x, r] of [[0, 0, 44], [30, 0, 30], [-30, 0, 30], [0, 40, 26], [0, -40, 26], [72, -33, 24], [-46, 34, 14]]) keep(h.s + z, h.a + x, r);
@@ -838,10 +861,11 @@ export class Wastes {
     this.st.add(o, -1e5, 1e5);
   }
   private flames() {
-    const g = new THREE.ConeGeometry(1.7, 5.4, 9, 5, true).translate(0, 0.6, 0),
-      o = new THREE.InstancedMesh(
-        g,
-        new THREE.ShaderMaterial({
+    const { size, a, y } = FLARES,
+      // the two on the gateway are large, and burn on once the course is gone
+      high = [-1, 1].map(k => this.st.frame(ENTRY.s).multiply(M(k * a, y, 0, 0, 0, 0, size * 1.7))),
+      g = new THREE.ConeGeometry(1.7, 5.4, 9, 5, true).translate(0, 0.6, 0),
+      mat = new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
@@ -850,11 +874,25 @@ export class Wastes {
           vertexShader: 'varying vec2 vU; uniform float uTime; varying float vP; void main(){ vU = uv; vP = instanceMatrix[3].z; vec3 p = position; p.x += sin(uTime * 7. + vP + uv.y * 4.) * .3 * uv.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.); }',
           fragmentShader: `varying vec2 vU; varying float vP; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 7. + vP, vU.y * 3. - uTime * 3.)); gl_FragColor = vec4(mix(vec3(2.6, 1.3, .3), vec3(2., .3, .05), vU.y) * smoothstep(vU.y * .9, vU.y * .9 + .35, n) * (1. - vU.y), 1.); }`,
         }),
-        Math.max(1, this.fires.length),
-      );
-    this.fires.forEach((m, i) => o.setMatrixAt(i, m));
-    o.frustumCulled = false;
-    this.st.add(o, 0, GATE, undefined, 'race');
+      light = (all: readonly THREE.Matrix4[], from: number, to: number, when: When, look = mat) => {
+        const o = new THREE.InstancedMesh(g, look, Math.max(1, all.length));
+        all.forEach((m, i) => o.setMatrixAt(i, m));
+        o.frustumCulled = false;
+        this.st.add(o, from, to, undefined, when);
+      };
+    light(this.fires, 0, GATE, 'race');
+    // against a bright sky added light is nothing, so these two cover what is behind them, and smoke stands over them
+    const solid = mat.clone();
+    solid.uniforms.uTime = TIME;
+    solid.blending = THREE.NormalBlending;
+    solid.fragmentShader = mat.fragmentShader.replace(/gl_FragColor = .*$/, 'float k = smoothstep(vU.y * .8, vU.y * .8 + .3, n + .1) * smoothstep(1., .8, vU.y); gl_FragColor = vec4(mix(vec3(3.4, 1.9, .5), vec3(1.9, .34, .04), smoothstep(.0, .75, vU.y + .25 - n * .4)), k); }');
+    light(high, ENTRY.s, ENTRY.s, 'both', solid);
+    for (const m of high) {
+      const o = plume();
+      o.position.setFromMatrixPosition(m).y += 6;
+      o.renderOrder = 4;
+      this.st.add(new THREE.Group().add(o), ENTRY.s, ENTRY.s, undefined, 'both');
+    }
   }
   /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
   private whirl() {

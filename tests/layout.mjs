@@ -362,7 +362,7 @@ const tour = async (browser, url, sizes) => {
       game.progress.won = { ...was, all: false, had: [], beaten: ['skyhenge'] };
       game.goSand();
       for (let i = 0; i < 640; i++) game.tick(1 / 60);
-      game.hud.toast('*Fly into the gold ring* to start the race', 9000);
+      game.hud.toast('*Fly through the stone gate* to start the race', 9000);
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });

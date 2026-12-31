@@ -3,7 +3,7 @@
    it as the course now lies, and leaning. It stands where it stood in the race, so whoever has flown that finds the way to the den by it. */
 import * as THREE from 'three';
 import { TAU, fbm, seeded, smooth } from './config';
-import { BEAM, GATE, SKYLIGHT, UNDER } from './gorge';
+import { BEAM, FINAL, GATE, SKYLIGHT, UNDER } from './gorge';
 import { arch, column, drum, gateway, obelisk, stand } from './masonry';
 import { STONES, heap, hewn } from './ruins';
 import { hawk, titled } from './statues';
@@ -224,24 +224,21 @@ export class Remnants {
       }, 800);
     }
   }
-  /** The ring of the finish, let down into the sand on one side, with some of its blocks gone and no light in it. */
+  /** The arch of the finish, let down into the sand on one side, with only half of it still up. */
   private gate() {
     this.build(GATE, 0, (b, flat) => {
       const at = flat.clone().multiply(M(4, -15, 0, -0.09, 0.1, -0.17)),
         { rng } = this,
-        R = 25,
-        up = 23,
-        n = 22,
+        { half, up } = FINAL,
+        n = 17,
         low = (x: number, z: number) => {
           const p = V(x, 0, z).applyMatrix4(flat);
           return this.g.wild(p.x, p.z) - flat.elements[13];
         };
-      gateway(b, at, R, up, -3, rng, true);
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * TAU,
-          p = V(Math.cos(a) * R, up + Math.sin(a) * R, 0).applyMatrix4(at);
-        if (i > 2 && i < 6) continue;
-        if (!this.far) this.g.rock({ x: p.x, z: p.z, r: 4.4, top: p.y + 4, foot: p.y - 4 }, 'free');
+      gateway(b, at, -3, rng, true);
+      for (let i = 8; i < n; i++) {
+        const a = ((i + 0.5) / n) * Math.PI;
+        this.hard(at, Math.cos(a) * (half + 3), up + Math.sin(a) * (half + 3) + 4, 0, 4.4, 8);
       }
       for (const k of [-1, 1])
         for (let i = 0; i < 3; i++) {

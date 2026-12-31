@@ -62,6 +62,21 @@ const star = () =>
     }),
   );
 
+/** Smoke over a fire: 130 m of it, dark against the haze, leaning with the wind. */
+export function plume() {
+  return new THREE.Mesh(
+    new THREE.CylinderGeometry(11, 1.3, 130, 14, 18, true).translate(0, 68, 0),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: { uTime: TIME },
+      vertexShader:
+        'varying vec2 vU; varying float vR, vD; uniform float uTime; void main(){ vU = uv; float h = max(position.y, 0.); vec3 p = position; p.x += h * h * .0034 + sin(uTime * .8 - h * .06) * h * .06; p.z += sin(uTime * .6 - h * .045) * h * .05; vec4 q = modelViewMatrix * vec4(p, 1.); vD = length(q.xyz); vR = abs(dot(normalize(normalMatrix * normal), normalize(-q.xyz))); gl_Position = projectionMatrix * q; }',
+      fragmentShader: `varying vec2 vU; varying float vR, vD; uniform float uTime; ${GL_NOISE} void main(){ float u = abs(vU.x * 2. - 1.), n = vn(vec2(u * 5., vU.y * 9. - uTime * .5)) * .65 + vn(vec2(u * 13., vU.y * 24. - uTime * 1.1)) * .35; float a = smoothstep(.12, .7, n + .16) * smoothstep(.05, .8, vR) * (1. - smoothstep(.35, 1., vU.y)) * smoothstep(8., 40., vD); gl_FragColor = vec4(mix(vec3(.2, .115, .06), vec3(.62, .43, .28), n), a * .8); }`,
+    }),
+  );
+}
 export class Secrets {
   /** Seconds since he woke, or below 0 while he sleeps. */
   private woke = -1;
@@ -253,18 +268,7 @@ export class Secrets {
           fragmentShader: `varying vec2 vU; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 7., vU.y * 3. - uTime * 3.)); gl_FragColor = vec4(mix(vec3(2.6, 1.3, .3), vec3(2., .3, .05), vU.y) * smoothstep(vU.y * .9, vU.y * .9 + .35, n) * (1. - vU.y), 1.); }`,
         }),
       ),
-      smoke = new THREE.Mesh(
-        new THREE.CylinderGeometry(11, 1.3, 130, 14, 18, true).translate(0, 68, 0),
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          uniforms: { uTime: TIME },
-          vertexShader:
-            'varying vec2 vU; varying float vR, vD; uniform float uTime; void main(){ vU = uv; float h = max(position.y, 0.); vec3 p = position; p.x += h * h * .0034 + sin(uTime * .8 - h * .06) * h * .06; p.z += sin(uTime * .6 - h * .045) * h * .05; vec4 q = modelViewMatrix * vec4(p, 1.); vD = length(q.xyz); vR = abs(dot(normalize(normalMatrix * normal), normalize(-q.xyz))); gl_Position = projectionMatrix * q; }',
-          fragmentShader: `varying vec2 vU; varying float vR, vD; uniform float uTime; ${GL_NOISE} void main(){ float u = abs(vU.x * 2. - 1.), n = vn(vec2(u * 5., vU.y * 9. - uTime * .5)) * .65 + vn(vec2(u * 13., vU.y * 24. - uTime * 1.1)) * .35; float a = smoothstep(.12, .7, n + .16) * smoothstep(.05, .8, vR) * (1. - smoothstep(.35, 1., vU.y)) * smoothstep(8., 40., vD); gl_FragColor = vec4(mix(vec3(.2, .115, .06), vec3(.62, .43, .28), n), a * .8); }`,
-        }),
-      );
+      smoke = plume();
     glow.position.copy(f);
     smoke.position.copy(f).setY(f.y + 3);
     smoke.renderOrder = 4;

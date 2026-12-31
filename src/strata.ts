@@ -7,14 +7,14 @@ import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
 import { GL_PART, PATH } from './furrows';
 import { own } from './hollows';
-import { BEAM, CRACKS, DROP, FINE, GATE, GRID, LOG, MOUTH, PIT, ROOF, SEAM, SHAFT, SKYLIGHT, START, TILE, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
+import { BEAM, CRACKS, DROP, ENTRY, FINE, GATE, GRID, GRID_A, GRID_ON, LOG, MOUTH, PIT, ROOF, SEAM, SHAFT, SKYLIGHT, START, TILE, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
 import { fabric } from './fabric';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, gem, gemMaterial } from './titan';
 import { HALL, SHOPS } from './carvings';
 import { over } from './runes';
-import { arch, column, gateway, hoop, mass, sign, sun, wall } from './masonry';
+import { arch, berth, column, entrance, gateway, mass, sign, sun, wall } from './masonry';
 import { GOLD, hewn, limb, quarry, rough } from './ruins';
 import { giant, mask, vane } from './statues';
 import { Geode, cluster, crystalMaterial, drip } from './geodes';
@@ -25,6 +25,7 @@ import type { Fabric } from './fabric';
 import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const LINE = START + GRID_ON + 13; // how far along the stone line lies that the race begins at
 const SEE = { back: 900, on: 900, round: 960 } as const; // metres of the line worth drawing, behind the ship and ahead, and of the desert in every direction. The storm hides the rest
 const TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60];
 /** Sand pouring over an edge: where, which side, how wide. */
@@ -64,8 +65,6 @@ export interface Cut {
 export class Strata {
   readonly rock = this.rockMaterial();
   readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, GILDED, null, 'mesh');
-  /** The ring that starts the race. */
-  spot!: THREE.Group;
   /** The pink stones that can be shot: on the teeth of the roof that hang until then. */
   readonly gems: { readonly o: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly drop: Drop; hit: number }[] = [];
   /** Seconds since the ground gave way, or below 0. */
@@ -906,7 +905,7 @@ export class Strata {
   private *masonry(L: Lane): Making<void> {
     const main = L === this.g.main;
     for (const w of L.barriers) {
-      if (w.door) continue;
+      if (w.door || w.gate) continue;
       yield;
       const c = { ...L.at(w.s) };
       this.own(L, w.s, (b, at) => {
@@ -1330,51 +1329,42 @@ export class Strata {
   }
 
   /* ---------- the sky's edge and the gate ---------- */
-  /** The gate at the end, a light over it that can be seen from far off. */
+  /** The two great gates, and between them and the storm the places where those who race wait. */
   private gate() {
-    const R = 25,
-      up = 23;
-    this.own(this.g.main, GATE, (b, at) => {
-      const y = this.foot(at, GATE);
-      gateway(b, at, R, up, Math.min(-2, ...[-1, 1].flatMap(k => [28, 40, 57].map(x => y(k * x, 0) - 1.5))), seeded(77));
-    });
-    const light = (top: number, power: string) =>
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          uniforms: { uTime: TIME },
-          vertexShader: 'varying vec2 vU; varying float vR; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
-          fragmentShader: `varying vec2 vU; varying float vR; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 9., vU.y * ${top.toFixed(1)} - uTime * .9)); gl_FragColor = vec4(vec3(2.2, 1.45, .55) * ${power} * (.55 + .7 * n), 1.); }`,
-        }),
-      c = { ...this.g.at(GATE) },
-      beam = new THREE.Mesh(new THREE.CylinderGeometry(13, 9, 460, 24, 1, true), light(14, 'vR * vR * .5 * (1. - vU.y)')),
-      veil = new THREE.Mesh(new THREE.CircleGeometry(R - 3, 48), light(3, '.13'));
-    beam.position.set(c.x, 280, c.z);
-    veil.position.set(c.x, c.y + up, c.z);
-    veil.rotation.y = c.yaw;
-    this.add(beam, GATE - 700, GATE);
-    this.add(veil, GATE);
-    // the ring that starts it stands on the line, under a light that can be seen from where you arrive
-    const ring = quarry(78),
-      q = (this.spot = new THREE.Group());
-    hoop(ring, M(), 12, 3.2);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4')),
-      ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
-    ray.position.y = 160;
-    q.add(new THREE.Mesh(carveSmall(ring.build(), 0.25), fabric('stone', false, true)), lens, ray);
-    q.scale.setScalar(0.86);
-    q.rotation.y = this.g.at(START).yaw;
-    this.g.root.add(q);
-    this.sink(1);
+    const wide = (at: THREE.Matrix4, s: number, out: readonly number[]) => {
+        const y = this.foot(at, s);
+        return Math.min(-2, ...[-1, 1].flatMap(k => out.map(x => y(k * x, 0) - 1.5)));
+      },
+      { main } = this.g;
+    this.own(main, GATE, (b, at) => gateway(b, at, wide(at, GATE, [28, 40, 57]), seeded(77)));
+    this.own(main, ENTRY.s, (b, at) => entrance(b, at, wide(at, ENTRY.s, [34, 41, 49]), seeded(78)), 0.4, 0, 'both');
+    this.own(main, START + 1, (b, at) => {
+      const q = seeded(79);
+      for (const [a, s] of [[0, START + 3], ...GRID_A.map(a => [a, START + GRID_ON])]) berth(b, at.clone().multiply(M(a, 0, START + 1 - s)), q);
+      // the line itself, just ahead of the first of them
+      const z = START + 1 - LINE;
+      for (let i = 0; i < 12; i++) b.add(hewn(5.9, 1.8, 2.8, 0.14, i, 0.3), at.clone().multiply(M((i - 5.5) * 6, -0.5, z)), 0xf0dcb4, { jitter: 0.05 });
+      for (const k of [-1, 1]) b.add(box(72, 1.7, 0.4), at.clone().multiply(M(0, -0.42, z + k * 1.6)), 0xffffff, GOLD);
+    }, 0.3, 0, 'both');
+    // the one place that is still free is warm to look at
+    this.warm = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 12).rotateX(-TAU / 4),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: TIME },
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `varying vec2 vU; uniform float uTime; void main(){ vec2 e = 1. - abs(vU); float rim = smoothstep(.0, .06, min(e.x, e.y)), d = length(vU * vec2(1., 1.5)), r = smoothstep(.09, .0, abs(d - .62)) + smoothstep(.34, .28, d);
+          gl_FragColor = vec4(vec3(2.4, 1.25, .35) * rim * (.16 + r * (.75 + .25 * sin(uTime * 2.4))), 1.); }`,
+      }),
+    );
+    this.g.place(START + 3, 0, 1.2, this.warm.position);
+    this.warm.rotation.y = this.g.at(START).yaw;
+    this.g.root.add(this.warm);
   }
-  /** How far the ring on the line has gone down into the sand, 0 to 1. */
-  sink(k: number) {
-    this.g.place(START, 0, 11 - 34 * k * k, this.spot.position);
-    this.spot.visible = k < 1;
-    for (const o of this.spot.children.slice(1)) o.visible = !k; // the light goes out at once, or it would be in your eyes
-  }
+  /** The light in the stone of the place that is kept for the ship. */
+  warm!: THREE.Mesh;
 
   /* ---------- every frame ---------- */
   reset() {
@@ -1400,9 +1390,7 @@ export class Strata {
   update(dt: number, eye: THREE.Vector3) {
     const g = this.g,
       s = g.s,
-      now = g.buried ? 'free' : 'race',
-      thin = clamp((START - s) / 170, 0.12, 1);
-    this.spot.children[2].scale.set(thin, 1, thin);
+      now = g.buried ? 'free' : 'race';
     for (const p of this.parts) p.o.visible = (p.when === 'both' || p.when === now) && p.s1 > s - Math.min(p.reach, SEE.back) && p.s0 < s + Math.min(p.reach, SEE.on);
     for (const { o, near, far, ball } of this.grand) if (o.visible) o.geometry = ball.center.distanceTo(eye) - ball.radius > (o.geometry === near ? 62 : 55) ? far : near;
     for (const q of this.squares) q.o.visible = (q.when === 'both' || q.when === now) && Math.hypot(q.x - eye.x, q.z - eye.z) < SEE.round;

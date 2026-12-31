@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { GATE, LAST, START, THICK } from './gorge';
+import { GATE, GRID_A, GRID_ON, LAST, START, THICK } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
@@ -50,7 +50,7 @@ const WAVES: readonly (readonly [s: number, kind: WaveKind])[] = [
 /** How the one who overslept gets to the line: metres along, to the side and up, with the old hull and its axis put in between by the constructor. He goes
     over the ruin and between the rocks at the hollow. `calm` is his speed up to the middle of the hull, slow enough to be watched going in, `gold`
     from there on, and `late` if the others are lining up already. */
-const DASH = { calm: 62, gold: 105, late: 135, lift: 9, end: [START - 70, -26, 3], over: [[-640, 2, 16], [-215, 0, 16]] } as const;
+const DASH = { calm: 62, gold: 105, late: 135, lift: 9, end: [START + GRID_ON, GRID_A[3], 8], over: [[-640, 2, 16], [-215, 0, 16]] } as const;
 /** Once somebody else has won, the others come in at `v`, no more than `gap` seconds behind each other, through the gate at `lanes`, and miss the
     turn into the side of the mesa past it: `into` is a spot inside that rock. The one who overslept is always last, and the only one who brakes. */
 const RUSH = {
@@ -333,25 +333,19 @@ export class Raiders {
   }
   /** Out over the stands, before anybody has lined up. */
   loose = false;
-  /** Startled: they climb out of the way of what has just gone by under them. */
+  /** Startled: they jump up off the line, out of the way of what goes by under it. */
   shy = 0;
   /** Whether anybody has slammed yet. The first who may comes alongside to do it, so that the fight begins with something you see. */
   private bold = false;
   private flown = 0;
   private readonly post0 = { s: 0, a: 0, b: 0 };
-  /** Where one belongs before the race: in its place on the line, or somewhere on the loop they fly over it. */
+  /** Where one belongs before the race: over its stone on the line. */
   private wait(i: number) {
-    const o = this.post0;
-    if (this.loose) {
-      const u = this.flown * 0.62 + i * 2.1 + 0.4 * Math.sin(this.flown * 0.3 + i);
-      o.s = Math.cos(u) * 105 - 20;
-      o.a = Math.sin(u) * 46;
-      o.b = 30 + i * 5 + Math.sin(u * 2) * 8 + this.shy * 26;
-    } else {
-      o.s = START + 12;
-      o.a = [-13, 13, 24, -26][i];
-      o.b = 8 + Math.sin(TIME.value * 2.3 + i) * 0.5;
-    }
+    const o = this.post0,
+      idle = +this.loose;
+    o.s = START + GRID_ON + idle * 1.2 * Math.sin(this.flown * 0.7 + i * 2);
+    o.a = GRID_A[i] + idle * 0.5 * Math.sin(this.flown * 0.9 + i);
+    o.b = 8 + Math.sin(TIME.value * 2.3 + i) * 0.5 + this.shy * (15 + 4 * i);
     return o;
   }
   /** `thumb`: on a phone, for whoever hasn't raced them yet. */
@@ -362,7 +356,7 @@ export class Raiders {
     this.homeT = -1;
     this.ended = this.bold = false;
     this.next = this.cleared = 0;
-    this.stall = 2.1;
+    this.stall = 2.9;
     this.proud = this.rattle = 0;
     this.list.forEach((r, i) => {
       Object.assign(r, i < 3 ? this.wait(i) : this.woken ? { s: DASH.end[0], a: DASH.end[1], b: DASH.end[2] } : this.camp);
@@ -443,7 +437,8 @@ export class Raiders {
     if (r.s >= end) {
       r.v = 0;
       r.a = DASH.end[1];
-      r.b = low + (this.loose ? 0.4 * Math.sin(TIME.value * 2.3) : 0.12 * Math.sin(this.flown * 31));
+      // when the others line up his engine dies, and lets him down onto his stone
+      r.b = damp(r.b, this.loose ? low + 0.4 * Math.sin(TIME.value * 2.3) : 4.2 + 0.12 * Math.sin(this.flown * 31), 3, dt);
       return;
     }
     const i = Math.max(1, way.findIndex(q => q[0] > r.s)),
@@ -595,7 +590,7 @@ export class Raiders {
     } else if (!racing) {
       if (r.i === 3) {
         this.dash(r, dt);
-        if (!this.loose && r.s > START - 90) this.cough(r, dt);
+        if (!this.loose && r.s > START) this.cough(r, dt);
       } else {
         const o = this.wait(r.i);
         r.v = 0;

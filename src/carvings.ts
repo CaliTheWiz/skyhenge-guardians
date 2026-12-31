@@ -147,16 +147,16 @@ export const SHOPS = ['BREAD', 'STORIES', 'FRIENDS', 'LAMPS', 'MUSIC'] as const;
 /** The way through the mesa: its door, six down the left and five down the right, its two leaves, three to each half over and under the sun, and three on
     every rib of the hall. */
 export const HALL = { door: ['ALWAYS', 'OPEN'], leaves: ['BE OUR', 'FRIEND'], ribs: ['THE', 'WAY', 'OUT', 'HAS', 'THE', 'SUN'] } as const;
-/** The great gate: 11 round its ring from the lower left, clockwise, on the near face and on the far one. The last two are in the ground, and
-    a sun covers the fifth. The ruin has no sun, but it has lost the sixth on the near face and the fourth on the far one, and more of its foot. */
-export const FINISH = { whole: ['WELL DONE  ', 'REST HERE  '], ruin: ['  RUN ON   ', ' AS ONE    '] } as const;
+/** The arch of the finish: nine from the left foot over the top to the right one, on the near face and on the far one. A sun covers the fifth. Of the ruin only
+    that half stands that is on the left from the near side. */
+export const FINISH = { whole: ['WELL DONE', 'REST HERE'], ruin: ['DREAM    ', '     DAWN'] } as const;
+/** The pylons at the start, left and right, on the near face and on the far one: five down each. */
+export const ENTRANCE = [['READY', 'WINGS'], ['GREAT', 'HEART']] as const;
 /** Its six towers as they are seen from the near side and from the far one: 3, 5, 7, 7, 5 and 3 runes at the most. In the ruin 1, 3, 5, 2, 2 and none show, and
     from the far side none, 2, 2, 5, 3 and 1. */
 export const APPROACH = {
   whole: [['YOU', 'RACED', 'BRAVELY', 'WELCOME', 'HOME', 'NOW'], ['THE', 'DUNES', 'SING', 'FOREVER', 'FOR', 'YOU']],
   ruin: [['A', 'NEW', 'DAWN', 'IS', 'UP', ''], ['', 'IT', 'IS', 'CALM', 'NOW', '']],
 } as const;
-/** The ring of gold that hangs over the way: eight, one to every other block. */
-export const RUNNERS = 'RACE ON ';
 /** The two sides of a guardian's throne, and the backs of those that are deep in the sand: five at the most. */
 export const THRONES = { sides: ['HOPE', 'REST'], backs: ['PEACE', 'DREAM', 'WATER', 'SHADE'] } as const;

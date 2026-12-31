@@ -7,7 +7,8 @@ import { TAU, clamp, fbm, lerp, smooth } from './config';
 import { GOLD, STONES, V, hewn, limb, rough, turned } from './ruins';
 import { carved, over } from './runes';
 import { hawk, vane } from './statues';
-import { APPROACH, FINISH, LINTELS, POSTS, RUNNERS, SLIT, WAYSTONES } from './carvings';
+import { APPROACH, ENTRANCE, FINISH, LINTELS, POSTS, SLIT, WAYSTONES } from './carvings';
+import { ENTRY, FINAL } from './gorge';
 import { M, box } from './world';
 import type { Barrier } from './gorge';
 import type { GeoBatch } from './world';
@@ -287,16 +288,6 @@ export function stand(b: GeoBatch, at: THREE.Matrix4, k: number, x: number, long
   for (let j = 0; j < 5; j++) put(hewn(7.4, 1.1, long / 5 - 0.08, 0.2, j + 80), M(k * out, floor + 26.2, ((j + 0.5) / 5 - 0.5) * long));
 }
 
-/** A ring of blocks, every other one gold, `r` to the middle of them. */
-export function hoop(b: GeoBatch, at: THREE.Matrix4, r: number, w: number) {
-  const n = 16;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    b.add(bent(hewn(w * (i % 2 ? 1 : 1.15), (TAU * r) / n - 0.1, w * (i % 2 ? 1 : 1.15), 0.24, i, 0.4), r, a), at, i % 2 ? STONES[2] : 0xffffff, i % 2 ? plain : GOLD);
-    if (i % 2) for (const z of [-1, 1]) sign(b, at.clone().multiply(M(Math.cos(a) * r, Math.sin(a) * r, z * (w / 2 + 0.02), 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), w * 0.72, RUNNERS[z > 0 ? ((23 - i) % 16) >> 1 : i >> 1]);
-  }
-  for (const z of [-1, 1]) b.add(new THREE.TorusGeometry(r - w * 0.46, w * 0.09, 8, 56), at.clone().multiply(M(0, 0, z * w * 0.42)), 0xffffff, GOLD);
-}
 /** A tower beside the gate: courses that lean in a little, a band of gold and a cornice that stands out, unless that has come down. */
 export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, low: number, q: Random, words: readonly [string, string], bare = false) {
   const rows = Math.round((tall - low) / 4.6),
@@ -317,28 +308,66 @@ export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, l
   }
 }
 
-/** The ring of the great gate, `r` to the middle of its stones and `up` off the ground, and its towers. A
-    `ruin` has lost the top of its ring on one side and of a tower. */
-export function gateway(b: GeoBatch, at: THREE.Matrix4, r: number, up: number, low: number, q: Random, ruin = false) {
-  const n = 22,
+/** Dark and pale tiles in turn, `n` across and `rows` deep, each `w` wide, in the plane that `m` lies in. */
+function chequer(b: GeoBatch, m: THREE.Matrix4, n: number, rows: number, w: number, thick: number) {
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < rows; j++) b.add(thick > 1 ? hewn(w - 0.06, w - 0.06, thick, 0.1, i * 5 + j, 0.2) : box(w - 0.05, w - 0.05, thick), m.clone().multiply(M((i + 0.5 - n / 2) * w, (j + 0.5 - rows / 2) * w, 0)), (i + j) % 2 ? 0x3a2a22 : 0xf0dcb4, plain);
+}
+/** The arch of the finish over a line of dark and pale stone, let into a wall between two rows of towers. A `ruin` has lost one half of it and the top of a
+    tower, and has no line. */
+export function gateway(b: GeoBatch, at: THREE.Matrix4, low: number, q: Random, ruin = false) {
+  const { up, half } = FINAL,
+    r = half + 3,
+    n = 17,
+    top = 48.4,
     mid = at.clone().multiply(M(0, up, 0)),
     ring = FINISH[ruin ? 'ruin' : 'whole'],
-    line = APPROACH[ruin ? 'ruin' : 'whole'];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU,
-      big = i % 2 ? 1 : 1.18;
-    if (ruin && i > 2 && i < 6) continue;
-    b.add(bent(hewn(6.4 * big, (TAU * r) / n - 0.14, 6.8 * big, 0.34, i, 0.4), r, a), mid, i % 2 ? STONES[1] : STONES[2], plain);
-    if (!(i % 2)) for (const z of [-1, 1]) sign(b, mid.clone().multiply(M(Math.cos(a) * (r + 0.6), Math.sin(a) * (r + 0.6), z * 4.04, 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), 3.4, z > 0 ? ring[0][(18 - i / 2) % 11] : ring[1][(i / 2 + 1) % 11]);
-    // the sun's rays, as far down as they are clear of the towers
-    if (Math.sin(a) > 0.3) b.add(new THREE.ConeGeometry(i % 2 ? 0.8 : 1.3, i % 2 ? 4 : 7.5, 4).translate(0, i % 2 ? 1.6 : 3, 0), mid.clone().multiply(M(Math.cos(a) * (r + 3.4), Math.sin(a) * (r + 3.4), 0, 0, 0, a - TAU / 4)), 0xffffff, GOLD);
+    line = APPROACH[ruin ? 'ruin' : 'whole'],
+    put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o);
+  // from the foot on the right over the top to the one on the left
+  for (let i = ruin ? 8 : 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI,
+      big = i % 2 ? 1 : 1.12;
+    b.add(bent(hewn(6.4 * big, (Math.PI * r) / n - 0.12, 7 * big, 0.34, i, 0.35), r, a), mid, i % 2 ? STONES[1] : STONES[2], plain);
+    if (!(i % 2)) for (const z of [-1, 1]) sign(b, mid.clone().multiply(M(Math.cos(a) * r, Math.sin(a) * r, z * 3.98, 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), 3.4, z > 0 ? ring[0][(16 - i) / 2] : ring[1][i / 2]);
   }
-  for (const z of [-3.6, 3.6]) {
-    const band = (R: number, w: number, n: number) => (ruin ? new THREE.TorusGeometry(R, w, n, 66, TAU * 0.77).rotateZ(TAU * 0.29) : new THREE.TorusGeometry(R, w, n, 88));
-    b.add(band(r - 2.9, 0.62, 10), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
-    b.add(band(r + 2.7, 0.34, 8), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
+  for (const k of [-1, 1]) {
+    // what it stands on
+    const tall = ruin && k > 0 ? up - 8 : up,
+      rows = Math.round((tall - low) / 4.4),
+      h = (tall - low) / rows;
+    for (let j = 0; j < rows; j++) put(hewn(6.4, h - 0.07, j % 2 ? 7 : 7.6, 0.26, j + k), M(k * r, low + (j + 0.5) * h, 0));
+    // and the wall over its shoulders, as far as the towers
+    for (let j = 0; j < 6; j++) {
+      const s = (top - up) / 6,
+        y = (j + 0.5) * s,
+        x0 = Math.sqrt(Math.max(0, (r + 2.6) ** 2 - y * y));
+      if (x0 > 32 || (ruin && (k > 0 || j > 4))) continue;
+      const m = Math.max(1, Math.round((34 - x0) / 6));
+      for (let i = 0; i < m; i++) put(hewn((34 - x0) / m - 0.07, s - 0.07, 5.6, 0.22, i * 3 + j, 0.3), M(k * (x0 + ((34 - x0) * (i + 0.5)) / m), up + y, 0));
+    }
   }
-  if (!ruin) for (const z of [-1, 1]) sun(b, mid.clone().multiply(M(0, r + 1.4, z * 4.5, 0, z > 0 ? 0 : Math.PI)), 3, 17);
+  const from = ruin ? (Math.PI * 8) / n : 0;
+  for (const z of [-3.6, 3.6]) for (const [R, w] of [[half + 0.1, 0.5], [r + 3.3, 0.34]] as const) b.add(new THREE.TorusGeometry(R, w, 8, 44, Math.PI - from).rotateZ(from), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
+  if (!ruin) {
+    // over it the same dark and pale stones as in the line below, a cornice, and a sun with its rays that stands free against the sky
+    for (let i = 0; i < 9; i++) put(hewn(58 / 9 - 0.08, 4, 7.2, 0.24, i + 40), M((i - 4) * (58 / 9), top + 2, 0));
+    for (const z of [-1, 1]) {
+      chequer(b, at.clone().multiply(M(0, top + 2, z * 3.7)), 34, 2, 1.65, 0.3);
+      sun(b, mid.clone().multiply(M(0, r - 0.2, z * 4.3, 0, z > 0 ? 0 : Math.PI)), 2.7, 13);
+    }
+    for (let i = 0; i < 8; i++) put(hewn(58 / 8 - 0.08, 1.5, 9.4, 0.24, i + 60), M((i - 3.5) * (58 / 8), top + 4.8, 0));
+    const high = at.clone().multiply(M(0, top + 11.6, 0));
+    put(hewn(7, 2.4, 4.4, 0.2, 9), M(0, top + 6.6, 0));
+    b.add(turned([[4.2, -0.8], [4.6, -0.5], [4.6, 0.5], [4.2, 0.8], [3.4, 0.6], [2.8, 1.1]], 26).rotateX(TAU / 4), high, 0xffffff, GOLD);
+    b.add(turned([[2.8, 0.6], [2.8, 1.1], [0.1, 1.5]], 18).rotateX(-TAU / 4), high, 0xffffff, GOLD);
+    for (let i = 0; i < 11; i++) {
+      const a = ((i - 0.5) / 10) * Math.PI;
+      b.add(new THREE.ConeGeometry(i % 2 ? 0.95 : 0.7, i % 2 ? 5.6 : 3.6, 4).translate(0, i % 2 ? 2.6 : 1.7, 0), high.clone().multiply(M(Math.cos(a) * 4.8, Math.sin(a) * 4.8, 0, 0, 0, a - TAU / 4)), 0xffffff, GOLD);
+    }
+    chequer(b, at.clone().multiply(M(0, -0.5, 0, -TAU / 4)), 16, 3, 3.05, 1.8);
+    for (const z of [-1, 1]) put(box(49, 1.7, 0.5), M(0, -0.45, z * 4.9), 0xffffff, GOLD);
+  }
   for (const k of [-1, 1])
     for (let i = 0; i < 3; i++) {
       const T = at.clone().multiply(M(k * (33 + i * 9.6), 0, i * -2)),
@@ -347,4 +376,60 @@ export function gateway(b: GeoBatch, at: THREE.Matrix4, r: number, up: number, l
       tower(b, T, 9.4, tall, low, q, [line[0][k > 0 ? 3 + i : 2 - i], line[1][k < 0 ? 3 + i : 2 - i]], short);
       if (i === 1 && !(ruin && k > 0)) hawk(b, T.clone().multiply(M(0, tall + 6.6, 0, 0, k * -0.25, 0, 1.25)), STONES[2]);
     }
+}
+
+/** The gateway that leads onto the line: a pylon on either side, broad at the foot, with a bowl of fire on it, and a beam across them with the sun on it. */
+export function entrance(b: GeoBatch, at: THREE.Matrix4, low: number, q: Random) {
+  const { half, under } = ENTRY,
+    put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o),
+    tall = 47,
+    rows = Math.round((tall - low) / 4.6),
+    h = (tall - low) / rows;
+  for (const k of [-1, 1]) {
+    const x = k * (half + 8),
+      thin = (y: number) => 1 - 0.2 * ((y - low) / (tall - low)),
+      deep = (y: number) => 11 * thin(y);
+    for (let j = 0; j < rows; j++) {
+      const y = low + (j + 0.5) * h,
+        w = 16 * thin(y),
+        n = j % 2 ? 2 : 3;
+      for (let i = 0; i < n; i++) put(hewn(w / n - 0.07, h - 0.07, deep(y) + (q() - 0.5) * 0.2, 0.26, j * 3 + i, 0.3), M(x + ((i + 0.5) / n - 0.5) * w, y, 0));
+    }
+    // a roll of gold up each corner and round the top, and a cornice that stands out over it
+    const [w0, w1] = [8 * thin(0), 8 * thin(tall)];
+    for (const i of [-1, 1]) for (const z of [-1, 1]) limb(b, [V(x + i * w0, 0, (z * deep(0)) / 2), V(x + (i * (w0 + w1)) / 2, tall / 2, (z * deep(tall / 2)) / 2), V(x + i * w1, tall, (z * deep(tall)) / 2)], () => [0.42, 0.42], 8, 0xffffff, { at, rows: 2, code: 1 });
+    put(box(w1 * 2 + 1.2, 0.9, deep(tall) + 1.2), M(x, tall + 0.4, 0), 0xffffff, GOLD);
+    for (const [j, out] of [0.4, 2.2].entries()) for (const i of [-1, 1]) put(hewn(w1 + out / 2 - 0.05, 1.7, deep(tall) + out, 0.24, i + j), M(x + (i * (w1 + out / 2)) / 2, tall + 1.7 + j * 1.7, 0));
+    lamp(b, at.clone().multiply(M(x, tall + 5.8, 0, 0, 0, 0, FLARE)), q);
+    for (const z of [-1, 1])
+      [...ENTRANCE[z > 0 ? 0 : 1][k * z > 0 ? 1 : 0]].forEach((c, i) => {
+        const y = 39 - i * 7;
+        sign(b, at.clone().multiply(M(x, y, z * (deep(y) / 2 + 0.16), z * -0.024, z > 0 ? 0 : Math.PI)), 5, c);
+      });
+  }
+  const L = half * 2 + 3;
+  for (let i = 0; i < 7; i++) put(hewn(L / 7 - 0.09, 7.4, 7.4, 0.3, i + 20), M((i - 3) * (L / 7), under + 3.8, 0));
+  for (let i = 0; i < 9; i++) put(hewn(L / 9 - 0.08, 1.8, 9.4, 0.26, i + 50), M((i - 4) * (L / 9), under + 8.5, 0));
+  for (const z of [-1, 1]) {
+    sun(b, at.clone().multiply(M(0, under + 4, z * 3.8, 0, z > 0 ? 0 : Math.PI)), 4, 25);
+    for (const y of [0.5, 7.2]) put(box(L - 0.4, 0.45, 0.35), M(0, under + y, z * 3.75), 0xffffff, GOLD);
+  }
+}
+/** How large the bowls on the pylons are, and where their fire is over the ground. */
+const FLARE = 1.9;
+export const FLARES = { size: FLARE, a: ENTRY.half + 8, y: 47 + 5.8 + 9.6 * FLARE } as const;
+
+/** Where one of those who race waits: two steps of stone with a rim of gold, and a short post at each corner ahead. */
+export function berth(b: GeoBatch, at: THREE.Matrix4, q: Random) {
+  const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    put(hewn(5, 2, 7, 0.2, x + z * 3), M(x * 2.53, -0.5, z * 3.53));
+    put(hewn(4.1, 0.6, 6.1, 0.14, x + z * 5), M(x * 2.08, 0.8, z * 3.08), STONES[2]);
+  }
+  for (const x of [-1, 1]) put(box(0.35, 0.35, 12.6), M(x * 4.3, 0.75, 0), 0xffffff, GOLD);
+  for (const z of [-1, 1]) put(box(8.9, 0.35, 0.35), M(0, 0.75, z * 6.3), 0xffffff, GOLD);
+  for (const x of [-1, 1]) {
+    put(post([[0.75, -1.5], [0.75, 2.4], [0.6, 2.6]], 0.14), M(x * 5.2, 0, -7));
+    put(post([[0.78, 2.6], [0.78, 3], [0.05, 4.3]], 0.12), M(x * 5.2, 0, -7), 0xffffff, GOLD);
+  }
 }
