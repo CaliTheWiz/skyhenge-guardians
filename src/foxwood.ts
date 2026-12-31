@@ -8,12 +8,16 @@ import { STATE } from './state';
 import { PAY } from './upgrades';
 import { Wood } from './wood';
 import { _v3 } from './world';
+import type { Exit } from './homeward';
 import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { FoxMove } from './ninetail';
 import type { Making } from './making';
 import type { Ribbons } from './salvo';
 import type { FoxMark, PlasmaOrb, Target } from './types';
+
+/** The ring that leads home, ahead of where one comes in and to the side. */
+const LEAVE: readonly Exit[] = [{ x: WOOD.x - 4, y: WOOD.y + EDGE.y + 6, z: WOOD.z + 78, yaw: EDGE.yaw + 0.3 }];
 
 export class Foxwood implements Land {
   readonly id = 'foxwood';
@@ -51,6 +55,10 @@ export class Foxwood implements Land {
   }
 
   /** Through the way in at home, or on from an act the fox was brought to before. */
+  /** Until somebody wakes the fox. */
+  exits() {
+    return this.fox.mode === 'sit' ? LEAVE : null;
+  }
   enter({ act = 0 }: Entry) {
     const { game } = this,
       { skiff } = game;

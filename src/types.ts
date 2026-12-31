@@ -575,6 +575,8 @@ export interface SandMark {
   readonly sh: 0;
   hp: number;
   hit: number;
+  /** How far off it can be aimed at and shot, where that is further than a gun reaches there: for something as large as a house, seen from far away. */
+  readonly far?: number;
 }
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';

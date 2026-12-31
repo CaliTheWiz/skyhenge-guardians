@@ -23,7 +23,7 @@ clears them.
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs and stone fliers to practise on, places for
 your ships, and a great ring to each world. A great dark crystal behind the crater plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
 finish, and the Void Scorpion to chase into its den and beat. That wins the Spark, and opens the way to Starhenge: open space, with rivers of stars to ride round
-its worlds, and a whale so large that it can swallow one. Free it from the void to win the Shadow. Every other world to come wins a ship of its own. For most
+its worlds, and a whale so large that it can swallow one. Free it from the void to win the Shadow, and to see what was under the storms. Every other world to come wins a ship of its own. For most
 ships, winning a level in one wins its skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and that crystal takes you back to
 that run. A save from before this keeps every ship and skin.
@@ -187,6 +187,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it, and `src/engrave.ts` where it is a groove in the stone and gives no light |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
+| `src/homeward.ts` | The ring that leads home, the same one in every world |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/wells.ts`, `src/hollows.ts`, `src/captive.ts` | The five wells in the free desert, the ground they lie in, and what is held in the den until they are open |
@@ -197,17 +198,20 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/remnants.ts` | What still sticks out of the sand where the course ran |
 | `src/starhenge.ts`, `src/deep.ts` | Starhenge from end to end, and the part of space it is in |
 | `src/orbit.ts`, `src/stream.ts`, `src/pikes.ts` | Flying round worlds, the rivers of stars, and what hunts in them |
+| `src/guards.ts` | What keeps a crystal in space, for any list of places |
 | `src/orbs.ts`, `src/air.ts`, `src/wake.ts`, `src/icering.ts`, `src/henges.ts`, `src/sunrock.ts` | Worlds and the night behind them, their air and clouds, the ring of ice, what was built out there, and the rock in the sun |
 | `src/leviathan.ts`, `src/whale.ts`, `src/swim.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, how it finds its way somewhere, and the hunt |
 | `src/crowned.ts` | The void's crystals in their crowns, the same in every world |
 | `src/feast.ts`, `src/sunder.ts`, `src/spout.ts`, `src/wreck.ts` | How it eats a world and the ship, what it blows out of the top of its head, and what is left where the world stood |
+| `src/awake.ts`, `src/globe.ts`, `src/garden.ts`, `src/blight.ts`, `src/starfall.ts`, `src/frolic.ts` | Once it is free: the great world with its hills, caves and hollow middle, the shape of all that, its woods, falls and birds, the crystals the void left there, the stars that fill the sky, and how the whale leaps and sings |
 | `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
-| `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
+| `src/keepers.ts` | The scorpions, scarabs and cobras of the void that sit round a crystal in the desert, before it is free and after |
+| `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 | `tools/` | What writes the lettering, puts the next build together, packs the game into one file to try out, and reports how GitHub's runs went |

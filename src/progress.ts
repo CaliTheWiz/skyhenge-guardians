@@ -72,6 +72,8 @@ export interface Won {
   readonly crack?: boolean;
   /** Which of the wells on the way to the scorpion's den are open. `wells` was another five, long ago, and counts for nothing. */
   readonly springs?: readonly number[];
+  /** Which of the void's crystals in Starhenge's awake world are broken. */
+  readonly healed?: readonly number[];
   /** Whether the racer who overslept is up. He is from when he is first woken, and if he still slept when the desert came free he is gone. Saves that freed it before
       that was counted have him. */
   readonly racer?: boolean;
@@ -86,6 +88,7 @@ const keep = (n: SaveSlot, won: Won) => {
 };
 /** When Skyhenge was the only world, beating it won every ship on the way. */
 const early = (beaten: readonly LevelId[]) => (beaten.includes('skyhenge') ? CHASSIS_IDS.filter(k => !aside(k)) : []);
+const whole = (v: unknown) => (Array.isArray(v) ? v.filter((i): i is number => Number.isInteger(i)) : []);
 const read = (n: SaveSlot): Won | null => {
   if (!canSave) return held.get(n) ?? null;
   const d = load(keyOf('levels', n), null) as { all?: unknown; crack?: unknown; first?: unknown; had?: unknown; beaten?: unknown; found?: unknown; race?: unknown } | null;
@@ -95,7 +98,8 @@ const read = (n: SaveSlot): Won | null => {
   return {
     all: d.all === true,
     crack: d.crack === true,
-    springs: ((v: unknown) => (Array.isArray(v) ? v.filter((i): i is number => Number.isInteger(i)) : []))((d as { springs?: unknown }).springs),
+    springs: whole((d as { springs?: unknown }).springs),
+    healed: whole((d as { healed?: unknown }).healed),
     racer: ((v: unknown) => (typeof v === 'boolean' ? v : undefined))((d as { racer?: unknown }).racer),
     pieces: ((v: unknown) => PIECES.filter(id => Array.isArray(v) && v.includes(id)))((d as { pieces?: unknown }).pieces),
     first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
@@ -199,6 +203,15 @@ export class Progress {
   openWell(i: number) {
     if (this.springs.includes(i)) return;
     this.won = { ...this.won, springs: [...this.springs, i] };
+    keep(this.slot, this.won);
+  }
+  /** The void's crystals in Starhenge's awake world that are broken (blight.ts). */
+  get healed() {
+    return this.won.healed ?? [];
+  }
+  heal(i: number) {
+    if (this.healed.includes(i)) return;
+    this.won = { ...this.won, healed: [...this.healed, i] };
     keep(this.slot, this.won);
   }
   /** Whether the racer who overslept is up: one more in the race, and out there in the free desert. */

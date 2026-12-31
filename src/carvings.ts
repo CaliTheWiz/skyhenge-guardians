@@ -23,7 +23,10 @@ export const DOORS: Readonly<Record<Vista, readonly [string, string]>> = {
   storm: ['STORMS', 'PASS'],
   end: ['DAWN', 'COMES'],
   wood: ['', ''],
+  home: ['', ''],
 };
+/** The ring that leads home from every world: a rune to a stone, 21 round, the last left blank. */
+export const HOMEWARD = 'THE WAY HOME IS OPEN ';
 /** The rings in the tunnel behind a portal: 20 runes round, with the gap at the end. */
 export const PASSAGE = 'SAFE ROADS GUARDIAN ';
 /** Speed rings: 3, 2, 3 and 3 runes. */
@@ -115,6 +118,8 @@ export const STARS = {
   kerb: { inner: 'STILL A WORLD', edge: 'WE HOLD HANDS' },
   court: ['THE SUN HID ITS BEST FRIEND HERE', 'UNTIL YOU CAME TO THE DOOR', 'LOOK BACK', 'YOU FLEW FAR'],
   pillars: [['LIGHT', 'MADE', 'THE', 'SHADOW'], ['SHADOW', 'LOVES', 'THE', 'LIGHT']],
+  /** The rings about the light inside the great world, from the smallest out: 22, 28 and 34 round, give or take. */
+  heart: ['I SLEPT UNDER THE STORM', 'EVERY WORLD HAS A LIGHT IN IT', 'THE WHALE SINGS AND I AM AWAKE NOW'],
 } as const;
 /** In gold down either flank of the creatures that are too large for anything smaller. */
 export const BEASTS = { whale: 'STARS SLEEP IN ME' } as const;

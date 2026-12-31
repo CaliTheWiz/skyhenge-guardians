@@ -24,9 +24,12 @@
   that a skin is a hawk or a dragon. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
-- **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
-  Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
-  flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
+- **The way home is flown, not pressed** (`src/homeward.ts`). Every place that is calm has a ring with a teal light in it, and home's islands behind it at evening: Skyhenge's canyon and islands beside the start
+  of a run, the desert after a won race, at the oasis and in the den, and the fox's wood once the fox is free. Inside a race or a fight there is none, since leaving that is what the pause menu's Main menu is for, and home opens from there.
+  - It is the one ring everywhere, so knowing it once is knowing it. Its color is no other portal's, and the runes on it say what it is.
+  - It is always there to be found without being in the way: beside the line one flies, never on it. The `homeward` test checks that every place has one, and that nobody can get stuck without.
+  - Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
+    flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
 - **At home there is no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. The stone fliers are there for that, and nothing shoots at anybody who has not woken them.
 - It must leave the run alone: no checkpoint comes from it, and a kept run is still there afterwards.
@@ -150,7 +153,7 @@
 - **You still fly.** The ship leans and moves with the stick, but nothing can be hit and nothing is written there. Pushing ahead hardly moves it, because nearly everyone comes in with the stick held forward.
 - It is drawn on a layer of its own, and the lens looks at nothing else, so home isn't drawn at the same time.
 - With reduced motion it drifts, and the lens doesn't widen.
-- The way home has none: home is always there, so there is nothing to hide.
+- The way home through a ring has one too, a short one, as it is the same thing seen from the other side. From the menus it has none.
 
 ## What is behind the portals
 

@@ -6,7 +6,8 @@ The third world: open space, with a great world of storms, a cracked one, a moon
 ## Flying round worlds
 - **Up is whichever way leads off the nearest world** (`src/orbit.ts`). `tilt` turns the whole of a ship's flying, so level flight carries you round. Nothing steers for the player.
 - **Turn the view only through `turnBy` or `rig.gaze`**, or a view that is past straight up turns the wrong way.
-- **Nothing stands on a world.** Its ground is far down under the clouds and is only paint. Whatever was built hangs in the air: rings, gateways, islands (`src/henges.ts`).
+- **Nothing stands on a world until the whale is free.** Its ground is far down under the clouds and is only paint. Whatever was built hangs in the air: rings, gateways, islands (`src/henges.ts`). Then one
+  of them wakes and has real ground: see "Once it is free".
 - **The air of a world is one thing** (`src/air.ts`), walked through in small steps, with no layers to see. It is drawn small, before the picture. What hangs in it fades by `GL_AIR`.
 - **A world is one picture from space down into its clouds.** Its clouds wear the storms and colours that were painted on it (`uFace`), all of them from far off and still over half close to. Clouds with
   colours of their own turned a blue world into a pink one within a second. They come up through the painting while its ground goes down behind them (`lowered`), and only then stand up and open.
@@ -22,14 +23,27 @@ its size.
 | Swallowed | `src/feast.ts`, `src/sunder.ts` | It breaks the cracked world, eats it, turns and comes for the ship |
 | Inside | `src/belly.ts`, `src/heart.ts` | A hall of ribs that squeezes, with webs across it and three nests, each shut by a gate that crystals hold. Then the heart, in a room of its own |
 | The way out | `src/shaft.ts`, `src/spout.ts` | The room shuts round the ship and drives it up through the roof, out of the top of its head, past the islands, to the moon |
-| After that | `src/wreck.ts` | It lives there. The world does not come back: there is broken crust, and islands |
+| After that | `src/wreck.ts`, `src/awake.ts`, `src/frolic.ts` | It lives there. The world does not come back: there is broken crust, and islands. The other one wakes |
 
 - **A ship is stopped by the skin that is drawn.** `reach` in `src/leviathan.ts` is measured off that skin when it is built, for a few ways its mouth can stand, and `near` in `src/whale.ts` asks it.
   A round shape of its own let ships in: its jaw and throat hang up to 200 m outside of one. Change its shape and there is nothing else to change. Its side fins and its tail do not stop a ship.
 - **Whoever meets it head on goes up and over its back** (`vault` in `src/starhenge.ts`). The view comes round with the ship for a second, or the nose stays pointed into its face and the ship circles its chin.
 - **Guns reach further out here** (`sight` in `src/starhenge.ts`). A ship passes a crystal at about 200 m/s, and with the reach they have elsewhere that was half a second in range: a crystal took
-  three passes or more. Now one good pass breaks it.
+  three passes or more. The crystals of the hunt can be aimed at from further still (`far` on their marks, 720 m), and a shot at one lives long enough to get there. One good pass breaks one.
+- **To a ship that closes in on it, the whale lies still** (`tow`, from 1150 m off for whoever is headed for it, from 560 m for anyone else). It takes the ship along, and what the ship has fired, and a crystal's `vel` is told as the ship sees it. Shots used to be led by how fast
+  the crystal went through space, which jerked by 30 m/s several times a second, so they went to all sides of it. Two things may not come back: a step in its spine or in which way its back is turned from one frame to
+  the next (`pose` in `src/whale.ts`), and leading a shot by a speed that was read off two frames without smoothing it. A ship that is after a crystal which hangs in space is not taken along when the whale goes by.
+- **Its hide does not hold a ship** (`soft` in `src/orbit.ts`). Drawn down to it like to a world, nobody could stay up beside a crystal, and as its body bent the view was turned off whatever was aimed at. Now it only says
+  which way is up, and the lens rolls to that round the crosshair.
+- **What is behind its body is not a target** (`look` in `src/hunt.ts`), as nothing else would stop a shot from that far.
+- **Its crystals are kept** (`src/guards.ts`) by two or three of the stone fish of the rivers, larger, that go round them like sharks and leave one at a time. Only one group is on the whale, which has enough to throw at a
+  ship by itself. They go with their crystal and do not come back. The class takes any list of places, moving ones too.
+- **All it does to a rider ends with its last crystal** (`rage`), also what is already running along its body, and its rings go too. From then on there is only the world it eats to look at.
 - **Its crystals are Skyhenge's, many times as large** (`src/crowned.ts`): the same crown, which opens and loses its plates as the crystal is hurt, or nobody can tell a hit from a miss at that speed.
+- **Its blowhole is a hole** (`VENT` in `src/leviathan.ts`): two lips with a band of gold in them, and a way down that can be seen into. The skin over it is left out by the shader, so nothing may be laid on its back
+  there. It is a slit between two breaths and opens with each one (`exhale`). The top of its head faces the way it throws the ship, the ship begins down in the hole, and whoever turns round looks straight
+  back into it: so what is blown out is thin when seen from right above.
+- **Free, there is nothing on it that could be taken for the void.** Crust, thorns, the glass teeth and the bad veins in its mouth are gone, and its own plates, which were dark, turn to pale stone (`uWaking`).
 - **Its mouth stays all but shut until it eats.** The throat is black: no light, so that it looks as deep as it is.
 - **It is never put anywhere.** `swim` in `src/swim.ts` finds a way from where the whale is, and how it is headed, to any one of a few places it could be, round both worlds and the ship, and it swims
   that way at its own pace. To eat the world it may come up from any side, as long as that is across the view. A chase that steers at a point missed it by a kilometre or more, and had to jump.
@@ -58,12 +72,43 @@ its size.
 - **The room, the vessels, the ribs and what a ship can touch shut by one number** (`uClench`; `wall` says it in the code, `GL_CLENCH` on the graphics card). Change one and change the other.
 - **The ship is driven out, it does not have to find the way.** `drive` in `src/shaft.ts` takes it round the heart, never through it, and up. That is the one place here that turns the view by itself (`face`).
 - **The whale throws the ship about twice**: on its way in, and from the shaft until most of the way to the moon (`toss` in `src/starhenge.ts`, `thrown` on the ship). Only the hull whirls. Where the ship is and the view stay as they are,
-  because a view that turned with it would make people ill.
+  because a view that turned with it would make people ill. From the first pull until it is let go at the moon a ship flies neither forward nor back, and has no boost and no Space move (`swept`): pushing against what carries
+  it only made it stutter.
 - **Everything lives by the heart's beat**: its light in the walls, the pulses along the vessels, and each stroke with which the room shuts.
 
 ## The islands in the debris
 They are there from the moment the ship is out (`src/wreck.ts`). They are few and large, and their solid parts turn with them, so `Wreck.solid` asks in each island's own measure instead of `Deep`'s list.
 The world's piece of the mirror ([why](fox.md)) is there.
+
+## Once it is free
+The place has to change as much as Skyhenge does when its eclipse ends, or Sandhenge when the storm goes. So something large is kept back for that moment, in the sky, on the great world, and in the whale.
+
+- **The sky is all but black before** (`lit` in `night`, `src/orbs.ts`). The threads of gas are left at a fortieth, enough for a crystal or the whale to stand out against. The stars leave by the blowhole behind the
+  ship and light the sky as they go over it, in about five seconds (`src/starfall.ts`). It is one number, the angle they have got to, so the night has no second picture to load.
+- **The great world wakes** (`wake` in `src/deep.ts`). The storm tears open in bands while the ship is on its way from the blowhole to the moon (`part` in `src/orbs.ts`), with
+  the view turned that way, so that it is seen going and not found gone. The land is there underneath from the first hole on (`Awake`). The other world was eaten and stays debris.
+- **Its shape is one field of distances** (`src/globe.ts`), 112 cells to a side: hills, rivers, five ways down to a hollow in its middle, and two more under the hills. The skin that is drawn is laid over that field, and the
+  ship, the shots and the lens ask the same field. Nothing has a shape of its own for being bumped into, so there is no wall that cannot be seen and no hole that cannot be flown into.
+- **Up lets go under the ground** (`hold` in `Ground`, `src/orbit.ts`). Over the hills up leads off the world as everywhere. In a cave that would roll the view all the way through, so there a ship flies as in open space, and slower.
+- **Its ground never breaks a ship.** A soft push begins 13 m off, and what gets through that slides (`hills` in `src/starhenge.ts`). This is a place to look round in.
+- **The caves are lit by what the sky is lit by:** stars in the rock, and a small sun in the hollow, with three rings of gold about it. Dark rock with a glow in the cracks is the lava tunnel's look and stays there. The small sun mends whoever comes close.
+- **It has to read as a living world from far off, and not as a moon** (`src/garden.ts`). What does that is water, dark woods, snow on the highest ground, and shade: every point of the skin knows how open it lies and whether a hill stands before the
+  sun (`lies` in `src/globe.ts`), and clouds throw shadows. Close by it is what moves: trees that give in the wind, falls, flocks that open out round a ship, seeds in the air. The graphics card does all of that, and woods round the back are left out.
+- **The void has left six crystals there** (`src/blight.ts`), four on the ground and two inside, so that there is something to do that changes the place. The ground round each is dead: one list of places and widths (`uBlight`) tells the land, the
+  trees, the flowers and the caves, so they can't disagree. When one breaks life runs outward from it, and light goes on over the land. What keeps a crystal (`keepers`, `src/guards.ts`) goes with it, and goes for nobody through the ground.
+  Broken ones are kept in the save (`healed`), also when the whale is fought again.
+- **What the void had in the rivers goes with it:** no pikes, and nothing at the top of the screen that says where to go.
+- **The ring home** (`exits`) hangs where one comes in, by the moon and over the top of the awake world. It hangs straight up, so on a round world only a place near the top will do. Before the whale is free there is only the first, until the hunt has begun.
+- **It is built while nobody waits for it.** All of it takes about half a second on a computer, so it is made in steps of 3 ms while the ship is inside the whale (`rest`), and what is left of it when the ship gets out is done at once. Only a
+  save that is free already pays for it while loading. Keep each step short: `yield` in `raise` is where it may stop.
+- **What is in the caves is not drawn** until a ship is near enough to look in (`inner` in `src/awake.ts`).
+
+The whale plays (`src/frolic.ts`):
+- **It has a round of its own** (`playground`), wider than the one of the hunt and clear of the world, with two leaps in it. Where it comes up and goes down hang pools of stars. They lean toward the middle, or whoever is there sees only an edge.
+- **Its song is a wall that goes out from it at 300 m/s**, three in a row, every 13 seconds. It can be seen from far off, and the plants and the ground of the awake world light up as it goes over them.
+- **Whoever flies the way the song goes is taken along**, and stays free to steer and to leave by turning off. It never takes a ship that is close to a world, down on the whale's hide, or going some other way, and after it has let go there are a few
+  seconds of rest: without them it caught the same ship again and again. It goes through a world, but takes a ship round it.
+- **Its hide lets go of a ship that flies at its open mouth.** Held like a world holds, a ship was turned aside before it got there.
 
 ## What hides in the sun
 `src/sunrock.ts` keeps a rock exactly between the ship and the sun until somebody flies into the glare. Nothing points to it. The glare is hidden by whatever stands before the sun, like the sun itself. The Shadow's creature is in a cage there, which holds until the

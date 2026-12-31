@@ -47,6 +47,7 @@ import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
+import { Homeward } from './homeward';
 import { glyphOf } from './glyphs';
 import { FLARE } from './quills';
 import type { Win } from './glyphs';
@@ -79,6 +80,7 @@ import { STATE, StateMachine, VIEW } from './state';
 import { Passage } from './passage';
 import { Readying } from './readying';
 import { Works } from './making';
+import type { Exit } from './homeward';
 import type { Vista } from './vistas';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -146,7 +148,9 @@ const SLICE = 8;
 /** What is left of the light as the eclipse closes, out of which Skyhenge begins again. */
 const DUSK = [0.02, 0.01, 0.05] as const;
 /** The light at the far end of the passage to each world, which that world then comes out of. */
-const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
+const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9], home: [0.99, 0.86, 0.78] };
+/** The ring that leads home: ahead and to the left of where a run of Skyhenge begins, so that an upright phone shows it too, and clear of the way round the speed rings. */
+const LEAVE: readonly Exit[] = [{ x: riverA(START_Z) - 36, y: CFG.lavaY + 62, z: START_Z - 124, yaw: 0.3 }];
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -527,6 +531,8 @@ const reachOf = (c: Target) =>
        : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox' || c.kind === 'sand'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
+/** How far off it can be aimed at, for the few that say so themselves. */
+const farOf = (c: Target) => (c.kind === 'sand' ? (c.far ?? 0) : 0);
 const blurActive = () => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
@@ -675,10 +681,12 @@ export class GameManager {
   /** The way from home to another world, and what gets that ready meanwhile. */
   passage!: Passage;
   private readying!: Readying;
+  /** The ring that leads home from every world. */
+  homeward!: Homeward;
   /** The level being flown, or the last one that was. Every level sets it as it starts. */
   level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
-  private going: LevelId | null = null;
+  private going: LevelId | 'home' | null = null;
   /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
   private drill: 'home' | 'settings' | null = null;
   /** The timer that silences the pause screen again after a volume was tried. */
@@ -871,6 +879,7 @@ export class GameManager {
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.warden.dens = this.home.dens;
     this.passage = new Passage(this.scene, this.home.portals.page);
+    this.homeward = new Homeward(this.scene, this.home.portals, this.fx, this.audio);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
     this.targets.push(...this.home.gongs, ...this.home.flock.sleepers.map(s => s.mark));
     this.skiff.onBoost = () => {
@@ -1516,7 +1525,7 @@ export class GameManager {
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again(true);
-      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : getEl('carry').hidden ? this.again() : this.carryOn();
+      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('carry').hidden ? this.again() : this.carryOn();
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -1587,7 +1596,6 @@ export class GameManager {
       this.stageTitle();
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
-    for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.carryOn());
     this.listenTo(getEl('wear'), 'click', () => {
       this.dress('relic');
@@ -1964,6 +1972,7 @@ export class GameManager {
   /** On from where the ship was lost. */
   private carryOn() {
     const { land } = this;
+    if (this.triumph) return this.goHome(); // there is nothing left to do there
     land ? this.go(land.id, land.account(false).carry?.how) : this.start(true);
   }
   /** Plays the tutorial again from the settings. */
@@ -2012,6 +2021,7 @@ export class GameManager {
     this.skiff.whole = false;
     this.going = this.drill = this.bound = this.place = this.onward = null;
     if (this.passage?.on) this.leavePassage();
+    this.homeward?.reset();
     this.drillT = 0;
     this.prelude?.end();
     getEl('dark').style.opacity = '';
@@ -2205,6 +2215,7 @@ export class GameManager {
       this.rig.shake(0.6);
     };
     this.home.carve(this.steps());
+    this.homeward.ask();
     // so that the worlds behind the open portals are there by the time somebody flies through
     const { progress } = this;
     for (const { id } of WAY.slice(1, WAY.filter(l => progress.done(l.id)).length + 1)) void this.fetch(id);
@@ -2325,13 +2336,13 @@ export class GameManager {
 
   /* ---- from one world to another ---- */
   /** The level at the far end of the passage, and what is still being drawn unseen for it. */
-  private bound: LevelId | null = null;
+  private bound: LevelId | 'home' | null = null;
   private drawing: Works<true> | null = null;
   private lost = false;
-  /** Through a portal: into the passage, where the world on the other side is loaded, built and got ready while you fly. */
-  private depart(id: LevelId) {
+  /** Through a portal: into the passage, where the world on the other side is loaded, built and got ready while you fly. Home is always there. */
+  private depart(id: LevelId | 'home') {
     const { skiff: s, home } = this,
-      to = home.vista(id);
+      to = id === 'home' ? id : home.vista(id);
     this.going = null;
     this.bound = id;
     this.drawing = null;
@@ -2345,7 +2356,7 @@ export class GameManager {
     this.shafts.power = 0;
     document.body.classList.add('passing');
     this.audio.passage(true);
-    if (LOADS[id]) void this.fetch(id).then(ok => (this.lost ||= !ok));
+    if (id !== 'home' && LOADS[id]) void this.fetch(id).then(ok => (this.lost ||= !ok));
   }
   private leavePassage() {
     this.passage.finish(this.camera);
@@ -2356,9 +2367,15 @@ export class GameManager {
     this.slow = this.ema = 0; // what it took to build a world says nothing about how fast the game runs
   }
   /** Whether what lies ahead can be flown into. Does a little of what is left, so that the picture goes on moving. */
-  private prepared(id: LevelId) {
+  private prepared(id: LevelId | 'home') {
+    if (id === 'home') return true;
     if (!this.makers[id] || !this.build(id, SLICE)) return false;
     return (this.drawing ??= new Works(this.readying.fresh(this.composer.renderTarget2))).step(SLICE);
+  }
+  /** Where one can go home from as things stand. In Skyhenge that is where a run begins, for those who have a home, until its bosses wake. */
+  private exits(): readonly Exit[] | null {
+    if (this.land) return this.land.exits?.() ?? null;
+    return this.progress.home && !this.drill && (this.stage === 'canyon' || this.stage === 'islands') ? LEAVE : null;
   }
   /** One picture of the passage, in place of everything the game does otherwise. */
   private pass(dt: number) {
@@ -2366,7 +2383,7 @@ export class GameManager {
       id = this.bound!,
       f = this.grade.uniforms;
     TIME.value += dt;
-    if (this.lost) return this.turnBack(id);
+    if (this.lost && id !== 'home') return this.turnBack(id);
     if (!p.ready) p.ready = this.prepared(id);
     this.readInput(dt);
     const { x, y } = this.push;
@@ -2407,16 +2424,22 @@ export class GameManager {
     (this.grade.uniforms.uPale.value as THREE.Vector4).set(r, g, b, 1);
   }
   /** Out of the light, into the world it led to. */
-  private emerge(id: LevelId) {
-    const pale = PALE[this.home.vista(id)];
+  private emerge(id: LevelId | 'home') {
+    if (id === 'home') {
+      this.goHome();
+      return this.fly(PALE.home);
+    }
     const from = this.onward ?? this.leftIn(id);
     this.leavePassage();
     if (!from && savedPlace()?.land === id && this.progress.done(id)) keepPlace(null); // whoever goes to look round the free world has let go of it
     this.go(id, from ? { from } : {});
-    if (this.stage === 'home') return; // it could not be started
+    if (this.stage !== 'home') this.fly(PALE[this.home.vista(id)]); // or it could not be started
+  }
+  /** Out of the light, and still flying. */
+  private fly(pale: readonly [r: number, g: number, b: number]) {
     const s = this.skiff;
     this.dazzle(...pale);
-    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7); // you are still flying
+    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7);
     this.rig.punch(8);
     this.audio.arrive(); // the first picture is the slow one, and it is all white
   }
@@ -2748,8 +2771,7 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
-    getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
+    getEl('skip1').hidden = !this.skippable;
     getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()} ${this.place && !canSave ? 'This browser blocks saving, so that only lasts until you close the page.' : ''}`.trim() : here ? `${why} Fly up to the dark crystal to ${this.waiting ? 'go on with your run' : 'play Skyhenge again'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
@@ -3182,12 +3204,10 @@ export class GameManager {
     getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
     getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
     const on = tale ? !!tale.carry : !!this.checkpoint;
-    getEl('carry').hidden = !on || won;
+    getEl('carry').hidden = !on && !won;
     const at = this.checkpoint?.at;
-    getEl('carry').querySelector('span')!.textContent = tale?.carry ? ` ${tale.carry.say}` :
+    getEl('carry').querySelector('span')!.textContent = won ? '' : tale?.carry ? ` ${tale.carry.say}` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
-    getEl('fly').hidden = !this.progress.home;
-    getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
@@ -3893,16 +3913,17 @@ export class GameManager {
       F = this.rig.sight(),
       s = this.skiff,
       wide = this.touch.on || this.pad.on ? TOUCH.cone : 0.04,
-      sight = this.land?.sight ?? 1;
+      sight = this.land?.sight ?? 1,
+      span = s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange;
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange) * sight) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (farOf(c) || (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : span) * sight)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + (farOf(c) ? Math.max(7, Math.sqrt(reachOf(c)) * 0.7) : 7) / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q >= bs || (sight > 1 && !this.world.sight(s.pos, c.pos))) continue; // from as far off as that there may be a world in between
       bs = q;
@@ -3916,8 +3937,14 @@ export class GameManager {
     if (t) {
       out.copy(t.pos);
       if (runs(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
-    } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, 110));
+    } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, this.land?.sight ? 400 : 110));
     return out.sub(m).normalize();
+  }
+  /** How far a shot goes that would go `usual` far: all the way to what is aimed at, if that is one that can be aimed at from far off. */
+  private carries(from: THREE.Vector3, usual: number) {
+    const t = this.lock,
+      far = usual * (this.land?.sight ?? 1);
+    return t && farOf(t) ? Math.max(far, t.pos.distanceTo(from) + 20) : far;
   }
   /** An upgrade's number as it stands. */
   up(id: UpgradeId) {
@@ -4026,7 +4053,7 @@ export class GameManager {
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
       const bolt = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
-      bolt.life *= this.land?.sight ?? 1;
+      bolt.life = this.carries(m, bolt.life * bolt.v.length()) / bolt.v.length();
       this.ways.quills.loose(bolt, 0);
       this.shots++;
       if (scatter) {
@@ -4075,7 +4102,7 @@ export class GameManager {
     this.heat = clamp(this.heat + (this.lock ? dt / 1.7 : -dt * 0.6), 0, 1);
     const from = _from.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5),
       dir = this.aimFrom(from, _dir);
-    const reach = CFG.sunReach * (this.land?.sight ?? 1);
+    const reach = this.carries(from, CFG.sunReach);
     let L = this.world.span(from, dir, reach),
       hit: Target | null = null;
     for (const c of this.targets) {
@@ -4342,7 +4369,7 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     const from = _nose.clone(),
       dir = _aim.clone(),
-      reach = CFG.lanceReach * (this.land?.sight ?? 1),
+      reach = this.carries(from, CFG.lanceReach),
       L = this.world.span(from, dir, reach),
       off = (p: THREE.Vector3) => {
         const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
@@ -5033,6 +5060,15 @@ export class GameManager {
     this.audio.cell(this.charges);
     this.earn(100);
   }
+  /** Something that swims takes the ship along, so far: what it has fired goes along too. */
+  tow(by: THREE.Vector3) {
+    for (const b of this.bolts.pool.items)
+      if (b.life > 0) {
+        b.p.add(by);
+        b.quill?.from.add(by);
+      }
+    for (const list of [this.bay.bombs.items, this.bay.missiles.items]) for (const b of list) if (b.life > 0) b.p.add(by);
+  }
   stepBolts(dt: number) {
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
@@ -5493,6 +5529,7 @@ export class GameManager {
       this.furnish();
     }
     this.land?.update(dt, them, playing);
+    if (!this.home.on && this.homeward.update(dt, this.exits(), s.pos) && this.flying && !s.dead) this.going = 'home';
     if (!this.home.on && (this.home.seen || this.home.sealed)) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying && s.hull <= 0) this.land?.down ? this.land.down() : this.lose('hull');

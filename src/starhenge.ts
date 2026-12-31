@@ -4,8 +4,11 @@
    their own: docs/starhenge.md says which. */
 import * as THREE from 'three';
 import { BOSS, CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
-import { CRACKED, Deep, GIANT, MOON, ORBS } from './deep';
+import { CRACKED, Deep, GIANT, HIGH, MOON, ORBS } from './deep';
+import { Frolic } from './frolic';
+import type { Awake } from './awake';
 import { Belly } from './belly';
+import { GLOBE } from './globe';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
 import { BLOWHOLE, CHIN } from './leviathan';
@@ -13,12 +16,15 @@ import { turnBy } from './loop';
 import { ORBIT } from './orbit';
 import { Fragment } from './mirror';
 import { HEART, UP } from './gut';
+import { Works } from './making';
+import { Guards } from './guards';
 import { Pikes } from './pikes';
 import { Jet, OUT } from './shaft';
 import { Spout } from './spout';
 import { SUN } from './textures';
 import { savedPlace } from './saves';
 import { PAY } from './upgrades';
+import type { Exit } from './homeward';
 import type { Account, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { Making } from './making';
@@ -27,7 +33,10 @@ import type { LandSave, SandMark, Target } from './types';
 
 /** Whose creature is on the rock in the sun. */
 const WINS = 'phantom';
+/** How far down the river one comes in. */
+const ENTER = 0.7;
 const V = () => new THREE.Vector3(),
+  _e = V(),
   _h = V(),
   _p = new THREE.Quaternion(),
   _q = new THREE.Quaternion(),
@@ -37,6 +46,7 @@ const V = () => new THREE.Vector3(),
   _d = V(),
   _go = V(),
   _see = V(),
+  _tow = V(),
   _near = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() },
   _lens = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() };
 
@@ -46,7 +56,13 @@ export class Starhenge implements Land {
   readonly far = true;
   deep!: Deep;
   pikes!: Pikes;
+  /** What keeps the crystals of the hunt. */
+  guards!: Guards;
+  /** What keeps the crystals on the awake world. */
+  keepers!: Guards;
   hunt!: Hunt;
+  /** And what the whale does when nobody hunts it. */
+  frolic!: Frolic;
   /** Its inside. */
   belly!: Belly;
   /** How far the fight with the whale has come: the hunt, its open mouth, the inside of it, the way out, and after that. */
@@ -70,6 +86,8 @@ export class Starhenge implements Land {
   private iceT = 0;
   private songT = 0;
   marks: readonly Target[] = [];
+  /** What is still to be built of the great world as it is once the whale is free. It is done bit by bit, during the fight. */
+  private rest: Works<Awake> | null = null;
 
   constructor(private readonly game: GameManager) {}
   /** Builds the whole of it, which takes a second or more, with places to stop on the way. */
@@ -84,6 +102,8 @@ export class Starhenge implements Land {
     this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.twin(WINS), new Joining(game));
     yield* this.deep.raise();
     this.pikes = new Pikes(this.deep.root, this.deep.way(), this.deep.orbit);
+    if (game.progress.done(this.id)) yield* this.deep.awake.raise();
+    else this.rest = new Works(this.deep.awake.raise());
     game.ahead(scene);
     const { orbit } = this.deep;
     this.piece = new Fragment(this.id, game);
@@ -95,13 +115,52 @@ export class Starhenge implements Land {
       game.audio.thud(0.5);
       if (hard > 34 && orbit.near !== this.deep.whale.hull) game.skiff.damage(8, n.x, n.z);
     };
-    this.pikes.onAim = p => game.audio.lockOn(p.x, p.z);
-    this.pikes.onDart = p => game.audio.dart(p.x, p.z);
-    this.pikes.onBite = (_p, way) => this.bitten(way);
     const belt = this.deep.belt(),
+      play = this.deep.play(),
       { sun, airs, whale, feast } = this.deep,
-      hunt = (this.hunt = new Hunt(whale, belt.way, belt.inward, this.deep.lairs(), game.audio));
+      hunt = (this.hunt = new Hunt(whale, belt.way, belt.inward, this.deep.lairs(), game.audio, play)),
+      frolic = (this.frolic = new Frolic(whale, play.pools, HIGH, game.audio));
+    this.deep.root.add(frolic.root);
+    this.deep.awake.hear(frolic.heard);
+    frolic.onSplash = (p, up, head) => {
+      const [d, pan] = this.heard(p),
+        k = smooth(5500, 500, d);
+      game.audio.breach((head ? 0.9 : 0.5) * k, pan);
+      game.rig.shake((head ? 0.35 : 0.2) * k);
+      if (head && up > 0) {
+        game.audio.leviathan(k, pan);
+        this.breathed = 23; // and it blows at the top of its leap
+      }
+    };
+    frolic.onCatch = () => {
+      game.audio.whoosh(1);
+      game.audio.pierce();
+      game.rig.punch(9);
+      game.wave(game.skiff.pos, 0.6);
+    };
+    frolic.onLeave = () => {
+      orbit.carried = false;
+      orbit.swift = Math.max(orbit.swift, 3);
+      game.skiff.kick(0.5);
+      game.audio.whoosh(0.6);
+    };
     this.deep.root.add(hunt.root);
+    this.guards = new Guards(this.deep.root, hunt.posts(), p => {
+      for (const o of ORBS) if (p.distanceTo(o.at) < o.R + 14) p.sub(o.at).setLength(o.R + 14).add(o.at);
+    });
+    this.guards.onGone = m => this.scatter(m.pos, m.vel);
+    const { blight, orb } = this.deep.awake,
+      { ground } = orb;
+    this.keepers = new Guards(this.deep.root, blight.posts, p => {
+      const d = ground!.clear(p);
+      if (d < 10) p.addScaledVector(ground!.off(p, _e), 10 - d);
+    });
+    this.keepers.onGone = m => this.scatter(m.pos, m.vel);
+    for (const fish of [this.pikes, this.guards, this.keepers]) {
+      fish.onAim = p => game.audio.lockOn(p.x, p.z);
+      fish.onDart = p => game.audio.dart(p.x, p.z);
+      fish.onBite = (_p, way) => this.bitten(way);
+    }
     yield;
     const belly = (this.belly = new Belly(game.audio));
     this.deep.root.add(this.spout.mesh, this.jet.mesh);
@@ -150,7 +209,14 @@ export class Starhenge implements Land {
       game.fx.flash(HEART.at.x, HEART.at.y, HEART.at.z, 150, 1.2, 3, 1.9, 0.9);
       game.boss(null);
     };
-    this.marks = [...this.pikes.marks, ...sun.marks, ...hunt.marks, ...belly.marks];
+    blight.onBreak = (i, p) => {
+      this.shatter(p, blight.left);
+      game.audio.bloom(i);
+      this.burst(p, 90, 70, [0.6, 2.2, 1.6], 0.2, 1.8);
+      if (!game.progress.healed.includes(i)) game.pay(PAY.well, p);
+      game.progress.heal(i);
+    };
+    this.marks = [...this.pikes.marks, ...this.guards.marks, ...this.keepers.marks, ...sun.marks, ...hunt.marks, ...belly.marks, ...blight.marks];
     orbit.lure = sun.heart;
     const heard = (p: THREE.Vector3) => this.heard(p);
     airs.onBolt = p => {
@@ -241,12 +307,61 @@ export class Starhenge implements Land {
         return ['belly', 0.74];
     }
   }
+  /** Where one comes in, for as long as one is still there and nothing has been fought. Once the whale is free, there, by the moon it throws the ship to, and on top of the
+      awake world. */
+  exits(): readonly Exit[] | null {
+    const { stage, hunt, game } = this;
+    if (stage === 'free') return (this.ways ??= [this.first(), this.byMoon(), this.onTop()]);
+    if (stage !== 'hunt') return null;
+    const { x, y, z } = (this.way ??= [this.first()])[0];
+    return !hunt.begun || (hunt.left === hunt.marks.length && game.skiff.pos.distanceToSquared(_e.set(x, y, z)) < 700 ** 2) ? this.way : null;
+  }
+  private way: readonly Exit[] | null = null;
+  private ways: readonly Exit[] | null = null;
+  /** A ring there that faces whoever looks from `eye`. */
+  private exit(at: THREE.Vector3, eye: THREE.Vector3): Exit {
+    return { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(eye.x - at.x, eye.z - at.z) };
+  }
+  /** Ahead on the river, and off to its side. */
+  private first() {
+    const s = this.deep.streams[1],
+      eye = s.spot(ENTER, 0, 6, V()),
+      way = s.spot(ENTER + 0.1, 0, 0, V()).sub(eye).normalize();
+    return this.exit(V().copy(eye).addScaledVector(way, 330).addScaledVector(_e.crossVectors(way, UP).normalize(), -95).addScaledVector(UP, 26), eye);
+  }
+  /** Between there and the great world, a little to the side of that. */
+  private byMoon() {
+    const eye = this.moonside(V()),
+      way = V().subVectors(GIANT.at, eye).normalize();
+    return this.exit(V().copy(eye).addScaledVector(way, 300).addScaledVector(_e.crossVectors(way, UP).normalize(), 90), eye);
+  }
+  /** Over the ground near the top of the awake world, where a ring that hangs straight stands as it should. */
+  private onTop() {
+    const { globe } = this.deep.awake,
+      n = V(),
+      best = V();
+    let most = -1;
+    for (let i = 0; i < 400; i++) {
+      const y = 1 - (i / 400) * 0.05,
+        k = Math.sqrt(1 - y * y);
+      n.set(Math.cos(i * 2.39996) * k, y, Math.sin(i * 2.39996) * k);
+      const room = Math.min(...globe.mouths.map(m => m.n.angleTo(n) * GLOBE.R - m.r), 120) + Math.min(globe.height(n), 40);
+      if (room > most) [most] = [room, best.copy(n)];
+    }
+    best.multiplyScalar(GLOBE.R + Math.max(globe.height(best), GLOBE.sea) + 30).add(GIANT.at);
+    return this.exit(best, _e.copy(MOON.at));
+  }
+  /** Where the ship is thrown to: over the moon, on its lit side. */
+  private moonside(to: THREE.Vector3) {
+    const up = V().subVectors(MOON.at, this.deep.feast.home).normalize();
+    return to.copy(SUN).addScaledVector(up, -SUN.dot(up)).setLength(MOON.R + 60).add(MOON.at);
+  }
   /** Down the river toward the great world, with all of it ahead. */
   enter({ from: kept }: Entry) {
     const { game, deep } = this,
       { skiff, camera } = game,
       s = deep.streams[1],
-      from = 0.7;
+      from = ENTER;
     game.bay.pickups.clear(() => true);
     game.eclipse = game.eclipseTo = 0;
     this.shut = { near: camera.near, far: camera.far };
@@ -259,7 +374,12 @@ export class Starhenge implements Land {
     this.belly.leave();
     this.hunt.begin();
     this.freed = game.progress.done('starhenge');
+    if (this.freed) this.guards.clearOut();
+    else this.guards.begin();
+    this.frolic.begin(false);
     this.hang(false);
+    this.warmed = 0;
+    this.keepers.clearOut();
     if (this.freed) this.release();
     this.go(this.freed ? 'free' : 'hunt');
     this.outT = -1;
@@ -294,6 +414,8 @@ export class Starhenge implements Land {
     this.deep.end();
     this.game.boss(null);
     this.pikes.begin();
+    this.guards.clearOut();
+    this.game.skiff.swept = false;
     Object.assign(camera, this.shut);
     camera.updateProjectionMatrix();
   }
@@ -304,6 +426,8 @@ export class Starhenge implements Land {
     deep.feel(s.pos);
     deep.sun.awake = playing && !s.dead;
     const now = deep.update(dt, game.camera.position, s.pos, s.vel);
+    deep.awake.blight.update(dt, this.stage === 'free');
+    if (deep.woken >= 0) this.keepers.update(dt, s, playing && this.stage === 'free');
     if (now.met && playing) {
       game.audio.whoosh(0.8);
       game.rig.punch(3);
@@ -316,8 +440,8 @@ export class Starhenge implements Land {
       let to = orbit.level(yaw, inp.pitch, dt);
       // falling at a world nose first, the nose comes up before the ground does
       if (orbit.near && s.fwd > 20) {
-        const { R, reach } = orbit.near,
-          low = -0.1 - 1.32 * smooth(reach * 0.05, reach * 0.7, orbit.high) * smooth(R * 3, 0, s.speed * 2);
+        const { R, reach, ground } = orbit.near,
+          low = ground ? -0.12 - 1.45 * smooth(12, 80, ground.clear(s.pos) - s.speed * 0.25) - 9 * orbit.free : -0.1 - 1.32 * smooth(reach * 0.05, reach * 0.7, orbit.high) * smooth(R * 3, 0, s.speed * 2);
         if (to < low) to = damp(to, low, 3.2 * orbit.held, dt);
       }
       inp.pitch = clamp(to, LOOK.down, LOOK.up);
@@ -339,9 +463,10 @@ export class Starhenge implements Land {
       }
       this.adrift = orbit.shut || orbit.near || current.off < 300 || orbit.lured < Infinity || orbit.homing || deep.sun.off < 1600 ? 0 : this.adrift + dt;
       if (this.stage !== 'belly') this.giant(dt);
+      if (deep.woken >= 0 && !s.dead) this.hills(dt);
       if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
-    this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && (this.stage === 'hunt' || this.stage === 'free'));
+    this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && !this.guards.after && this.stage === 'hunt');
     this.tale(dt, playing);
   }
   private go(stage: Starhenge['stage']) {
@@ -375,6 +500,10 @@ export class Starhenge implements Land {
       this.back();
     }
     belly.root.visible && belly.update(dt, s, playing);
+    if (this.rest && this.stage === 'belly' && this.rest.step(3)) {
+      this.rest = null;
+      game.ahead(deep.awake.root); // and what draws it is ready before it is seen
+    }
     this.toss();
     this.spout.update();
     this.stream(dt);
@@ -394,11 +523,25 @@ export class Starhenge implements Land {
       s.vel.lerp(to.multiplyScalar(pace / far), 1 - Math.exp(-7 * dt));
       deep.orbit.swift = pace / s.st.cruise;
       s.safe = Math.max(s.safe, 0.5);
-      this.watch(dt, this.landing);
+      // on the way there the storm goes down off the great world, and the view goes over to that
+      if (this.at > 0.5 && deep.woken < 0) this.wake();
+      this.watch(dt, _b.copy(this.landing).lerp(GIANT.at, smooth(1, 3.5, this.at)));
       this.sparkle(dt);
       if (far < 260 || this.at > 12) this.home();
     } else if (this.stage === 'free') {
       this.blow(dt);
+      // whoever has just come out sees the storm go down off the great world
+      if (deep.woken < 11) this.watch(dt, GIANT.at);
+      const { orbit } = deep;
+      this.frolic.update(dt, s, !s.dead && (!orbit.near || (orbit.near === whale.hull && orbit.over(whale.hull, s.pos) > 60)) && orbit.lured === Infinity);
+      if ((orbit.carried = this.frolic.riding)) {
+        game.rig.hold(0.6);
+        // the song goes through a world, and whoever rides it round it
+        for (const o of orbit.orbs) {
+          const over = o === CRACKED ? 999 : orbit.over(o, s.pos);
+          if (over < 150) s.pos.addScaledVector(_a.subVectors(s.pos, o.at).normalize(), (150 - over) * (1 - Math.exp(-7 * dt)));
+        }
+      }
       // it opens its mouth for whoever flies at it, and whoever goes in has it all over again
       const to = whale.throat(_a, _q),
         off = _b.subVectors(to, s.pos),
@@ -410,9 +553,13 @@ export class Starhenge implements Land {
           this.go('hunt');
           // while it lasts there is a world again for it to eat
           deep.feast.clear();
+          deep.wake(-1);
+          deep.stars.set(false);
+          this.frolic.begin(false);
           deep.wreck.show(false);
           this.hang(false);
           hunt.begin(0.2);
+          this.guards.begin();
           const b = deep.beads[2].at;
           this.place(_b.copy(b).addScaledVector(_a.subVectors(b, GIANT.at).normalize(), 30), _c.subVectors(deep.beads[3].at, b), 1.6, GIANT.at);
         });
@@ -517,6 +664,8 @@ export class Starhenge implements Land {
           : stage === 'race' && this.at < 3.4 && s.pos.distanceTo(this.landing) > 1500
             ? 1
             : 0;
+    // whoever is drawn in or thrown out has no say in how fast, all the way there
+    s.swept = !s.dead && ((stage === 'gulp' && feast.pull > 0) || (stage === 'belly' && belly.free > OUT.takes) || stage === 'race');
     const turn = Math.floor(s.spun / TAU + 0.25);
     if (turn !== this.turned && s.whirl > 0.15 && turn > 0) game.audio.tumble(s.whirl, turn % 2 ? 1 : -1);
     this.turned = turn;
@@ -585,6 +734,7 @@ export class Starhenge implements Land {
   private inside(broken: readonly number[] = []) {
     const { game, deep, belly } = this;
     this.go('belly');
+    this.guards.clearOut();
     deep.feast.clear(true); // it has let go of the ship, and whoever went down with that world was there before it was all gone
     deep.root.visible = false;
     deep.orbit.shut = { orbs: [], pace: 1.75 }; // nothing pulls in there: the heart can be flown round from anywhere
@@ -599,6 +749,10 @@ export class Starhenge implements Land {
     const { game, deep, belly, hunt } = this,
       { whale } = deep;
     this.go('race');
+    this.pikes.begin(); // what the void had in the rivers goes with it
+    this.rest?.finish(); // what is left of it is done while the picture is white
+    deep.awake.blight.begin(true, game.progress.healed);
+    this.keepers.begin();
     belly.leave();
     deep.root.visible = true;
     deep.light();
@@ -611,21 +765,27 @@ export class Starhenge implements Land {
       way = V().set(0, 1, 0).addScaledVector(up, -up.y).normalize(),
       at = V().copy(deep.feast.home).addScaledVector(up, -1100).addScaledVector(_a.crossVectors(way, up), 900),
       // down by its lit side
-      go = V().subVectors(this.landing.copy(SUN).addScaledVector(up, -SUN.dot(up)).setLength(MOON.R + 60).add(MOON.at), at).normalize();
-    whale.speed = whale.pace = 60;
-    whale.float(_a.copy(at).addScaledVector(up, -BLOWHOLE.y).addScaledVector(way, CHIN - BLOWHOLE.z), way, up);
+      go = V().subVectors(this.moonside(this.landing), at).normalize();
+    // the top of its head faces the way it throws the ship, so that whoever looks back looks straight down the hole they came out of, and it all but stands still for that
+    way.addScaledVector(go, -way.dot(go)).normalize();
+    whale.speed = whale.pace = 14;
+    whale.float(_a.copy(at).addScaledVector(go, -BLOWHOLE.y).addScaledVector(way, CHIN - BLOWHOLE.z), way, go);
     whale.to.copy(whale.at).addScaledVector(way, 30000);
-    whale.back.copy(up);
+    whale.back.copy(go);
+    whale.body.place(BLOWHOLE.z, 0, BLOWHOLE.y, at);
     this.hole.copy(at);
-    const from = V().copy(at).addScaledVector(up, 8);
+    // the ship begins down in it, and is seen to come out
+    const from = V().copy(at).addScaledVector(go, -BLOWHOLE.deep * 0.75);
     this.place(from, go, ORBIT.most, _b.subVectors(from, way));
-    this.spout.blow(at, go, _c.copy(way).multiplyScalar(60), 1);
+    this.spout.blow(at, go, _c.copy(way).multiplyScalar(whale.speed), 1);
+    whale.exhale(1, 7);
+    deep.stars.rise(at, go);
     this.breathed = 0;
     game.rig.still = 1;
     this.burst(at, 130, 160, [3, 1.9, 0.7], 0.8, 2.4);
     this.burst(at, 70, 90, [1.6, 1.9, 3], 0.9, 2);
     for (const [r, t] of [[160, 0.9], [420, 1.6], [900, 2.6]] as const) game.fx.shock(at.x, at.y, at.z, r, t, 2.6, 1.8, 1, false);
-    game.fx.flash(at.x, at.y, at.z, 340, 1, 3, 2.2, 1.1);
+    game.fx.flash(at.x, at.y, at.z, 240, 0.5, 3, 2.2, 1.1);
     game.wave(at, 1);
     game.audio.burstOut();
     game.audio.breach(1, 0);
@@ -644,6 +804,8 @@ export class Starhenge implements Land {
     this.game.wave(pos, 0.8);
     this.game.audio.chime(7);
     deep.orbit.shut = null;
+    if (deep.woken < 0) this.wake();
+    this.frolic.begin(true);
     this.hang(true);
     this.game.earn(3000);
     if (this.freed) return;
@@ -669,7 +831,8 @@ export class Starhenge implements Land {
       from = _d.subVectors(pos, this.hole).dot(go) - 500;
     this.jet.rush(dt, on, 1700, (s, a, r, at, way) => {
       // a wide sleeve round the way there, turning as it goes, with the ship in the middle
-      const R = 26 + 190 * r * r,
+      const off = from + s, // out of the hole itself, and wider from there
+        R = (26 + 190 * r * r) * smooth(-250, 900, off),
         b = a + s * 0.0016;
       at.copy(this.hole).addScaledVector(go, from + s).addScaledVector(x, Math.cos(b) * R).addScaledVector(y, Math.sin(b) * R);
       way.copy(go);
@@ -677,6 +840,10 @@ export class Starhenge implements Land {
   }
   private jetOn = 0;
   private readonly jet = new Jet(240, 1250, 1.7);
+  /** The ship is on its way up out of the blowhole, where the skin of the whale stops nothing. */
+  private get rising() {
+    return this.stage === 'race' && this.at < 0.9;
+  }
   /** Where the blowhole was when it blew. */
   private readonly hole = V();
   /** Sparks come off the ship as it goes. */
@@ -706,18 +873,31 @@ export class Starhenge implements Land {
     const at = body.place(BLOWHOLE.z, 0, BLOWHOLE.y, _a, _q),
       up = _b.set(0, 0.93, 0.36).applyQuaternion(_q);
     this.spout.blow(at, up, _c.copy(way).multiplyScalar(speed), 0.42);
+    this.deep.whale.exhale(0.6, 2.4);
     const [d, pan] = this.heard(at);
     game.audio.breach(smooth(3000, 200, d) * 0.6, pan);
     if (at.distanceTo(s.pos) < 90) s.vel.addScaledVector(up, 120);
   }
   /** It has been freed once in this save. The world it ate stays gone from then on. */
   freed = false;
+  /** The great world wakes. */
+  private wake(ago = 0) {
+    this.rest?.finish();
+    this.rest = null;
+    this.deep.wake(ago);
+  }
   /** All of it as it is once that has been done, with nobody to fight. */
   private release() {
+    this.pikes.begin();
+    this.deep.awake.blight.begin(true, this.game.progress.healed);
+    this.keepers.begin();
     this.hunt.release();
     this.deep.feast.clear(true);
+    this.wake(99);
     this.hunt.float(0.2);
+    this.frolic.begin(true);
     this.breathed = 12;
+    this.deep.stars.set(true);
     this.deep.wreck.show(true);
     this.hang(true);
   }
@@ -781,18 +961,28 @@ export class Starhenge implements Land {
     const n = whale.near(s.pos, _near),
       { hull } = whale,
       own = !deep.feast.on && (this.stage === 'hunt' || this.stage === 'gulp' || this.stage === 'free'),
-      was = orbit.near === hull ? orbit.held : 0;
+      was = orbit.near === hull ? orbit.held : 0,
+      hunting = own && this.stage !== 'free';
+    // it can be flown round like a world, and takes along whatever is near its hide. While it is hunted that begins far out for whoever is headed for it: to a ship that closes in on it it lies still, so
+    // that what is on it can be aimed at. Not to one that is after a crystal it only passes by, or down at a world
+    whale.carry(n, _tow);
+    const reach = this.stage !== 'hunt' || (this.hunt.elsewhere(s.pos, game.lock) && n.deep < -40) ? 0 : orbit.goal ? smooth(1150, 700, -n.deep) : smooth(560, 300, -n.deep);
+    orbit.tow = hunting && !s.dead ? damp(orbit.tow, reach * (orbit.near && orbit.near !== hull ? 1 - orbit.held : 1), this.stage === 'hunt' ? 3 : 12, dt) : 0;
+    _tow.multiplyScalar(_tow.length() < 40 ? (hunting ? orbit.tow : was) : 0);
+    if (dt > 0) this.hunt.tow.copy(_tow).divideScalar(dt);
     this.hunt.update(dt, s, n, own);
-    // it can be flown round like a world, and takes along whatever is near its hide
-    whale.carry(n, _a);
     hull.R = s.pos.distanceTo(hull.at) + n.deep;
-    orbit.extra = own && n.deep > -hull.reach * 1.3 ? hull : null;
-    orbit.goal = own && !was && !s.dead ? this.hunt.ahead(s.pos, s.vel) : null;
-    if (was > 0 && _a.length() < 40) {
-      _a.multiplyScalar(was);
-      s.pos.add(_a);
-      for (const t of s.trails) t.carry(_a);
+    // (whoever flies at its open mouth isn't held off it)
+    orbit.extra = own && !whale.welcome && n.deep > -hull.reach * 1.3 ? hull : null;
+    orbit.goal = own && (hunting || !was) && !s.dead ? this.hunt.ahead(s.pos, s.vel) : null;
+    if (_tow.lengthSq() > 0) {
+      s.pos.add(_tow);
+      for (const t of s.trails) t.carry(_tow);
+      // and what it has fired, or a shot straight at something there would go past behind it
+      if (hunting) this.game.tow(_tow);
     }
+    this.guards.update(dt, s, this.stage === 'hunt' && !deep.feast.on, _tow);
+    if (this.rising) return;
     if (s.dead || s.phased || deep.feast.pull || ((this.stage === 'free' || deep.feast.on) && n.z > CHIN * 0.3 && whale.body.gape > 0.2)) return;
     // off its chin the lens comes round with the ship, or that would go on into its face
     if ((this.vault = Math.max(0, this.vault - dt)) > 0) {
@@ -821,6 +1011,57 @@ export class Starhenge implements Land {
     s.vel.setLength(speed * 0.995);
     if (into > 6) s.onScrape(n.off.x, n.off.z, clamp(speed / 160, 0.2, 0.8), clamp(into / 60, 0.1, 0.7));
   }
+  /** Over the great world and down in it: its ground takes a ship along, and never breaks it. */
+  private hills(dt: number) {
+    const { game, deep } = this,
+      { skiff: s, mist } = game,
+      { awake, orbit } = deep,
+      { ground } = awake.orb;
+    if (!ground || s.pos.distanceTo(GIANT.at) > 800) return;
+    const d = ground.clear(s.pos),
+      speed = s.vel.length();
+    if (d < 13) {
+      const n = ground.off(s.pos, _a),
+        k = smooth(13, 3, d),
+        into = -s.vel.dot(n);
+      // it is held off softly first
+      s.pos.addScaledVector(n, 16 * k * k * dt + Math.max(0, 2.6 - d));
+      if (into > 0) {
+        s.vel.addScaledVector(n, d < 2.8 ? into + 0.6 : into * (1 - Math.exp(-7 * k * dt)));
+        if (d < 2.8 && into > 5 && !s.phased) s.onScrape(n.x, n.z, clamp(speed / 160, 0.2, 0.8), clamp(into / 60, 0.1, 0.6));
+      }
+    }
+    if (awake.ring(s.pos, _b)) {
+      s.pos.add(_b);
+      const n = _b.normalize(),
+        into = -s.vel.dot(n);
+      if (into > 0) s.vel.addScaledVector(n, into * 1.3);
+      if (into > 8) game.audio.thud(0.3);
+    }
+    // low over water it throws up spray, and over what grows a dust of light
+    const skim = smooth(24, 8, d) * smooth(25, 70, speed) * (1 - orbit.free);
+    if (skim > 0.05) {
+      if (awake.wet(s.pos)) {
+        mist.tint.setRGB(0.5, 1.1, 1.3);
+        mist.spray(dt, s.pos, s.vel, orbit.up, 40 * skim * game.fx.density);
+      } else if (Math.random() < dt * 26 * skim) {
+        _b.copy(s.pos).addScaledVector(orbit.up, -Math.min(d, 9)).add(_c.set(rand(-9, 9), rand(-9, 9), rand(-9, 9)));
+        const [r, g, b] = Math.random() < 0.5 ? [0.4, 1.9, 1.5] : [2, 0.7, 1.7];
+        game.fx.spark(_b.x, _b.y, _b.z, s.vel.x * 0.3 + orbit.up.x * 9, s.vel.y * 0.3 + orbit.up.y * 9, s.vel.z * 0.3 + orbit.up.z * 9, rand(0.7, 1.4), rand(0.08, 0.2), r, g, b, 0, 1.2);
+      }
+      s.boost = Math.min(s.st.cell, s.boost + dt * 0.25 * skim);
+    }
+    // the light in the middle mends whoever comes to it
+    if (s.pos.distanceTo(GIANT.at) < 60 && (this.warmed -= dt) < 0) {
+      this.warmed = 5;
+      s.hull = s.st.hull;
+      s.boost = s.st.cell;
+      this.mended(GIANT.at, true);
+      game.wave(GIANT.at, 1);
+      this.burst(GIANT.at, 60, 60, [2.6, 1.7, 0.7], 0, 1.6);
+    }
+  }
+  private warmed = 0;
   /** What the ship does to the place as it goes through it: cloud, ice, and the sun it flies into. */
   private touches(dt: number, pierced: boolean) {
     const { game, deep } = this,
@@ -947,8 +1188,18 @@ export class Starhenge implements Land {
     const { spindles } = this.belly;
     if (c.kind === 'sand' && spindles.marks.includes(c)) return spindles.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
     if (c.kind === 'sand' && this.belly.marks.includes(c)) return this.belly.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
+    if (c.kind === 'sand' && this.deep.awake.blight.marks.includes(c)) return this.deep.awake.blight.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
     if (c.kind === 'sand' && this.hunt.marks.includes(c)) return this.hunt.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
+    if (c.kind === 'sand' && this.keepers.marks.includes(c)) return this.keepers.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
+    if (c.kind === 'sand' && this.guards.marks.includes(c)) return this.guards.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
     return c.kind === 'sand' && this.pikes.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
+  }
+  /** What lived on a crystal goes with it. */
+  private scatter({ x, y, z }: THREE.Vector3, vel: THREE.Vector3) {
+    const { fx, audio } = this.game;
+    fx.flash(x, y, z, 15, 0.22, 3, 0.8, 1.8);
+    for (let i = 0; i < 24; i++) fx.spark(x, y, z, vel.x * 0.3 + rand(-30, 30), vel.y * 0.3 + rand(-30, 30), vel.z * 0.3 + rand(-30, 30), rand(0.4, 0.9), rand(0.1, 0.22), 2.6, 0.7, 1.7, 0, 1.6);
+    audio.boom(x, z);
   }
   /** One of what hunts there goes. */
   private felled(c: SandMark) {
@@ -976,14 +1227,16 @@ export class Starhenge implements Land {
   }
   trails(r: Ribbons) {
     this.pikes.trails(r, this.game.skiff);
+    this.guards.trails(r, this.game.skiff);
+    this.keepers.trails(r, this.game.skiff);
     if (this.stage === 'belly') this.belly.spindles.trails(r);
   }
   restart(): Entry {
     return {};
   }
-  /** Only for whoever is truly lost: far from the river and from every world for a while. */
+  /** Only for whoever is truly lost: far from the river and from every world for a while. Nobody has to be anywhere once the whale is free. */
   sign() {
-    return this.adrift > 8 ? 'Follow the river of stars' : '';
+    return this.adrift > 8 && this.stage === 'hunt' ? 'Follow the river of stars' : '';
   }
   wind() {
     return this.deep.airs.deep * 0.09 + this.deep.airs.heat * 0.16;
@@ -997,17 +1250,26 @@ export class Starhenge implements Land {
     return !this.freed && (this.stage === 'belly' || this.stage === 'race') ? { at: 'belly', broken: this.stage === 'belly' ? this.belly.broken : [] } : null;
   }
   account(_won: boolean): Account {
-    return { head: 'Skiff lost', say: 'Roll as a pike darts at you to stun it.', rows: [['Pikes shot', this.pikes.beaten]] };
+    return { head: 'Skiff lost', say: 'Roll as a pike darts at you to stun it.', rows: [['Pikes shot', this.pikes.beaten + this.guards.beaten]] };
   }
   lens(at: THREE.Vector3) {
     if (this.stage === 'belly') return this.belly.lens(at);
     if (this.stage !== 'gulp') {
       // over its hide, however low the ship goes
       const n = this.deep.whale.near(at, _lens);
-      if (n.deep > -9) at.addScaledVector(n.off, n.deep + 9);
+      if (n.deep > -9 && !this.rising) at.addScaledVector(n.off, n.deep + 9);
     }
     for (const o of ORBS) {
       const d = at.distanceTo(o.at);
+      if (this.deep.woken >= 0 && o === GIANT) {
+        // round the hills and the walls of the caves it slides along with the ship
+        const { ground } = this.deep.awake.orb;
+        for (let i = 0; ground && i < 2 && d < 800; i++) {
+          const clear = ground.clear(at);
+          if (clear < 4) at.addScaledVector(ground.off(at, _h), 4 - clear);
+        }
+        continue;
+      }
       const least = o.R - (o.give ?? 0) + 2;
       if (d < least) at.sub(o.at).setLength(least).add(o.at);
     }

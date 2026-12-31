@@ -1,6 +1,6 @@
 /* What a new save starts with, what beating the Void Titan wins, and Skyhenge as home: flying free, gongs, changing ships
    and the portals. With mouse and keys, thumbs and a controller. */
-import { check, controller, fingers, hangar, openGame, reopen, run, shot } from './lib.mjs';
+import { check, controller, fingers, hangar, homeward, menuHome, openGame, reopen, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
 /** In front of what Skyhenge is begun again from at home, so far off and turned to it. */
@@ -141,7 +141,7 @@ const arriving = async ({ browser, url }) => {
     await run(page, 30);
     check((await now(page)).state === 'PLAYING', 'the Arrow flies');
     await page.keyboard.press('Escape');
-    check((await page.isVisible('#quit')) && !(await page.isVisible('#leave1')), 'without a home there is none to fly to');
+    check((await page.isVisible('#quit')) && !(await page.evaluate(() => game.homeward.root.visible)), 'without a home no ring leads there');
     await page.click('#resume');
     // the Titan falls, and the run turns into home (more of that in ending.mjs)
     await page.evaluate(() => {
@@ -395,7 +395,7 @@ const living = async ({ browser, url }) => {
     r.resetState();
     return tell;
   });
-  check(views.length === 7 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
+  check(views.length === 8 && views.every(v => v.range > 90 && v.depth > 60), 'every portal, and the ring that leads home, has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
   check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals: which are open and which are sealed can be told by looking at them
   const looks = await page.evaluate(() => {
@@ -1034,7 +1034,6 @@ const leaving = async ({ browser, url }) => {
     const q = phone.page,
       quiet = () => q.evaluate(() => ({ stage: game.stage, tunnel: game.tunnel.on, boss: game.warden.active || game.keeper.active, dark: game.eclipseTo, dead: game.skiff.dead, foes: game.foes.list.filter(f => f.alive).length }));
     await q.evaluate(() => (game.pause(), 0));
-    check(!(await q.isVisible('#leave1')), 'at home the pause menu does not offer home');
     await q.evaluate(() => (game.resume(), game.start()));
     await run(q, 30);
     await q.evaluate(() => {
@@ -1044,10 +1043,11 @@ const leaving = async ({ browser, url }) => {
       game.pause();
     });
     await shot(q, 'home-leave');
-    await q.tap('#leave1');
+    await q.evaluate(() => (game.resume(), 0));
+    await homeward(q);
     await run(q, 30);
     let w = await quiet();
-    check(w.stage === 'home' && (await now(q)).state === 'PLAYING' && JSON.parse((await now(q)).kept.run).broken.length === 2, 'Fly home on the pause menu leaves the level, and the run is kept');
+    check(w.stage === 'home' && (await now(q)).state === 'PLAYING' && JSON.parse((await now(q)).kept.run).broken.length === 2, 'the ring by the start of a run leads home, and the run is kept');
     await place(q, ...(await shard(q, 60)), 40);
     await run(q, 2);
     const on = (await now(q)).goal;
@@ -1071,8 +1071,8 @@ const leaving = async ({ browser, url }) => {
     ]) {
       await q.evaluate(go);
       await run(q, 90);
-      await q.evaluate(() => game.pause());
-      await q.tap('#leave1');
+      check(!(await q.evaluate(() => game.homeward.root.visible)), `no ring leads out of ${what}`);
+      await menuHome(q);
       await run(q, 60);
       w = await quiet();
       check(w.stage === 'home' && !w.tunnel && !w.boss && !w.dark && !w.dead && !w.foes, `home from ${what} leaves nothing of it behind ` + JSON.stringify(w));
@@ -1085,10 +1085,11 @@ const leaving = async ({ browser, url }) => {
       for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await shot(q, 'home-lost');
-    await q.tap('#fly');
+    await q.tap('#hangar');
+    await menuHome(q);
     await run(q, 30);
     w = await quiet();
-    check(w.stage === 'home' && !w.dead && !phone.errors.length, 'and the end screen of a lost run offers home ' + phone.errors);
+    check(w.stage === 'home' && !w.dead && !phone.errors.length, 'and from the end screen of a lost run the menu leads home ' + phone.errors);
   }
   await phone.context.close();
 
@@ -1246,7 +1247,7 @@ const leaving = async ({ browser, url }) => {
     w = await where();
     check(/tutorial/.test(line) && w.below, `and A, Play it, plays the tutorial ("${line}")`);
     await q.keyboard.press('Escape');
-    check(/only the tutorial/.test(await q.textContent('#pauseSay')) && (await q.isVisible('#leave1')), 'the pause menu says what it is, and offers home');
+    check(/only the tutorial/.test(await q.textContent('#pauseSay')) && (await q.isVisible('#skip1')), 'the pause menu says what it is, and offers to skip it');
     await q.click('#again1');
     await run(q, 30);
     check((await where()).below, 'Restart starts the tutorial again');
@@ -1270,7 +1271,7 @@ const leaving = async ({ browser, url }) => {
     await run(q, 30);
     check((await where()).below, 'the button in the settings plays it');
     await q.keyboard.press('Escape');
-    check(!(await q.isVisible('#leave1')) && (await q.textContent('#quit')) === 'Main menu', 'and leaving that goes to the main menu');
+    check((await q.textContent('#quit')) === 'Main menu', 'and leaving that goes to the main menu');
     await q.click('#resume');
     secs = await through();
     await run(q, 5);

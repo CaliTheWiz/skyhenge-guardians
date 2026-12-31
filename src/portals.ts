@@ -35,13 +35,16 @@ export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: nu
   end: { rim: [0.3, 0.01, 0.46], edge: [1.75, 0.38, 2.4], grain: 6, mote: 6, out: 2.6, rise: 2.4, roam: 0.3, big: 0.36, body: 0.6, tint: [0.9, 0.1, 1] },
   // the way into the fox's wood, which is no world's. Only its motes are drawn here: see crack.ts
   wood: { rim: [0.2, 0.05, 0.34], edge: [1.5, 0.6, 1.7], grain: 7, mote: 4, out: 9, rise: -1.6, roam: 3, big: 0.42, body: 0.9, tint: [1.5, 0.3, 0.07] },
+  // the way back, which hangs in the worlds themselves. Its motes are drawn there: see homeward.ts
+  home: { rim: [0.03, 0.34, 0.34], edge: [0.42, 1.3, 1.12], grain: 0, mote: 4, out: 4, rise: -0.6, roam: 1.6, big: 0.3, body: 0.6, tint: [0.7, 1.5, 1.1] },
 };
 type Rgb = readonly [r: number, g: number, b: number];
 const n = (v: number) => (Number.isInteger(v) ? v + '.' : String(v)),
   /** One value a world, as a constant the shaders look up. */
   list = (type: 'int' | 'float' | 'vec3' | 'vec4', name: string, of: (l: (typeof LOOKS)[Vista]) => readonly number[]) => `const ${type} ${name}[${VISTAS.length}] = ${type}[](${VISTAS.map(v => `${type}(${of(LOOKS[v]).map(type === 'int' ? String : n).join(', ')})`).join(', ')});`;
 
-const sheetMaterial = (page: THREE.Texture) =>
+/** The sheet itself, for whoever hangs one: `page` is the page all the views are on. */
+export const sheetMaterial = (page: THREE.Texture) =>
   new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: { uTime: TIME, uPage: { value: page } },
