@@ -89,6 +89,7 @@ Keep the scripts this quiet: an agent reads all they print, and then reads it ag
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_SIZED=5` makes it a full one. Run it on two versions
   to show a change moving.
 - `node tests/curse.mjs` photographs the Sky Dragon losing its collars one by one: its face, all of it, and the view from the ship.
+- `node tests/wings.mjs` films the Sky Dragon in flight, at home and in the fight, and prints how far its strokes lift it.
 - `node tests/attacks.mjs` films or photographs every attack made against the player, from the ship or from beside the fight. The
   options are at the top of the file.
 - `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.

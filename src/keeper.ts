@@ -800,7 +800,7 @@ export class SkyDragon {
     a.pitch = clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.6, 0.6);
     a.roll = clamp(off * 1.2, -1, 1);
     turned(this.yaw.x, this.pitch.x, 0, _q);
-    k.v.set(0, 0, 1).applyQuaternion(_q).multiplyScalar(this.speed);
+    k.v.set(0, 0, 1).applyQuaternion(_q).multiplyScalar(this.speed * (1 + 0.16 * this.body.drive));
     p.addScaledVector(k.v, dt);
     // it is too big to turn as fast as you do, so before it is left out of the picture it slips sideways back into it, unless there is rock
     cam.getWorldDirection(_b).setY(0).normalize();
@@ -1438,8 +1438,8 @@ export class SkyDragon {
       k = this.k,
       way = c.way(c.s, _a),
       hard = this.fierce,
-      // in a fight it falls faster than it climbs by a good deal, and every stroke shoves it along
-      most = Math.min(pace * (1 - (through ? 0 : hard ? 0.42 : 0.28) * way.y) * (hard ? 1 + 0.13 * this.k.effort * this.body.drive : 1) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + (hard ? FIERCE.brake : 44) * Math.max(0, c.left)));
+      // every stroke shoves it along, and in a fight it falls faster than it climbs by a good deal
+      most = Math.min(pace * (1 - (through ? 0 : hard ? 0.42 : 0.28) * way.y) * (1 + (hard ? 0.13 : through ? 0 : 0.16) * this.body.drive) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + (hard ? FIERCE.brake : 44) * Math.max(0, c.left)));
     this.speed += clamp(most - this.speed, -70 * dt, (hard ? push * 1.5 : push) * dt);
     c.s += Math.max(this.speed, 1) * dt;
     c.at(c.s, k.at);
@@ -1621,8 +1621,8 @@ export class SkyDragon {
           sky = p.y > CFG.seaY,
           pace = this.phase === 'leaving' ? 60 : this.settled ? (s.kind === 'air' ? 34 : sky ? 32 : 27) : FIERCE.cross * this.tempo;
         const end = this.follow(dt, pace, lava ? 40 : s.kind === 'air' ? pace : (s.kind === 'wall' ? 15 : 9) * (this.fierce ? 1.7 : 1));
-        // a few strokes and a glide, and hard work uphill
-        effort = clamp(0.42 + k.v.y / 26 + (this.speed < pace * 0.75 ? 0.4 : 0) + 0.3 * Math.sin(T * 0.8 + 1), 0.08, 1);
+        // a few strokes and a glide, hard work uphill, and none at all well downhill
+        effort = clamp(0.48 + k.v.y / 26 + (this.speed < pace * 0.7 ? 0.3 : 0), 0.08, 1);
         spread = lerp(0.62, 1, smooth(9, 26, this.crags.near(c.at(c.s + 14, _b), _n)));
         // off its bed it goes out through the break in the rim, which is narrower than its wings
         if (sky) spread = lerp(spread, 0.55, smooth(48, 36, p.y) * smooth(92, 74, Math.hypot(p.x - PEAK.x, p.z - PEAK.z)));
@@ -2042,7 +2042,7 @@ export class SkyDragon {
           this.shy = this.lost < 2.5 ? APART : 5; // it only lost you: it comes again when you do
           this.set('soar');
         }
-        effort = clamp(0.45 + (this.speed - 30) / 50 + k.v.y / 40 + 0.25 * Math.sin(T * 0.9), 0.1, 1);
+        effort = clamp(0.42 + (this.speed - 30) / 90 + k.v.y / 40, 0.1, 1);
         arch = 0.4;
         break;
       case 'roam':
@@ -2276,9 +2276,9 @@ export class SkyDragon {
     a.roll = clamp(off * 1.1, -0.95, 0.95);
     // it goes the way it faces
     turned(this.yaw.x, this.pitch.x, 0, _q);
-    k.v.set(0, 0, 1).applyQuaternion(_q).multiplyScalar(this.speed);
+    k.v.set(0, 0, 1).applyQuaternion(_q).multiplyScalar(this.speed * (1 + 0.16 * this.body.drive));
     p.addScaledVector(k.v, dt);
-    return clamp(0.4 + a.pitch * 1.4 + 0.35 * Math.sin(TIME.value * 0.6), 0.06, 1);
+    return clamp(0.45 + a.pitch * 1.4, 0.06, 1);
   }
 
   /* ---------------------------------------------------------------- weight */
