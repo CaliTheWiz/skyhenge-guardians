@@ -107,12 +107,14 @@ export default async ({ browser, url }) => {
       L.place(from, m.pos.clone().sub(from), 0.1);
       s.damage = () => (bites++, false);
       let bites = 0,
-        deep = 1e9;
-      pass(9, () => {
+        deep = 1e9,
+        n = 0;
+      // nine seconds, and on until one of them gets there: about one dart in four goes by, and there are only two in that time
+      pass(45, () => {
         s.pos.copy(from);
         s.vel.set(0, 0, 0);
         for (const [j, q] of L.keepers.marks.entries()) if (q.alive && L.keepers.of[j] === i) deep = Math.min(deep, ground.clear(q.pos));
-        return false;
+        return ++n > 540 && bites > 0;
       });
       s.damage = () => false;
       out.kept.push([L.keepers.at(i), bites, Math.round(deep)]);
