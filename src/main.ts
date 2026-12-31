@@ -2735,7 +2735,7 @@ export class GameManager {
       this.sighted += dt;
       if (this.sighted > 5.2) k.sink();
       if (k.gone || this.sighted > 9) {
-        k.reset();
+        k.reset(true);
         this.sighted = 0;
       }
     }
@@ -4415,7 +4415,7 @@ export class GameManager {
         q.also.length = 0;
       };
     if (this.bombBuffer > 0) return; // about to be thrown
-    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return this.letDrop();
+    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || this.resting || !this.tunnel.may('bomb')) return this.letDrop();
     const was = this.size;
     this.pressed += dt;
     this.swell = clamp((this.pressed - CFG.bombTap) / (CFG.bombFull - CFG.bombTap), 0, 1);
@@ -4462,6 +4462,10 @@ export class GameManager {
       this.audio.locked();
     }
   }
+  /** A full-size bomb has just gone, and no other can be held yet, stored or free. */
+  get resting() {
+    return this.bombGap > CFG.bombGap;
+  }
   /** The size a bomb let go now would have, 0 to `bombSizes`. */
   get size() {
     return Math.floor(this.swell * CFG.bombSizes + 1e-6);
@@ -4476,21 +4480,22 @@ export class GameManager {
   }
   /* energy bomb: free on a cooldown, and a stored one can go without waiting. Either way it is one bomb, as big as it was held long */
   bomb() {
-    if (this.bombBuffer <= 0 || this.bombGap > 0) return;
+    if (this.bombBuffer <= 0 || (this.bombGap > 0 && !this.resting)) return; // a throw just after another waits for it
     this.bombBuffer = 0;
     if (!this.tunnel.may('bomb')) return;
     const s = this.skiff;
-    if (this.bombT > 0 && !this.charges) {
+    if (this.resting || (this.bombT > 0 && !this.charges)) {
       this.audio.empty();
       this.hud.dry();
       return;
     }
-    if (this.bombT <= 0) this.bombT = s.st.bombCool;
+    const n = this.size,
+      rest = n === CFG.bombSizes ? CFG.bombRest : 0;
+    if (this.bombT <= 0) this.bombT = s.st.bombCool + rest;
     else this.charges--;
     this.ways.shades.heard();
-    const n = this.size;
     this.bay.letGo(); // what was gathering at the nose is what flies off
-    this.bombGap = CFG.bombGap;
+    this.bombGap = CFG.bombGap + rest;
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
@@ -6022,14 +6027,14 @@ export class GameManager {
           set('bs', w.stagger > 0);
         }
         const { using } = self.ways;
-        set('bc', Math.round((1 - self.bombT / s.st.bombCool) * 60));
+        set('bc', Math.round(Math.max(0, 1 - self.bombT / s.st.bombCool) * 60));
         set('pc', Math.round((using ?? 1 - self.powerT / HOW.rest) * 60));
         set('pr', self.powerT <= 0 || using !== null);
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.refit) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
         set('bw', self.swell === 1 ? 40 : Math.min(39, Math.round(self.swell * 40)));
-        const ready = self.bombT <= 0 || self.charges > 0;
+        const ready = !self.resting && (self.bombT <= 0 || self.charges > 0);
         set('br', ready);
         set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
         set('fl', self.flow);

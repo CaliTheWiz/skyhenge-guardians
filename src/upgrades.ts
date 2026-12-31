@@ -6,7 +6,8 @@
    Whatever is owned is swapped freely.
    The other ships still have the oldest kind (`UPGRADES`), whose numbers are here; what each one does with its number is in GameManager, beside
    the thing it changes. Every ship is meant to get paths in the end.
-   Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing. */
+   Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing, and its button
+   is there once it has been put on at the forge. */
 import { CFG, CHASSIS_IDS } from './config';
 import { keyOf, load, save } from './saves';
 import type { ChassisId, SaveSlot, Target } from './types';
@@ -295,7 +296,7 @@ export class Workshop {
 
   constructor(slot: SaveSlot) {
     this.key = keyOf('runes', slot);
-    const d = load(this.key, null) as { runes?: unknown; steps?: unknown; ways?: unknown; mine?: unknown; arms?: unknown; laid?: unknown; powers?: unknown; power?: unknown } | null;
+    const d = load(this.key, null) as { runes?: unknown; steps?: unknown; ways?: unknown; mine?: unknown; arms?: unknown; laid?: unknown; powers?: unknown; carried?: unknown } | null;
     if (typeof d !== 'object' || d === null) return;
     if (typeof d.runes === 'number' && d.runes > 0 && Number.isFinite(d.runes)) this.runes = Math.floor(d.runes);
     const s = (typeof d.steps === 'object' && d.steps !== null ? d.steps : {}) as Record<string, unknown>;
@@ -331,7 +332,7 @@ export class Workshop {
       this.mine.set(k, mine);
     }
     if (Array.isArray(d.powers)) for (const id of POWER_IDS) if (d.powers.includes(id)) this.had.add(id);
-    this.power = POWER_IDS.find(id => id === d.power && this.had.has(id)) ?? this.powers[0] ?? null;
+    this.power = POWER_IDS.find(id => id === d.carried && this.had.has(id)) ?? null;
     if (back) this.gain(back); // and they are gone from what is kept, so it comes back once
   }
   /** Takes over what a save has of a ship's paths, and leaves out what makes no sense. */
@@ -430,11 +431,10 @@ export class Workshop {
   get powers(): readonly PowerId[] {
     return POWER_IDS.filter(id => this.had.has(id));
   }
-  /** A power won. The first is taken up at once, since its button stands empty. */
+  /** A power won. Nothing is carried until one is put on at the forge. */
   lend(id: PowerId) {
     if (this.had.has(id)) return;
     this.had.add(id);
-    this.power ??= id;
     this.keep();
   }
   /** Carries another of them. */
@@ -463,6 +463,6 @@ export class Workshop {
     this.keep();
   }
   private keep() {
-    save(this.key, { runes: this.runes, steps: Object.fromEntries(this.steps), ways: Object.fromEntries(this.ways), mine: Object.fromEntries([...this.mine].map(([k, s]) => [k, [...s]])), arms: Object.fromEntries(this.arms), laid: Object.fromEntries(this.laid), powers: [...this.had], power: this.power });
+    save(this.key, { runes: this.runes, steps: Object.fromEntries(this.steps), ways: Object.fromEntries(this.ways), mine: Object.fromEntries([...this.mine].map(([k, s]) => [k, [...s]])), arms: Object.fromEntries(this.arms), laid: Object.fromEntries(this.laid), powers: [...this.had], carried: this.power });
   }
 }

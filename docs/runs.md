@@ -80,7 +80,8 @@ tutorial: it teaches flying, shooting and what the things in the canyon are, and
 told is out in about a minute and a half.
 
 - **It stands by itself as the start of the game.** The first lesson comes up as soon as the ship is awake. The mouth opens on the
-  Dragon in its chains, and no line comes up there: the goal line appears with the run and says how many crystals are left.
+  Dragon in its chains, and no line comes up there: the goal line appears with the run and says how many crystals are left. The chains drag it back
+  under, and the lava it throws up rolls on after it is gone (`reset(true)` in `src/keeper.ts`). Cleared along with it, the dive had no wave at all.
 - **All the teaching is in here.** A run brings up no line on how to fly, dodge or fight, not for someone who skipped the tunnel and not after changing the
   controls. Every list of controls is on the pause screen, and the tutorial can be played again. So something new that has to be taught gets a lesson here.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the

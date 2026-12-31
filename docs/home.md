@@ -255,8 +255,11 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   nobody is punished for trying one. One world's worth of runes pays for one or two.
 - **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
 - **A freed boss lends an ability** (`POWERS`), free of charge, which any ship can carry, one at a time. It has a button of its own, with its own cooldown, and takes nothing away from the ship: the bomb
-  stays the bomb, and the ship looks and flies as it did. One press does all of it, so the thumb is free to aim. The button is not there until there is something for it. A save that had already won a world
+  stays the bomb, and the ship looks and flies as it did. One press does all of it, so the thumb is free to aim. A save that had already won a world
   has what its boss lends too (`owed`). Only what was held and is set free lends one, so the Titan does not.
+  - **Nothing is carried until it is put on at the forge**, and there is no button before that. A button that turned up by itself in the middle of a
+    fight was one nobody had chosen or knew the name of. While nothing is carried, the forge lights what has been won. An ability that a save carried
+    without anybody putting it on was taken off once (`carried` in the save).
 - **An ability is one great moment and then a long wait** (`HOW.rest`), so using it is a decision. Each is best at something else, or there would be nothing to choose: the Dragon's fire is
   for crowds, and the Scorpion's sting is for one big enemy. The most each can take from the Titan is `fireMost`, and the sting with its venom, which is as much as the biggest bomb. Neither breaks a shackle by itself.
 - **What is bought shows on the ship.** An upgraded ship turns piece by piece into the last form of itself, and is still a ship: nothing on it is borrowed from its guardian, or it would look like a
