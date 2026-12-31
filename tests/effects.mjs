@@ -256,7 +256,7 @@ export default async ({ browser, url }) => {
       if (!d.alive) d.reset(g.crystals.list[i]);
       d.sh = 0;
       d.hp = 60;
-      d.pin = s.pos.clone().addScaledVector(F, 34 + i * 7).addScaledVector(R, (i - 1.5) * 13);
+      d.pin = s.pos.clone().addScaledVector(F, 84 + i * 5).addScaledVector(R, (i - 1.5) * 13);
     });
     const hold = n => {
       for (let i = 0; i < n; i++) {

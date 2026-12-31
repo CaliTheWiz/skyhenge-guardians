@@ -22,9 +22,10 @@ export const DARK = {
   far: 95, // metres it will go for something to fight
   near: 34, // and how close it has to be to shoot
   pace: 62,
-  tall: 3, // half its height
+  tall: 4, // half its height
   bossHit: 0.5, // share of any of this that a boss takes
   decoyHit: 0.6, // of the ship's own Lance
+  clear: 16, // metres past the camera that a Lance from behind it is first seen, or it would fill the picture
 } as const;
 
 const _a = new THREE.Vector3(),
@@ -88,8 +89,10 @@ export class Shades {
       if (t < at && _a.copy(from).addScaledVector(d, t).distanceTo(c.pos) < Math.sqrt(g.reachOf(c)) + 0.8) ((hit = c), (at = t));
     }
     const end = from.clone().addScaledVector(d, at);
-    this.umbra.open(TEAR, from, end, 0.4 + k * 0.5, 0.28, { hold: 0.15 });
-    g.bay.salvo.ray(from, end, k * 0.7);
+    const past = _a.copy(g.rig.eye).sub(from).dot(d),
+      start = from.clone().addScaledVector(d, past > 0 ? Math.min(at * 0.8, past + DARK.clear) : 0);
+    this.umbra.open(TEAR, start, end, 0.4 + k * 0.5, 0.28, { hold: 0.15 });
+    g.bay.salvo.ray(start, end, k * 0.7);
     if (!hit) return;
     this.umbra.embers(end, d, 5, 22);
     g.shotDir.copy(d);
