@@ -194,6 +194,10 @@ export class Runes {
       this.flying += q.worth;
     }
   }
+  /** Something takes the ship along, so far, and what is on its way to it too. */
+  tow(by: THREE.Vector3) {
+    for (const q of this.pool.items) if (q.life > 0) q.p.add(by);
+  }
   update(dt: number, skiff: PlayerSkiff, onTake: (p: THREE.Vector3) => void) {
     for (const q of this.pool.items) {
       if (q.life <= 0) continue;

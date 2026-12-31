@@ -8,6 +8,7 @@ import { CRACKED, Deep, GIANT, HIGH, MOON, ORBS } from './deep';
 import { Frolic } from './frolic';
 import type { Awake } from './awake';
 import { Belly } from './belly';
+import { Comet } from './comet';
 import { GLOBE } from './globe';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
@@ -63,6 +64,8 @@ export class Starhenge implements Land {
   hunt!: Hunt;
   /** And what the whale does when nobody hunts it. */
   frolic!: Frolic;
+  /** What comes by now and then once that is so. */
+  comet!: Comet;
   /** Its inside. */
   belly!: Belly;
   /** How far the fight with the whale has come: the hunt, its open mouth, the inside of it, the way out, and after that. */
@@ -144,6 +147,7 @@ export class Starhenge implements Land {
       game.skiff.kick(0.5);
       game.audio.whoosh(0.6);
     };
+    this.comes();
     this.deep.root.add(hunt.root);
     this.guards = new Guards(this.deep.root, hunt.posts(), p => {
       for (const o of ORBS) if (p.distanceTo(o.at) < o.R + 14) p.sub(o.at).setLength(o.R + 14).add(o.at);
@@ -216,7 +220,7 @@ export class Starhenge implements Land {
       if (!game.progress.healed.includes(i)) game.pay(PAY.well, p);
       game.progress.heal(i);
     };
-    this.marks = [...this.pikes.marks, ...this.guards.marks, ...this.keepers.marks, ...sun.marks, ...hunt.marks, ...belly.marks, ...blight.marks];
+    this.marks = [...this.pikes.marks, ...this.guards.marks, ...this.keepers.marks, ...sun.marks, ...hunt.marks, ...belly.marks, ...blight.marks, ...this.comet.marks];
     orbit.lure = sun.heart;
     const heard = (p: THREE.Vector3) => this.heard(p);
     airs.onBolt = p => {
@@ -374,6 +378,7 @@ export class Starhenge implements Land {
     if (this.freed) this.guards.clearOut();
     else this.guards.begin();
     this.frolic.begin(false);
+    this.comet.begin(false);
     this.hang(false);
     this.warmed = 0;
     this.keepers.clearOut();
@@ -406,6 +411,7 @@ export class Starhenge implements Land {
     mist.big = mist.near = 1;
     mist.tint.setRGB(1, 1, 1);
     this.belly.leave();
+    this.comet.begin(false);
     this.hang(false);
     this.veil.visible = false;
     this.deep.end();
@@ -530,7 +536,8 @@ export class Starhenge implements Land {
       // whoever has just come out sees the storm go down off the great world
       if (deep.woken < 11) this.watch(dt, GIANT.at);
       const { orbit } = deep;
-      this.frolic.update(dt, s, !s.dead && (!orbit.near || (orbit.near === whale.hull && orbit.over(whale.hull, s.pos) > 60)) && orbit.lured === Infinity);
+      this.chase(dt);
+      this.frolic.update(dt, s, !s.dead && !this.comet.riding && (!orbit.near || (orbit.near === whale.hull && orbit.over(whale.hull, s.pos) > 60)) && orbit.lured === Infinity);
       if ((orbit.carried = this.frolic.riding)) {
         game.rig.hold(0.6);
         // the song goes through a world, and whoever rides it round it
@@ -553,6 +560,7 @@ export class Starhenge implements Land {
           deep.wake(-1);
           deep.stars.set(false);
           this.frolic.begin(false);
+          this.comet.begin(false);
           deep.wreck.show(false);
           this.hang(false);
           hunt.begin(0.2);
@@ -803,11 +811,131 @@ export class Starhenge implements Land {
     deep.orbit.shut = null;
     if (deep.woken < 0) this.wake();
     this.frolic.begin(true);
+    this.comet.begin(true);
     this.hang(true);
     this.game.earn(3000);
     if (this.freed) return;
     this.freed = true;
     this.game.cleared(this.id);
+  }
+  /** The comet, and what everything else does about it. */
+  private comes() {
+    const { game } = this,
+      { orbit, feast, whale, sun } = this.deep,
+      { fx, audio, rig } = game,
+      swims = [4, 9, 14, 19].map(i => ({ at: whale.body.bones[i], r: 620, solid: 200 })),
+      shoals = [{ at: GIANT.at, r: GIANT.R + 780, solid: GIANT.R + 130 }, { at: MOON.at, r: MOON.R + 420, solid: MOON.R + 60 }, { at: feast.home, r: 1300, solid: 500 }, { at: sun.heart, r: 700, solid: 200 }, ...swims],
+      // what flies off it goes on with it
+      spray = (p: THREE.Vector3, n: number, v: number, [r, g, b]: readonly [number, number, number], vel: THREE.Vector3, size = 1) => {
+        for (let i = 0; i < n; i++) {
+          const a = rand(TAU),
+            e = rand(-1, 1),
+            k = Math.sqrt(1 - e * e) * rand(0.3, 1) * v;
+          fx.spark(p.x, p.y, p.z, vel.x + Math.cos(a) * k, vel.y + e * v, vel.z + Math.sin(a) * k, rand(0.5, 1.3), rand(0.1, 0.28) * size, r, g, b, 0, 0.3);
+        }
+      };
+    this.comet = new Comet(GIANT.at, () => shoals, {
+      come: p => audio.cometFar(this.heard(p)[1]),
+      by: p => audio.cometBy(1, this.heard(p)[1]),
+      ride: on => {
+        if (on) {
+          audio.whoosh(0.9);
+          rig.punch(7);
+          game.wave(game.skiff.pos, 0.5);
+          orbit.shut = { orbs: [], pace: 1.5 };
+          this.hummed = 0;
+          return;
+        }
+        orbit.shut = null;
+        // it is left with the speed of it
+        orbit.swift = Math.max(orbit.swift, 2.6);
+        audio.whoosh(0.4);
+      },
+      tell: p => audio.cometTell(this.heard(p)[1]),
+      hit: (way, much) => {
+        if (much) return this.bashed(way, much);
+        audio.thud(0.4);
+        rig.shake(0.2);
+      },
+      burst: (p, r, vel) => {
+        fx.flash(p.x, p.y, p.z, 3 + r * 1.6, 0.16, 1.2, 2, 2.6);
+        spray(p, 16 + r * 2, 26 + r * 3, [1, 1.9, 2.6], vel, 0.8 + r * 0.12);
+        for (let i = 0; i < 7; i++) {
+          _d.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(rand(10, 30)).add(vel);
+          fx.puff(p.x, p.y, p.z, _d.x, _d.y, _d.z, rand(0.5, 1), r * rand(0.7, 1.3), 0.32, 0.5, 0.62);
+        }
+        audio.lumpBurst(p.x, p.z, clamp(r / 6, 0.5, 1));
+      },
+      close: p => audio.lumpBy(this.heard(p)[1]),
+      wish: (p, n, all) => {
+        audio.wish(n, all);
+        game.pay(PAY.wish, p);
+        spray(p, 10, 24, [3, 2, 0.7], game.skiff.vel, 0.9);
+        rig.punch(all ? 5 : 1.5);
+        if (all) game.wave(p, 0.5);
+        game.skiff.boost = Math.min(game.skiff.st.cell, game.skiff.boost + 0.12);
+      },
+      slab: (p, left, vel) => {
+        const { x, y, z } = p;
+        fx.flash(x, y, z, 26, 0.2, 0.9, 1.7, 2.4);
+        fx.shock(x, y, z, 46, 0.7, 0.4, 0.9, 1.4, false);
+        spray(p, 70, 62, [1, 1.9, 2.7], vel, 1.9);
+        spray(p, 30, 40, [3, 1.8, 0.6], vel, 1.6);
+        for (let i = 0; i < 18; i++) {
+          _d.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(rand(8, 46)).add(vel);
+          fx.puff(x, y, z, _d.x, _d.y, _d.z, rand(0.8, 1.8), rand(5, 12), 0.3, 0.5, 0.66);
+        }
+        audio.slabOff(6 - left, this.heard(p)[1]);
+        game.wave(p, 1);
+        rig.shake(0.45);
+        rig.punch(3);
+        game.hitstop = CFG.hitstop;
+        game.addFlow(1);
+        game.earn(200);
+        game.pay(PAY.slab, p);
+      },
+      open: (p, vel) => {
+        const { x, y, z } = p;
+        fx.flash(x, y, z, 84, 0.45, 2.6, 1.7, 0.7);
+        fx.flash(x, y, z, 34, 0.9, 2.4, 1.9, 1.1);
+        for (const [r, t] of [[90, 0.7], [240, 1.2], [560, 2]] as const) fx.shock(x, y, z, r, t, 1.3, 0.85, 0.35, false);
+        spray(p, 150, 120, [3, 1.9, 0.6], vel, 2.4);
+        spray(p, 70, 70, [1.2, 2, 2.8], vel, 1.8);
+        audio.cometOpen();
+        game.wave(p, 1);
+        rig.shake(0.85);
+        rig.punch(13);
+        game.hitstop = CFG.hitstop * 1.6;
+        game.addFlow(2);
+        game.earn(1500);
+        game.fuel();
+        game.skiff.safe = Math.max(game.skiff.safe, 2);
+      },
+      pour: p => game.pay(PAY.comet / 3, p),
+      tow: by => game.tow(by),
+    });
+    this.comet.bolts = () => game.bolts.pool.items;
+    this.deep.root.add(this.comet.root);
+  }
+  private hummed = 0;
+  private hums = 0;
+  private chase(dt: number) {
+    const { game, deep, comet } = this,
+      { skiff: s, camera, rig } = game,
+      { orbit } = deep,
+      tall = Math.tan((camera.fov * Math.PI) / 360);
+    comet.update(dt, s, orbit.free < 0.2 && !s.dead && !this.then, camera.quaternion, Math.atan(tall * camera.aspect));
+    if (comet.took > 0.002) {
+      orbit.tow = comet.took;
+      orbit.bend(comet.bend);
+    }
+    if (comet.goal) orbit.goal = comet.goal;
+    if (!comet.riding) return;
+    rig.hold(0.12);
+    if ((this.hummed -= dt) < 0) {
+      this.hummed = 1.5;
+      game.audio.cometTail(this.hums++);
+    }
   }
   /** How far off that is, and to which side. */
   private heard(p: THREE.Vector3) {
@@ -893,6 +1021,7 @@ export class Starhenge implements Land {
     this.wake(99);
     this.hunt.float(0.2);
     this.frolic.begin(true);
+    this.comet.begin(true);
     this.breathed = 12;
     this.deep.stars.set(true);
     this.deep.wreck.show(true);
@@ -1182,6 +1311,7 @@ export class Starhenge implements Land {
       return false;
     }
     if (c.kind === 'sand' && c.role === 'boss' && this.deep.sun.marks.includes(c)) return this.deep.sun.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && c.hp <= 0;
+    if (c.kind === 'sand' && this.comet.marks.includes(c)) return this.comet.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
     const { spindles } = this.belly;
     if (c.kind === 'sand' && spindles.marks.includes(c)) return spindles.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && this.felled(c);
     if (c.kind === 'sand' && this.belly.marks.includes(c)) return this.belly.hurt(c, by === 'bomb' ? dmg * 14 : dmg);

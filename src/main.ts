@@ -5094,6 +5094,7 @@ export class GameManager {
         b.quill?.from.add(by);
       }
     for (const list of [this.bay.bombs.items, this.bay.missiles.items]) for (const b of list) if (b.life > 0) b.p.add(by);
+    this.runes.tow(by);
   }
   stepBolts(dt: number) {
     for (const b of this.bolts.pool.items) {

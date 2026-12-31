@@ -110,6 +110,22 @@ The whale plays (`src/frolic.ts`):
   seconds of rest: without them it caught the same ship again and again. It goes through a world, but takes a ship round it.
 - **Its hide lets go of a ship that flies at its open mouth.** Held like a world holds, a ship was turned aside before it got there.
 
+## The comet
+Now and then one comes by once the whale is free (`src/comet.ts`), so that there are runes to be had in a freed world without playing a level again. It starts by itself, and nothing on the screen says so: no text, clock or list.
+
+- **It has to be noticed.** It comes in where the view is, never from behind a world (`come`), across the picture, or its tail would be a point. A sound of its own comes from where it is. From far off its tail is drawn wider and brighter
+  than it is close to, and its light never gets smaller than a tenth of the picture. The view is not turned to it.
+- **It comes by fast and then slows down**, so that it is chased and not met. Whoever is headed for it goes three times their own speed (`goal` in `src/orbit.ts`), and is taken along bit by bit from 1,500 m behind it. The slowest ship catches it.
+- **In its tail it lies still.** A ship there is told by how far behind the head and how far to a side it is (`Berth` in `src/comettail.ts`), and is put back there after each step, so it stays in the tail round every bend. The view turns with it (`bend` in
+  `src/orbit.ts`), and so does what was fired. No world pulls meanwhile. Flying out to the side is all it takes to leave.
+- **It never turns tighter than 820 m**, because whoever is in its tail turns with it. It looks far ahead for that, and goes round the worlds, the islands and the whale.
+- **Its breath blows a ship back** close to, or whoever hung before its nose would be out of reach of all it does.
+- **What it sheds is told first by a crack**, and always has a way out: a handful with one lump at the ship, a ring with room in the middle and one more lump after it, and a row to be got over or under. Shots break any of it.
+- **It turns a whole slab to whoever is behind it**, so nobody waits for one to come round, and what faces away is not a target.
+- **The runes of the stone show through its ice**, bent and dimmed, so that it is seen from the start that there is something in there.
+- **It pays up to 68 runes** (`wish`, `slab` and `comet` in `src/upgrades.ts`): 1 for each light in its tail, 3 for each of seven slabs, 24 for the stone. Most of it is for cracking it open. The next comes two and a half to four minutes after the last has gone.
+- **It stays as long as somebody rides it**, and otherwise for about three minutes. What was broken stays broken, so whoever loses the ship can catch up with it again.
+
 ## What hides in the sun
 `src/sunrock.ts` keeps a rock exactly between the ship and the sun until somebody flies into the glare. Nothing points to it. The glare is hidden by whatever stands before the sun, like the sun itself. The Shadow's creature is in a cage there, which holds until the
 whale is free.
