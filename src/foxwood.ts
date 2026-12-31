@@ -17,7 +17,7 @@ import type { Ribbons } from './salvo';
 import type { FoxMark, PlasmaOrb, Target } from './types';
 
 /** The ring that leads home, ahead of where one comes in and to the side. */
-const LEAVE: readonly Exit[] = [{ x: WOOD.x - 4, y: WOOD.y + EDGE.y + 6, z: WOOD.z + 78, yaw: EDGE.yaw + 0.3 }];
+const LEAVE: readonly Exit[] = [{ x: WOOD.x - 4, y: WOOD.y + EDGE.y + 6, z: WOOD.z + 78, yaw: EDGE.yaw + 0.3, bed: { soil: 0x7a5648, small: true } }];
 
 export class Foxwood implements Land {
   readonly id = 'foxwood';

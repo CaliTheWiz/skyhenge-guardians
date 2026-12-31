@@ -40,6 +40,37 @@ export default async ({ browser, url }) => {
       return low;
     });
     check(clear > 1, `and its opening is clear of the ground (${clear.toFixed(1)} m)`);
+    await run(page, 80); // where it was not there from the start it is still coming up
+    // it stands on a piece of home that lies on the ground there, with nothing in the way to either side, and shows home from however far off
+    const altar = await page.evaluate(() => {
+      const { altar: A, at, door } = game.homeward,
+        V = game.skiff.pos.constructor,
+        c = Math.cos(at.yaw),
+        s = Math.sin(at.yaw),
+        turf = A.turf.geometry.attributes.position,
+        gap = { most: 0, least: 0 },
+        k = { pos: new V(), vel: new V() };
+      if (at.bed.ground)
+        for (let i = 0; i < turf.count; i += 7) {
+          const x = turf.getX(i),
+            z = turf.getZ(i),
+            over = at.y + turf.getY(i) - game.sand.gorge.height(at.x + x * c + z * s, at.z - x * s + z * c);
+          gap.most = Math.max(gap.most, over);
+          gap.least = Math.min(gap.least, over);
+        }
+      const push = (x, y, z) => {
+        k.pos.set(at.x + x * c + z * s, at.y + y, at.z - x * s + z * c);
+        k.vel.set(0, 0, 0);
+        const was = k.pos.clone();
+        A.keep(k);
+        return was.distanceTo(k.pos);
+      };
+      let way = 0;
+      for (let z = -60; z <= 60; z += 2) for (const x of [-10, 0, 10]) for (const y of [-9, 0, 10]) way = Math.max(way, push(x, y, z));
+      return { stands: A.root.visible, gap, way, stone: push(25.5, -8, 9.5), sharp: door.getW(0), solid: A.solid.length };
+    });
+    check(altar.stands && altar.sharp === 1 && altar.gap.most < 0.6 && altar.gap.least > -0.1, `it stands on a piece of home that lies on the ground ${JSON.stringify(altar)}`);
+    check(!altar.way && altar.stone > 0.5, `nothing of which is in the way through, though its stones stop a ship ${JSON.stringify([what, altar.way, altar.stone])}`);
     check(await homeward(page), `flying through it leads home from ${what}`);
     const out = await page.evaluate(id => (id ? game.skiff.pos.distanceTo(game.home.outOf(id)) : 0), door);
     check(out < 40, `out of the portal of ${what} (${out.toFixed(0)} m)`);

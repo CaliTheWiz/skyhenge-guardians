@@ -98,7 +98,7 @@ export class Garden {
       const thick = wooded.at(p),
         h = globe.height(p);
       if (h < GLOBE.sea + 7 || h > 66 || (thick < 0.35 && r() > 0.025)) continue;
-      if (globe.mouths.some(m => m.n.angleTo(p) * GLOBE.R < m.r * 2)) continue;
+      if (globe.mouths.some(m => m.n.angleTo(p) * GLOBE.R < m.r * 2) || globe.glade.n.angleTo(p) * GLOBE.R < globe.glade.r + 14) continue;
       // none on a cliff
       const x = q.set(-p.y, p.x, 0).normalize(),
         lean = globe.height(_a.copy(p).addScaledVector(x, 0.02).normalize()) - h,

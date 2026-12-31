@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { BOSS, CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
 import { CRACKED, Deep, GIANT, HIGH, MOON, ORBS } from './deep';
+import { FOOT } from './altar';
 import { Frolic } from './frolic';
 import type { Awake } from './awake';
 import { Belly } from './belly';
@@ -24,6 +25,7 @@ import { Spout } from './spout';
 import { SUN } from './textures';
 import { savedPlace } from './saves';
 import { PAY } from './upgrades';
+import type { Bed } from './altar';
 import type { Exit } from './homeward';
 import type { Account, Entry, Land } from './lands';
 import type { GameManager } from './main';
@@ -316,8 +318,8 @@ export class Starhenge implements Land {
   private way: readonly Exit[] | null = null;
   private ways: readonly Exit[] | null = null;
   /** A ring there that faces whoever looks from `eye`. */
-  private exit(at: THREE.Vector3, eye: THREE.Vector3): Exit {
-    return { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(eye.x - at.x, eye.z - at.z) };
+  private exit(at: THREE.Vector3, eye: THREE.Vector3, bed: Bed = { soil: 0x7f78a8 }): Exit {
+    return { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(eye.x - at.x, eye.z - at.z), bed };
   }
   /** Ahead on the river, and off to its side. */
   private first() {
@@ -335,18 +337,17 @@ export class Starhenge implements Land {
   /** Over the ground near the top of the awake world, where a ring that hangs straight stands as it should. */
   private onTop() {
     const { globe } = this.deep.awake,
-      n = V(),
-      best = V();
-    let most = -1;
-    for (let i = 0; i < 400; i++) {
-      const y = 1 - (i / 400) * 0.05,
-        k = Math.sqrt(1 - y * y);
-      n.set(Math.cos(i * 2.39996) * k, y, Math.sin(i * 2.39996) * k);
-      const room = Math.min(...globe.mouths.map(m => m.n.angleTo(n) * GLOBE.R - m.r), 120) + Math.min(globe.height(n), 40);
-      if (room > most) [most] = [room, best.copy(n)];
-    }
-    best.multiplyScalar(GLOBE.R + Math.max(globe.height(best), GLOBE.sea) + 30).add(GIANT.at);
-    return this.exit(best, _e.copy(MOON.at));
+      { n } = globe.glade,
+      at = V(),
+      // straight down from over there to where the round world is
+      under = (x: number, z: number) => {
+        let y = GIANT.at.y + GLOBE.R;
+        for (let i = 0; i < 4; i++) y = GIANT.at.y + Math.sqrt(Math.max(0, (GLOBE.R + Math.max(globe.height(at.set(x, y, z).sub(GIANT.at).normalize()), GLOBE.sea)) ** 2 - (x - GIANT.at.x) ** 2 - (z - GIANT.at.z) ** 2));
+        return y;
+      },
+      x = GIANT.at.x + n.x * (GLOBE.R + 24),
+      z = GIANT.at.z + n.z * (GLOBE.R + 24);
+    return this.exit(V().set(x, under(x, z) + FOOT, z), _e.copy(MOON.at), { soil: 0x8f9668, ground: under });
   }
   /** Where the ship is thrown to: over the moon, on its lit side. */
   private moonside(to: THREE.Vector3) {

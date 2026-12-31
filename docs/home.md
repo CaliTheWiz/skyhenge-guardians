@@ -30,6 +30,10 @@
 - **The way home is flown, not pressed** (`src/homeward.ts`). Every place that is calm has a ring with a teal light in it, and home's islands behind it at evening: Skyhenge's canyon and islands beside the start
   of a run, the desert after a won race and at the oasis, and the fox's wood once the fox is free. Inside a race or a fight there is none, since leaving that is what the pause menu's Main menu is for, and home opens from there.
   - It is the one ring everywhere, so knowing it once is knowing it. Its color is no other portal's, and the runes on it say what it is.
+  - **It stands on a piece of home** (`src/altar.ts`): a round floor, obelisks, columns, two gates of the henge, cypresses, and turf and flowers that have spread out of it over that world's ground until they give out. It is what the islands
+    at home do for the other worlds, the other way round. There is one altar as there is one ring. All of it is copies of a few stones, set down on whatever ground a place says it has (`Bed`), so a new place costs a few numbers. Where there is only
+    air it brings a torn-out rock with it, in that world's color. The way through is kept clear to both sides, and the stones stop a ship.
+  - Its view is always painted and in focus, however far off one is, unlike the portals at home: what is in it is the only thing that says where it goes. The light of that evening falls out of it on the altar, or nothing of it could be seen in the dark worlds.
   - It is always there to be found without being in the way: beside the line one flies, never on it. The `homeward` test checks that every place has one, and that nobody can get stuck without.
   - Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
     flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.

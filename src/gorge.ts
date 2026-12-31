@@ -902,7 +902,7 @@ export class Gorge {
     for (const q of this.pick(all)) put(m, q.s, q.a, q.b);
     for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += APART * 0.6, k++) put(m, s, Math.sin(k * 2.8) * 9, 13);
     // from where you arrive to the line, for whoever wants to follow them. One is under the rock bridge
-    for (const [s, a, b] of [[-700, 0, 12], [-540, -12, 10], [-268, -2, 19], [-150, 8, 11]] as const) put(m, s, a, b);
+    for (const [s, a, b] of [[-700, 0, 12], [-580, -36, 10], [-268, -2, 19], [-150, 8, 11]] as const) put(m, s, a, b);
     // and after the scorpion, over its back, now to one side and now to the other
     for (let s = LAST + 60, k = 0; s < this.long - 260; s += APART * 1.15, k++) this.darts.push({ lane: m, s, a: (k % 2 ? 1 : -1) * Math.min(12, m.at(s).w * 0.3), b: m.at(s).cave ? 24 : 28, hunt: true });
     for (const L of this.ways)

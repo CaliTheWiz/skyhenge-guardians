@@ -78,7 +78,7 @@ export default async ({ browser, url }) => {
   check(alive(r.end), 'the storm goes down, and there is a world under it ' + say(r.end));
   check(r.race.storm && r.half.storm && r.half.awake, 'it is seen to go, on the way to the moon ' + say(r.half));
   check(r.pikes && !r.end.pikes && !r.text, 'the pikes go with the void, and nothing says where to fly any more ' + say([r.pikes, r.end.pikes, r.text]));
-  check(r.first === 1 && !r.belly.exits.length && !r.race.exits.length && r.end.exits.length === 3 && r.end.exits.every(d => d > 25), 'the ring home hangs where one comes in, not during the fight, and in three places after it ' + say([r.first, r.end.exits]));
+  check(r.first === 1 && !r.belly.exits.length && !r.race.exits.length && r.end.exits.length === 3 && r.end.exits.every(d => d > 15) && r.end.exits[2] < 24, 'the ring home hangs where one comes in, not during the fight, and in three places after it, the last on the ground ' + say([r.first, r.end.exits]));
 
   // the void's crystals there: one is shot at from the air, and what was dead round it lives
   r = await page.evaluate(() => {

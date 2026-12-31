@@ -98,7 +98,7 @@ The place has to change as much as Skyhenge does when its eclipse ends, or Sandh
   trees, the flowers and the caves, so they can't disagree. When one breaks life runs outward from it, and light goes on over the land. What keeps a crystal (`keepers`, `src/guards.ts`) goes with it, and goes for nobody through the ground.
   Broken ones are kept in the save (`healed`), also when the whale is fought again.
 - **What the void had in the rivers goes with it:** no pikes, and nothing at the top of the screen that says where to go.
-- **The ring home** (`exits`) hangs where one comes in, by the moon and over the top of the awake world. It hangs straight up, so on a round world only a place near the top will do. Before the whale is free there is only the first, until the hunt has begun.
+- **The ring home** (`exits`) hangs where one comes in, by the moon and over the top of the awake world. It hangs straight up, so on a round world only a place near the top will do. In space its altar lies on a rock of its own, and up there on the ground. Before the whale is free there is only the first, until the hunt has begun.
 - **It is built while nobody waits for it.** All of it takes about half a second on a computer, so it is made in steps of 3 ms while the ship is inside the whale (`rest`), and what is left of it when the ship gets out is done at once. Only a
   save that is free already pays for it while loading. Keep each step short: `yield` in `raise` is where it may stop.
 - **What is in the caves is not drawn** until a ship is near enough to look in (`inner` in `src/awake.ts`).
