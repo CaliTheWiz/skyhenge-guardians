@@ -2268,6 +2268,7 @@ export class Scorpion {
         f.to.copy(home);
         f.to.x += (Math.sin(this.yaw) * this.pace + Math.cos(this.yaw) * this.slip) * 0.15;
         f.to.z += (Math.cos(this.yaw) * this.pace - Math.sin(this.yaw) * this.slip) * 0.15;
+        if (this.mode === 'free' && this.ground(f.to.x, f.to.z) > this.pos.y + 8) f.to.copy(home); // but not up the rock beside it, which can start within that bit
         f.at.lerpVectors(f.from, f.to, smooth(0, 1, f.t)).y += Math.sin(f.t * Math.PI) * (7 + 3 * Math.abs(f.dx));
         if (f.t >= 1) {
           landed = true;

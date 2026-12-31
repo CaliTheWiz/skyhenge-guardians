@@ -51,6 +51,7 @@ under the sand, and nothing in it that means any harm but what still sits round 
   - **It rests on the ground and never in it** (`LOW`). It used to dig itself in for a nap, as real ones do, but on the rock, where it was most of the time, that looked as if it were sinking through the floor.
   - Somebody who flies along with it is looked at over its shoulder. It only stops for whoever comes by while it is resting.
   - The ways are laid so that no foot lands on a ledge or on the bridge's piers, no palm is planted on them (`trodden`), and egrets go up ahead of it. If the water or the rock moves, `npm test -- wells` says whether they still fit.
+    A foot lands a little ahead of where it belongs, by as much as the body moves on, so the ground is looked up there too: the rock can start within that bit.
   - Its ground is worked out from the oasis (`ground` in `src/scorpion.ts`), not from the ship like `height`, which finds another stretch of desert when the ship is far off.
   - It digs itself out of the sand (`DIG`), as something this large can't simply be there: the mound stirs, one claw breaks through and then the other, it hauls itself up in three pulls, the tail whips free, and it shakes the
     sand off and stretches. After the win that waits for whoever looks the other way, but not for long.
