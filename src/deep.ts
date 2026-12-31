@@ -2,6 +2,7 @@
    The part of space you fly in: a great world of weather, a cracked one, a moon, and two rivers of stars that cross between them. Leave
    either world with a river and it hands you to the other. */
 import * as THREE from 'three';
+import { Awake } from './awake';
 import { AIR, Airs, GL_AIR, lowered } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { Feast } from './feast';
@@ -97,6 +98,9 @@ export class Deep {
   /** What there is where the world stood that the whale ate. */
   wreck!: Wreck;
   feast!: Feast;
+  /** The great world, once its storm has gone, and seconds since that began, or -1. */
+  awake!: Awake;
+  woken = -1;
 
   constructor(
     private readonly map: WorldBuilder,
@@ -110,6 +114,7 @@ export class Deep {
     const { gl, fx, creature, joining } = this;
     this.sun = new SunRock(this.root, fx, GIANT.at, 3700, creature, joining);
     yield;
+    const mist = heaps(gl, TOUCH_DEVICE ? 512 : 1024);
     this.airs = new Airs(
       [
         {
@@ -120,8 +125,11 @@ export class Deep {
         },
       ],
       gl,
-      heaps(gl, TOUCH_DEVICE ? 512 : 1024),
+      mist,
     );
+    this.awake = new Awake(GIANT.at, E1, E2, POLE, mist);
+    this.awake.show(0);
+    this.root.add(this.awake.root);
     this.root.add(this.airs.root);
     yield;
     this.whale = new Whale();
@@ -182,6 +190,7 @@ export class Deep {
     this.wreck = new Wreck(this.feast.home, E1, E2, POLE);
     this.root.add(this.wreck.root);
     yield* this.wreck.raise();
+    yield* this.awake.raise();
     this.root.visible = false;
     this.map.scene.add(this.root);
   }
@@ -521,9 +530,12 @@ export class Deep {
     // the air of a world that has broken goes off into the dark, and is not gone all at once
     this.airs.left[1] = this.feast.torn >= 0 ? smooth(3, 0.3, this.feast.torn) : +!this.feast.gone;
     this.airs.stir = this.feast.quake;
+    this.airs.left[0] = this.woken < 0 ? 1 : smooth(3, 0, this.woken);
+    if (this.woken >= 0) this.woken += dt;
     const met = this.airs.update(dt, lens, ship, vel, this.orbit.up),
       pierced = this.ice.update(dt, lens, ship, vel);
     this.airs.near.forEach((k, i) => this.worlds[i].sink(lowered(k)));
+    this.rouse(dt, ship);
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
     if (this.eaten) this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);
@@ -532,6 +544,18 @@ export class Deep {
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
     for (const l of this.adrift) this.tumble(l, dt);
     return { met, pierced };
+  }
+  /** The storm sinks into the ground it hid, and is gone. */
+  private rouse(_dt: number, _ship: THREE.Vector3) {
+    const { awake, woken } = this,
+      [{ ball, thin, sink }] = this.worlds,
+      k = smooth(0, 6, woken);
+    awake.show(woken < 0 ? 0 : 0.02 + k);
+    awake.update();
+    ball.visible = k < 0.98;
+    if (woken < 0) return;
+    thin(1 - k);
+    sink(Math.max(lowered(this.airs.near[0]), k * 1.1));
   }
   private put(l: Lump, at: THREE.Vector3, k: number) {
     const o = l.loose!;
