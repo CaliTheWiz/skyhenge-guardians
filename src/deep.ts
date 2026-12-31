@@ -475,6 +475,7 @@ export class Deep {
     w.hoops = [];
     w.scene.onBeforeRender = (gl, _scene, camera) => {
       if (!this.root.visible) return;
+      this.awake.look(camera);
       const to = gl.getRenderTarget();
       this.airs.volume.paint(gl, camera, to ? _size.set(to.width, to.height) : gl.getDrawingBufferSize(_size));
     };

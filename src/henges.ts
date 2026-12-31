@@ -110,8 +110,23 @@ const hang = (b: GeoBatch, y: number, build: () => void) => {
 };
 const ROCK = [0x4a4a70, 0x585680, 0x6a648e].map(c => new THREE.Color(c)),
   ASH = new THREE.Color(0x9a90ac);
-/** Two standing stones and the one laid over them, on the piece of ground they were torn up with. Its floor is y = 0. */
-const gate = () =>
+/** What a building that was never torn loose stands on: courses of great blocks, that go as deep as any ground there is uneven, with solid stone behind them. */
+const footings = (b: GeoBatch, x: number, z: number, w: number, d: number, courses: number, r: Random, tone: () => number) => {
+  const high = 3.1;
+  b.add(box(w - 1.6, courses * high, d - 1.6), M(x, (-courses * high) / 2 - 0.05, z), tone(), { rough: 0.2, moss: 0.5 });
+  for (let c = 0; c < courses; c++)
+    for (const [long, far, turn] of [[w, d / 2, 0], [w, -d / 2, 0], [d, w / 2, 1], [d, -w / 2, 1]] as const) {
+      const n = Math.max(2, Math.round(long / 6.5)),
+        each = long / n;
+      for (let i = 0; i < n; i++) {
+        const along = -long / 2 + each * (i + 0.5) + (c % 2 ? each * 0.12 : -each * 0.12) * (i ? 1 : 0),
+          out = far - Math.sign(far) * (0.9 - r() * 0.35 - c * 0.12);
+        b.add(box(turn ? 2.2 : each * 0.97, high * 0.96, turn ? each * 0.97 : 2.2), M(x + (turn ? out : along), -high * (c + 0.5), z + (turn ? along : out)), tone(), { rough: 0.45, moss: 0.6, jitter: 0.09 });
+      }
+    }
+};
+/** Two standing stones and the one laid over them. Its floor is y = 0. Under it is the piece of ground they were torn up with, or, `planted`, what it was built on. */
+const gate = (planted = false) =>
   make(311, (b, g, r, tone, hard, k) => {
     const { wide, high } = GATE;
     for (const side of [-1, 1]) {
@@ -121,8 +136,13 @@ const gate = () =>
       b.add(box(13, 3, 11), M(x, 0, 0), tone(), { rough: 0.4, moss: 0.6 });
       for (const y of [4, 14, 24, 34]) hard.push([x, y, 0, 6]);
     }
-    b.add(box(wide * 2 + 30, 3, 26), M(0, -2.6, 0), tone(), { rough: 1.6, moss: 0.8 });
-    hang(k, -3.6, () => {
+    if (planted)
+      for (const side of [-1, 1]) {
+        footings(b, side * (wide + 5), 0, 19, 17, 5, r, tone);
+        b.add(box(15.5, 1.6, 13.5), M(side * (wide + 5), 0.5, 0), tone(), { rough: 0.4, moss: 0.5 });
+      }
+    else b.add(box(wide * 2 + 30, 3, 26), M(0, -2.6, 0), tone(), { rough: 1.6, moss: 0.8 });
+    if (!planted) hang(k, -3.6, () => {
       for (const [x, z, w, h] of [[0, 0, 15, 44], [-21, 1, 13, 25], [20, -1, 14, 31]] as const) {
         stack(k, x, z, -3.6, h, [w, w * 0.8, w * 0.45, w * 0.1], ROCK, ASH, 350 + x);
         hard.push([x, -12, -z, w * 0.9], [x, -h * 0.62, -z, w * 0.55]);
@@ -191,6 +211,56 @@ const island = (seed: number, temple: boolean) =>
       hard.push([0, 12, 0, 6], [0, 25, 0, 5]);
     }
     hard.push([0, -9, 0, 17], [9, -4, 0, 13], [-9, -4, 0, 13], [0, -26, 0, 9]);
+  }, 0.35);
+/** A temple where it was built: a floor on three steps, two rows of columns with what they carried still on most of them, and the far end fallen in. */
+const temple = () =>
+  make(371, (b, _g, r, tone, hard) => {
+    footings(b, 0, 0, 39, 25, 5, r, tone);
+    for (let i = 0; i < 3; i++) b.add(box(37 - i * 2.6, 1.15, 23.4 - i * 2.6), M(0, 0.5 + i * 1.1, 0), tone(), { rough: 0.25, moss: 0.45 });
+    const floor = 3.2,
+      high = 14,
+      last = { [-7]: 1, 7: 3 } as const;
+    for (const z of [-7, 7] as const) {
+      for (let i = 0; i < 5; i++) {
+        const broken = i > last[z];
+        column(b, -13 + i * 6.5, floor, z, broken ? 2.5 + r() * 5 : high, 1.15, broken, tone);
+      }
+      // what they carry: a beam with gold let in under it, and the ends of the rafters
+      const to = -13 + last[z] * 6.5,
+        long = to + 13 + 4,
+        mid = (to - 13) / 2;
+      b.add(box(long, 0.55, 4), M(mid, floor + high + 3.1, z), 0xffffff, GOLD).add(box(long - 0.3, 2.2, 3.5), M(mid, floor + high + 4.4, z), tone(), { rough: 0.25, moss: 0.4 });
+      b.add(box(long + 0.8, 0.9, 4.7), M(mid, floor + high + 5.9, z), tone(), { rough: 0.2, moss: 0.6 });
+      for (let x = -14; x < to + 1.4; x += 2.6) b.add(box(1, 0.8, 5), M(x, floor + high + 6.7, z), tone(), { rough: 0.1 });
+    }
+    // the gable over the way in, with a sun on it
+    b.add(box(3.5, 2.2, 14), M(-13, floor + high + 4.4, 0), tone(), { rough: 0.25, moss: 0.4 });
+    const gable = new THREE.CylinderGeometry(1, 1, 3, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2);
+    b.add(gable, new THREE.Matrix4().makeScale(1, 5.2, 11.4).setPosition(-13, floor + high + 8.9, 0), tone(), { rough: 0.2, moss: 0.5 });
+    for (const k of [-1, 1]) b.add(box(3.7, 0.7, 11.8), M(-13, floor + high + 10.4, k * 5.2, k * 0.665), 0xffffff, GOLD);
+    b.add(cyl(1.7, 1.7, 3.6, 16).rotateZ(Math.PI / 2), M(-13, floor + high + 8.6, 0), 0xffffff, GOLD);
+    // inside it a stone with a gold heart
+    b.add(box(4.6, 1.2, 4.6), M(-3, floor + 0.5, 0), tone(), { rough: 0.2 }).add(cyl(1.3, 1.7, 3.4, 8), M(-3, floor + 2.6, 0), tone(), { rough: 0.15 });
+    b.add(new THREE.OctahedronGeometry(1.7, 0), M(-3, floor + 6.6, 0, 0, 0.4, 0, 1, 1.45, 1), 0xffffff, GOLD);
+    // and what came down lies where it fell
+    for (const [x, y, z, a, h] of [[9, 4.2, -2.5, 0.5, 5], [5.5, 4.2, 1.6, 2.1, 4], [15, 4.1, 2, 1.2, 4.6], [22.5, 0.4, 5, 0.3, 5], [21.5, 0.2, -6, 1.9, 3.6]] as const) b.add(cyl(1.08, 1.14, h, 10).rotateZ(Math.PI / 2), M(x, y, z, 0, a), tone(), { rough: 0.35, moss: 0.5 });
+    b.add(box(8, 2.1, 3.3), M(8.5, 4.4, -6.2, 0.1, 0.35, -0.12), tone(), { rough: 0.5, moss: 0.6 }).add(box(3.2, 1.3, 3.2), M(24, 0.3, 0.5, 0.3, 0.6, 0.2), 0xffffff, GOLD);
+    hard.push([-12, 18, 0, 10], [-11, 8, 5, 7], [-11, 8, -5, 7], [-2, 9, 0, 8], [6, 12, 7, 6], [9, 5, 0, 7]);
+  }, 0.35);
+/** The same obelisk as on the islands, on a round floor of its own with a ring of columns. */
+const needle = () =>
+  make(375, (b, g, r, tone, hard) => {
+    for (let i = 0; i < 5; i++) b.add(cyl(20.5 - i * 0.2, 20.7 - i * 0.2, 3.1, 14), M(0, -1.6 - i * 3, 0, 0, i * 0.22), tone(), { rough: 0.9, moss: 0.6 });
+    for (let i = 0; i < 3; i++) b.add(cyl(19 - i * 2, 19.5 - i * 2, 1.2, 28), M(0, 0.4 + i * 1.1, 0, 0, i * 0.1), tone(), { rough: 0.2, moss: 0.4 });
+    b.add(cyl(9.6, 9.8, 0.6, 28), M(0, 3.1, 0), 0xffffff, GOLD).add(cyl(8.8, 9, 1, 28), M(0, 3.1, 0), tone(), { rough: 0.15 });
+    obelisk(b, g, 0, 3.4, 0, 32, 4.4, STARS.stone, tone);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + 0.2,
+        broken = [1, 2, 5].includes(i);
+      column(b, Math.cos(a) * 13, 3, Math.sin(a) * 13, broken ? 2 + 4 * r() : 10.5, 0.95, broken, tone);
+    }
+    for (const [x, z, a] of [[10, 5, 0.4], [18, 10, 1.4], [-12, 12, 2.4]] as const) b.add(cyl(0.9, 0.95, 4, 10).rotateZ(Math.PI / 2), M(x, x > 16 || z > 11 ? 1.6 : 4.4, z, 0, a), tone(), { rough: 0.3, moss: 0.5 });
+    hard.push([0, 12, 0, 6], [0, 21, 0, 5], [0, 31, 0, 4.5]);
   }, 0.35);
 /** One length of the ring that goes round a world. */
 const kerb = () =>
@@ -345,6 +415,10 @@ export interface Sites {
   readonly temples?: readonly Place[];
   readonly obelisks?: readonly Place[];
   readonly kerbs?: readonly Place[];
+  /** The same, where they were built and still stand. */
+  readonly doors?: readonly Place[];
+  readonly shrines?: readonly Place[];
+  readonly needles?: readonly Place[];
 }
 /** A light that only what is built out here knows of: where it is, and its colour, which says how far it reaches as well. */
 export const HEARTH = { uHearth: { value: V() }, uHearthC: { value: V() } };
@@ -415,5 +489,8 @@ export function raise(root: THREE.Object3D, sites: Sites) {
   put(() => crag(), sites.crags);
   put(() => hollow(), sites.hollows);
   put(sanctum, sites.hides);
+  put(() => gate(true), sites.doors);
+  put(temple, sites.shrines);
+  put(needle, sites.needles);
   return lumps;
 }

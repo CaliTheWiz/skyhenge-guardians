@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { TAU, clamp, seeded, smooth } from './config';
 import { Crowned } from './crowned';
-import { GL_LIGHT } from './garden';
 import { GLOBE } from './globe';
+import { GL_LIGHT } from './soil';
 import type { Globe } from './globe';
 import type { Making } from './making';
 import type { SandMark } from './types';
@@ -26,7 +26,12 @@ export const GL_BLIGHT = /* glsl */ `
     vec3 o = vec3(0., 0., 999.); float w = 11. * sin(p.x * .061 + p.y * .043) + 9. * sin(p.y * .083 - p.z * .057 + 2.) + 6. * sin(p.z * .17 + p.x * .13);
     for (int i = 0; i < ${BLIGHTS}; i++) { vec4 b = uBlight[i]; if (b.w < 1.) continue; float d = length(p - b.xyz), h = uHeal[i];
       o = vec3(max(o.x, smoothstep(18., -30., d + w - b.w) * (h > 0. ? smoothstep(-22., 6., d + w * .6 - h) : 1.)), max(o.y, h > 0. ? smoothstep(26., 0., abs(d + w * .6 - h)) * smoothstep(b.w + 40., b.w - 30., h) : 0.), min(o.z, d)); }
-    return o; }`;
+    return o; }
+  // the same for what is known to lie in one of them and in no other
+  vec3 blightedBy(int i, vec3 p){
+    vec4 b = uBlight[i]; if (b.w < 1.) return vec3(0., 0., 999.);
+    float w = 11. * sin(p.x * .061 + p.y * .043) + 9. * sin(p.y * .083 - p.z * .057 + 2.) + 6. * sin(p.z * .17 + p.x * .13), d = length(p - b.xyz), h = uHeal[i];
+    return vec3(smoothstep(18., -30., d + w - b.w) * (h > 0. ? smoothstep(-22., 6., d + w * .6 - h) : 1.), h > 0. ? smoothstep(26., 0., abs(d + w * .6 - h)) * smoothstep(b.w + 40., b.w - 30., h) : 0., d); }`;
 /** The same for whatever lies dead or not before anybody comes. */
 export const blightLight = () => ({ uBlight: { value: Array.from({ length: BLIGHTS }, () => new THREE.Vector4()) }, uHeal: { value: new Array<number>(BLIGHTS).fill(0) }, uJoy: { value: new THREE.Vector4(0, 0, 0, -1) } });
 
@@ -66,6 +71,10 @@ export class Blight {
     private readonly globe: Globe,
     private readonly light: ReturnType<typeof blightLight> & Record<string, THREE.IUniform>,
   ) {}
+  /** Which of the places outside a spot of the ground lies in, or -1. */
+  at(n: THREE.Vector3) {
+    return this.sores.findIndex(s => !s.inside && s.up.angleTo(n) * GLOBE.R < WIDE[0] + 45);
+  }
   get left() {
     return this.sores.filter(s => s.t < 0).length;
   }

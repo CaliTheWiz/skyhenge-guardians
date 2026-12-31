@@ -205,7 +205,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/leviathan.ts`, `src/whale.ts`, `src/swim.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, how it finds its way somewhere, and the hunt |
 | `src/crowned.ts` | The void's crystals in their crowns, the same in every world |
 | `src/feast.ts`, `src/sunder.ts`, `src/spout.ts`, `src/wreck.ts` | How it eats a world and the ship, what it blows out of the top of its head, and what is left where the world stood |
-| `src/awake.ts`, `src/globe.ts`, `src/garden.ts`, `src/blight.ts`, `src/starfall.ts`, `src/frolic.ts` | Once it is free: the great world with its hills, caves and hollow middle, the shape of all that, its woods, falls and birds, the crystals the void left there, the stars that fill the sky, and how the whale leaps and sings |
+| `src/awake.ts`, `src/globe.ts`, `src/garden.ts`, `src/blight.ts`, `src/starfall.ts`, `src/frolic.ts` | Once it is free: the great world with its hills, caves and hollow middle, the shape of all that, its birds and seeds, the crystals the void left there, the stars that fill the sky, and how the whale leaps and sings |
+| `src/soil.ts`, `src/scatter.ts`, `src/grove.ts`, `src/verge.ts`, `src/tors.ts`, `src/cascades.ts`, `src/petals.ts`, `src/lodes.ts` | What that world is made of: its ground and water, how thousands of things are strewn over it, and those things, in order: trees, grass, rocks, waterfalls, glass flowers, and what is in its caves |
 | `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
