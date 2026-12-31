@@ -30,14 +30,14 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   GONGS = [V(204, 86, -112), V(188, 85, -158), V(180, 85, -198), V(172, 90, -250)],
   SHIPS = V(-138, 44, 104),
   /** It hangs this far from what it sees to: further than its wings reach. */
-  OFF = 62,
+  OFF = 70,
   /** The first way it goes: up off the grass and out through the break in the rim, across in front of you, and up round the volcano. */
   FIRST = [
     [-12, 34, 74],
     [-9, 45, 108],
     [30, 57, 137],
-    [78, 72, 120],
-    [118, 88, 58],
+    [82, 81, 130],
+    [124, 95, 62],
     [128, 96, -20],
   ] as const;
 
@@ -200,7 +200,7 @@ export class DragonDay {
       head = Math.atan2(going.x, going.z);
     if (e !== 'soar' && !tails.length) return null;
     const climb = leap ? 0.62 : clamp(going.y, -0.5, 0.5),
-      room = (x: number, y: number, z: number) => (y > CFG.seaY - 8 ? this.room(x, y, z) - 4 : below(x, y, z)),
+      room = (x: number, y: number, z: number) => (y > CFG.seaY - 8 ? this.room(x, y, z) - 8 : below(x, y, z)),
       sky = from.y > CFG.seaY,
       level = (y: number) => (sky ? clamp(y, 44, 150) : clamp(y, CFG.lavaY + 38, CFG.lid - 22));
     interface Idea {

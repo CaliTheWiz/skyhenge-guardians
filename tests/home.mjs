@@ -585,7 +585,9 @@ const living = async ({ browser, url }) => {
       jump = 0,
       still = 0,
       idle = 0,
-      hour = 0;
+      hour = 0,
+      glide = 0;
+    const wing = { up: -9, down: 9, glides: 0, longest: 0, shoved: [99, -99] };
     while (t < 900 && !(did.has('up:cross') && k.day.now === 'soar' && hour > 1)) {
       t += 1 / 60;
       k.update(1 / 60, s, game, false);
@@ -593,7 +595,15 @@ const living = async ({ browser, url }) => {
       if (!did.has(now)) did.add(now);
       if (k.day.now === 'soar') hour += 1 / 60;
       if (k.targets.some(q => q.alive) || k.move) harm++;
-      if (k.pos.y > -24 && k.mode === 'cross' && k.day.room(k.pos.x, k.pos.y, k.pos.z) < 3) rock.push(`${k.day.now} ${k.pos.toArray().map(Math.round)}`);
+      const { bob, gliding, drive } = k.body;
+      if (k.mode === 'cross' && k.modeT > 2) {
+        wing.up = Math.max(wing.up, bob.y);
+        wing.down = Math.min(wing.down, bob.y);
+        if (gliding && !glide) wing.glides++;
+        wing.longest = Math.max(wing.longest, (glide = gliding ? glide + 1 / 60 : 0));
+        wing.shoved = [Math.min(wing.shoved[0], drive), Math.max(wing.shoved[1], drive)];
+      }
+      if (k.pos.y > -24 && k.mode === 'cross' && k.day.room(k.pos.x, k.pos.y + bob.y, k.pos.z) < 3) rock.push(`${k.day.now} ${k.pos.toArray().map(Math.round)}`);
       // it swims out of sight, and only there may it be somewhere else at once
       if (k.mode !== 'rise') jump = Math.max(jump, k.pos.distanceTo(was) * 60);
       idle = k.mode === 'stand' || k.mode === 'under' || k.mode === 'hold' ? 0 : k.pos.distanceTo(was) * 60 < 0.2 ? idle + 1 / 60 : 0;
@@ -601,10 +611,11 @@ const living = async ({ browser, url }) => {
       was.copy(k.pos);
       if (k.rang) rung.add('gongs');
     }
-    return { did: [...did].sort().join(' '), t: Math.round(t), harm, rock: rock.filter((_, i) => i % 9 === 0), jump: Math.round(jump), still, hurt: full - s.hull };
+    return { did: [...did].sort().join(' '), t: Math.round(t), harm, rock: rock.filter((_, i) => i % 9 === 0), jump: Math.round(jump), still, hurt: full - s.hull, wing };
   });
   const does = q => day.did.includes(q);
   check(['soar:cross', 'rest:stand', 'down:cross', 'bathe:dive', 'bathe:hold', 'sleep:stand', 'watch:stand', 'up:cross'].every(does) && /(stoke|light|look):hold|chime:cross/.test(day.did), 'the freed Dragon has a day: it circles, rests, dives, bathes, sleeps, keeps watch and comes back up ' + JSON.stringify(day));
+  check(day.wing.up - day.wing.down > 6 && day.wing.up < 7 && day.wing.down > -7 && day.wing.glides > 3 && day.wing.longest < 8 && day.wing.shoved[0] < -0.8 && day.wing.shoved[1] > 0.8, 'its wings carry it: every stroke throws it up and on, and it glides only between them ' + JSON.stringify(day.wing));
   check(!day.harm && !day.hurt && !day.rock.length && day.jump < 170 && day.still < 2, 'without harm to anyone, a way through rock, or a moment stuck');
   const seen = await page.evaluate(() => {
     const k = game.keeper,

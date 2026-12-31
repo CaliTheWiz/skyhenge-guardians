@@ -7,14 +7,16 @@
      neck    an S from the chest to wherever the head is looking, which the head reaches first and the neck after it
      tail    each length of it chases the one before on a spring, trails in the air it moves through, sags, and lies on rock.
              No joint bends far, so all of them together can never close a loop
-     wings   one stroke that runs out from the shoulder: each joint, and then each finger, answers a little after the last
+     wings   one stroke that runs out from the shoulder: each joint, and then each finger, answers a little after the last. They
+             carry it: each stroke down throws the chest up, it drops while they come up again, and flying along it strokes until
+             it is over its line and then sinks on open wings until it has to work again
      legs    held as the moment asks in the air; on rock each foot stays where it was put down until the body has gone past
      claws   every toe bends in three places on a spring of its own, so a paw opens and closes finger after finger
      face    eyes that find you before the head does, lids, a brow, a lip that lifts off the teeth, and a jaw that breathes
 
    Nothing is played back. There are no poses to snap between, only things to aim for, and everything aims through a spring. */
 import * as THREE from 'three';
-import { CFG, clamp, damp, lerp, rand, smooth } from './config';
+import { CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { TIME } from './textures';
 import { BONES, CROWN, DIGITS, FACE, FINGERS, FRILL, FRILL_ANGLE, HIDE, KNUCKLES, LAMPS, NECK, REST, TAIL, TAIL_BLADE, TOES, build, dragonSkin, sides } from './dragonskin';
 import { Drift, Spring, pull, swing } from './follow';
@@ -57,6 +59,28 @@ export const basis = (d: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion
 
 /** Further than any of it can be from its chest: every joint laid out straight, and the blades and wingtips past the last. */
 const SPAN = Math.max(...REST.map(p => p.length())) + 14;
+
+/* The stroke. It turns like a wheel: wings at the top at a quarter turn, at the bottom at three, and level on the way up at none, which is where they stop
+   to glide. */
+/** How much of the way down is quicker than the way up, and by how much of a turn it is quickest before halfway. */
+const HURRY = 0.32,
+  EARLY = 0.5,
+  /** How hard the air holds the wings at each moment of it, and how hard on the whole: what is over lifts, what is under lets it drop. */
+  bite = (beat: number) => Math.max(0, -Math.cos(beat)),
+  BITE = (() => {
+    let sum = 0,
+      time = 0;
+    for (let b = 0; b < TAU; b += TAU / 256) {
+      const t = 1 / (1 - HURRY * Math.cos(b + EARLY));
+      sum += bite(b) * t;
+      time += t;
+    }
+    return sum / time;
+  })(),
+  /** Flying along: how high over its line it works itself, how far under it sinks before it works again, and how many strokes it takes at least. */
+  OVER = 2,
+  UNDER = -2.6,
+  BOUT = 3;
 
 /** What its legs are doing when they aren't on rock. */
 export type Legs = 'trail' | 'hang' | 'reach' | 'strike' | 'tuck' | 'limp' | 'dart';
@@ -256,6 +280,11 @@ export class Dragon {
   };
   /** How far through a wing beat it is, counted up so that a change of pace never makes it jump; and through its swim. */
   private beat = 0;
+  private turning = 1;
+  /** How much of a stroke there is in its wings: 0 while it glides. And how many it has taken since it last did. */
+  private work = 0;
+  private gliding = false;
+  private strokes = 0;
   private swim = 0;
   private readonly hot = new THREE.Vector4();
   /** Seconds since each collar broke, and since it was set free. */
@@ -282,8 +311,9 @@ export class Dragon {
   private readonly gaze = new THREE.Vector2(0.5, 0);
   private breath = 0;
   private blew = false;
-  /** Moved by its own wing beats. */
+  /** Moved by its own wing beats, and how fast. */
   readonly bob = V();
+  private rising = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -355,9 +385,9 @@ export class Dragon {
     this.shackles = new Shackles(scene, fx, this);
     this.show(false);
   }
-  /** How hard this moment of the stroke drives it: 1 halfway down, -1 halfway up. */
+  /** How hard its wings drive it on at this moment: up to 1 halfway down, -1 halfway up, and a little under nothing in a glide. */
   get drive() {
-    return -Math.cos(this.beat);
+    return -Math.cos(this.beat) * this.work - (this.gliding ? 0.4 * (1 - this.work) : 0);
   }
   /** Which way its head is turned. */
   get skullTurn() {
@@ -439,29 +469,29 @@ export class Dragon {
       pace = k.v.length();
 
     /* ---- the stroke: down with weight, up with less, and a glide whenever it isn't working ---- */
-    // a big wing beats slowly, a little faster standing in the air than flying along; and it hurries down and floats up
-    this.beat += dt * lerp(3.1, 4.1, hover) * (0.55 + 0.45 * smooth(0, 0.5, effort)) * (1 - 0.28 * Math.cos(this.beat + 0.5)) * (1 - 0.3 * limp) * (1 + 0.35 * k.heft);
+    const wing = this.stroke(dt, n, h, cut, k, hover, effort, limp);
     this.swim += dt * (0.9 + pace * 0.035);
     this.breath += dt * (1.5 + limp * 2.6 + k.tense * 1.2);
     if (dt) {
-      _a.subVectors(k.v, this.was).multiplyScalar(-1 / dt).clampLength(0, 90);
+      _a.subVectors(k.v, this.was).multiplyScalar(-1 / dt);
+      _a.y -= this.heaved * 1.6;
+      _a.clampLength(0, 90);
       this.heave.lerp(_a, 1 - Math.exp(-7 * dt));
     }
     this.was.copy(k.v);
-    this.bob.set(0, Math.cos(this.beat - 0.35) * effort * lerp(1.5, 2.6, hover) * (1 + 0.55 * k.heft), 0);
     const C = this.bones[BONES.chest],
       chestQ = C.quaternion.copy(k.turn);
     // each stroke tips the chest a little, and it breathes
-    chestQ.multiply(_q.setFromAxisAngle(X, Math.sin(this.beat - 0.4) * 0.055 * effort + Math.sin(this.breath) * 0.014));
+    chestQ.multiply(_q.setFromAxisAngle(X, Math.sin(this.beat - 0.4) * 0.085 * wing + Math.sin(this.breath) * 0.014));
     // its ribs fill and empty, deeper when it is spent and before it breathes fire
     const full = 1 + (Math.sin(this.breath) * 0.5 + 0.5) * lerp(0.025, 0.06, limp) + k.tense * 0.05;
     C.scale.set(full, full, 1);
-    const chest = C.position.copy(k.at).add(this.bob);
+    const chest = C.position.copy(k.at).addScaledVector(this.bob, 1 - k.foot);
     if (crouch) chest.addScaledVector(k.out, -crouch * 4.4);
 
     /* ---- hips ---- */
     const foot = k.foot;
-    _q.copy(k.turn).multiply(turned(Math.sin(this.swim * 0.9 - 0.8) * 0.05, hover * 0.34 + limp * 0.12 + Math.sin(this.beat - 1.3) * 0.05 * effort, 0, _r));
+    _q.copy(k.turn).multiply(turned(Math.sin(this.swim * 0.9 - 0.8) * 0.05, hover * 0.34 + limp * 0.12 + Math.sin(this.beat - 1.3) * 0.085 * wing, 0, _r));
     if (foot > 0.001) {
       _a.copy(k.hipsAt).addScaledVector(k.outHips, -crouch * 5.2);
       basis(_b.subVectors(chest, _a), k.outHips, _r);
@@ -484,10 +514,11 @@ export class Dragon {
     /* ---- head and neck ---- */
     this.reach(dt, n, h, cut, k, chestQ, arch, drawn, limp, T);
     /* ---- tail ---- */
+    this.wag = wing * (1 - k.foot);
     this.trail(n, h, cut, k, hover, limp, pace, T);
     if (k.rail && k.held > 0.001) this.thread(k.rail, k.held);
     /* ---- wings ---- */
-    this.fly(dt, cut, k, chestQ, effort, raise, flare, hover, limp, sleek, T);
+    this.fly(dt, cut, k, chestQ, wing, raise, flare, hover, limp, sleek, T);
     /* ---- legs ---- */
     for (let i = 0; i < 4; i++) this.stand(dt, cut, this.legs[i], i, k, pace);
     /* ---- frill, jaw and light ---- */
@@ -497,6 +528,49 @@ export class Dragon {
     this.shackles.update(dt, k);
   }
 
+  /** Turns its wings over, and lets them throw it about: returns how big the stroke is. */
+  private stroke(dt: number, n: number, h: number, cut: boolean, k: Drive, hover: number, effort: number, limp: number) {
+    const along = (1 - smooth(0.15, 0.5, hover)) * (1 - k.foot) * (1 - k.held); // on its way somewhere, where it may glide
+    if (cut) {
+      this.gliding = false;
+      this.strokes = this.rising = this.heaved = 0;
+      this.work = 1;
+      this.bob.y = 0;
+    }
+    // it waits on rock with its wings at the top, so that it springs off on a stroke down
+    if (k.foot > 0.8) this.beat = 1.3;
+    if (this.gliding) {
+      // too low, or in a hurry: the wings come up, it drops a little further, and then they take hold
+      if (along < 0.5 || effort > 0.68 || (effort > 0.26 && this.bob.y < UNDER)) {
+        this.gliding = false;
+        this.strokes = 0;
+      }
+    }
+    // a big wing turns slowly, a little faster standing in the air than flying along; and it hurries down and floats up
+    this.turning = damp(this.turning, this.gliding ? 0 : 1, this.gliding ? 5 : 9, dt);
+    const pace = lerp(2.55, 4, hover) * (0.82 + 0.26 * effort) * (1 - 0.3 * limp) * (1 + 0.35 * k.heft),
+      round = Math.floor(this.beat / TAU);
+    this.beat += dt * pace * this.turning * (1 - HURRY * Math.cos(this.beat + EARLY));
+    if (Math.floor(this.beat / TAU) > round) {
+      this.strokes++;
+      // level again: high enough to rest, or on its way down anyway
+      if (along > 0.5 && (effort < 0.22 || (effort < 0.6 && this.strokes >= BOUT && this.bob.y > 0))) this.gliding = true;
+    }
+    this.work = damp(this.work, this.gliding ? 0 : 1, this.gliding ? 3.5 : 6, dt);
+    const wing = this.work * smooth(0, 0.2, effort) * lerp(0.78, 1, effort) * clamp(this.wings[0].spread.x, 0, 1),
+      // it is thrown as far by a quick stroke as by a slow one, so a quick one throws it harder
+      hard = 2 * wing * pace * pace * lerp(3.5, 2.8, hover) * (1 + 0.45 * k.heft * hover),
+      aim = along * smooth(0.05, 0.3, effort) * (this.gliding ? UNDER * 1.7 : OVER * smooth(0.7, 0.4, effort));
+    for (let i = 0; i < n; i++) {
+      this.heaved = hard * (bite(this.beat) - BITE);
+      // on its feet there is nothing left to throw it
+      this.rising = (this.rising + (this.heaved + lerp(1.2, 40, k.foot) * (aim - this.bob.y)) * h) / (1 + lerp(1.9, 10, k.foot) * h);
+      this.bob.y += this.rising * h;
+    }
+    return wing;
+  }
+  /** How hard its wings are throwing it up just now, or letting it fall. */
+  private heaved = 0;
   /** The head goes to what it looks at; the neck makes an S from the chest to there. */
   private reach(dt: number, n: number, h: number, cut: boolean, k: Drive, chestQ: THREE.Quaternion, arch: number, drawn: number, limp: number, T: number) {
     const fwd = _a.copy(Z).applyQuaternion(chestQ),
@@ -521,12 +595,14 @@ export class Dragon {
     else for (let i = 0; i < n; i++) pull(this.skull, _q, k.lookRate, 0.95, h);
     const headQ = this.bones[BONES.head].quaternion.copy(this.skull.q),
       at = _e.set(0, 0, 6).applyQuaternion(chestQ).add(this.bones[BONES.chest].position);
-    const was = _d.copy(Z).applyQuaternion(chestQ);
+    const was = _d.copy(Z).applyQuaternion(chestQ),
+      // the body heaves under it and the neck takes most of that up, so that its eyes stay on what they are on
+      steady = (0.6 * (1 - k.foot) * this.bob.y) / (NECK * 3.3);
     for (let i = 0; i < NECK; i++) {
       const f = (i + 0.6) / NECK,
         b = this.bones[BONES.neck[i]],
         // up out of the chest and over again to the head; drawn back, the S closes up, and thrown forward it opens out
-        lift = arch * (Math.sin(Math.PI * Math.min(1, f * 1.05)) * 0.95 + (0.5 - f) * 0.55) + drawn * (0.95 - f * 1.5) - limp * 0.3 * Math.sin(Math.PI * f) - this.bow * Math.sin(Math.PI * Math.min(1, f * 1.1)),
+        lift = arch * (Math.sin(Math.PI * Math.min(1, f * 1.05)) * 0.95 + (0.5 - f) * 0.55) + drawn * (0.95 - f * 1.5) - limp * 0.3 * Math.sin(Math.PI * f) - this.bow * Math.sin(Math.PI * Math.min(1, f * 1.1)) - steady,
         sway = Math.sin(this.swim * 1.25 - i * 0.5) * 0.045 + Math.sin(T * 0.8 - i * 0.55) * 0.05 * k.hover;
       _q.copy(chestQ).slerp(headQ, smooth(0.05, 1.05, f)).multiply(turned(sway, lift, 0, _r));
       const N = this.neck[i];
@@ -563,6 +639,8 @@ export class Dragon {
     if (cut) this.tilt.set(0);
     return cut ? 0 : this.tilt.to(want, dt);
   }
+  /** How much of each stroke runs on down its tail. */
+  private wag = 0;
   /** Each length of the tail is pulled into line with the one before. Moving, the air streams it out behind; still, it hangs and
       sways; and where there is rock it lies on it. */
   private trail(n: number, h: number, cut: boolean, k: Drive, hover: number, limp: number, pace: number, T: number) {
@@ -579,7 +657,7 @@ export class Dragon {
         b = this.bones[BONES.tail[i]],
         wave = Math.sin(this.swim * 1.15 - i * 0.36) * lerp(0.035, 0.075, f) * (1 + hover * 0.35) * (1 - limp * 0.5),
         // hanging from an upright body it curves down and then out level behind, with the end lifted
-        hang = hover * (0.105 * smooth(0, 0.15, f) - 0.02) + limp * 0.03 - k.foot * 0.02 + Math.sin(this.swim * 0.8 - i * 0.3) * 0.03;
+        hang = hover * (0.105 * smooth(0, 0.15, f) - 0.02) + limp * 0.03 - k.foot * 0.02 + Math.sin(this.swim * 0.8 - i * 0.3) * 0.03 + Math.sin(this.beat - 2.2 - i * 0.32) * 0.034 * this.wag;
       _q.copy(i ? this.tail[i - 1].q : hipsQ);
       // the lengths near the body lean back toward its own line, so whatever bends it always comes undone again
       _q.slerp(hipsQ, 0.05 * (1 - f));
@@ -654,7 +732,7 @@ export class Dragon {
   }
 
   /** The wings. */
-  private fly(dt: number, cut: boolean, k: Drive, chestQ: THREE.Quaternion, effort: number, raise: number, flare: number, hover: number, limp: number, sleek: number, T: number) {
+  private fly(dt: number, cut: boolean, k: Drive, chestQ: THREE.Quaternion, wing: number, raise: number, flare: number, hover: number, limp: number, sleek: number, T: number) {
     const bound = this.shackles.held(1),
       // chained at the waist they still carry it, but it can't stretch them
       full = k.spread * (bound ? 0.9 : 1.04);
@@ -662,7 +740,9 @@ export class Dragon {
       const s = w.side,
         o = cut ? (w.spread.set(full), full) : w.spread.to(full, dt),
         shut = clamp(1 - o, 0, 1),
-        amp = effort * lerp(0.62, 0.8, hover) * (1 - shut) * (bound ? 0.9 : 1),
+        amp = wing * lerp(0.8, 0.86, hover) * (1 - shut) * (bound ? 0.92 : 1),
+        // gliding, the air holds them up and they are never quite still in it
+        ride = (1 - this.work) * (1 - shut) * (1 - k.foot),
         // which way each bone points: open and folded are blended, then the whole is lifted by the stroke and swept
         way = (j: number, fold: number, up: number, sweep: number, out: THREE.Vector3) => {
           const f = clamp(shut + fold, 0, 1);
@@ -670,14 +750,15 @@ export class Dragon {
           out.applyAxisAngle(Y, s * sweep).applyAxisAngle(Z, s * up);
           return out;
         },
-        pole = (up: number, out: THREE.Vector3) => out.set(s * shut * 0.9, 1 - shut * 0.6, 0).normalize().applyAxisAngle(Z, s * up * (1 - shut)),
+        // going down it is turned to push the air back as well as down, and coming up it slips through edge on
+        pole = (up: number, lag: number, out: THREE.Vector3) => out.set(s * shut * 0.9, 1 - shut * 0.6, -Math.cos(B - lag) * amp * 0.42).normalize().applyAxisAngle(Z, s * up * (1 - shut)),
         B = this.beat,
-        rise = raise * (1 - shut * 0.6) + flare * 0.62 - limp * 0.35 + Math.sin(T * 1.3 + s * 0.4) * 0.02,
+        rise = raise * (1 - shut * 0.6) + flare * 0.62 - limp * 0.35 + Math.sin(T * 1.3 + s * 0.4) * 0.02 + ride * (0.04 + Math.sin(T * 1.9 + s * 1.1) * 0.03),
         // on the way up the wing half closes, and spills its air
         lifting = (lag: number) => Math.max(0, Math.cos(B - lag)) * amp,
-        sweep = -flare * 0.34 - hover * 0.12 + lifting(0) * 0.2 + limp * 0.25,
+        sweep = -flare * 0.34 - hover * 0.12 + lifting(0) * 0.26 - bite(B) * amp * 0.16 + limp * 0.25,
         E = [rise + 0.1 + Math.sin(B) * amp, rise * 1.15 + 0.02 + Math.sin(B - 0.55) * amp * 1.12, 0],
-        shoulder = _e.set(s * 4.2, 4.4, 1).applyQuaternion(chestQ).add(this.bones[BONES.chest].position);
+        shoulder = _e.set(s * 4.2, 4.4 + Math.sin(B - 0.2) * amp * 0.7, 1).applyQuaternion(chestQ).add(this.bones[BONES.chest].position);
       const put = (bone: number, j: number, d: THREE.Vector3, p: THREE.Vector3) => {
         // from the rest pose to this one, in the chest's directions, then with the chest
         basis(w.open[j], Y, _q).invert();
@@ -685,34 +766,34 @@ export class Dragon {
         this.bones[bone].quaternion.copy(chestQ).multiply(_r);
       };
       this.bones[w.arm[0]].position.copy(shoulder);
-      way(0, lifting(0.2) * 0.12, E[0], sweep, _a);
-      put(w.arm[0], 0, _a, pole(E[0], _b));
+      way(0, lifting(0.2) * 0.2, E[0], sweep, _a);
+      put(w.arm[0], 0, _a, pole(E[0], 0.1, _b));
       const elbow = _c.copy(_a).multiplyScalar(w.long[0]).applyQuaternion(chestQ).add(shoulder);
       this.bones[w.arm[1]].position.copy(elbow);
-      way(1, lifting(0.6) * 0.2, E[1], sweep * 0.7, _a);
-      put(w.arm[1], 1, _a, pole(E[1], _b));
+      way(1, lifting(0.6) * 0.34, E[1], sweep * 0.7, _a);
+      put(w.arm[1], 1, _a, pole(E[1], 0.5, _b));
       const wrist = _d.copy(_a).multiplyScalar(w.long[1]).applyQuaternion(chestQ).add(elbow);
       this.bones[w.arm[2]].position.copy(wrist);
       this.bones[w.arm[2]].quaternion.copy(this.bones[w.arm[1]].quaternion);
       for (let q = 0; q < FINGERS; q++) {
         const back = q / (FINGERS - 1); // 0 the leading finger, 1 the last
-        let up = rise * 1.2 + Math.sin(B - 1.05 - back * 0.15) * amp * 1.2 - Math.cos(B - 1.2) * amp * 0.24 * (0.3 + back);
+        let up = rise * 1.2 + Math.sin(B - 1.05 - back * 0.15) * amp * 1.2 - Math.cos(B - 1.2) * amp * 0.3 * (0.3 + back) + ride * Math.sin(T * 5.3 - back * 2.2 + s) * 0.022 * (0.3 + back);
         const at = _z2.copy(wrist);
         for (let j = 0; j < KNUCKLES; j++) {
           const bone = w.fingers[q][j];
-          way(2 + q, lifting(1.1) * (0.3 - back * 0.1), up, sweep * 0.5 - (1 - back) * flare * 0.1, _a);
+          way(2 + q, lifting(1.1) * (0.44 - back * 0.12), up, sweep * 0.5 - (1 - back) * flare * 0.1, _a);
           this.bones[bone].position.copy(at);
-          put(bone, 2 + q, _a, pole(up, _b));
+          put(bone, 2 + q, _a, pole(up, 1, _b));
           at.addScaledVector(_a.applyQuaternion(chestQ), w.long[2 + q]);
           // the air bends it: up on the way down, down on the way up, most at the end
-          up += (-Math.cos(B - 1.45 - j * 0.35) * amp * 0.2 + 0.035 * (1 - shut) - raise * 0.05) * (1 - shut);
+          up += (-Math.cos(B - 1.45 - j * 0.35) * amp * 0.22 + 0.035 * (1 - shut) + ride * 0.05 - raise * 0.05) * (1 - shut);
         }
         const tip = this.bones[w.fingers[q][KNUCKLES]];
         tip.position.copy(at);
         tip.quaternion.copy(this.bones[w.fingers[q][KNUCKLES - 1]].quaternion);
         if (!q) this.tips[w === this.wings[0] ? 0 : 1].copy(at);
         // torn air off the leading tips, when it works them hard
-        if (!q && dt && !bound && k.free && effort > 0.35 && Math.random() < 0.5) this.fx.spark(at.x, at.y, at.z, 0, 0, 0, 1.3, 0.3, 0.6, 2.7, 2.4, 0, 0.4);
+        if (!q && dt && !bound && k.free && bite(B - 0.8) * wing > 0.35 && Math.random() < 0.8) this.fx.spark(at.x, at.y, at.z, 0, 0, 0, 1.3, 0.3, 0.6, 2.7, 2.4, 0, 0.4);
       }
     }
   }

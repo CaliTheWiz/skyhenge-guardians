@@ -119,6 +119,16 @@
 - **It has weight** (`FIERCE` in `src/keeper.ts`, `heft` in `Drive`). It gathers, strikes fast, and stops hard, with the wings beating quicker and the
   body dropping between strokes. Floating between moves at one easy speed made it look like a kite. Each broken shackle speeds it up a little (`tempo`).
   These numbers are only for the fight: the freed Dragon's day at home flies on the old, easier ones.
+- **Its wings carry it, everywhere** (`stroke` in `src/dragon.ts`). Every stroke is a full one: down fast on open wings, which throws the chest up by about
+  seven metres and shoves it along, and up again slower with the wrists folded, while it drops and loses speed. The neck takes up most of that, so its head stays
+  steady, and the rest runs on down its tail. Flying along, it strokes at least three times until it is over its line, and only then opens its wings and
+  sinks, until it has to work again. A small stroke that grew and shrank by itself, on a body that kept its height and speed, looked like a kite
+  however well the wing itself moved: on something 100 m long, a metre up and down can't be seen.
+  - The wings are 1.4 times the size they were first drawn at (`WIDE` in `src/dragonskin.ts`), about 137 m from tip to tip on a body 123 m long. Shorter than the
+    body, they looked too small to lift it however they moved. At 1.25 that still showed, and at 1.55 they were all you saw of it. It draws them in where
+    there is little room, most of all over the crater (`cross` in `src/keeper.ts`).
+  - `effort` says how hard it works, not how big its strokes are: uphill it never glides, and well downhill it hardly strokes.
+  - `node tests/wings.mjs` films it at home and in the fight. Judge it from the film.
 - Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
   The breath turns more slowly than any ship can fly across it.
 - **There is always room to breathe.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
