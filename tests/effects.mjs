@@ -204,14 +204,12 @@ export default async ({ browser, url }) => {
       game.shop.carry(null);
     });
   }
-  // the Spark's chain lightning: a strike, the thunderclap after it, and what the ways add
-  for (const [name, list, wait] of [['bolt', [], 5], ['clap', [], 100], ['fork', ['fork'], 11], ['static', ['static'], 30], ['toll', ['toll'], 104], ['store', ['store'], 118]]) {
+  // the Spark's chain lightning: a strike, and the thunderclap after it
+  for (const [name, wait] of [['bolt', 5], ['clap', 100]]) {
     await fresh('dragonfly');
-    await page.evaluate(([list, wait]) => {
+    await page.evaluate(wait => {
       const g = game,
         s = g.skiff;
-      g.shop.runes = 9999;
-      for (const id of list) for (const t of ['dart', 'chain', 'clap']) g.shop.choose('dragonfly', t, id);
       g.checkpoint = { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
       g.start(true);
       for (let i = 0; i < 30; i++) g.tick(1 / 60);
@@ -238,11 +236,8 @@ export default async ({ browser, url }) => {
         s.trick(1, g.inp);
         hold(i < 2 ? 16 : wait);
       }
-      if (list.includes('static')) (g.ways.chain.stung(row[1], 2), hold(1));
-      if (list.includes('store')) (g.ways.chain.bombed(row[1].pos), hold(12));
-    }, [list, wait]);
+    }, wait);
     await shot(page, `effects-way-${name}`);
-    await page.evaluate(() => game.shop.ways.clear());
   }
   // the Shadow among enemies ahead of it: out of sight, beside its decoy, with enemies turned and with what it beat fighting for it
   for (const id of ['stalk', 'double', 'haunt', 'guard', 'wraith']) {

@@ -3,7 +3,8 @@
      Arrow   Its held Dive builds up until it breaks the sound barrier, with a boom that hurts what is near. That much is in every Arrow, and
              the rest is in a file for each of its gun, bomb and boost: quills.ts, swoop.ts and stoop.ts
      Shadow  What it beats unseen rises on its side: shades.ts
-     Spark   Its Dart strikes what it is aimed at, and the next, and the next: all of that is in chain.ts
+     Spark   Its Dart strikes what it is aimed at, and the next, and the next. That is in every Spark, in chain.ts, and the rest again in a file
+             for each of its gun, bomb and boost: volts.ts, dynamo.ts and tracer.ts
      Any     power   fire     the Sky Dragon's breath: for crowds
                      sting    the Scorpion's tail, which comes out of the stern for one stab with venom in it: for one big thing
              They have a button of their own, and change nothing else about the ship
@@ -79,7 +80,7 @@ const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _c = new THREE.Vector3();
 /** Which tier each way belongs to. */
-const TIER: Readonly<Record<WayId, Tier>> = { fork: 'dart', static: 'dart', rider: 'chain', rebound: 'chain', toll: 'clap', store: 'clap', stalk: 'hide', double: 'hide', haunt: 'turn', feud: 'turn', guard: 'rise', wraith: 'rise' };
+const TIER: Readonly<Record<WayId, Tier>> = { stalk: 'hide', double: 'hide', haunt: 'turn', feud: 'turn', guard: 'rise', wraith: 'rise' };
 
 /** A boom on its way out: a ring in the air ahead of the nose, square to the way the ship was going, that keeps ahead of it. */
 interface Ring {
@@ -139,7 +140,7 @@ export class Ways {
   ) {
     this.jet = new Torrent(scene, [10, 26], 240);
     this.tail = new Tail(scene);
-    this.chain = new Chain(game, id => this.has(id));
+    this.chain = new Chain(game);
     this.kindling = new Kindling(scene, game);
     this.quills = new Quills(scene, game, this.kindling);
     this.swoop = new Swoop(game, this.kindling);
@@ -156,10 +157,15 @@ export class Ways {
   }
   /** Takes over what the forge has given the ship's gun, bomb and boost. */
   fit() {
-    const { shop, ship } = this.game;
-    this.quills.fit(shop.arm(ship, 'gun'));
-    this.swoop.fit(shop.arm(ship, 'bomb'));
-    this.stoop.fit(shop.arm(ship, 'boost'));
+    const { shop, ship } = this.game,
+      arrow = ship === 'interceptor' ? ship : null,
+      spark = ship === 'dragonfly' ? ship : null;
+    this.quills.fit(arrow && shop.arm(arrow, 'gun'));
+    this.swoop.fit(arrow && shop.arm(arrow, 'bomb'));
+    this.stoop.fit(arrow && shop.arm(arrow, 'boost'));
+    this.volts.fit(spark && shop.arm(spark, 'gun'));
+    this.dynamo.fit(spark && shop.arm(spark, 'bomb'));
+    this.tracer.fit(spark && shop.arm(spark, 'boost'));
   }
   /** A freed boss has lent something, and its button is there. */
   get lent() {

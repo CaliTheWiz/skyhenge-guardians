@@ -56,9 +56,6 @@
   | Boost: out the front, full blast | It goes on out of the nose as one bolt with a point. Then four wings snap open and it forks into everybody ahead, all with little glow, since so many lines seen from their ends would be a white wall | The wings dim | `fuseBlown`, with a run of notes |
   | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
   | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
-  | Forked bolt, Static | Lightning from one enemy to another. Who is charged has arcs crawling over it | Gone in a blink | `arc` |
-  | Last strike | The Storm's bolt again on everyone in the row, one after the other | As the Storm's | `rod`, lower each time |
-  | Stored thunder | Arcs crawl round the ship while it waits | The thunderclap, where the bomb went off | `boltStored` |
   | Shades | The mask of what was beaten, torn loose and black, with two hooks for arms and rags of dark behind it. It is solid and dark, since a pale see-through one was lost against this sky | It thins out to nothing | `shadeUp`, `shadeShot` |
   | Restless | The same, flung headlong at the next enemy | A dark burst with violet splinters | `shadeBurst` |
   | Turned enemies | A thread of violet runs from the decoy back to whoever shot it. A crooked violet crown turns over it, and a sentinel's shield goes from orange to violet | The crown breaks and takes most of its strength along | `turned` |

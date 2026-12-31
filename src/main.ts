@@ -4856,7 +4856,6 @@ export class GameManager {
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
-    this.ways.chain.bombed(p);
     const again = b.kind === 'siege' ? this.up('shock') : 0;
     if (again) this.aftershock(p.clone(), R * again, harder(b.n) * again);
     this.hitstop = CFG.hitstop * (1.6 + b.n * 0.25);
@@ -5064,7 +5063,6 @@ export class GameManager {
           if (q) this.ways.quills.met(b, q, c, ax + ux * t, ay + uy * t, az + uz * t);
           if (this.skiff.st.gun === 'sting') {
             this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
-            this.ways.chain.stung(c, b.dmg);
             this.ways.volts.met(c);
           }
           break;

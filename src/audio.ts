@@ -1289,19 +1289,6 @@ export class AudioEngine {
     this.tone('sine', 120, 30, 0.5 + k * 0.5, 0.6 * vol, { attack: 0.002, wet: 0.4, pan });
     for (let i = 0; i < 2 + Math.round(k * 3); i++) this.hiss('lowpass', 560 - i * 80, 80, 0.32, (0.3 - i * 0.045) * vol, 0.8, wet + 0.35, pan, 0.14 + i * 0.16);
   }
-  /** The thunder is kept back: a low swell that shuts like a lid. */
-  boltStored(n: number) {
-    if (!this.ctx) return;
-    this.tone('sine', 82, 110 + n * 6, 0.3, 0.26, { attack: 0.12, wet: 0.25 });
-    this.tone('triangle', 330, 262, 0.09, 0.1, { at: 0.28, attack: 0.003, wet: 0.3 });
-  }
-  /** It jumps from one enemy to another: a quick slide up a wire and a snap at the end of it. */
-  arc(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.tone('triangle', 330, 990, 0.07, 0.11 * vol, { attack: 0.003, wet, pan });
-    this.hiss('bandpass', 1800, 800, 0.06, 0.16 * vol, 1.2, wet, pan, 0.05);
-  }
   /** A stinger's lightning jumping on: a quick bubbling run upward, a note for each enemy it finds. */
   forked(x: number, z: number, n: number) {
     if (!this.ctx) return;
@@ -1368,15 +1355,6 @@ export class AudioEngine {
     this.tone('sine', 140, 40, 0.24 + k * 0.14, 0.36 + k * 0.12, { attack: 0.002, wet: 0.3 });
     if (level > 1) this.tone('triangle', 990, 330, 0.16, 0.17, { attack: 0.002, wet: 0.35 });
     if (level > 2) for (let i = 0; i < 4; i++) this.tone('triangle', 495 * 2 ** ((i * 5) / 12), 660 * 2 ** ((i * 5) / 12), 0.06, 0.08, { at: 0.05 + i * 0.03, attack: 0.003, wet: 0.4 });
-  }
-  /** Lightning down onto one of those struck: a crack and a short thump, each lower than the last. */
-  rod(x: number, z: number, i: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z),
-      k = 2 ** (-i / 12);
-    this.hiss('bandpass', 2300 * k, 500, 0.13, 0.34 * vol, 0.7, wet + 0.2, pan);
-    this.tone('sine', 170 * k, 42, 0.3, 0.46 * vol, { attack: 0.002, wet: wet + 0.2, pan });
-    this.tone('triangle', 880 * k, 220 * k, 0.12, 0.1 * vol, { attack: 0.003, wet, pan });
   }
   /** The Arrow going through the sound barrier: two thumps close together, then air rushing back in. */
   sonicBoom(wide = false) {

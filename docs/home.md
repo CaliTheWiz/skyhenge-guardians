@@ -212,7 +212,7 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` what the Spark's gun, bomb and boost turn into and `src/chain.ts` what its other ways do and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` what the Spark's turn into, `src/chain.ts` its Dart, which is the same in every Spark, and `src/shades.ts` what the Shadow's do; `src/fittings.ts` how upgrades
 show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark, and `src/nightworks.ts` and `src/abysswing.ts` for the Shadow. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
@@ -222,26 +222,29 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
 - **Every ship's upgrades grow out of one idea that only it has**, and change how you fly it. No two ships share a list, or the same kinds of upgrade with other
   names. A way that only raised a number would be the old kind again.
-- **The Arrow has two paths for each of its gun, its bomb and its boost, with three levels on each** (`PATHS`), and every ship is meant to get there. Its idea is a hawk: feathers, talons, a flock, a strike,
+- **The Arrow and the Spark have two paths for each of their gun, bomb and boost, with three levels on each** (`PATHS`), and every ship is meant to get there. The Arrow's idea is a hawk: feathers, talons, a flock, a strike,
   wings and a dive faster than sound. The held Dive that breaks the sound barrier is in every Arrow for nothing, so the idea is met before anything is bought.
   - The two paths of a kind ask for different flying: one enemy or a crowd, close by or at speed, to attack or to get away.
   - Every level does and looks like the one before it and more, and never takes longer to hit. A level that is a new thing altogether takes away what was just paid for.
   - One path is in use for each kind. Levels are bought in order for 90, 130 and 200 (`LEVELS`), and any that is owned can be flown, also a lower one.
   - **The level says how the attack looks, and the number of kinds in use says how the hull does** (`worn`). So a hull is whole with three first levels, and nobody has to finish a path for it.
-  - What was spent on the ways that the Arrow had before (`LEFT`) comes back once, when a save is next opened.
+  - What was spent on the ways that a ship had before it got paths (`LEFT`) comes back once, when a save is next opened.
   - Only what is in use is made ready to be drawn (`fit`), or eighteen looks would have to be loaded for the sake of three.
   - The forge shows one kind at a time, so that all six of its levels fit an upright phone. LB and RB turn from one to the next.
 - **The Spark's idea is chain lightning that you fly yourself** (`src/chain.ts`). With an enemy near the crosshair the Dart goes to it as a bolt, strikes it and is ready again at once, so you go from one to the next. Every strike in a row is
-  harder than the last, and the row ends in a thunderclap. Its tiers are what a strike does, what can be struck, and what the end of the row does. Any three fit together.
+  harder than the last, and the row ends in a thunderclap. All of that is in every Spark for nothing, and so are
+  riding a shot back to whoever fired it and striking the same enemy again. In a row whoever has not been struck comes first, however far off the crosshair, or the Dart would stay with one enemy and never go round the crowd.
   The Dart picks its own target from what is near the crosshair, so that a phone needs one button and the thumb that already aims. In a row it takes anything in view, nearest the crosshair first, and arcs crawl over what it would take.
   Pulling back, or with nobody there, it is the plain hop. It stops short of what it strikes and springs back, or the rest of the crowd would be beside the ship and out of view.
+  Its paths are all quick green lightning (`src/levin.ts`): the gun jumps from one to the next or goes through and through one, the bomb runs back along its chain or charges the ship, and the boost
+  strikes at sharp turns or lights its own trail.
   Big things (`big`) keep the Dart they were struck with, and what one row does to a shackle is limited (`partMost`), or a boss could be struck without end. In the desert race it only hops, since it would jump the queue.
 - **The Shadow's idea is that its enemies end up fighting for it** (`src/shades.ts`): it is the ship that wins by not being where they look. In every Shadow, what is beaten while its decoy is out rises as a shade and
   fights for a few seconds, so the Blink is worth doing in the middle of a fight. Its tiers are how it goes out of sight, how the living are turned, and what the beaten do. They feed each other: a turned enemy keeps
   one more gun off you, and what it beats rises too. A turned enemy is `held`, so its own mind does nothing, and shades and turned enemies fire a beam that can't hit the player. Turning lasts seconds and costs the
   enemy most of its strength when it ends, or a room of turned enemies would never have to be fought. Bosses and their parts are never turned and never rise, and the hard shot out of hiding is short of breaking a shackle.
 - **Out of sight has to be seen by whoever flies it.** The hull turns to dark glass with a faint edge, added to the picture so that it hides nothing behind it, and enemies shoot at the place where they lost it (`mark`).
-- **Every way is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
+- **Every way of a ship with tiers is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
   nobody is punished for trying one. One world's worth of runes pays for one or two.
 - **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
 - **A freed boss lends an ability** (`POWERS`), free of charge, which any ship can carry, one at a time. It has a button of its own, with its own cooldown, and takes nothing away from the ship: the bomb
@@ -250,7 +253,8 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - **An ability is one great moment and then a long wait** (`HOW.rest`), so using it is a decision. Each is best at something else, or there would be nothing to choose: the Dragon's fire is
   for crowds, and the Scorpion's sting is for one big enemy. The most each can take from the Titan is `fireMost`, and the sting with its venom, which is as much as the biggest bomb. Neither breaks a shackle by itself.
 - **What is bought shows on the ship.** An upgraded ship turns piece by piece into the last form of itself, and is still a ship: nothing on it is borrowed from its guardian, or it would look like a
-  lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three stages are its engine, then its wings, then its nose with light besides, whichever kinds bring them.
+  lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three stages are its engine, then its wings, then its nose with light besides, whichever kinds bring them. The Spark's are
+  the crystal at its stern, then its vanes coming apart, then rods on its back with lightning from every tip.
   Its four blades shut and its stones stand out from the light as the held Dive nears the sound barrier (`HullMotion.brink`), so the ship itself shows how far it is. A piece may take the place of part of the hull (`sheds`). Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
   judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:first+second+third node tests/hulls.mjs` takes their picture.
 - **An upgraded ship has to be known at a glance as the ship it was.** So it starts from the plain hull and keeps its outline: the Spark's four vanes keep their X and their cut, and come apart into stones with

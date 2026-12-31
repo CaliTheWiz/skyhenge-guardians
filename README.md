@@ -35,9 +35,9 @@ Nothing is timed but the desert race, which keeps your best time.
 ## Runes and upgrades
 
 Enemies, crystals, bosses and secrets give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
-the Upgrades button after a run or on the ship page. The Arrow has two paths for its gun, two for its bomb and two for its boost, with three levels on each, eighteen in all.
-You buy them level by level, fly one path of each kind, and change between those you own for nothing. The Spark and the Shadow have six upgrades in three pairs, and the
-other ships three each, with three steps. With each kind you upgrade the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still.
+the Upgrades button after a run or on the ship page. The Arrow and the Spark have two paths for their gun, two for their bomb and two for their boost, with three levels on each, eighteen in all.
+You buy them level by level, fly one path of each kind, and change between those you own for nothing. The Shadow has six upgrades in three pairs, and the
+other ships three each, with three steps. With each kind you upgrade the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still. The Spark comes apart into stones held together by lightning.
 A freed Sky Dragon lends its fire to any ship, on a button of its own.
 
 ## Play with a controller

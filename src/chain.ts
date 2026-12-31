@@ -1,18 +1,12 @@
 /* SKYHENGE GUARDIANS / chain.ts
    The Spark's Dart as chain lightning. With an enemy near the crosshair the ship does not hop: it goes to that enemy as a bolt, strikes it and has its Dart
    back at once, so it can go on to the next. Every strike in a row is harder than the last, and when the row ends it ends in a thunderclap round the ship.
-   That much is in every Spark, and all it can be given comes out of it:
-     dart   fork     each strike jumps on to a second enemy
-            static   who was struck stays charged, and a stinger into one of them shocks them all
-     chain  rider    an enemy's shot can be darted at too, and is ridden back to whoever fired it
-            rebound  the same enemy can be struck again and again
-     clap   toll     everything struck on the way is struck once more from above when the row ends
-            store    the thunderclap waits, and goes off with the next bomb
-   With nothing to go to, or pulling back, the Dart is the plain hop it always was. ways.ts owns one of these and says which are in use. */
+   An enemy's shot can be darted at too, and is ridden back to whoever fired it, and the same enemy can be struck again and again.
+   All of that is in every Spark: what it can be given is in volts.ts, dynamo.ts and tracer.ts, and the bomb's changes what a strike does.
+   With nothing to go to, or pulling back, the Dart is the plain hop it always was. ways.ts owns one of these. */
 import * as THREE from 'three';
 import { TAU, clamp, rand } from './config';
 import type { GameManager } from './main';
-import type { WayId } from './upgrades';
 import type { PlasmaOrb, Target } from './types';
 
 export const BOLT = {
@@ -38,22 +32,8 @@ export const BOLT = {
   clapMore: 2.2,
   clapWide: 32,
   clapBoss: 20,
-  // to a second enemy
-  forkFar: 34,
-  forkHit: 0.6,
-  // charged
-  staticFor: 8,
-  staticHit: 1.2, // of the stinger that sets it off
-  staticGap: 0.14,
   // ridden
   riderNear: 0.26,
-  // once more
-  tollHit: 5,
-  tollMore: 1.5,
-  tollBoss: 14,
-  // stored
-  storeMost: 8,
-  storeWide: 1.35,
 } as const;
 
 const _a = new THREE.Vector3(),
@@ -72,24 +52,16 @@ export class Chain {
   row = 0;
   private openT = 0;
   private readonly struck = new Map<Target, number>();
-  private readonly charged = new Map<Target, number>();
   /** What this row may still do to a shackle. */
   private part: number = BOLT.partMost;
-  private shockT = 0;
   private hintT = 0;
   private hopped = false;
-  /** Strikes whose thunder waits for a bomb. */
-  stored = 0;
 
-  constructor(
-    private readonly game: GameManager,
-    private readonly has: (id: WayId) => boolean,
-  ) {}
+  constructor(private readonly game: GameManager) {}
   reset() {
     this.to = this.orb = null;
-    this.row = this.openT = this.going = this.stored = 0;
+    this.row = this.openT = this.going = 0;
     this.struck.clear();
-    this.charged.clear();
   }
   private get mine() {
     return !this.game.below && this.game.skiff.st.trick === 'dart';
@@ -120,18 +92,17 @@ export class Chain {
     let best: Target | null = null,
       least = 1e9;
     for (const c of g.targets) {
-      if (!c.alive || c.kind === 'seal' || ('turned' in c && c.turned > 0) || (!this.has('rebound') && this.struck.has(c))) continue;
+      if (!c.alive || c.kind === 'seal' || ('turned' in c && c.turned > 0)) continue;
       const q = this.off(c.pos, wide, this.reach(c));
-      // what the crosshair is already on comes first, and in a row whatever has not been struck
+      // what the crosshair is already on comes first, and in a row whoever has not been struck: only with nobody else in view does it go back
       if (q === null) continue;
-      const k = q - (c === g.lock ? 8 : 0) + (this.struck.has(c) ? 14 : 0) + (big(c) ? 6 : 0);
+      const k = q - (c === g.lock ? 8 : 0) + (this.struck.has(c) ? 100 : 0) + (big(c) ? 6 : 0);
       if (k < least && g.world.spots(g.skiff.pos, c.pos)) ((least = k), (best = c));
     }
     return best;
   }
   /** The shot nearest the crosshair whose sender is still there. */
   private shot(): PlasmaOrb | null {
-    if (!this.has('rider')) return null;
     const g = this.game;
     let best: PlasmaOrb | null = null,
       least = 1e9;
@@ -222,7 +193,6 @@ export class Chain {
       r = this.reach(c) * 0.7;
     g.shotDir.copy(dir);
     g.smite(c, x - dir.x * r, y - dir.y * r, z - dir.z * r, -dir.x, -dir.z, this.weigh(c, dmg));
-    if (this.has('static') && c.alive) this.charged.set(c, BOLT.staticFor);
   }
   private strike(c: Target, d: THREE.Vector3) {
     const g = this.game,
@@ -245,66 +215,20 @@ export class Chain {
     if (!big(c)) s.tricks = Math.min(s.st.tricks, s.tricks + 1);
     s.rollCd = 0.08;
     this.hit(c, dmg, d);
-    if (this.has('fork')) this.fork(c, p, dmg);
     g.ways.dynamo.dashed(c, p, d);
   }
-  private fork(c: Target, p: THREE.Vector3, dmg: number) {
-    const g = this.game;
-    let to: Target | null = null,
-      least: number = BOLT.forkFar;
-    for (const o of g.targets) {
-      if (!o.alive || o === c || o.kind === 'gong' || o.kind === 'seal' || ('turned' in o && o.turned > 0)) continue;
-      const q = o.pos.distanceTo(p) - this.reach(o) + (big(o) ? 8 : 0);
-      if (q < least) ((least = q), (to = o));
-    }
-    if (!to) return;
-    const o = to,
-      dir = o.pos.clone().sub(p).normalize();
-    g.bay.later(0.07, () => {
-      if (!o.alive) return;
-      g.bay.salvo.leap(p, o.pos.clone());
-      g.audio.arc(o.pos.x, o.pos.z);
-      this.hit(o, dmg * BOLT.forkHit, dir);
-    });
-  }
-  /** A stinger went into something. */
-  stung(c: Target, dmg: number) {
-    if (this.shockT > 0 || !this.charged.has(c) || !this.has('static')) return;
-    this.shockT = BOLT.staticGap;
-    const g = this.game;
-    let n = 0;
-    for (const o of [...this.charged.keys()]) {
-      if (o === c || !o.alive || o.pos.distanceTo(c.pos) > 120) continue;
-      n++;
-      g.bay.salvo.jolt(c.pos, o.pos);
-      const dir = _b.copy(o.pos).sub(c.pos).normalize(),
-        { x, y, z } = o.pos;
-      g.shotDir.copy(dir);
-      g.smite(o, x, y, z, -dir.x, -dir.z, dmg * BOLT.staticHit * (big(o) ? BOLT.bossHit : 1));
-    }
-    if (n) g.audio.arc(c.pos.x, c.pos.z);
-  }
-
   /* ---------- the end of a row ---------- */
   private end() {
     const g = this.game,
-      n = this.row,
-      hit = [...this.struck.keys()];
+      n = this.row;
     this.row = this.openT = 0;
     this.hopped = false;
-    if (this.has('toll')) this.toll(hit, n);
-    if (n < BOLT.clapFrom) return;
-    if (this.has('store')) {
-      this.stored = Math.min(BOLT.storeMost, Math.max(this.stored, n));
-      g.audio.boltStored(this.stored);
-      return;
-    }
-    this.clap(g.skiff.pos.clone(), n, 1);
+    if (n >= BOLT.clapFrom) this.clap(g.skiff.pos.clone(), n);
   }
   /** Thunder: a flat star of lightning that jumps out all round, with a ring of air behind it. */
-  private clap(p: THREE.Vector3, n: number, wide: number) {
+  private clap(p: THREE.Vector3, n: number) {
     const g = this.game,
-      R = Math.min(BOLT.clapWide, BOLT.clapFar + BOLT.clapMore * n) * wide,
+      R = Math.min(BOLT.clapWide, BOLT.clapFar + BOLT.clapMore * n),
       { salvo } = g.bay,
       turn = rand(TAU),
       arms = 5 + Math.min(n, 4);
@@ -325,52 +249,17 @@ export class Chain {
     }
     for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(p) < R) g.drones.fizz(o);
   }
-  private toll(hit: readonly Target[], n: number) {
-    const g = this.game;
-    hit.forEach((c, i) =>
-      g.bay.later(0.12 + i * 0.09, () => {
-        if (!c.alive) return;
-        const p = c.pos.clone(),
-          dmg = BOLT.tollHit + BOLT.tollMore * n;
-        g.bay.salvo.strike(_a.set(p.x + rand(-14, 14), p.y + 56, p.z + rand(-14, 14)).clone(), p, 6, false, true);
-        g.fx.flash(p.x, p.y, p.z, 6, 0.16, 1.4, 3, 0.9);
-        g.audio.rod(p.x, p.z, i);
-        g.shotDir.set(0, -1, 0);
-        g.smite(c, p.x, p.y + 1, p.z, 0, 0, this.weigh(c, dmg, BOLT.tollBoss));
-      }),
-    );
-  }
-  /** A bomb went off there. */
-  bombed(p: THREE.Vector3) {
-    if (!this.stored || !this.mine) return;
-    const n = this.stored,
-      at = p.clone();
-    this.stored = 0;
-    this.game.bay.later(0.14, () => this.clap(at, n, BOLT.storeWide));
-  }
-
   /* ---------- every frame ---------- */
   update(dt: number, playing: boolean) {
     const g = this.game,
       s = g.skiff;
     if (!this.mine || s.dead) {
-      if (this.row || this.stored || this.charged.size || this.going > 0) this.reset();
+      if (this.row || this.going > 0) this.reset();
       return;
     }
-    this.shockT -= dt;
-    // in a row they are remembered to its end, since the last blow may be for all of them
     for (const [c, t] of this.struck)
       if (t > dt) this.struck.set(c, t - dt);
-      else if (!this.row || !this.has('toll')) this.struck.delete(c);
-    for (const [c, t] of this.charged) {
-      if (t <= dt || !c.alive) {
-        this.charged.delete(c);
-        continue;
-      }
-      this.charged.set(c, t - dt);
-      if (Math.random() < dt * 9) g.bay.salvo.crackle(c.pos, Math.min(this.reach(c), 4), 2, 0.16);
-    }
-    if (this.stored && Math.random() < dt * (5 + this.stored)) g.bay.salvo.crackle(s.pos, 3.2, 1, 0.12);
+      else this.struck.delete(c);
     if (!playing || this.going > 0) return;
     if (this.openT > 0 && ((this.openT -= dt) <= 0 || this.hopped)) return this.end();
     // arcs on what a Dart would go to, so that it can be seen before it is pressed. In a row they are thicker

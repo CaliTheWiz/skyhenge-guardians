@@ -3,8 +3,8 @@
    node tests/hulls.mjs                     every ship and skin, into shots/hulls/
    HULL_OUT=before BUILD_DIR=/some/build HULL_KEEP=1 node tests/hulls.mjs   the same pictures of another build
    HULL_ONLY=interceptor,orrery:relic       only these
-   HULL_ONLY=dragonfly:craft:fork+toll      with these upgrades on, from the lists in src/upgrades.ts
-   HULL_ONLY=interceptor:craft:first+second+third   or, for the Arrow, as far as this many kinds in use bring it
+   HULL_ONLY=phantom:craft:stalk+guard      with these upgrades on, from the lists in src/upgrades.ts
+   HULL_ONLY=interceptor:craft:first+second+third   or, for the Arrow and the Spark, as far as this many kinds in use bring it
    HULL_VIEWS=chase,bow                     only these views: chase (the game's own camera), bow, stern and top
    HULL_SIZE=640x400                        at this size */
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
   out = path.join(SHOTS, process.env.HULL_OUT ?? 'hulls'),
   [w, h] = (process.env.HULL_SIZE ?? '640x400').split('x').map(Number);
 /** The tiers of the ship these ways belong to, and which way each is given. */
-const TIERS = [{ first: 'first', second: 'second', third: 'third' }, { dart: 'fork static', chain: 'rider rebound', clap: 'toll store' }, { hide: 'stalk double', turn: 'haunt feud', rise: 'guard wraith' }],
+const TIERS = [{ first: 'first', second: 'second', third: 'third' }, { hide: 'stalk double', turn: 'haunt feud', rise: 'guard wraith' }],
   worn = ways => {
     const on = ways.split('+'),
       of = TIERS.find(t => Object.values(t).some(w => w.split(' ').some(id => on.includes(id)))) ?? {};

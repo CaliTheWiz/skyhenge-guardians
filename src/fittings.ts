@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / fittings.ts
    What a ship grows as it is upgraded (upgrades.ts). A ship turns part by part into the last form of itself, and is still a ship;
-   a guardian skin turns into the greatest form of that guardian. The Arrow gets a piece for each of its gun, bomb and boost that is upgraded,
-   in the same order whichever they are; on the others each tier that has a way in use adds one. With all of
+   a guardian skin turns into the greatest form of that guardian. The Arrow and the Spark get a piece for each of their gun, bomb and boost that is
+   upgraded, in the same order whichever they are; on the others each tier that has a way in use adds one. With all of
    them there is one more. What each ship wears is in a file of its own.
    A piece is a small hull: built with a Yard, moved by the same motion, made the first time it is worn. */
 import * as THREE from 'three';

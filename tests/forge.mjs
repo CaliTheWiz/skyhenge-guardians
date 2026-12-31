@@ -1,6 +1,7 @@
 /* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
    and a controller, that every upgrade changes what it says it changes, that what an older save paid for comes back, and that each of the
-   Spark's and the Shadow's ways, and what a freed boss lends, does what it is for. The Arrow's paths have tests of their own: quills, swoop, stoop. */
+   Spark's and the Shadow's ways, and what a freed boss lends, does what it is for. The Arrow's and the Spark's paths have tests of their own:
+   quills, swoop, stoop, and volts, dynamo, tracer. */
 import { check, controller, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 /** For each upgrade of the older kind, how to measure it in a page. Each is run plain and then with all three steps done. */
@@ -152,7 +153,7 @@ const air = () => {
     const g = game;
     g.shop.runes = 9999;
     g.shop.ways.clear();
-    for (const id of list) for (const t of ['dart', 'chain', 'clap', 'hide', 'turn', 'rise']) g.shop.choose(ship, t, id);
+    for (const id of list) for (const t of ['hide', 'turn', 'rise']) g.shop.choose(ship, t, id);
     g.shop.lend('fire');
     g.shop.carry(power);
     g.pick(ship);
@@ -469,7 +470,7 @@ async function dark(browser, url) {
   await context.close();
 }
 
-/** The Spark's Dart as chain lightning, and each way it can be given. */
+/** The Spark's Dart as chain lightning, which every Spark has. */
 async function chains(browser, url) {
   const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, seed: 5 });
   await page.evaluate(helpers);
@@ -525,74 +526,29 @@ async function chains(browser, url) {
     }),
   );
   check(hop.every(([d, h]) => d > 4 && d < 28 && !h), 'with nobody there, pulled back, behind rock or too far off it is the plain hop ' + JSON.stringify(hop));
-  const lone = await page.evaluate(() =>
-    [[], ['rebound']].map(w => {
-      const row = set(w, { n: 1 });
-      dart();
-      dart();
-      dart();
-      return harm(row)[0];
-    }),
-  );
-  check(lone[0] === 6 && lone[1] === 24, 'only Back and forth strikes the same enemy again in a row ' + lone);
-  const fork = await page.evaluate(() =>
-    [[], ['fork']].map(w => {
-      const row = set(w, { n: 2 });
-      dart(30);
-      return harm(row).sort((p, q) => p - q);
-    }),
-  );
-  check(fork[0].join() === '0,6' && fork[1][0] > 3 && fork[1][1] === 6, 'a Forked bolt jumps to a second enemy ' + JSON.stringify(fork));
-  const charged = await page.evaluate(() =>
-    [[], ['static']].map(w => {
-      const row = set(w);
-      dart();
-      dart();
-      fly(130);
-      const was = harm(row),
-        hit = was.findIndex(h => h > 0);
-      bolt().stung(row[hit], 2);
-      return harm(row).map((h, i) => Math.round((h - was[i]) * 10) / 10).filter(h => h > 0);
-    }),
-  );
-  check(!charged[0].length && charged[1].length === 1 && charged[1][0] > 2, 'with Static a shot into one that was struck shocks the others that were ' + JSON.stringify(charged));
+  const lone = await page.evaluate(() => {
+    const row = set([], { n: 1 });
+    dart();
+    dart();
+    dart();
+    return harm(row)[0];
+  });
+  check(lone === 24, 'the same enemy can be struck again and again ' + lone);
   const rider = await page.evaluate(() =>
-    [[], ['rider']].map(w => {
-      const row = set(w, { n: 1, far: 100 }),
+    [false, true].map(shot => {
+      const row = set([], { n: 1, far: 100 }),
         s = game.skiff,
         o = orbNear(0);
       o.src = row[0];
       o.p.copy(s.pos).lerp(row[0].pos, 0.35);
+      if (!shot) o.life = 0;
       dart(30);
       return [harm(row)[0], o.life > 0];
     }),
   );
-  check(rider[0][0] === 0 && rider[1][0] === 6 && !rider[1][1], 'the Shot rider goes through a shot to whoever fired it, further than a Dart reaches ' + JSON.stringify(rider));
-  const toll = await page.evaluate(() =>
-    [[], ['toll']].map(w => {
-      const row = set(w, { n: 1 });
-      dart();
-      fly(150);
-      return Math.max(...harm(row));
-    }),
-  );
-  check(toll[0] === 6 && toll[1] > 11, 'the Last strike comes down on whoever was in the row ' + toll);
-  const store = await page.evaluate(() =>
-    [[], ['store']].map(w => {
-      const row = set(w, { n: 2 });
-      dart();
-      dart();
-      fly(110);
-      const was = harm(row),
-        kept = bolt().stored;
-      bolt().bombed(row[0].pos);
-      fly(30);
-      return [kept, Math.round(harm(row)[0] - was[0]), bolt().stored];
-    }),
-  );
-  check(store[0].join() === '0,0,0' && store[1].join() === '2,6,0', 'Stored thunder waits for the next bomb and goes off where that does [kept, harm, left] ' + JSON.stringify(store));
+  check(rider[0][0] === 0 && rider[1][0] === 6 && !rider[1][1], 'a shot can be ridden back to whoever fired it, further than a Dart reaches ' + JSON.stringify(rider));
   const boss = await page.evaluate(() => {
-    set(['rebound', 'toll'], { n: 0 });
+    set([], { n: 0 });
     const g = game,
       s = g.skiff,
       { smite } = g,
@@ -805,7 +761,7 @@ async function runes(browser, url) {
     phone: true,
     before: () => {
       localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
-      localStorage.setItem('skyhenge-runes', '{"runes":5,"steps":{"twin":2,"flock":9,"pellets":7},"ways":{"interceptor":{"dive":"through","gun":"skip"},"x":1},"mine":{"interceptor":["through","ring","rubbish"]},"arms":{"interceptor":{"gun":{"way":"claw","level":3},"bomb":{"way":"plume","level":1},"boost":7}},"laid":{"interceptor":{"claw":2,"flock":9}},"powers":["none"],"power":"none"}');
+      localStorage.setItem('skyhenge-runes', '{"runes":5,"steps":{"twin":2,"flock":9,"pellets":7},"ways":{"interceptor":{"dive":"through","gun":"skip"},"x":1},"mine":{"interceptor":["through","ring","rubbish"],"dragonfly":["fork","rebound","store"]},"arms":{"interceptor":{"gun":{"way":"claw","level":3},"bomb":{"way":"plume","level":1},"boost":7}},"laid":{"interceptor":{"claw":2,"flock":9}},"powers":["none"],"power":"none"}');
     },
   });
   await t.page.evaluate(() => {
@@ -813,8 +769,33 @@ async function runes(browser, url) {
     game.skiff.pos.copy(game.home.hearth);
   });
   await run(t.page, 3);
-  check(await t.page.evaluate(() => game.shop.runes === 90 + 120 + 140 && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === 'fire' && !/twin|through/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power');
-  await t.page.evaluate(() => (game.closeForge(), game.trade('vanguard'), game.shop.gain(-160), game.openForge()));
+  check(await t.page.evaluate(() => game.shop.runes === 5 + 85 + (120 + 140) + (120 + 140 + 160) && game.shop.arm('interceptor', 'gun') === null && game.shop.level('interceptor', 'claw') === 2 && game.shop.level('interceptor', 'flock') === 0 && game.shop.power === 'fire' && !/twin|through|rebound/.test(localStorage.getItem('skyhenge-runes'))), 'runes spent on upgrades that are gone come back once, nonsense in a save is dropped, and a boss freed before has lent its power');
+  const spark = await t.page.evaluate(() => {
+    game.closeForge();
+    game.trade('dragonfly');
+    game.openForge();
+    const press = (kind, id) => {
+        document.querySelector(`[data-tab="${kind}"]`).click();
+        document.querySelector(`.way[data-id="${id}"]`).click();
+      },
+      { ways, shop } = game,
+      state = () => [ways.volts.arm?.way, ways.volts.arm?.level, ways.dynamo.arm?.way, ways.tracer.arm?.way, Object.values(shop.worn('dragonfly')).filter(Boolean).join('+')].join(),
+      was = shop.runes,
+      all = [state()];
+    for (const [kind, id] of [['gun', 'tree-1'], ['bomb', 'charge-1'], ['boost', 'fuse-1'], ['gun', 'tree-2']]) all.push((press(kind, id), state()));
+    game.closeForge();
+    game.trade('interceptor');
+    all.push(state());
+    game.trade('dragonfly');
+    all.push(state());
+    shop.gain(was - shop.runes);
+    return all;
+  });
+  check(
+    spark.join(' ') === ',,,, tree,1,,,first tree,1,charge,,first+second tree,1,charge,fuse,first+second+third tree,2,charge,fuse,first+second+third ,,,,first+second+third tree,2,charge,fuse,first+second+third',
+    "the Spark's gun, bomb and boost are bought the same way, each takes its hull a stage further, and another ship flies without them " + spark.join(' '),
+  );
+  await t.page.evaluate(() => (game.closeForge(), game.trade('vanguard'), game.shop.gain(190 - game.shop.runes), game.openForge()));
   await t.page.tap('.up[data-id="shock"]');
   check(await t.page.evaluate(() => game.shop.runes === 110 && game.shop.step('shock') === 1), 'a tap buys');
   await t.page.tap('#forgeBack');

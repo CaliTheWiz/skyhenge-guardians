@@ -1,9 +1,8 @@
 /* SKYHENGE GUARDIANS / sparkworks.ts
    What the Spark wears as it is upgraded (fittings.ts). It is the same ship, opened up by its own lightning:
-     dart   the crystal at the stern, grown out of its claws
-     chain  the four vanes, broken at their joints into stones that hang in line, with lightning between them
-     clap   rods let into the hull
-     whole  lightning from the tip of every vane back to the crystal, so that the ship trails a cage of it
+     first   the crystal at the stern, grown out of its claws
+     second  the four vanes, broken at their joints into stones that hang in line, with lightning between them
+     third   lightning rods let into the back, and with them lightning from the tip of every vane back to the crystal, so that the ship trails a cage of it
    The vanes keep their X and the cut they have on the plain ship, so that it is known at a glance. */
 import * as THREE from 'three';
 import { TAU } from './config';
@@ -22,22 +21,19 @@ const WHITE = 0xffffff,
   SOLID = ['paint', 'gold'] as const;
 
 /** The crystal at full size, in four claws that stand open round it. */
-const crystal: Build = (y, _k, way) => {
-  const rides = way === 'static',
-    long = rides ? 2.4 : 1.8;
+const crystal: Build = y => {
   y.piece(y.group, b => {
     b.gold.add(new THREE.TorusGeometry(0.42, 0.1, 4, 4), M(0, 0.1, 1.42), WHITE);
     for (let i = 0; i < 4; i++) {
       const c = Math.cos((i * TAU) / 4),
         n = Math.sin((i * TAU) / 4),
         out = V(c * 0.42, n * 0.42, 1);
-      // riders have long hooks to hold on with
-      blade(b.paint, long, 0.32, 0.19, CREAM, along(V(c * 0.4, 0.1 + n * 0.4, 1.25), out), rides ? -0.3 : 0, 0.35);
-      blade(b.gold, long * 1.06, 0.12, 0.25, WHITE, along(V(c * 0.42, 0.1 + n * 0.42, 1.2), out), rides ? -0.3 : 0, 0.35);
+      blade(b.paint, 1.8, 0.32, 0.19, CREAM, along(V(c * 0.4, 0.1 + n * 0.4, 1.25), out), 0, 0.35);
+      blade(b.gold, 1.9, 0.12, 0.25, WHITE, along(V(c * 0.42, 0.1 + n * 0.42, 1.2), out), 0, 0.35);
     }
   }, SOLID);
   const core = y.hinge(0, 0.1, 2.85),
-    young = Array.from({ length: rides ? 0 : 4 }, () => y.hinge(0, 0, 0, core));
+    young = Array.from({ length: 4 }, () => y.hinge(0, 0, 0, core));
   y.piece(core, b => {
     b.gem.add(new THREE.OctahedronGeometry(0.46, 0), M(0, 0, 0, 0, 0, 0, 1, 1, 2.6), WHITE);
     b.glow.add(new THREE.OctahedronGeometry(0.36, 0), M(0, 0, 0.24, 0, 0, Math.PI / 4, 1, 1, 2.3), WHITE);
@@ -59,7 +55,7 @@ const STONES: readonly (readonly Chord[])[] = [
     [[2.38, 0.05, 1.4, 0.21, 1.1], [2.7, 0.32, 1.55, 0.2, 1.08]],
   ],
   TIP: Chord = [3.5, 2.2, 2.75, 0.07, 0.56];
-const apart: Build = (y, _k, way, n) => {
+const apart: Build = (y, _k, _way, n) => {
   const k = n < 2 ? -1 : 1, // they come left before right, and upper before lower
     h = n % 2 ? -1 : 1,
     flip = ([x, a, c, t, u]: Chord): Chord => [x, a, c, t, u * h],
@@ -80,9 +76,7 @@ const apart: Build = (y, _k, way, n) => {
         if (i < 2) return;
         panel(b.gem, k, q, tip, WHITE, WHITE);
         rod(b.gold, V(k * q[0], q[4], q[1]), V(k * tip[0], tip[4], tip[1]), 0.07, 0.035);
-        // long hooks to come back on
-        const hook = way === 'rebound';
-        blade(b.gold, hook ? 1.9 : 1.1, 0.24, 0.13, WHITE, along(V(k * 3.45, tip[4], 2.1), V(k * (hook ? 0.5 : 0.2), -h * 0.3, 0.75)), hook ? -0.3 : 0, 0.3);
+        blade(b.gold, 1.9, 0.24, 0.13, WHITE, along(V(k * 3.45, tip[4], 2.1), V(k * 0.5, -h * 0.3, 0.75)), -0.3, 0.3);
       }, SOLID);
       return g;
     }),
@@ -134,18 +128,15 @@ const tipOf = (h: Hull, i: number, to: THREE.Vector3) => {
 /** The gap between the tips of each pair, which is wider now. */
 const gap: Build = (y, _k, _way, _n, h) => strung(y, 2, 0.04, 0.12, (i, p, q) => (tipOf(h, i * 2, p), tipOf(h, i * 2 + 1, q)));
 
-/** Gold rods in stone sockets, laid back along the hull, with lightning jumping from one to the next. */
-const rods: Build = (y, _k, way) => {
-  const tall = way === 'toll',
-    ends: THREE.Vector3[][] = [[], []];
+/** Gold rods in stone sockets, standing on the back in pairs, with lightning jumping from one to the next. */
+const rods: Build = y => {
+  const ends: THREE.Vector3[][] = [[], []];
   y.piece(y.group, b => {
     sides.forEach((k, s) => {
       for (let i = 0; i < 3; i++) {
-        // live wires run low along the flanks; lightning rods stand on the back
-        const from = tall ? V(k * 0.2, 0.36, -0.55 + i * 0.62) : V(k * 0.5, 0.06, -1.75 + i * 0.75),
-          to = tall ? V(k * 0.3, 0.52 - i * 0.06, 0.85) : V(k * 0.42, 0.05, 1),
-          long = tall ? 1.15 - i * 0.12 : 0.95;
-        to.normalize();
+        const from = V(k * 0.2, 0.36, -0.55 + i * 0.62),
+          to = V(k * 0.3, 0.52 - i * 0.06, 0.85).normalize(),
+          long = 1.15 - i * 0.12;
         blade(b.paint, 0.55, 0.3, 0.26, PINE, along(from, to), 0, 0.5);
         blade(b.gold, long, 0.13, 0.12, WHITE, along(from.clone().addScaledVector(to, 0.1), to), 0, 0.3);
         const end = from.clone().addScaledVector(to, long * 0.98);
@@ -155,16 +146,16 @@ const rods: Build = (y, _k, way) => {
     });
   }, SOLID);
   const [l, r] = ends;
-  return arcs(y, y.group, tall ? [[l[0], r[0]], [l[1], r[1]], [l[2], r[2]]] : [l, r].flatMap(e => [[e[0], e[1]], [e[1], e[2]]] as const), 0.02, 0.18);
+  return arcs(y, y.group, [[l[0], r[0]], [l[1], r[1]], [l[2], r[2]]], 0.02, 0.18);
 };
 /** From every tip back to the crystal. */
 const lines: Build = (y, _k, _way, _n, h) => strung(y, 4, 0.02, 0.09, (i, p, q) => (tipOf(h, i, p), q.set(i < 2 ? -0.12 : 0.12, 0.05, 4.0)));
 
 export const OPENED: Suit = {
   surface: 'facet',
-  dart: [['core', crystal]],
-  chain: [['wings', apart], ['sail', gap]],
-  clap: [['head', rods]],
+  first: [['core', crystal]],
+  second: [['wings', apart], ['sail', gap]],
+  third: [['head', rods]],
   whole: [['sail', lines]],
-  sheds: { chain: ['wings', 'sail'] },
+  sheds: { second: ['wings', 'sail'] },
 };
