@@ -9,6 +9,7 @@ import { clamp, damp, rand, smooth, wrapAngle } from './config';
 import { Crowned } from './crowned';
 import { BURNT, CHIN, HOLDS, S as SCALE, TAIL, girth, on } from './leviathan';
 import { Mends } from './mends';
+import type { Post } from './guards';
 import { folds } from './stream';
 import { TIME } from './textures';
 import { gemMaterial } from './titan';
@@ -21,9 +22,15 @@ import type { Near, Whale } from './whale';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HP = 14,
+  /** Those in its back can be shot at from far off for longer, so they take more. */
+  TOUGH = 24,
   /** Which of the nine are in its back. */
   BACK = [0, 3, 6],
+  whole = (i: number) => (BACK.includes(i) ? TOUGH : HP),
+  ALL = HOLDS.reduce((n, _, i) => n + whole(i), 0),
   SPACE = HOLDS.map((_, i) => i).filter(i => !BACK.includes(i)),
+  /** From how far off a crystal can be aimed at. They are seen from much further, and at the pace a ship has here whoever has to wait for one to come near has flown past it. */
+  FAR = 720,
   /** How hard each of the things it does hits, how far over its hide each reaches, and how fast it runs along it. */
   HURTS = { song: 15, wave: 12 } as const,
   TALL = { song: 460, wave: 44 } as const,
@@ -57,9 +64,15 @@ export class Hunt {
   left = HOLDS.length;
   /** It has been freed: it only swims, and minds nobody. */
   free = false;
+  /** How the ship is taken along by its body, in metres a second. To a ship that goes with it, a crystal on its back stands still. */
+  readonly tow = V();
+  /** What is left of what it does with whoever rides it: that goes with the last crystal. */
+  private rage = 1;
   /** Whether a ship is on its back, and for how long. */
   ridden = 0;
   readonly mends: Mends;
+  /** Which way each crystal stands. */
+  private readonly ups = HOLDS.map(() => V(0, 1, 0));
   private readonly gems: Crowned;
   private readonly stars: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[];
   private readonly walls: Wall[];
@@ -101,7 +114,7 @@ export class Hunt {
       Object.assign(sh.uniforms, AIR);
       sh.fragmentShader = `${GL_AIR}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, vPatW);')}`;
     }, '-aloft', mat);
-    this.marks = HOLDS.map((_, i) => ({ kind: 'sand', role: 'boss', pos: V(), vel: V(), r2: (BACK.includes(i) ? 40 : 26) ** 2, alive: false, sh: 0, hp: 0, hit: 0 }));
+    this.marks = HOLDS.map((_, i) => ({ kind: 'sand', role: 'boss', pos: V(), vel: V(), r2: (BACK.includes(i) ? 40 : 26) ** 2, alive: false, sh: 0, hp: 0, hit: 0, far: FAR }));
     this.mends = new Mends(this.root, RINGS.length);
     const flat = new THREE.PlaneGeometry(2, 2);
     this.stars = HOLDS.map(() => {
@@ -133,8 +146,9 @@ export class Hunt {
     this.callT = 5;
     whale.body.bare.fill(0);
     whale.song = 0;
+    this.rage = 1;
     this.mends.begin();
-    this.marks.forEach(m => Object.assign(m, { hp: HP, hit: 0, alive: false }));
+    this.marks.forEach((m, i) => Object.assign(m, { hp: whole(i), hit: 0, alive: false }));
     for (const w of this.walls) w.on = w.mesh.visible = false;
     this.float(from);
   }
@@ -167,7 +181,7 @@ export class Hunt {
     whale.body.waking = 1;
   }
   get health() {
-    return this.marks.reduce((a, m) => a + Math.max(0, m.hp), 0) / (HP * HOLDS.length);
+    return this.marks.reduce((a, m) => a + Math.max(0, m.hp), 0) / ALL;
   }
   /** Which third of it this is. */
   get act() {
@@ -214,13 +228,15 @@ export class Hunt {
     if (this.begun) this.idle += dt;
     if (this.left && this.begun && this.ridden > 1.5 && (this.rest -= dt) < 0) this.start(s, n);
     if (!this.free) whale.song = damp(whale.song, this.walls.some(w => w.on && w.kind === 'song') ? 1 : 0, 2.4, dt);
+    this.rage = this.left ? 1 : Math.max(0, this.rage - dt * 1.8);
     this.run(dt, s, high);
     RINGS.forEach(({ p, n: way }, i) => {
       body.place(p.z, p.x, p.y, _a, _q);
       this.mends.put(i, _a, _q.multiply(_up.setFromUnitVectors(_b.set(0, 1, 0), _c.copy(way).setZ(0).normalize())));
     });
-    this.mends.update(dt, here && !this.free, here && !s.dead ? s : null);
+    this.mends.update(dt, here && this.left > 0, here && !s.dead ? s : null);
     // the crystals, where the body has them, or where they hang
+    if (this.left && !this.free) this.look(s.pos);
     const flare = smooth(LOST[0], LOST[0] + LOST[1], this.idle);
     marks.forEach((m, i) => {
       const star = stars[i],
@@ -232,17 +248,21 @@ export class Hunt {
         const { p, n: way } = _on[i];
         _b.copy(m.pos);
         body.place(p.z, p.x, p.y, m.pos, _q);
-        if (dt > 0) m.vel.subVectors(m.pos, _b).divideScalar(dt);
-        if (m.vel.lengthSq() > 900 ** 2) m.vel.set(0, 0, 0);
+        // how it goes as the ship sees it, which is what a shot has to allow for
+        if (dt > 0) _b.subVectors(m.pos, _b).divideScalar(dt).sub(this.tow);
+        if (_b.lengthSq() > 900 ** 2) m.vel.set(0, 0, 0);
+        else if (dt > 0) m.vel.lerp(_b, 1 - Math.exp(-10 * dt));
         _up.setFromUnitVectors(_a.set(0, 1, 0), way).premultiply(_q);
       } else {
         m.pos.copy(lair.at);
+        m.vel.copy(this.tow).negate();
         _up.setFromUnitVectors(_a.set(0, 1, 0), lair.up);
       }
-      m.alive = live;
+      this.ups[i].set(0, 1, 0).applyQuaternion(_up);
+      m.alive = live && (!back || !this.behind[i]);
       star.visible = live;
       if (live) {
-        gems.show(i, dt, m.pos, _up, back ? 15 : 7.5, m.hp / HP, m.hit);
+        gems.show(i, dt, m.pos, _up, back ? 15 : 7.5, m.hp / whole(i), m.hit);
         star.position.copy(m.pos);
         const u = star.material.uniforms;
         u.uBig.value = back ? 95 : 46;
@@ -254,6 +274,30 @@ export class Hunt {
         if (m.hp <= 0 && body.bare[i] < BURNT) body.bare[i] = Math.min(BURNT, body.bare[i] + dt * 260); // (once it is free there is more gone than that)
       }
     });
+  }
+  /** Which of those on its back have its own body between them and the ship: those are nothing to aim at. One is looked at each time, or it would cost too much. */
+  private readonly behind = HOLDS.map(() => false);
+  private looks = 0;
+  private look(p: THREE.Vector3) {
+    const i = BACK[this.looks++ % BACK.length],
+      m = this.marks[i];
+    if (m.hp <= 0 || m.pos.distanceTo(p) > FAR * 1.3) return;
+    // to the tips of its crown, from close by as well
+    const top = _a.copy(m.pos).addScaledVector(this.ups[i], 45);
+    this.behind[i] = [0.12, 0.25, 0.38, 0.51, 0.64, 0.77, 0.9].some(k => this.whale.near(_d.lerpVectors(top, p, k), _look).deep > 3);
+  }
+  /** The crystals as places to keep: all of those about the worlds, and one of those on its back. */
+  posts(): Post[] {
+    return [...SPACE.map((i, k) => ({ i, n: k % 2 ? 2 : 3, over: 28, wide: 76 })), { i: BACK[1], n: 3, over: 92, wide: 92 }].map(({ i, ...post }) => ({
+      ...post,
+      at: this.marks[i].pos,
+      up: this.ups[i],
+      whole: () => this.marks[i].hp > 0,
+    }));
+  }
+  /** Whether a ship has to do with one of the crystals that hang about the worlds, and not with the whale going by. */
+  elsewhere(p: THREE.Vector3, aimed: unknown) {
+    return SPACE.some(i => this.marks[i].hp > 0 && (this.marks[i] === aimed || this.marks[i].pos.distanceTo(p) < 420));
   }
   /** Round and round, alongside whoever is down there, and steady once somebody is on its back. */
   private swim(dt: number, s: PlayerSkiff, high: number) {
@@ -285,7 +329,7 @@ export class Hunt {
     let err = j0 * step + 2900 - this.s;
     err -= Math.round(err / L) * L;
     // free, it goes as it likes, slowest at the top of a leap
-    whale.pace = this.free ? 250 - 70 * smooth(0, 700, whale.at.y - HIGH) : damp(whale.pace, high < 420 ? 165 : clamp(200 + err * 0.09, 120, 420), 0.8, dt);
+    whale.pace = this.free ? 250 - 70 * smooth(0, 700, whale.at.y - HIGH) : damp(whale.pace, high < 1100 ? 165 : clamp(200 + err * 0.09, 120, 420), 0.8, dt);
     whale.nimble = this.free ? 0.4 : 0.24;
     whale.wring = 0.5;
     whale.jaw = 1.1;
@@ -331,18 +375,18 @@ export class Hunt {
         u = mesh.material.uniforms,
         g = girth(z);
       this.whale.body.place(z, 0, 0, mesh.position, mesh.quaternion);
-      const k = smooth(CHIN + 40, CHIN - 260, w.z) * smooth(TAIL - 40, TAIL + 260, w.z);
+      const k = this.rage * smooth(CHIN + 40, CHIN - 260, w.z) * smooth(TAIL - 40, TAIL + 260, w.z);
       mesh.visible = k > 0.01;
       u.uK.value = k;
       u.uGap.value = w.gap;
       u.uWave.value = w.kind === 'wave' ? 1 : 0;
       u.uGirth.value.set(g.side, g.over, g.under);
-      if (w.z < TAIL - 60 || w.z > CHIN + 60) w.on = mesh.visible = false;
+      if (w.z < TAIL - 60 || w.z > CHIN + 60 || !this.rage) w.on = mesh.visible = false;
       _b.subVectors(s.pos, mesh.position).applyQuaternion(_r.copy(mesh.quaternion).invert());
       const past = Math.sign(_b.z) || 1,
         over = w.past && w.past !== past;
       w.past = past;
-      if (!over || Math.abs(_b.z) > 90 || high > TALL[w.kind] || k < 0.4) continue;
+      if (!over || Math.abs(_b.z) > 90 || high > TALL[w.kind] || k < 0.4 || !this.left) continue;
       if (w.kind === 'song' && Math.abs(wrapAngle(Math.atan2(_b.y, _b.x) - w.gap)) < GAP + 0.05) this.audio.pierce();
       else this.onHurt(_a.set(0, 0, w.dir).applyQuaternion(mesh.quaternion), HURTS[w.kind]);
     }
@@ -351,6 +395,8 @@ export class Hunt {
 const _a = V(),
   _b = V(),
   _c = V(),
+  _d = V(),
+  _look: Near = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() },
   _q = new THREE.Quaternion(),
   _r = new THREE.Quaternion(),
   _up = new THREE.Quaternion(),

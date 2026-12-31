@@ -44,6 +44,17 @@ export class Blight {
   readonly sores: Sore[] = [];
   /** The crystals, for whatever shoots at them. They are there before they have a place. */
   readonly marks: SandMark[] = Array.from({ length: BLIGHTS }, () => ({ kind: 'sand', role: 'boss', pos: V(), vel: V(), r2: 25 ** 2, alive: false, sh: 0, hp: 0, hit: 0 }));
+  /** What keeps each of them (guards.ts): two inside, where there is less room, and three out on the ground. The places are filled in later. */
+  readonly posts = this.marks.map((m, i) => ({
+    at: m.pos,
+    up: V(0, 1, 0),
+    n: i < OUTSIDE ? 3 : 2,
+    over: i === OUTSIDE ? 10 : 30,
+    wide: i < OUTSIDE ? 64 : i === OUTSIDE ? 40 : 54,
+    whole: () => this.on && !!this.sores[i] && this.sores[i].t < 0,
+    // nothing goes for a ship through the ground
+    sees: (p: THREE.Vector3) => this.globe.within(_p.subVectors(p, this.light.uHome.value as THREE.Vector3)) > 0.6 === i >= OUTSIDE,
+  }));
   /** One has broken: which, and where. */
   onBreak: (i: number, at: THREE.Vector3) => void = () => {};
   private readonly gems = new Crowned(this.root, BLIGHTS, 3);
@@ -102,7 +113,10 @@ export class Blight {
     }
     const away = p.clone().negate();
     put(this.floor(p.clone().multiplyScalar(150), away), away, true);
-    this.sores.forEach((s, i) => this.marks[i].pos.copy(s.at).add(this.light.uHome.value as THREE.Vector3));
+    this.sores.forEach((s, i) => {
+      this.marks[i].pos.copy(s.at).add(this.light.uHome.value as THREE.Vector3);
+      this.posts[i].up.copy(s.up);
+    });
     yield;
     this.grow();
   }
@@ -210,6 +224,7 @@ export class Blight {
   }
 }
 const UP = V(0, 1, 0),
+  _p = V(),
   _q = new THREE.Quaternion();
 /** How far a thorn has bent at that height. */
 const bend = (h: number) => 0.26 * h - 0.62 * h * h * h;

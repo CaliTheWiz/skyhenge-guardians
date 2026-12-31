@@ -192,6 +192,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/remnants.ts` | What still sticks out of the sand where the course ran |
 | `src/starhenge.ts`, `src/deep.ts` | Starhenge from end to end, and the part of space it is in |
 | `src/orbit.ts`, `src/stream.ts`, `src/pikes.ts` | Flying round worlds, the rivers of stars, and what hunts in them |
+| `src/guards.ts` | What keeps a crystal in space, for any list of places |
 | `src/orbs.ts`, `src/air.ts`, `src/wake.ts`, `src/icering.ts`, `src/henges.ts`, `src/sunrock.ts` | Worlds and the night behind them, their air and clouds, the ring of ice, what was built out there, and the rock in the sun |
 | `src/leviathan.ts`, `src/whale.ts`, `src/swim.ts`, `src/hunt.ts` | The Void Whale: its body, how it swims, how it finds its way somewhere, and the hunt |
 | `src/crowned.ts` | The void's crystals in their crowns, the same in every world |

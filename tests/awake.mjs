@@ -87,7 +87,7 @@ export default async ({ browser, url }) => {
       { blight } = awake,
       { ground } = awake.orb,
       s = game.skiff,
-      out = { all: now().sores, rooms: blight.sores.map(q => Math.round(awake.globe.depth(q.at))), fell: [] },
+      out = { all: now().sores, rooms: blight.sores.map(q => Math.round(awake.globe.depth(q.at))), fell: [], kept: [] },
       merge = game.touch.merge.bind(game.touch);
     for (const i of [0, 5]) {
       const q = blight.sores[i],
@@ -103,17 +103,34 @@ export default async ({ browser, url }) => {
         out.fell.push('no way');
         continue;
       }
+      // what keeps it goes for whoever comes near, and is never in the rock
+      L.place(from, m.pos.clone().sub(from), 0.1);
+      s.damage = () => (bites++, false);
+      let bites = 0,
+        deep = 1e9;
+      pass(9, () => {
+        s.pos.copy(from);
+        s.vel.set(0, 0, 0);
+        for (const [j, q] of L.keepers.marks.entries()) if (q.alive && L.keepers.of[j] === i) deep = Math.min(deep, ground.clear(q.pos));
+        return false;
+      });
+      s.damage = () => false;
+      out.kept.push([L.keepers.at(i), bites, Math.round(deep)]);
       L.place(from, m.pos.clone().sub(from), 0.3);
       game.touch.merge = (inp, dt) => (merge(inp, dt), Object.assign(inp, { fire: true }));
-      const secs = pass(12, () => (toward(m.pos), game.keys.clear(), !m.alive));
+      const secs = pass(25, () => (toward(m.pos), game.keys.clear(), !m.alive));
       game.touch.merge = merge;
       out.fell.push(+secs.toFixed(1));
+      pass(0.2);
+      out.kept.push(L.keepers.at(i));
       out.dead ??= awake.light.uBlight.value[i].w;
     }
     pass(6);
-    return { ...out, still: awake.light.uBlight.value[0].w, end: now().sores, kept: game.progress.healed };
+    return { ...out, still: awake.light.uBlight.value[0].w, end: now().sores, kept: out.kept, saved: game.progress.healed, others: [1, 2, 3, 4].map(k => L.keepers.at(k)) };
   });
   check(r.all === 6 && r.rooms.every(d => d > 15 && d < 40), 'the void has left six crystals on the awake world, each clear of the ground ' + say(r.rooms));
+  check(r.kept[0][0] === 3 && r.kept[2]?.[0] === 2 && [0, 2].every(k => r.kept[k]?.[1] > 0 && r.kept[k][2] > 3), 'each is kept, by what goes for a ship that comes near and stays out of the rock ' + say(r.kept));
+  check(!r.kept[1] && !r.kept[3] && r.others.join() === '3,3,3,2', 'its keepers go with it, and those of the others stay ' + say([r.kept, r.others]));
   check(r.fell.every(t => t > 0) && r.dead > 0 && !r.still && r.end === 4, 'they break, out on the ground and inside, and what was dead round them lives ' + say(r));
 
   // down one of the ways to the hollow in the middle, past the light there, and up another
@@ -201,7 +218,7 @@ export default async ({ browser, url }) => {
   // the whale: once round, and then its song
   r = await page.evaluate(() => {
     const L = land(),
-      { whale, awake, orbit } = L.deep,
+      { whale, awake } = L.deep,
       { frolic } = L,
       { mouths } = awake.globe,
       s = game.skiff,
@@ -222,24 +239,28 @@ export default async ({ browser, url }) => {
     frolic.onSplash = was;
     // ahead of it, going the way its song goes
     const V = s.pos.constructor,
-      way = whale.head.clone().sub(awake.root.position).setY(300).normalize(),
-      ride = { near: orbit.near?.R, lured: orbit.lured, caught: 0, on: 0, far: 0, let: 0 };
+      ride = { caught: 0, on: 0, far: 0, let: 0 },
+      p = new V();
     frolic.onCatch = (f => () => (ride.caught++, f()))(frolic.onCatch);
     frolic.onLeave = (f => () => (ride.let++, f()))(frolic.onLeave);
-    L.place(whale.head.clone().addScaledVector(way, 700), way, 1.3);
-    frolic.rest = 0.1;
-    const p = new V();
-    pass(14, () => {
-      ride.near = orbit.near === whale.hull ? 'hull' : orbit.near?.R;
-      p.copy(s.pos);
-      game.keys.add('KeyW');
-      game.tick(1 / 60);
-      if (frolic.riding) {
-        ride.on += 1 / 60;
-        ride.far += p.distanceTo(s.pos);
-      }
-      return ride.let > 0;
-    });
+    // (a ship that is headed out into nothing is turned back, wherever the whale has got to: then to one side of it)
+    for (const turn of [0, 1.5, -1.5]) {
+      if (ride.caught) break;
+      const way = whale.head.clone().sub(awake.root.position).setY(300).normalize().applyAxisAngle(new V(0, 1, 0), turn);
+      L.place(whale.head.clone().addScaledVector(way, 700), way, 1.3);
+      frolic.rest = 0.1;
+      let t = 0;
+      pass(16, () => {
+        p.copy(s.pos);
+        game.keys.add('KeyW');
+        game.tick(1 / 60);
+        if (frolic.riding) {
+          ride.on += 1 / 60;
+          ride.far += p.distanceTo(s.pos);
+        }
+        return ride.let > 0 || (!ride.caught && (t += 1 / 30) > 5);
+      });
+    }
     game.keys.clear();
     pass(1);
     return { ...out, ride, dead: s.dead, end: now() };

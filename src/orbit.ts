@@ -15,6 +15,8 @@ export interface Orb {
   readonly give?: number;
   /** Hills and holes, where it has any: it is these that stop a ship then, and not a ball. */
   readonly ground?: Ground;
+  /** It swims, and bends as it does. It only says which way is up, and rolls the lens to that: it neither draws a ship down nor turns the way it goes, or nobody could aim at anything on it. */
+  readonly soft?: boolean;
 }
 export interface Ground {
   /** How much the world has to say about which way is up at a place, from 0, down one of its holes, to 1. */
@@ -36,6 +38,7 @@ export const ORBIT = {
   most: 4.2, // as fast as swinging gets a ship, as a multiple of its own speed
   open: 1.35, // what is left of that after a while in open space
   river: 2.15, // and in a river
+  ride: 2.5, // and along something that swims, as seen from its back
   hills: 1.5, // over hills, and down in the caves under them
   caves: 1.2,
   gain: 0.2, // how fast it is won, low down
@@ -90,6 +93,8 @@ export class Orbit {
   extra: Orb | null = null;
   /** Something else has hold of the ship, and brings it wherever it goes. */
   carried = false;
+  /** How far something that swims takes the ship along with it, 0 to 1. Whoever goes with it is not lost, however far off everything else is, and need not catch up with it. */
+  tow = 0;
   /** Far out, and on the way back to a world or a river. */
   homing = false;
   /** Somewhere shut off from all the worlds: only these pull there, if any, there is no way back to bend to, and a ship goes as fast as `pace` at the most. */
@@ -108,6 +113,7 @@ export class Orbit {
     this.wasHeld = false;
     this.shut = this.goal = this.extra = null;
     this.carried = false;
+    this.tow = 0;
   }
   /** Which way is up from here on, all at once. */
   stand(up: THREE.Vector3) {
@@ -155,7 +161,10 @@ export class Orbit {
       near = null;
       held = 0;
     }
-    if (near !== this.near) this.swung = 0;
+    if (near !== this.near) {
+      this.swung = 0;
+      this.wasHeld = false; // which way was up over the last one says nothing about this one: the view would jump by the difference
+    }
     this.near = near;
     const hold = near?.ground?.hold(p) ?? 1;
     this.free = held * (1 - hold);
@@ -175,7 +184,7 @@ export class Orbit {
         _w.copy(o.at);
       }
     }
-    if (this.shut || this.carried) far = 0;
+    if (this.shut || this.carried || this.tow > 0.02) far = 0;
     // out to the lure, or back from it: whichever the ship is pointed at
     this.lured = Infinity;
     let sure = 0; // and no doubt about it: the way back lets go bit by bit as a ship turns to the lure
@@ -209,8 +218,12 @@ export class Orbit {
       rate = deep > 0.3 && this.swift < aim ? 0.9 : 1 / ORBIT.fade;
     if (this.lured < Infinity) {
       // it falls toward it, and is let down gently
-      aim = this.goal ? 3.1 + 0.8 * smooth(500, 1500, this.lured) : 1.1 + 2.3 * smooth(60, 1500, this.lured); // what swims has to be caught up with
+      aim = this.goal ? lerp(3.1 + 0.8 * smooth(500, 1500, this.lured), ORBIT.ride, this.tow) : 1.1 + 2.3 * smooth(60, 1500, this.lured); // what swims has to be caught up with
       rate = this.swift > aim ? 2 : 0.5;
+    }
+    if (near?.soft && this.lured === Infinity) {
+      aim = lerp(aim, ORBIT.ride, this.tow);
+      rate = 0.8;
     }
     if (this.homing) {
       aim = 2.9;
@@ -234,7 +247,7 @@ export class Orbit {
         give = near.give ?? 0,
         high = (this.high = d - near.R);
       _u.divideScalar(d || 1);
-      if (this.wasHeld) {
+      if (this.wasHeld && !near.soft) {
         // level goes round with the ground, and the way the ship is going goes with it
         const round = this.up.angleTo(_u);
         if (round > 1e-7) {
@@ -250,14 +263,16 @@ export class Orbit {
       const climb = v.dot(_u),
         rising = smooth(0.1, 0.3, climb / Math.max(v.length(), 1)); // a ship that means to leave is let go
       // drawn down to where it rides best, and held off the ground itself
-      if (near.ground) p.addScaledVector(_u, -ORBIT.sink * held * smooth(ORBIT.low, ORBIT.low * 4, high) * (1 - rising) * dt);
+      if (near.soft) {
+        // nothing: what stops a ship there is its skin
+      } else if (near.ground) p.addScaledVector(_u, -ORBIT.sink * held * smooth(ORBIT.low, ORBIT.low * 4, high) * (1 - rising) * dt);
       else if (high > ORBIT.low) p.addScaledVector(_u, -ORBIT.pull * held * smooth(0, 60, high - ORBIT.low) * (1 - rising) * dt);
       else {
         const k = smooth(ORBIT.low, ORBIT.skin - give, high);
         if (climb < 0) v.addScaledVector(_u, -climb * (1 - Math.exp(-9 * k * dt)));
         p.addScaledVector(_u, (26 * k * k + (give && !rising ? 9 * smooth(ORBIT.low, ORBIT.low - 24, high) : 0)) * dt);
       }
-      if (high < 3 - give && !near.ground) {
+      if (high < 3 - give && !near.ground && !near.soft) {
         p.addScaledVector(_u, 3 - give - high);
         const c = v.dot(_u);
         if (c < 0) {
@@ -268,7 +283,7 @@ export class Orbit {
       // the lower and the faster round, the more it gives
       const across = Math.sqrt(Math.max(0, v.lengthSq() - climb * climb)) / Math.max(v.length(), 1),
         close = smooth(near.reach * 0.62, ORBIT.low * 1.6, high);
-      if (close > 0 && goes > 0.25 && !this.shut && !near.ground) {
+      if (close > 0 && goes > 0.25 && !this.shut && !near.ground && !near.soft) {
         this.swift = Math.min(ORBIT.most, this.swift + ORBIT.gain * close * across * goes * dt);
         rate *= 1 - close;
       }

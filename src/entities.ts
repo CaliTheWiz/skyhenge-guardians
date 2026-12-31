@@ -113,7 +113,8 @@ const SHROUD = (() => {
 /** A ship that is thrown about: how fast it rolls and goes round its corkscrew, in radians a second, how wide that is, and how far its nose swings out. */
 const WHIRL = { roll: 8.6, round: 5.2, wide: 3, lean: 0.72 } as const,
   _tumble = new THREE.Vector3(),
-  _thrown = new THREE.Quaternion();
+  _thrown = new THREE.Quaternion(),
+  _idle = {} as FlightInput; // what a ship that is swept along still does of what it is asked
 
 /* =====================================================================
    PLAYER SKIFF
@@ -320,6 +321,8 @@ export class PlayerSkiff {
       is, where it goes and the view stay as they are. How much of that there is now, how far it has gone round, and where on the corkscrew it is. */
   thrown = 0;
   whirl = 0;
+  /** Something has hold of it and takes it somewhere: it can be turned and moved aside, but it flies neither forward nor back, and has no Space move. */
+  swept = false;
   spun = 0;
   private wound = 0;
   /** Barrel-roll shield, shared with the other small shields. */
@@ -703,6 +706,7 @@ export class PlayerSkiff {
     this.steer = 0;
     this.roll = this.pitch = this.nod = this.nodded = this.squat = 0;
     this.thrown = this.whirl = this.spun = this.wound = 0;
+    this.swept = false;
     this.vel.set(0, 0, 0);
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
@@ -823,7 +827,7 @@ export class PlayerSkiff {
       dodge that way: the same move, thrown to that side. */
   trick(dir: number, inp: FlightInput, to: { x: number; y: number } | null = null) {
     const st = this.st;
-    if (this.tricks <= 0 || this.rollCd > 0 || this.dead) return false;
+    if (this.tricks <= 0 || this.rollCd > 0 || this.dead || this.swept) return false;
     this.tricks--;
     this.dodgeT = 0;
     this.guard.copy(this.pos);
@@ -955,6 +959,7 @@ export class PlayerSkiff {
   /** One fixed-size physics slice. The view is the frame of reference: W flies where the crosshair points, up and down included.
       What the stick asks for is the same on every ship; how the ship answers is its own, and is chosen by `trait`. */
   step(dt: number, inp: FlightInput) {
+    if (this.swept) inp = Object.assign(_idle, inp, { throttle: 0, lift: 0, boost: false });
     const st = this.st,
       v = this.vel,
       p = this.pos,

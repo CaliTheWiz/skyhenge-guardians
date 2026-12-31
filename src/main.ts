@@ -531,6 +531,8 @@ const reachOf = (c: Target) =>
        : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox' || c.kind === 'sand'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
+/** How far off it can be aimed at, for the few that say so themselves. */
+const farOf = (c: Target) => (c.kind === 'sand' ? (c.far ?? 0) : 0);
 const blurActive = () => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 };
@@ -3912,16 +3914,17 @@ export class GameManager {
       F = this.rig.sight(),
       s = this.skiff,
       wide = this.touch.on || this.pad.on ? TOUCH.cone : 0.04,
-      sight = this.land?.sight ?? 1;
+      sight = this.land?.sight ?? 1,
+      span = s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange;
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || ('turned' in c && c.turned > 0)) continue; // nobody aims at a friend
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange) * sight) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (farOf(c) || (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : span) * sight)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + (farOf(c) ? Math.max(7, Math.sqrt(reachOf(c)) * 0.7) : 7) / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q >= bs || (sight > 1 && !this.world.sight(s.pos, c.pos))) continue; // from as far off as that there may be a world in between
       bs = q;
@@ -3935,8 +3938,14 @@ export class GameManager {
     if (t) {
       out.copy(t.pos);
       if (runs(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
-    } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, 110));
+    } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, this.land?.sight ? 400 : 110));
     return out.sub(m).normalize();
+  }
+  /** How far a shot goes that would go `usual` far: all the way to what is aimed at, if that is one that can be aimed at from far off. */
+  private carries(from: THREE.Vector3, usual: number) {
+    const t = this.lock,
+      far = usual * (this.land?.sight ?? 1);
+    return t && farOf(t) ? Math.max(far, t.pos.distanceTo(from) + 20) : far;
   }
   /** An upgrade's number as it stands. */
   up(id: UpgradeId) {
@@ -4045,7 +4054,7 @@ export class GameManager {
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
       const bolt = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
-      bolt.life *= this.land?.sight ?? 1;
+      bolt.life = this.carries(m, bolt.life * bolt.v.length()) / bolt.v.length();
       this.ways.quills.loose(bolt, 0);
       this.shots++;
       if (scatter) {
@@ -4094,7 +4103,7 @@ export class GameManager {
     this.heat = clamp(this.heat + (this.lock ? dt / 1.7 : -dt * 0.6), 0, 1);
     const from = _from.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5),
       dir = this.aimFrom(from, _dir);
-    const reach = CFG.sunReach * (this.land?.sight ?? 1);
+    const reach = this.carries(from, CFG.sunReach);
     let L = this.world.span(from, dir, reach),
       hit: Target | null = null;
     for (const c of this.targets) {
@@ -4360,7 +4369,7 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     const from = _nose.clone(),
       dir = _aim.clone(),
-      reach = CFG.lanceReach * (this.land?.sight ?? 1),
+      reach = this.carries(from, CFG.lanceReach),
       L = this.world.span(from, dir, reach),
       off = (p: THREE.Vector3) => {
         const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
@@ -5047,6 +5056,15 @@ export class GameManager {
     this.bay.pickups.take(c);
     this.audio.cell(this.charges);
     this.earn(100);
+  }
+  /** Something that swims takes the ship along, so far: what it has fired goes along too. */
+  tow(by: THREE.Vector3) {
+    for (const b of this.bolts.pool.items)
+      if (b.life > 0) {
+        b.p.add(by);
+        b.quill?.from.add(by);
+      }
+    for (const list of [this.bay.bombs.items, this.bay.missiles.items]) for (const b of list) if (b.life > 0) b.p.add(by);
   }
   stepBolts(dt: number) {
     for (const b of this.bolts.pool.items) {
