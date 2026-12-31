@@ -15,7 +15,7 @@ import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
 import { Rubble, Venom } from './rubble';
 import { ScorpionDay } from './scorpionday';
-import { shore } from './pools';
+import { crag, shore } from './pools';
 import { TIME } from './textures';
 import { REGALIA, carving, crown, gaze, gem, gemMaterial, lump, mask, plate, smoothed, sweep, voidMaterial } from './titan';
 import { GeoBatch, M } from './world';
@@ -58,6 +58,8 @@ const FEINT = 0.9,
 /** How it digs itself out, in seconds: the sand heaves, one claw comes through and then the other, it hauls itself up in three pulls, the tail whips clear, it shakes
     itself and stretches, and is done. `lies` is how deep it is before that, with nothing of it to be seen. */
 const DIG = { claws: [0.9, 1.7], hauls: [2.7, 3.5, 4.3], tail: 3.3, shake: 5.1, stretch: 5.5, end: 7.3, lies: 25 } as const;
+/** How far it lets itself down to rest, with its belly on the ground and its legs drawn up. Any further and it would lie in the rock. */
+const LOW = 3;
 /** Its body bends in two places, just behind the head and in front of the tail: how far along it, and how high. */
 const NECK = [12, 14] as const,
   RUMP = [12, -10] as const;
@@ -1562,7 +1564,7 @@ export class Scorpion {
     let go = 0,
       deep = 0;
     if (this.shy > 0) {
-      deep = 8;
+      deep = LOW;
       this.cower(dt);
     } else if (this.t < 26 && Math.hypot(this.nook.x - p.x, this.nook.z - p.z) > 9) {
       const off = this.face(this.nook, 1, dt);
@@ -1578,7 +1580,7 @@ export class Scorpion {
         this.swing(12 * Math.sin(TIME.value * 2.1), dt, 3);
       } else if (turn < 14) this.groom(dt);
       else {
-        deep = 4;
+        deep = LOW;
         this.doze(dt);
       }
     }
@@ -1608,7 +1610,7 @@ export class Scorpion {
     this.g.den.shut = 1;
     for (const m of this.marks) m.hp = 0;
     this.day.begin(this.pos);
-    this.pos.y = this.g.height(this.pos.x, this.pos.z);
+    this.pos.y = this.ground(this.pos.x, this.pos.z);
     this.yaw = this.yaw0 = this.g.at(this.g.main.along(this.pos.x, this.pos.z, -385)).yaw + 0.5; // toward whoever comes in
     this.turnTo('free');
     this.upT = under ? -1e9 : 60;
@@ -1641,6 +1643,10 @@ export class Scorpion {
     this.slip = damp(this.slip, 0, 6, dt);
     p.x += Math.sin(this.yaw) * this.pace * dt;
     p.z += Math.cos(this.yaw) * this.pace * dt;
+  }
+  /** On its way somewhere: birds get out of its way. */
+  get afoot() {
+    return this.mode === 'free' && this.about && this.pace > 5;
   }
   /** Whether it is out where it can be seen. */
   get about() {
@@ -1681,19 +1687,12 @@ export class Scorpion {
     if (Math.random() < dt * 9 * k) this.dust(x + rand(-20, 20), z + rand(-20, 20), 7, 1, 9);
     if (k > 0.5) this.sound(dt, 0.6);
   }
-  /** Out of a nap, when most of its back is out already. */
-  private burst() {
-    this.digT = DIG.hauls[1] - 0.1;
-    this.audio.burrow(this.pos.x, this.pos.z, 1.2);
-    this.upT = 0;
-  }
   /** Out of the sand by its own strength, one part after another. */
   private unearth(dt: number) {
     const was = this.digT,
       t = (this.digT += dt),
       p = this.pos,
       now = (at: number) => was < at && t >= at,
-      nap = this.depth < 17,
       k = 1 - Math.exp(-9 * dt);
     // the sand goes up with it, and runs down again as it comes through
     this.g.mounds[0].set(p.x, p.z, 40, (4 + 8 * smooth(0, DIG.claws[0], t) + 0.5 * Math.sin(t * 29) * smooth(DIG.hauls[2], DIG.hauls[0], t)) * smooth(DIG.shake, DIG.hauls[0], t));
@@ -1729,7 +1728,7 @@ export class Scorpion {
       this.give.roll[1] += (i % 2 ? -1 : 1) * 2.4;
       this.give.pitch[1] -= 1.5;
       this.give.nod[1] -= 2;
-      this.plume(p.x, p.z, 32, nap ? 16 : 24, 20 + 4 * i);
+      this.plume(p.x, p.z, 32, 24, 20 + 4 * i);
       this.audio.burrow(p.x, p.z, 1.4);
       this.audio.tread(p.x, p.z, 2);
     }
@@ -1778,9 +1777,9 @@ export class Scorpion {
     this.fright(dt);
     if (by && this.heedT < 9) this.heedT += dt;
     else if (this.heedT > 0) this.heedT = this.heedT >= 9 && this.heedT < 22 ? this.heedT + dt : 0;
-    const look = by && this.heedT > 0.3 && this.heedT < 9 && (d.now !== 'nap' || far < 80);
+    const look = by && this.heedT > 0.3 && this.heedT < 9;
     this.heed = damp(this.heed, +look, 3, dt);
-    p.y = damp(p.y, this.g.height(p.x, p.z) - this.g.swell(p.x, p.z), 5, dt); // the sand it heaves up itself does not lift it
+    p.y = damp(p.y, this.ground(p.x, p.z), 5, dt); // the sand it heaves up itself does not lift it
     if (this.digT >= 0) {
       this.unearth(dt);
       this.turn = damp(this.turn, 0, 4, dt);
@@ -1790,17 +1789,15 @@ export class Scorpion {
     let deep = 0,
       go = 0;
     if (this.shy > 0) {
-      deep = 8;
+      deep = LOW;
       this.cower(dt);
-    } else if (look) {
-      if (this.depth > 12) this.burst();
-      if (d.now === 'nap') d.next(p);
+    } else if (look && d.now !== 'walk') {
+      // on its way it only turns its head, or somebody who flies along with it would never see it go anywhere
       this.face(k.pos, 0.9, dt);
       this.guard(dt, 1.35);
       this.swing(12 * Math.sin(TIME.value * 2.1), dt, 3);
     } else {
       if ((d.left -= dt) < 0) {
-        if (this.depth > 12) this.burst();
         d.next(p);
       }
       if (d.now === 'walk') go = this.stroll(dt);
@@ -1814,24 +1811,19 @@ export class Scorpion {
           this.ease(dt);
         } else this.sip(dt);
       } else if (d.now === 'groom') this.groom(dt);
-      else if (d.now === 'nap') {
-        const t = 1.8 - (this.depth < 17 ? 0 : 9);
-        if (t > 0) {
-          this.dig = 1;
-          if (Math.random() < dt * 30) this.dust(p.x + rand(-26, 26), p.z + rand(-26, 26), 8, 1, 14);
-        }
-        deep = 18.5;
-        this.doze(dt);
-      } else {
-        deep = 4;
+      else {
+        deep = LOW;
         this.doze(dt);
       }
     }
     this.lean = damp(this.lean, d.now === 'drink' && !look ? 0.07 : 0, 3, dt);
-    this.depth = damp(this.depth, deep, deep > 12 ? 0.8 : this.depth > 12 ? 5 : 2.4, dt);
-    this.g.mounds[0].set(p.x, p.z, 40, 5 * smooth(8, 18, this.depth) * smooth(40, 24, this.depth));
+    this.depth = damp(this.depth, deep, 2.4, dt);
     if (!go && !look) this.turn = damp(this.turn, 0, 4, dt);
     this.amble(go, dt);
+  }
+  /** How high the ground is at the oasis, wherever the ship may be: `height` looks from there, and from far off it finds another part of the desert. */
+  ground(x: number, z: number) {
+    return Math.max(this.g.ground(x, z, -385), crag(x, z));
   }
   /** On to the next place, a few quick steps at a time. How fast. */
   private stroll(dt: number) {
@@ -1846,7 +1838,7 @@ export class Scorpion {
     }
     if ((this.burstT -= dt) < 0) {
       this.going = !this.going;
-      this.burstT = this.going ? rand(1, 2.4) : rand(0.3, 0.9);
+      this.burstT = this.going ? rand(2, 4.5) : rand(0.3, 0.8);
     }
     return this.going && off < 0.9 ? 1 : 0;
   }
@@ -1887,6 +1879,10 @@ export class Scorpion {
       c.open = damp(c.open, i === one ? 0.5 + 0.4 * w : 0.15, 6, dt);
     });
     this.swing(4, dt, 2);
+    // in the lake it is a wash
+    if (this.mode !== 'free' || Math.random() > dt * 14) return;
+    const q = this.out(_a.copy(this.claws[one].wrist));
+    if (shore(q.x, q.z) < 0) this.fx.puff(q.x + rand(-5, 5), this.pos.y + rand(3, 12), q.z + rand(-5, 5), rand(-5, 5), rand(1, 8), rand(-5, 5), rand(0.4, 0.8), rand(0.5, 1.2), 0.9, 0.97, 1);
   }
   /** Its head goes down to the water, and its claws stand in it. */
   private sip(dt: number) {
@@ -1948,8 +1944,11 @@ export class Scorpion {
   private home(i: number, out: THREE.Vector3) {
     const e = i < 4 ? 1 : -1,
       j = i % 4;
-    out.set(e * [31, 40, 40, 32][j] + this.feet[i].dx, 0, [27, 9, -11, -31][j] + this.feet[i].dz);
-    this.out(out);
+    // where rock or a steep bank is beside it, it goes past with the legs on that side drawn in
+    for (const wide of [1, 0.7, 0.45]) {
+      this.out(out.set(e * [31, 40, 40, 32][j] * wide + this.feet[i].dx, 0, [27, 9, -11, -31][j] + this.feet[i].dz));
+      if (this.mode !== 'free' || this.ground(out.x, out.z) < this.pos.y + 8) break;
+    }
     out.y = this.foot(out.x, out.z);
     return out;
   }
@@ -1957,7 +1956,7 @@ export class Scorpion {
   private foot(x: number, z: number) {
     const { den } = this.g;
     if (den.has(x, z)) return den.floor(x, z);
-    return this.mode === 'free' ? this.g.height(x, z) - 3 * smooth(0, -4, shore(x, z)) : this.pos.y;
+    return this.mode === 'free' ? Math.min(this.ground(x, z), this.pos.y + 14) + this.g.swell(x, z) - 3 * smooth(0, -4, shore(x, z)) : this.pos.y; // it doesn't climb the rock beside it
   }
   private pose(dt: number) {
     const R = this.root;

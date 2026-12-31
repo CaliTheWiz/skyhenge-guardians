@@ -44,11 +44,15 @@ under the sand, and nothing in it that means any harm but what still sits round 
   where it went through and come down again behind it. All of this but the water is there in the race too. None of it pushes the ship.
 - **Small life** (`src/critters.ts`): butterflies at the flowers, gold scarabs and gnats over the water, all moved by the graphics card alone; egrets that go up when a ship comes close and return to their
   places, gazelles that run to the next meadow, lizards, and fish that leap ahead of a ship, more of them when it skims. Nothing can be aimed at or hurt, and none of them is a guardian.
-- **The scorpion lives here** (`living` in `src/scorpion.ts`, `src/scorpionday.ts`). Its place is the flat rock in the middle, with water all round, and now and then it
-  walks over the causeway to the sand in front, drinks there and comes back. It basks with its tail laid round it, cleans one claw and then the other, and digs itself in for a nap: what real ones do, at its size.
-  `ROUND` keeps it clear of the palms and out of the water, which is worth measuring again if any of those move.
+- **The scorpion lives here** (`living` in `src/scorpion.ts`, `src/scorpionday.ts`). Its place is the flat rock in the middle, with water all round, but it is on its way most of the time. From
+  there it takes one of three ways round (`ROUNDS`), never the same twice running and from either end: over the causeway and back through the lake on the left, or on the right past the falls, or round behind the bridge. It wades,
+  drinks, washes its claws in the lake, and basks with its tail laid round it.
+  - **It rests on the ground and never in it** (`LOW`). It used to dig itself in for a nap, as real ones do, but on the rock, where it was most of the time, that looked as if it were sinking through the floor.
+  - Somebody who flies along with it is looked at over its shoulder. It only stops for whoever comes by while it is resting.
+  - The ways are laid so that no foot lands on a ledge or on the bridge's piers, no palm is planted on them (`trodden`), and egrets go up ahead of it. If the water or the rock moves, `npm test -- wells` says whether they still fit.
+  - Its ground is worked out from the oasis (`ground` in `src/scorpion.ts`), not from the ship like `height`, which finds another stretch of desert when the ship is far off.
   - It digs itself out of the sand (`DIG`), as something this large can't simply be there: the mound stirs, one claw breaks through and then the other, it hauls itself up in three pulls, the tail whips free, and it shakes the
-    sand off and stretches. After the win that waits for whoever looks the other way, but not for long. Out of a nap it comes the same way, from the first pull on.
+    sand off and stretches. After the win that waits for whoever looks the other way, but not for long.
   - It takes notice. Whoever hovers near it is looked at with claws up, until it has seen enough; a shot sends it behind its claws for a moment. It
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.

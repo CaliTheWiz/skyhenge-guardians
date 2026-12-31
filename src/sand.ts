@@ -742,7 +742,7 @@ export class Sandhenge implements Land {
     if (this.squall.update(dt, game, this.drive, g.den.shut)) this.engulf(game);
     this.gust.update(dt, game, this.state === 'race' || this.state === 'chase' ? 'course' : this.state === 'roam' ? 'idle' : null, this.raiders.list, this.squall.thick);
     this.gale.update(dt, this.state !== 'roam' && !free && this.t > -COUNT + 0.8, this.dark, g.s, Math.max(this.squall.near, this.gust.near), this.fair);
-    this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio);
+    this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio, this.boss.afoot ? this.boss.pos : null);
     this.wells.update(dt, game, this.fx.eye);
     if (free) this.captive.update(dt, game.phase === STATE.PLAYING && !s.dead, g.inside);
     if (free) this.piece.update(dt, game.phase === STATE.PLAYING);

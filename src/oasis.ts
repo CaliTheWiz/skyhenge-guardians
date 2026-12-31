@@ -16,6 +16,7 @@ import { GUST, TIME } from './textures';
 import { SWASH } from './water';
 import { GeoBatch, M, cyl } from './world';
 import { Critters } from './critters';
+import { trodden } from './scorpionday';
 import type { AudioEngine } from './audio';
 import type { Furrows } from './furrows';
 import type { PlayerSkiff } from './entities';
@@ -483,9 +484,10 @@ export class Oasis {
       [bark, frond] = palmMaterials(),
       sets: THREE.Matrix4[][] = [[], [], [], []],
       done: { x: number; z: number }[] = [];
+    let n = 0;
     growing(frond, this.grown, true);
     bark.onBeforeCompile = clear;
-    for (let i = 0; i < 9000 && done.length < 96; i++) {
+    for (let i = 0; i < 9000 && n < 96; i++) {
       const p = this.any(q),
         d = shore(p.x, p.z),
         a = p.x - this.mid.x,
@@ -496,8 +498,11 @@ export class Oasis {
       if (Math.sin(u * 0.07) + Math.sin(a * 0.09 + u * 0.013) < -0.4 || done.some(o => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 24)) continue;
       const y = this.ground(p.x, p.z);
       done.push({ x: p.x, z: p.z });
-      const size = (0.95 + q() ** 1.6 * 1.05) * (y > this.y + 8 ? 0.8 : 1);
-      sets[(a > 0 ? 2 : 0) + +(u > 0)].push(new THREE.Matrix4().compose(V(p.x, y - 0.5, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((q() - 0.5) * 0.24, q() * TAU, (q() - 0.5) * 0.24)), V(size, size, size)));
+      const size = (0.95 + q() ** 1.6 * 1.05) * (y > this.y + 8 ? 0.8 : 1),
+        lean = [(q() - 0.5) * 0.24, q() * TAU, (q() - 0.5) * 0.24] as const;
+      if (trodden(a, u) < 24) continue; // the scorpion comes through there
+      n++;
+      sets[(a > 0 ? 2 : 0) + +(u > 0)].push(new THREE.Matrix4().compose(V(p.x, y - 0.5, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...lean)), V(size, size, size)));
     }
     for (const set of sets)
       for (const [geo, mat] of [[wood, bark], [leaf, frond]] as const) {
@@ -627,8 +632,8 @@ export class Oasis {
     this.day.at(this.on && t < ALL ? t : 0);
     for (const o of this.green) o.visible = this.on;
   }
-  /** `eye` is where the lens is. */
-  update(dt: number, k: PlayerSkiff, eye: THREE.Vector3, furrows: Furrows, audio: AudioEngine) {
+  /** `eye` is where the lens is, and `beast` where something large goes through it on foot. */
+  update(dt: number, k: PlayerSkiff, eye: THREE.Vector3, furrows: Furrows, audio: AudioEngine, beast: THREE.Vector3 | null = null) {
     if (!this.on) return;
     if (this.t < ALL) {
       const was = this.t;
@@ -641,7 +646,7 @@ export class Oasis {
     if (eye.distanceToSquared(this.mid) > 700 * 700) return;
     this.spray(dt, eye);
     this.fly(dt, k);
-    this.critters.update(dt, k, this.reach / WIDE, furrows, audio);
+    this.critters.update(dt, k, this.reach / WIDE, furrows, audio, beast);
     this.drench(k, audio);
   }
   /** While it all comes back: spray where the water has got to on its way down, a burst of it where it lands, and gold dust where it is just going green. */

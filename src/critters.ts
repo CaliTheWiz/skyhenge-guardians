@@ -343,14 +343,17 @@ export class Critters {
     }
     return this.many(b.build(), m, this.egrets.length, moved(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), {}, move, 'attribute vec4 aDo;'));
   }
-  private beat(dt: number, k: PlayerSkiff, audio: AudioEngine) {
+  private beat(dt: number, k: PlayerSkiff, audio: AudioEngine, beast: THREE.Vector3 | null) {
     const { mesh, how } = this.flock;
-    let up = 0;
+    let up = 0,
+      from = k.pos;
     for (const [i, e] of this.egrets.entries()) {
-      const dx = e.home.x - k.pos.x,
-        dz = e.home.z - k.pos.z,
+      const trod = !!beast && Math.hypot(e.home.x - beast.x, e.home.z - beast.z) < 48,
+        who = trod ? beast : k.pos,
+        dx = e.home.x - who.x,
+        dz = e.home.z - who.z,
         off = Math.hypot(dx, dz),
-        scared = !k.dead && off < SIGHT && k.pos.y - e.home.y < 34 && k.speed > 12;
+        scared = trod || (!k.dead && off < SIGHT && k.pos.y - e.home.y < 34 && k.speed > 12);
       if (e.t < 0) {
         // one after the other, the nearest first
         if (e.t > -1) e.t += dt * 2.4;
@@ -358,7 +361,8 @@ export class Critters {
         if (e.t >= 0) {
           up++;
           e.t = 0;
-          // away from the ship, and round to one side
+          from = e.home;
+          // away from whatever it is, and round to one side
           e.turn = Math.atan2(dx, dz) + rand(-0.5, 0.5);
           e.way = Math.random() < 0.5 ? 1 : -1;
           e.wide = rand(26, 44);
@@ -389,7 +393,7 @@ export class Critters {
       const beat = how.getY(i) + dt * lerp(13, 7.5, smooth(0, 0.3, t));
       how.setXYZ(i, fly, t > 0 ? beat % TAU : 0, (i * 0.37) % 1);
     }
-    if (up) audio.flush(k.pos.x, k.pos.z, up);
+    if (up) audio.flush(from.x, from.z, up);
     mesh.instanceMatrix.needsUpdate = how.needsUpdate = true;
   }
 
@@ -586,11 +590,11 @@ export class Critters {
   }
 
   /** `grown` is how far the oasis has come back, 0 to 1. */
-  update(dt: number, k: PlayerSkiff, grown: number, furrows: Furrows, audio: AudioEngine) {
+  update(dt: number, k: PlayerSkiff, grown: number, furrows: Furrows, audio: AudioEngine, beast: THREE.Vector3 | null) {
     this.full.value = smooth(0.55, 1, grown);
     this.root.visible = this.full.value > 0;
     if (!this.root.visible) return;
-    this.beat(dt, k, audio);
+    this.beat(dt, k, audio, beast);
     this.bound(dt, k);
     this.dart(dt, k);
     this.leap(dt, k, furrows, audio);
