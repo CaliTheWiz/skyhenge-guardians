@@ -63,6 +63,8 @@
   | Double | The decoy fires a Lance of its own whenever the ship does | As the decoy does | `shadeShot` |
   | Dragon's fire | Light and scraps of fire stream into the nose. Then a winding river of billows, white at the nose and red and smoky far off, that bends as you turn and reaches out for what flies beside it | It is let go and flies on. Rock it met and enemies it touched burn on for seconds | `inhale`, then `flame`, held |
   | Scorpion's sting | A tail of twenty-six links unrolls out of the stern, arches over one shoulder, stabs as far as it aims and pumps venom along itself | A green splash that flies on past what it hit, then it draws back into the ship. The poisoned drip and smoke | `tailOut`, `tailHit` |
+  | Gun: fade out, out of nowhere, still hidden | Black fire closes over the hull, dies down to a few licks and leaves clear glass. The Lance is a ragged tear with stars in it, over the light of the plain one | A small ragged hole that opens and shuts, violet and blue embers. From level 2 a slit as tall as a house, torn open where it struck and gone in less than half a second, since it lies over the crosshair | `fadeOut`, `rip` |
+  | Gun: one more, by your side, all at once | A hooded figure of the same fire steps out of the hole where an enemy fell, looks round with two slits of light, and flies along or throws itself, drawn out behind its hood | A hole as wide as its reach. Where six Lances meet, one hole for all of them | `shadeUp`, `shadeShot`, `shadeBurst` |
 
   The tail goes round the side and never straight over the ship: from there it stood between the lens and what it struck.
 

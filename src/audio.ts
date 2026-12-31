@@ -1406,6 +1406,19 @@ export class AudioEngine {
     this.hiss('lowpass', 1600, 160, 0.6, 0.16, 0.8, 0.5);
     this.tone('sine', 196, 98, 0.6, 0.12, { attack: 0.05, wet: 0.5 });
   }
+  /** The Shadow fades while its Lance charges: a short breath in. */
+  fadeOut() {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 300, 1300, 0.34, 0.07, 1.2, 0.4);
+    this.tone('sine', 147, 98, 0.4, 0.07, { attack: 0.08, wet: 0.5 });
+  }
+  /** The air is ripped open: cloth tearing, lower and lower, over a soft drop. */
+  rip() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 6; i++) this.hiss('bandpass', 2300 - i * 290, 1500 - i * 200, 0.05, 0.13, 1.6, 0.3, 0, i * 0.028);
+    this.tone('sine', 98, 31, 0.7, 0.36, { attack: 0.004, wet: 0.4 });
+    this.tone('triangle', 233, 87, 0.45, 0.06, { at: 0.05, attack: 0.03, wet: 0.7 });
+  }
   /** The Lance out of the dark: a low blow under the shot. */
   ambush() {
     if (!this.ctx) return;

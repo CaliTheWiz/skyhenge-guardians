@@ -62,6 +62,7 @@ import { Runes } from './runes';
 import { PAY, POWERS, Workshop } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { DARK } from './shades';
+import { boss as grand } from './gloom';
 import { HOW, Ways } from './ways';
 import { SkinLocker, oldWinners } from './skins';
 import { Turntable } from './turntable';
@@ -4304,7 +4305,7 @@ export class GameManager {
     const s = this.skiff,
       full = CFG.lance * (this.over ? 0.65 : 1);
     if (this.inp.fire && s.fireT <= 0) {
-      this.lanceK = Math.min(1, this.lanceK + dt / full);
+      this.lanceK = Math.min(1, this.ways.gloom.charged(this.lanceK) + dt / full);
       if (this.lanceK >= 1) this.lanceHold += dt;
       if (this.lanceHold < 0.22 || s.phased) {
         const m = s.muzzle[(Math.random() * 2) | 0];
@@ -4338,7 +4339,8 @@ export class GameManager {
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     this.aimFrom(_nose, _aim);
     const more = this.ways.shades.fired(k, power, _aim.clone()),
-      wide = (0.4 + k * 1.1) * more.wide;
+      torn = this.ways.gloom.fired(k, _aim.clone()),
+      wide = (0.4 + k * 1.1) * more.wide * (torn?.wide ?? 1);
     this.aimFrom(_nose, _aim);
     const from = _nose.clone(),
       dir = _aim.clone(),
@@ -4349,18 +4351,19 @@ export class GameManager {
         return _v1.copy(from).addScaledVector(dir, q).distanceTo(p);
       };
     this.shots++;
-    let hit = false;
+    const hit: Target[] = [];
     for (const c of this.targets) {
       if (!c.alive || off(c.pos) > Math.sqrt(reachOf(c)) + wide) continue;
-      hit = true;
+      hit.push(c);
       this.shotDir.copy(dir);
-      const hard = power * more.hit;
+      const hard = power * more.hit * (torn ? (grand(c) ? torn.boss : torn.hit) : 1);
       this.smite(c, _v1.x, _v1.y, _v1.z, -dir.x, -dir.z, c.kind === 'part' ? Math.min(hard, Math.max(power, DARK.stalkMost)) : hard);
     }
-    if (hit) this.hits++;
+    if (hit.length) this.hits++;
     for (const b of this.bay.barrels) if (b.alive && off(b.p) < 1.3 + wide) this.bay.light(b, 0.04);
     for (const h of this.bay.shells) if (h.hp > 0 && off(h.p) < 3 + wide) this.chip(h, 1 + k * 5);
-    this.bay.salvo.ray(from, _v1.copy(from).addScaledVector(dir, L), k * more.wide);
+    _v1.copy(from).addScaledVector(dir, L);
+    if (!this.ways.gloom.loosed(from, _v1.clone(), k, hit)) this.bay.salvo.ray(from, _v1, k * more.wide);
     for (let i = 0; i < 6 + k * 16; i++) {
       const q = rand(L);
       this.fx.spark(

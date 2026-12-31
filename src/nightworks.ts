@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { lerp } from './config';
 import { slab } from './arrowworks';
 import { TIME } from './textures';
+import { SPACE } from './umbra';
 import { M } from './world';
 import { along, blade, panel, rod, sides } from './yard';
 import type { Build, Suit } from './fittings';
@@ -40,24 +41,14 @@ const FIRE = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     varying vec2 vU; varying vec3 vD; uniform float uTime;
-    float h2(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-    float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
-    float fbm(vec2 p){ return vn(p)*.6+vn(p*2.1+7.)*.4; }
-    float stars(vec2 p,float cut,float r){
-      vec2 i=floor(p),f=fract(p)-.5; float h=h2(i); vec2 o=(vec2(h2(i+3.1),h2(i+8.7))-.5)*.6;
-      return step(cut,h)*smoothstep(r,0.,length(f-o))*(.65+.35*sin(uTime*(2.+h*5.)+h*40.));
-    }
+    ${SPACE}
     void main(){
       float v=vU.y; vec2 p=vec2(vU.x*6.5,v*1.9-uTime*1.7);
       float n=fbm(p+vec2(fbm(p*1.3+4.)*.9,0.)),side=smoothstep(0.,.12,vU.x)*smoothstep(1.,.88,vU.x);
       float body=n*1.25+.46-v*1.05-(1.-side)*.5;
       float a=smoothstep(.28,.4,body),rim=smoothstep(.28,.34,body)*smoothstep(.47,.36,body);
       if(a<.02) discard;
-      // the stars are laid out on the six sides of a box round the camera, so that they stay round overhead and in a dive
-      vec3 d=normalize(vD),b=abs(d); vec2 q=b.y>max(b.x,b.z)?d.xz/b.y+3.:b.x>b.z?d.zy/b.x+vec2(sign(d.x)*6.,0.):d.xy/b.z+vec2(0.,sign(d.z)*6.),m=d.xy+d.z*vec2(.62,-.86);
-      float cloud=smoothstep(.5,.86,fbm(m*5.+2.)),far=smoothstep(.5,.88,fbm(m*8.+11.));
-      vec3 c=vec3(.006,.004,.022)+vec3(.21,.04,.42)*cloud+vec3(.02,.17,.36)*far+vec3(.42,.07,.3)*cloud*far;
-      c+=stars(q*55.,.70,.16)*vec3(1.6,1.5,2.1)+stars(q*110.+5.,.6,.2)*vec3(.65,.65,1.)+stars(q*24.+9.,.84,.1)*vec3(3.4,3.,3.8);
+      float far; vec3 c=space(normalize(vD),far);
       // it burns in the colours of what is behind it: violet, and blue where that is blue
       vec3 hot=mix(vec3(.95,.32,2.4),vec3(.35,.85,2.6),far*.8);
       c=mix(c,hot,rim*.75)+vec3(1.3,.8,2.4)*pow(rim,4.)*.22+vec3(.4,.14,1.05)*(1.-smoothstep(0.,.1,v))*.5;

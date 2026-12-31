@@ -243,6 +243,9 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   fights for a few seconds, so the Blink is worth doing in the middle of a fight. Its tiers are how it goes out of sight, how the living are turned, and what the beaten do. They feed each other: a turned enemy keeps
   one more gun off you, and what it beats rises too. A turned enemy is `held`, so its own mind does nothing, and shades and turned enemies fire a beam that can't hit the player. Turning lasts seconds and costs the
   enemy most of its strength when it ends, or a room of turned enemies would never have to be fought. Bosses and their parts are never turned and never rise, and the hard shot out of hiding is short of breaking a shackle.
+- **The Shadow's gun has two paths too** (`src/gloom.ts`, not in the forge until its bomb and boost are done). *Hide* costs no waiting: charging the Lance is what hides the ship, so the way it always fired is the way it vanishes. Enemies go on
+  shooting at where they last saw it, and don't stop, or a hidden ship would empty the sky. *Get back up* turns what is beaten into help at once. Beside the ship the shadows stand in two columns at the edges of the picture, smaller the more there are, so that crosshair
+  and enemies stay clear upright on a phone. One that has fired its five Lances, or has to make room, throws itself at something instead of fading out. A boss takes a fifth more from a rip and a quarter to a half of what the shadows do.
 - **Out of sight has to be seen by whoever flies it.** The hull turns to dark glass with a faint edge, added to the picture so that it hides nothing behind it, and enemies shoot at the place where they lost it (`mark`).
 - **Every way of a ship with tiers is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
   nobody is punished for trying one. One world's worth of runes pays for one or two.

@@ -164,6 +164,7 @@ export class Shades {
   }
   /** A bomb was thrown, which gives it away. */
   heard() {
+    this.game.ways.gloom.heard();
     this.quiet = 0;
     this.show(false);
   }
@@ -236,7 +237,7 @@ export class Shades {
       this.hosts.delete(c);
       c.turned = 0;
     }
-    if (!this.mine) return;
+    if (!this.mine || this.game.ways.gloom.fell(c)) return;
     const always = this.has('guard') || this.has('wraith');
     if (!always && !(this.dark || this.game.skiff.lureT > 0 || this.seen < DARK.grace)) return;
     if (c.pos.distanceTo(this.game.skiff.pos) > 150) return;
@@ -277,7 +278,7 @@ export class Shades {
     for (let i = 0; i < 12; i++) this.game.fx.spark(q.p.x + rand(-1, 1), q.p.y + rand(-1, 1), q.p.z + rand(-1, 1), rand(-4, 4), rand(2, 12), rand(-4, 4), rand(0.4, 0.9), rand(0.1, 0.22), 1.1, 0.55, 2.8, 0, 1.4);
   }
   /** The nearest thing to `p` worth fighting, but for `not` and those already on this side. Enemies come before what does not move. */
-  private foe(p: THREE.Vector3, far: number, not: Target | null = null, all = false) {
+  foe(p: THREE.Vector3, far: number, not: Target | null = null, all = false) {
     const g = this.game;
     let best: Target | null = null,
       d = far;
