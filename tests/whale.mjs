@@ -275,8 +275,11 @@ export default async ({ browser, url }) => {
 
   check(r.secs >= 0 && r.moon < 500 && !r.race.stuck, `the ship is thrown to the moon, past the islands ${say([r.secs, r.moon])}`);
 
-  // up into the hollow island from below, from all round
+  // up into the hollow island from below, from all round. By now it is the Shadow that is flown, which slides wide of where it is steered, and this is about
+  // the way in and not the ship
+  check(await page.evaluate(() => game.ship === 'phantom'), 'the ship this world wins is flown from there on');
   r = await page.evaluate(() => {
+    game.pick('interceptor', true);
     const L = land(),
       { wreck } = L.deep,
       s = game.skiff,
