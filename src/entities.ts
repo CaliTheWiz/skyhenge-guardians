@@ -1862,13 +1862,13 @@ export class CrystalField {
     const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
-      beams = new PropBatch(scene, beamG, beamM, CANYON),
+      beams = new PropBatch(scene, beamG, beamM, CANYON - 1),
       guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
     PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
         grp = new THREE.Object3D();
-      if (i < CANYON) beams.add(grp).position.y = 2; // those on the islands are tied to the Titan instead (tethers.ts)
+      if (i && i < CANYON) beams.add(grp).position.y = 2; // the first is in plain sight, right by the ring home. Those on the islands are tied to the Titan instead (tethers.ts)
       this.list.push({
         kind: 'crystal',
         i,

@@ -34,6 +34,8 @@
     at home do for the other worlds, the other way round. There is one altar as there is one ring. All of it is copies of a few stones, set down on whatever ground a place says it has (`Bed`), so a new place costs a few numbers. Where there is only
     air it brings a torn-out rock with it, in that world's color. The way through is kept clear to both sides, and the stones stop a ship.
   - Its view is always painted and in focus, however far off one is, unlike the portals at home: what is in it is the only thing that says where it goes. The light of that evening falls out of it on the altar, or nothing of it could be seen in the dark worlds.
+  - Nothing else that glows stands upright near it. A beam over a crystal, seen past the ring, looks like the ring's own and says that something is there that isn't. So the
+    void's crystals past the desert's gate have none (their pink hearts, the ground gone bad and their guards show them), nor has the canyon's first one, beside its ring.
   - It is always there to be found without being in the way: beside the line one flies, never on it. The `homeward` test checks that every place has one, and that nobody can get stuck without.
   - Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
     flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
