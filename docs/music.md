@@ -10,9 +10,8 @@ which one belongs where you are.
   | --- | --- | --- | --- | --- |
   | `title` | The menus | 4 | B minor | Horns, the theme low down over a driven riff and a stomp |
   | `home` | Home, and the end of every win | 3 | D major | Flute, then a viol |
-  | `tunnel` | The way out of the volcano, from the waking on | 4 | B minor, with a C in it | Bars of stone, over a heartbeat |
+  | `tunnel` | The way out of the volcano, from the waking on, and Skyhenge under the clouds | 4 | B minor, with a C in it | Bars of stone, over a heartbeat |
   | `warren` | The tunnels under home | 4, slow | B minor | Bars of stone |
-  | `canyon` | Skyhenge under the clouds | 4 | D major | Horn, over the running notes of the game's first tune |
   | `dragon` | The Sky Dragon | 12, in threes | D minor | Choir over drums: a lament, because it is a prisoner |
   | `islands` | Skyhenge over the clouds | 4 | D major | Horns, the theme in full |
   | `titan` | The Void Titan | 4, drums at half pace | D minor | Horn and organ |
@@ -26,11 +25,13 @@ which one belongs where you are.
   | `wood` | The fox's wood | 5, slow | E, five notes and a few more | Plucked strings and silence |
   | `fox` | The Ninetail | 4, fast | The same | The wood's tune at a run, and a flute |
 
-- **One theme holds Skyhenge together** (`THEME`): A D E F#. It is low and steady on the menu, in the canyon only its first notes, whole over the islands, in the minor for the Titan and a waltz
+- **One theme holds Skyhenge together** (`THEME`): A D E F#. It is low and steady on the menu, whole over the islands, in the minor for the Titan and a waltz
   at home. The void's other places and the wood don't have it.
 - **The menu is the first thing anybody hears**, so it starts at full strength and says what kind of game this is: low horns, a riff and a stomp, nothing high and nothing fast. One
   section in four lets go of the drums, because people sit in a menu for a while.
-- **The way out of the volcano is an escape**, so its low string and its heartbeat play from the first bar and wait for nothing, even while the ship hardly moves. The tunnels under home
+- **The way out of the volcano is an escape**, so its low string and its heartbeat play from the first bar and wait for nothing, even while the ship hardly moves. It goes on without a break into the canyon over the lava, where the
+  drums and running notes join it and stay (`tune` gives it a least there): there is a Dragon in chains and a floor that kills, and a tune that rested whenever the ship slowed down
+  made that a pleasant place. The tunnels under home
   are for looking round in, and have the same tune at rest.
 - **The whale has a voice of its own** (`whale`), which slides up into every note from far below. Its call is a fifth up and then half a tone back: only that during the hunt, the whole song
   once it is free.
