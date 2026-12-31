@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / veil.ts
    The Shadow out of sight, for whichever of its upgrades hides it: the hull turns to clear glass, black flames close over it and die down
-   to a few licks, and enemies are left with the last place they saw it. gloom.ts and haunt.ts say when. */
+   to a few licks, and enemies are left with the last place they saw it. gloom.ts, haunt.ts and prowl.ts say when. */
 import * as THREE from 'three';
 import { smooth } from './config';
 import { FLAME } from './umbra';

@@ -22,6 +22,7 @@ import { Swoop } from './swoop';
 import { Shades } from './shades';
 import { Gloom } from './gloom';
 import { Haunt } from './haunt';
+import { Prowl } from './prowl';
 import { Umbra } from './umbra';
 import { Veil } from './veil';
 import { Chain } from './chain';
@@ -140,6 +141,7 @@ export class Ways {
   readonly veil: Veil;
   readonly gloom: Gloom;
   readonly haunt: Haunt;
+  readonly prowl: Prowl;
   private readonly kindling: Kindling;
 
   constructor(
@@ -160,6 +162,7 @@ export class Ways {
     this.veil = new Veil(game, this.umbra);
     this.gloom = new Gloom(game, this.umbra, this.veil);
     this.haunt = new Haunt(game, this.umbra, this.veil);
+    this.prowl = new Prowl(game, this.umbra, this.veil);
     this.shades = new Shades(scene, game, id => this.has(id));
   }
   /** Whether the ship being flown works this way. */
@@ -181,6 +184,7 @@ export class Ways {
     if (ship === 'phantom') this.umbra.light();
     this.gloom.fit(null); // not in the forge yet
     this.haunt.fit(null);
+    this.prowl.fit(null);
   }
   /** A freed boss has lent something, and its button is there. */
   get lent() {
@@ -196,6 +200,7 @@ export class Ways {
     this.tracer.clear();
     this.gloom.clear();
     this.haunt.clear();
+    this.prowl.clear();
     this.veil.clear();
     this.umbra.clear();
     this.swoop.clear();
@@ -602,6 +607,7 @@ export class Ways {
       this.veil.draw();
       this.gloom.draw();
       this.haunt.draw();
+      this.prowl.draw();
     });
     this.kindling.draw(() => {
       this.quills.draw(ahead);
@@ -619,6 +625,7 @@ export class Ways {
     this.tracer.update(dt);
     this.gloom.update(dt, playing);
     this.haunt.update(dt, playing);
+    this.prowl.update(dt, playing);
     this.veil.update(dt, playing);
     this.umbra.update(dt);
     this.swoop.update(dt);

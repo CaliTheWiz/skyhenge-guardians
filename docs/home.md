@@ -250,6 +250,9 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   themselves, and what is left over goes for the next, someone new before someone it has already been to. A shadow that still has somebody to go for does that before it runs into the giant, or the third level would do less than the second.
   *Bait* moves the place enemies aim at (`mark`) onto the bomb. Its hull is the ship's own model with its back to the camera, because from any other side it could not be told for the ship at that size, and the black ball is drawn small so that it
   doesn't hide it. One bomb does only so much to a boss (`core`, `part`), whatever comes out of it, and never enough to break a shackle.
+- **Whatever its boost does is ahead of the ship** (`src/prowl.ts`, not in the forge yet), because the camera sits behind it and never shows what it leaves. *Silent* gives a boost that nothing can touch a reason to be let go: the cuts are made on the way and burst at
+  the end. No more than five are made, one after another, so a long approach is worth more than a tap, and the third level's tears reach whoever was not cut. *Stampede* keeps its runners below and to the sides of the crosshair. When the boost ends they run on for a
+  moment and strike, and the charge has to do more than that would have. A new boost soon after the last one counts as the same for what a boss feels (`again`), or tapping it would get round the limit.
 - **Out of sight has to be seen by whoever flies it.** The hull turns to dark glass with a faint edge, added to the picture so that it hides nothing behind it, and enemies shoot at the place where they lost it (`mark`).
 - **Every way of a ship with tiers is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
   nobody is punished for trying one. One world's worth of runes pays for one or two.

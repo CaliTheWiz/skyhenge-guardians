@@ -176,6 +176,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/levin.ts` | The green lightning the Spark's upgrades are drawn with, and the small dragonfly made of it |
 | `src/gloom.ts` | The Shadow's gun as it is upgraded: a ship that fades while its Lance charges and rips the air open, and enemies that get up again on its side |
 | `src/haunt.ts` | The Shadow's bomb as it is upgraded: enemies' own shadows torn loose and turned on them, up to a giant made of all of them, and a Vortex that looks like the ship and draws their fire |
+| `src/prowl.ts` | The Shadow's boost as it is upgraded: unseen and leaving cuts that burst open, or with its own shadow running ahead and everyone that beats behind it |
 | `src/veil.ts` | The Shadow out of sight, for whichever of its upgrades hides it |
 | `src/umbra.ts` | The black fire with deep space in it that the Shadow's upgrades are drawn with: tears, slits, holes, flames and hooded figures |
 | `src/stoop.ts` | The Arrow's boost as it is upgraded: a cone of burning air, toothed rings and wings of fire, or three sonic booms, each one faster, up to Mach 5 |

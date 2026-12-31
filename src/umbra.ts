@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / umbra.ts
    Black fire with deep space inside it, which is what the Shadow's upgrades are made of: long tears in the air, slits, ragged holes, tongues of
    flame, the hooded figures that rise, and the ship's own hull. The stars stand still in the sky while things move over them, so that all of it looks
-   like a hole burnt through to them. Flat pieces are one draw, hulls another. Who is hurt by it is in gloom.ts and haunt.ts, and nightworks.ts wears the same fire. */
+   like a hole burnt through to them. Flat pieces are one draw, hulls another. Who is hurt by it is in gloom.ts, haunt.ts and prowl.ts, and nightworks.ts wears the same fire. */
 import * as THREE from 'three';
 import { clamp, rand } from './config';
 import { TIME } from './textures';
@@ -31,7 +31,9 @@ export const TEAR = 0,
   FLAME = 3,
   FIGURE = 4,
   /** The same figure with two arms, that go up as `tongues` goes from 0 to 1. */
-  GIANT = 5;
+  GIANT = 5,
+  /** A manta seen from behind and above, its head at `to`. */
+  MANTA = 6;
 interface Piece {
   readonly of: number;
   readonly from: THREE.Vector3;
@@ -126,6 +128,17 @@ export class Umbra {
             } else if(of<3.5){
               vec2 p=vec2(x*vM.x+own,v*1.9-uTime*1.7); float n=fbm(p+vec2(fbm(p*1.3+4.)*.9,0.));
               b=n*1.25+.18-v*(1.05+(1.-on)*1.6)-(1.-on)*.35-smoothstep(.62,1.,ax)*.6-smoothstep(.3,0.,v)*1.25;
+            } else if(of>5.5){
+              // wings swept back to long tips that beat, two horns, a thin tail, and fire along everything that trails
+              float beat=sin(uTime*7.+own)*ax*ax*.3, yy=y-beat, n=fbm(vec2(x*3.4+own,yy*2.6+uTime*2.6));
+              b=min(.4-.66*ax*ax-yy,yy+.36-.74*ax+.64*ax*ax-(n-.3)*.34*(1.-ax*.4))*.9;
+              b=min(b,(1.-ax)*.8);
+              vec2 q=vec2(ax,y);
+              b=max(b,limb(q,vec2(.0,.3),vec2(.0,-.2),.17,.12));
+              b=max(b,limb(q,vec2(.09,.36),vec2(.12,.74),.065,.02));
+              b=max(b,limb(vec2(x,y),vec2(0.,-.2),vec2(sin(uTime*5.+own)*.07,-.96),.06,.0));
+              b=(b-(1.-on)*.4)*1.7;
+              eyes=vM.w*smoothstep(.03,.01,abs(y-.36-(ax-.1)*.5))*smoothstep(.03,.05,ax)*smoothstep(.17,.13,ax);
             } else {
               bool giant=of>4.5; if(giant) x*=1.55;
               // a hood that ends in a point, shoulders, and a cloak that burns away toward the ground
