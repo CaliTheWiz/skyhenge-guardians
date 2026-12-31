@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / vistas.ts
-   What each world looks like from home: one still view of the place behind every portal. Each is worked out ray by ray, far too
+   What each world looks like from home, and home from them: one still view of the place behind every portal. Each is worked out ray by ray, far too
    slowly to do for every picture, so it is done once, the first time you come home, a strip at a time, and kept. The portals
    then only have to read it (src/portals.ts).
    To change what a world looks like, change its own piece of code in VIEWS and nothing else. */
@@ -8,8 +8,8 @@ import { HENGES } from './carvings';
 import { glRunes, runePage } from './runes';
 import { GL_NOISE } from './textures';
 
-/** In the order their worlds are won, and then the fox's wood, which has no ring. Skyhenge isn't among them: home is Skyhenge. */
-export const VISTAS = ['sand', 'star', 'ice', 'wild', 'storm', 'end', 'wood'] as const;
+/** In the order their worlds are won, then the fox's wood, which has no ring, and then home as it is seen from all the others (homeward.ts). */
+export const VISTAS = ['sand', 'star', 'ice', 'wild', 'storm', 'end', 'wood', 'home'] as const;
 export type Vista = (typeof VISTAS)[number];
 
 /** Light is kept as a square root of a quarter, so that eight bits hold both a dark sky and a sun, and how near things are goes in
@@ -775,6 +775,95 @@ const VIEWS: Record<Vista, string> = {
       return vec4(c, far);
     }
     ${LAST('0., 6.2, 9.', '0., 8.4, -42.', 1.15, 24)}
+  `,
+  /* Green islands in the air over a sea of cloud, the stones whole on the nearest, in the light of the evening. */
+  home: /* glsl */ `
+    // middle and half its width
+    const vec4 AT[6] = vec4[6](vec4(0., 0., -45., 17.), vec4(-29., 6., -80., 11.), vec4(27., -2., -72., 9.5), vec4(-19., 19., -122., 8.), vec4(29., 22., -118., 11.), vec4(-62., -3., -128., 15.));
+    float isle(vec3 p, vec4 at){
+      vec3 q = p - at.xyz;
+      float r = length(q.xz), deep = at.w * 1.35;
+      if (r > at.w * 1.5 + 4. || q.y > at.w || q.y < -deep - 6.) return max(max(r - at.w * 1.4, q.y - at.w * .8), -q.y - deep - 4.);
+      float a = atan(q.z, q.x), wide = at.w * (.86 + .14 * sin(a * 3. + at.x) + .07 * sin(a * 7. + at.z));
+      float k = clamp(1. + q.y / deep, 0., 1.), side = r - wide * (q.y > 0. ? 1. : pow(k, .62)) - 1.9 * (f3(p * vec3(.42, .2, .42)) - .5) * (1. + step(q.y, 0.));
+      return max(side, q.y - .5 * vn(p.xz * .4) - 1.1 * smoothstep(.35, 1., r / wide) * vn(p.xz * .25 + 5.)) * .55;
+    }
+    float isles(vec3 p){ float d = 1e3; for (int i = 0; i < 6; i++) d = min(d, isle(p, AT[i])); return d; }
+    float trees(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 12; i++) {
+        float f = float(i), a = f * 2.4 + .5;
+        vec4 at = AT[i < 6 ? 0 : i - 5 > 5 ? 5 : i - 5];
+        float r = i < 6 ? 14.2 : at.w * .5, h = 2.4 + 2. * h31(vec3(f, 4., 2.));
+        vec3 q = p - at.xyz - vec3(cos(a) * r, h * .55, sin(a) * r);
+        q.xz *= 1. + .42 * smoothstep(-h * .5, h, q.y) * 2.;
+        d = min(d, (length(q * vec3(1., .3, 1.)) - .82 + .16 * n3(p * 3.)) * .6);
+      }
+      return d;
+    }
+    float stones(vec3 p){ return henge(p - vec3(0., .3, -45.), 11., 8., 11.5, .0); }
+    float map(vec3 p){ return min(min(isles(p), trees(p)), stones(p)); }
+    ${SOLID}
+    const vec3 L = vec3(.57, .33, -.752);
+    vec3 dusk(vec3 rd){
+      float up = rd.y * 1.35 + .1, s = max(dot(rd, normalize(L)), 0.);
+      vec3 c = mix(vec3(2.1, 1.08, .56), vec3(.86, .42, .86), smoothstep(-.02, .42, up));
+      c = mix(c, vec3(.24, .20, .74), smoothstep(.34, .95, up));
+      vec2 q = rd.xz / (abs(rd.y) + .24);
+      float n = fbm(q * vec2(.8, 1.7) + 3.);
+      c = mix(c, vec3(2.4, 1.35, 1.02), smoothstep(.5, .78, n) * smoothstep(.03, .3, rd.y) * .55);
+      return c + vec3(2.6, 1.5, .5) * pow(s, 9.) * .55 + vec3(3.4, 2.6, 1.4) * smoothstep(.9945, .9962, s);
+    }
+    // the sea of cloud, from above
+    vec4 sea(vec3 ro, vec3 rd){
+      if (rd.y > -.012) return vec4(0.);
+      float t = (-19. - ro.y) / rd.y;
+      for (int i = 0; i < 5; i++) { vec3 p = ro + rd * t; t += (-19. + 9. * (fbm(p.xz * .032 + 4.) - .5) - p.y) / min(rd.y, -.12) * .5; }
+      vec2 p = (ro + rd * t).xz;
+      float h = fbm(p * .032 + 4.), lit_ = h - fbm(p * .032 + 4. + normalize(L.xz) * .16);
+      vec3 c = mix(vec3(.42, .27, .72), vec3(1.55, .98, 1.06), smoothstep(.3, .72, h)) + vec3(2., 1., .5) * clamp(lit_ * 3.2, 0., .8);
+      return vec4(mix(c, dusk(vec3(rd.x, .02, rd.z)), 1. - exp(-t * .0042)), t);
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 190.), far = 600.;
+      vec3 c = dusk(rd), l = normalize(L);
+      vec4 s = sea(ro, rd);
+      if (s.a > 0.) { c = s.rgb; far = s.a; }
+      if (t > 0. && t < far) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001);
+        float o = open(p, n), sh = shade(p + n * .15, l, 9.), g = isles(p), w = trees(p), h = stones(p), all = min(g, min(w, h));
+        n = normalize(n + (vec3(n3(p * 2.2), n3(p * 2.2 + 5.), n3(p * 2.2 + 9.)) - .5) * .5);
+        vec3 sun = vec3(5.2, 3.3, 1.5) * max(dot(n, l), 0.) * sh, fill = mix(vec3(.62, .44, .74), vec3(.66, .72, 1.2), n.y * .5 + .5) * o + vec3(1.2, .7, .4) * max(n.z, 0.) * .5 * o, base;
+        if (all == h) base = mix(vec3(.34, .29, .30), vec3(.62, .53, .46), f3(p * .8));
+        else if (all == w) base = mix(vec3(.03, .10, .05), vec3(.12, .27, .07), n3(p * 2.));
+        else {
+          vec3 turf = mix(vec3(.10, .26, .05), vec3(.36, .52, .10), f3(p * .55)), rock = mix(vec3(.20, .11, .11), vec3(.52, .30, .22), f3(p * vec3(.5, 1.3, .5)));
+          base = mix(rock, turf, smoothstep(.35, .75, n.y + .3 * (n3(p * .8) - .5)));
+        }
+        c = base * (sun + fill) + vec3(1.6, .9, .5) * pow(1. - max(dot(n, -rd), 0.), 4.) * .35 * o;
+        if (all == h) c += vec3(.3, 2.6, 2.2) * hengeRunes(p - vec3(0., .3, -45.), 11., 8., 11.5);
+        c = mix(c, dusk(vec3(rd.x, max(rd.y, .02), rd.z)) * .85, 1. - exp(-pow(t * .0062, 2.2)));
+        far = t;
+      }
+      // water falling from the islands' edges into the cloud
+      for (int i = 1; i < 5; i++) {
+        vec4 at = AT[i];
+        vec3 k = at.xyz + vec3(at.w * (i == 2 ? -.5 : .45), 0., at.w * .8);
+        float z = (k.z - ro.z) / rd.z;
+        vec3 p = ro + rd * z;
+        float y = k.y - p.y, wide = .7 + y * .035;
+        if (z > 0. && z < far + 6. && y > 0.) c += vec3(1.7, 1.6, 1.9) * smoothstep(wide, .2, abs(p.x - k.x)) * smoothstep(34., 6., y) * (.4 + .6 * vn(vec2(p.x * 3., y * .4))) * .7;
+      }
+      // birds
+      vec2 q = rd.xy / -rd.z;
+      for (int i = 0; i < 5; i++) {
+        float f = float(i);
+        vec2 b = (q - vec2(-.42 + .09 * f + .05 * sin(f * 4.), .47 + .04 * cos(f * 2.7))) / (.02 + .006 * sin(f * 3.));
+        c = mix(c, vec3(.16, .09, .2), smoothstep(.16, .04, abs(b.y - .55 * abs(b.x) + .5 * b.x * b.x)) * step(abs(b.x), 1.));
+      }
+      return vec4(c, far);
+    }
+    ${LAST('0., 7.5, 8.', '0., 5.2, -42.', 1.1, 26)}
   `,
 };
 

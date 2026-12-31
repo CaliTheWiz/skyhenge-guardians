@@ -6,6 +6,7 @@ import type * as THREE from 'three';
 import type { GameManager } from './main';
 import type { TrackId } from './tracks';
 import type { Making } from './making';
+import type { Exit } from './homeward';
 import type { Ribbons } from './salvo';
 import type { LandSave, LevelId, PlasmaOrb, Target } from './types';
 
@@ -69,6 +70,8 @@ export interface Land {
       a bomb (`dmg` as for a shot) or an enemy's own shot sent back. True if that was the end of it. */
   struck(c: Target, dmg: number, by: Blow): boolean;
 
+  /** Where the ring that leads home may stand just now (homeward.ts), or null while nobody is to leave. */
+  exits?(): readonly Exit[] | null;
   /** The last place in it that is worth keeping, for `mark` in main.ts, or null while there is none. */
   reached?(): Pick<LandSave, 'at' | 'broken'> | null;
   /** The hull is gone. Without this, the run is over. */

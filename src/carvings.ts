@@ -23,7 +23,10 @@ export const DOORS: Readonly<Record<Vista, readonly [string, string]>> = {
   storm: ['STORMS', 'PASS'],
   end: ['DAWN', 'COMES'],
   wood: ['', ''],
+  home: ['', ''],
 };
+/** The ring that leads home from every world: a rune to a stone, 21 round, the last left blank. */
+export const HOMEWARD = 'THE WAY HOME IS OPEN ';
 /** The rings in the tunnel behind a portal: 20 runes round, with the gap at the end. */
 export const PASSAGE = 'SAFE ROADS GUARDIAN ';
 /** Speed rings: 3, 2, 3 and 3 runes. */
