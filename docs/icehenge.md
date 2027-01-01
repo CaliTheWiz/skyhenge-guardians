@@ -22,7 +22,7 @@ sky, sea and ice as they are drawn.
 
 ## Under the ice
 `src/icedeep.ts`. Ice that is cracked through already lies in pairs along the way (`CRACKS`): swept clean, dark, with white cracks, and a pink glow where a crystal is below. Seven shots open one, and it stays open.
-- **It is a dive with an end**: there are two holes to each, `cold` is full after 19 s, and then the hull goes. Up in the air it is gone in under four. That is the one gauge in the game that isn't the ship's, small
+- **It is a dive with an end**: there are two holes to each, `cold` is full after 30 s, and then the hull goes. Up in the air it is gone in under four. That is the one gauge in the game that isn't the ship's, small
   and under the hull, and only there while it isn't empty. Frost grows over the edges of the picture as well, so that nobody has to look at it.
 - **Getting out is easier than it looks.** Turned up near an open hole, a ship is drawn to the middle of it and lifted through (`hold` in `src/icefield.ts`), and nothing hangs close round one. Every ship needs about 8 s for a crystal
   and the way out at the next hole. Keep what stands on the ice off the 60 m before a crack as well, or shots at it end there.

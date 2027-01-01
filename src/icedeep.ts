@@ -51,7 +51,7 @@ export const DEEP = {
   hole: 19,
   hp: 7,
   /** Seconds until one is frozen through, and until that has gone again. */
-  freeze: 19,
+  freeze: 30,
   thaw: 3.6,
   /** What it takes of the hull each second after that. */
   bite: 11,

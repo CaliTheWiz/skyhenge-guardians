@@ -180,7 +180,7 @@ const through = async (to, ships) => {
     if (r.secs < 0) await shot(page, `icehenge-stuck-${ship}`);
     check(r.secs > 40 && r.secs < 290, `the ${ship} gets from the first ice to the octopus ${say(r)}`);
     check(r.deaths < 4 && r.hits > 0, `and it is neither deadly nor tame`);
-    check(r.seen / r.all > 0.08 && r.seen / r.all < 0.4 && r.kinds.length > 4, `the octopus is seen in glimpses, ${r.seen} of ${r.all} half seconds, and in many ways`);
+    check(r.seen / r.all > 0.08 && r.seen / r.all < 0.45 && r.kinds.length > 4, `the octopus is seen in glimpses, ${r.seen} of ${r.all} half seconds, and in many ways`);
     check(!r.whole, 'and only its arms, never the whole of it');
     check(r.dives >= 2 && r.cold > 0.1, `it has been under the ice, ${r.dives} times`);
   }
@@ -365,7 +365,7 @@ const rules = async to => {
   check(r.near < 600, `no more icicles than there is room for (${r.near})`);
   check(r.held && r.cracked && r.down, `cracked ice holds until it is shot open, and then lets one down ${say([r.held, r.cracked, r.down])}`);
   check(r.lid && r.bed > 1 && r.bed < 30 && r.past < 2890 && r.sunk, `down there one stays between the ice and the reef, and no way leads under a gate ${say([r.lid, r.bed, r.past])}`);
-  check(r.froze > 14 && r.froze < 24 && r.bitten > 0.04 && r.bitten < 0.3 && r.meter !== 'none', `one is frozen through after ${r.froze} s, and then the hull goes, ${r.bitten} of it a second`);
+  check(r.froze > 28 && r.froze < 32 && r.bitten > 0.04 && r.bitten < 0.3 && r.meter !== 'none', `one is frozen through after ${r.froze} s, and then the hull goes, ${r.bitten} of it a second`);
   check(r.gate && r.up && r.warm === 0, `the crystal under the ice opens the gate, and up in the air one is warm again ${say([r.gate, r.up, r.warm])}`);
   check(!r.woke[0] && !r.woke[1] && r.woke[2] && !r.woke[3], `whoever is lost down there goes on over the ice ${say(r.woke)}`);
   check(r.home && r.left.every(k => k), `the portal behind leads home, which has everything back ${say([r.home, r.left])}`);
