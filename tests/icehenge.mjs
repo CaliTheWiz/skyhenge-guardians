@@ -211,6 +211,16 @@ const rules = async to => {
         }
         return gate.at.z - s.pos.z;
       };
+    // knocked down onto the ice, where there is no hole
+    L.set(700);
+    s.safe = 99;
+    o.sank = 0;
+    for (let i = 0; i < 40; i++) {
+      if (i % 10 === 0) s.pos.y = 237.5;
+      s.vel.y = -110;
+      game.tick(1 / 60);
+      if (F.below || s.pos.y < 239) o.sank++;
+    }
     o.shut = Math.round(ram());
     const mine = L.gems.filter(g => g.gate === 0);
     for (const g of mine.slice(1)) L.struck(g.mark, 1e4, 'shot');
@@ -327,6 +337,7 @@ const rules = async to => {
     const { gems, field } = game.lands.icehenge;
     return { whole: gems.every(g => g.mark.hp > 0), shut: field.gates.every(g => g.broke < 0), s: Math.round(field.s) };
   });
+  check(!r.sank, `whoever is knocked onto the ice stays on top of it, ${r.sank} frames under`);
   check(r.shut < 4 && r.one < 4, `a gate holds while one of its crystals does ${say([r.shut, r.one])}`);
   check(r.open > 20, `and lets through once the last is gone: ${r.open} m`);
   check(!r.back.dead && r.back.hull && r.back.broke && r.back.lost >= 0 && r.back.lost < 700, `whoever loses the hull goes on from a place not far back ${say(r.back)}`);

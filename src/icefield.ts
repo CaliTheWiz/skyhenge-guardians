@@ -697,9 +697,11 @@ export class Icefield implements Realm {
   }
   /** Down through a hole, or up. */
   private pass(k: PlayerSkiff) {
-    const { y } = k.pos,
+    const { x, y, z } = k.pos,
       down = !this.below && y < SEA - 0.5;
     if (!down && !(this.below && y > SEA + 0.4)) return;
+    // whoever is knocked into the ice where there is no hole stays on their side of it
+    if (!this.water!.hole(x, z, 5)) return void (k.pos.y = down ? SEA + 1.1 : SEA - 4.2);
     this.below = down;
     // it takes some of its way with it, whatever it does to the spray
     k.vel.y = down ? Math.min(k.vel.y, -16) : Math.max(k.vel.y, 20);
