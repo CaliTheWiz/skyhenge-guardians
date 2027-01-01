@@ -106,7 +106,7 @@ const knobs = (): Cut => {
 const TONES = [0xa84a52, 0xb06a2c, 0x5d3c80, 0x2c7d76, 0xb3a078, 0x9c3f6c].map(h => new THREE.Color(h)),
   /** Those out on the ice are seen from this far off, and the small ones on the blocks from this far. */
   FAR = 400,
-  NEAR = 230,
+  NEAR = 180,
   MOST = 56, // of a kind, drawn at once
   MOUND = 6,
   BITS = 180;

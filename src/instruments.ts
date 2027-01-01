@@ -296,6 +296,12 @@ export const INSTRUMENTS = {
   bell: { make: struck([[0.5, 0.35, 4], [1, 1, 3.4], [1.19, 0.24, 2.4], [2, 0.42, 2], [2.74, 0.2, 1.2], [3.76, 0.09, 0.7]], 0.05, 3.6) },
   gong: { make: struck([[1, 1, 6], [1.41, 0.7, 5], [1.98, 0.6, 4], [2.71, 0.5, 2.6], [3.62, 0.4, 1.8], [4.9, 0.24, 1.1]], 0.3, 4) },
   glass: { make: struck([[1, 1, 2.4], [2.01, 0.2, 1.4], [3.98, 0.26, 0.8], [6.7, 0.05, 0.3]], 0.04, 2.6) },
+  /* a pole of iron hit with a hammer: none of its overtones belong to the others */
+  anvil: { make: struck([[1, 1, 0.42], [1.59, 0.85, 0.34], [2.27, 0.6, 0.3], [2.91, 0.5, 0.2], [4.07, 0.3, 0.14]], 0.5, 0.9) },
+  /* and what is played on a beach: bars of wood, and the lid of a barrel, beaten into a tune */
+  wood: { make: struck([[1, 1, 0.5], [3.93, 0.26, 0.12], [9.2, 0.05, 0.04]], 0.16, 1.1) },
+  pan: { make: struck([[1, 1, 0.95], [2, 0.62, 0.7], [3.01, 0.26, 0.36], [4.1, 0.1, 0.2]], 0.1, 1.6) },
+  uke: { make: pluck({ ring: 0.75, bright: 0.3, at: 0.34, pair: 0.0015 }) },
   /* held by many */
   strings: { make: crowd(19, (n, hz) => 1 / n / (1 + (hz / 2600) ** 2)), loop: ROUND, swell: 0.35, fade: 0.28 },
   bows: { make: crowd(18, (n, hz) => 1 / n ** 0.8 / (1 + (hz / 2200) ** 2)), loop: ROUND, swell: 0.012, fade: 0.05 },

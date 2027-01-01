@@ -215,9 +215,10 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
 | `src/icehenge.ts`, `src/icefield.ts` | Icehenge, which is being built: the world from end to end, and the course over its frozen sea with all that moves there |
 | `src/icework.ts`, `src/icelook.ts` | The shapes of its ice, and how its sky, sea and ice are drawn |
-| `src/kraken.ts`, `src/breakout.ts` | The octopus under the ice, and how it breaks out between the stones |
+| `src/kraken.ts`, `src/stalker.ts`, `src/breakout.ts` | The octopus, how it hunts along the way without being seen much, and how it breaks out between the stones |
 | `src/nautili.ts` | The void nautiluses that keep its crystals, and their ink |
-| `src/icereef.ts`, `src/icefolk.ts`, `src/icestones.ts`, `src/icefall.ts` | What is there besides: the reef asleep below, the animals, the stone turtles and markers, and the icicles and snow that come down |
+| `src/icedeep.ts` | Under the ice: the cracks that are shot open, the dark, the crystals and gold down there, and how one freezes |
+| `src/icereef.ts`, `src/icecoral.ts`, `src/icewave.ts`, `src/icestones.ts`, `src/icefall.ts` | What is there besides: the reef asleep below, its corals that stand in the ice, the great wave that froze as it broke, the stone turtles and markers, and the icicles and snow that come down |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |

@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / icehenge.ts
    Icehenge, from end to end. So far: the way over the frozen sea, through three gates that the void's crystals hold shut, to the ring of stones where the octopus breaks out.
-   It is under the ice from the first. It passes below the ship, swims ahead, and whatever comes up through the sea comes from it. */
+   It hunts from the first ice on, and is hardly ever seen (stalker.ts). Two of the crystals are under the ice, in the dark, where nobody can stay for long (icedeep.ts). */
 import * as THREE from 'three';
 import { Breakout, HOLE, WHEN } from './breakout';
 import { CFG, TAU, clamp, rand, smooth } from './config';
@@ -68,6 +68,8 @@ export class Icehenge implements Land {
   private kept: Pick<GameManager['world'], 'colliders' | 'trees' | 'rings' | 'hoops'> | null = null;
   /** Seconds since the hull went, or below 0. */
   private outT = -1;
+  /** Seconds since the octopus came out. */
+  private outside = 0;
   /** How much gold has been found in a row. */
   private gold = 0;
   /** For how long ice has been throwing the ship about. */
@@ -252,8 +254,9 @@ export class Icehenge implements Land {
   get shards(): readonly [number, number] | undefined {
     return this.left ? [this.left, this.gems.length] : undefined;
   }
+  /** It never lets go of anybody, and presses harder while the octopus is near. From when that is out another tune has it, and the longer the fight the more of that plays. */
   get tune(): Land['tune'] {
-    return ['icehenge', this.finale.t >= 0 ? 0.9 : 0];
+    return this.finale.out ? ['kraken', 0.74 + 0.26 * smooth(0, 70, this.outside)] : ['icehenge', Math.max(0.52 + 0.4 * this.stalker.dread, 0.9 * this.deep.cold)];
   }
   enter(_how: Entry) {
     const { game, field } = this,
@@ -365,6 +368,9 @@ export class Icehenge implements Land {
     this.stones.update(s.pos.z, below);
     this.stalk(dt, going);
     finale.update(dt);
+    this.outside = finale.out ? this.outside + dt : 0;
+    // and its ink goes up over the white sky
+    field.air.u.uWind.value.w = smooth(0.4, 9, this.outside);
     this.wake(dt, s);
     kraken.update(dt, s.pos);
     this.thrown = Math.max(0, this.thrown - dt);
@@ -630,7 +636,8 @@ export class Icehenge implements Land {
     this.kraken.draw(gl);
   }
   wind() {
-    return clamp(0.25 + 0.5 * smooth(14, 2, this.field.near), 0, 1);
+    if (this.field.below) return 0;
+    return clamp(0.42 + 0.2 * this.field.gust + 0.4 * smooth(14, 2, this.field.near) + 0.25 * this.stalker.dread, 0, 1);
   }
 }
 const _a = V(),

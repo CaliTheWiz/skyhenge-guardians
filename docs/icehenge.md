@@ -1,6 +1,8 @@
 # Icehenge
 
-The fourth world: a reef under a sea that froze when ink was blown over the sky. A giant octopus did that, and it lives here, as every boss belongs in the place it holds. **Only its first
+The fourth world: a reef under a sea that froze over as it was, in the middle of a storm. A giant octopus did that, and it lives here, as every boss belongs in the place it holds.
+**It is a reef and not the far north.** No polar animals, no icebergs adrift, no open water: whatever is there was a reef, and the cold is the octopus's. It is a hard place to be in, with a
+blizzard that never stops, and nothing in it is pretty for its own sake. **Only its first
 part is built**: the course over the ice up to where the octopus breaks out. Its portal at home stays shut until there is a fight. `game.go('icehenge')` in a test build goes there, and so does the preview's list of places.
 
 `src/icehenge.ts` is the world as `Land` asks for it, `src/icefield.ts` the place and everything in it that moves or stops a ship, `src/icework.ts` the shapes of the ice, `src/icelook.ts` its
@@ -8,17 +10,34 @@ sky, sea and ice as they are drawn.
 
 ## The course
 - **A place is `s` metres along, `a` to the right of the middle and some way over the sea.** `middle` in `src/icefield.ts` says where the middle is, and `WAY` is the same sum for shaders. Change both.
-- **It is open.** One flies over, under, round or through, 250 m to either side, and a wind turns back whoever goes further. Nothing marks the way but what stands along it.
-- **Each stretch asks for something else**: arches and the hollows of frozen waves, which fill up the boost; floes where bergs come up; walls with slabs that hang, topple and clap together; and a stretch of thin,
-  clear ice with nothing to hide behind. A ring of stones is at the end.
-- **Three gates, each held shut by crystals** set round a window of ice (`GATES`). What is left of a gate stays broken when the hull goes.
+- **It is open.** One flies over, under, round or through, 250 m to either side, and a wind turns back whoever goes further. Nothing marks the way but what stands along it. Driven snow hides what
+  is more than about 500 m off, and what moves has to be nearer than that before it starts.
+- **Each stretch asks for something else**: arches and the hollows of frozen waves, which fill up the boost; floes where bergs come up; walls with slabs that hang, topple and clap together; and the
+  great wave (`src/icewave.ts`), 900 m of it, which froze as it broke: one flies along inside. A ring of stones is at the end.
+- **Three gates, each held shut by crystals** set round a window of ice (`GATES`), and by one more under the ice for the second and the third (`SUNK` in `src/icedeep.ts`). What is left of a gate stays
+  broken when the hull goes.
 - **Whoever loses the hull goes on from the last of `STOPS`** in `src/icehenge.ts`, one behind each gate and one about halfway to the next. With gates alone one flew a minute and a half to get back.
 - **Nothing moves without a word.** Cracks run out over the sea for 1.25 s before anything comes up, and what is about to fall shakes and sheds snow. All of it can be flown round after that, in the slowest ship.
 - **What a ship runs into is what is drawn.** The ice is made as a distance field (`Mould`), which is meshed for the eye and asked for the way out (`gap`).
 
-## The shadow
-`src/kraken.ts` swims below the ship from the first ice on, ahead of it most of the time, and everything that comes up through the sea comes from it: it swims there first. It is the same body as the one
-that breaks out, seen through the ice, and it is dark, so nothing down there may be darker. The `icehenge` test measures how much of the way it can be seen.
+## Under the ice
+`src/icedeep.ts`. Ice that is cracked through already lies in pairs along the way (`CRACKS`): swept clean, dark, with white cracks, and a pink glow where a crystal is below. Seven shots open one, and it stays open.
+- **It is a dive with an end**: there are two holes to each, `cold` is full after 19 s, and then the hull goes. Up in the air it is gone in under four. That is the one gauge in the game that isn't the ship's, small
+  and under the hull, and only there while it isn't empty. Frost grows over the edges of the picture as well, so that nobody has to look at it.
+- **Getting out is easier than it looks.** Turned up near an open hole, a ship is drawn to the middle of it and lifted through (`pass` in `src/icefield.ts`), and nothing hangs close round one. Every ship needs about 8 s for a crystal
+  and the way out at the next hole. Keep what stands on the ice off the 60 m before a crack as well, or shots at it end there.
+- **It is nearly black.** `drowned` in `src/icelook.ts` is all the light there is: the ship's lamp, which looks where the ship looks, and daylight under an open hole, which is also how one finds out again. Every material
+  there asks for the haze through `hazed`, which hands over to `drowned` as soon as the lens is under the ice (`uDeep`), so a new one needs nothing of its own.
+- **Ship and lens are always on the same side of the ice** (`lens`, `below` in `src/icefield.ts`), and it is another picture from one frame to the next: the lens snaps, in a flash.
+- **The sea is shut under every gate**, broken or not. Without that the dive would be a way round them.
+- Nothing from above is drawn or moves while somebody is down there, and nothing from below while nobody is. What hangs there is only put in place for the four stretches there are (`DIVES`).
+
+## The hunt
+`src/stalker.ts`. It was a shadow that swam along under the ship at first, and after a minute nobody feared it. Now it is there for two or three seconds at a time and then gone: `BEATS` says what comes where, and the side is
+never the same. A knock that walks along beside the ship, two eyes that open under the ice, something tall in the snow that sinks when one turns to it, arms, one arm that comes down, a shape in the wall of the
+wave. Twice it comes out of a corner under the ice. The `icehenge` test wants it in sight less than four tenths of the way, and in at least five ways.
+
+`src/kraken.ts` is the body for all of that, and the same one that breaks out. `hold` puts some of it somewhere.
 
 `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
 
@@ -26,18 +45,18 @@ that breaks out, seen through the ice, and it is dark, so nothing down there may
 `src/nautili.ts`: void nautiluses that swim backwards by jets. They swell before they throw a ball of ink, which hangs in the air as a stain to fly round. Rolled through, it is torn up and a ball is thrown
 back. Ink opens up close to the lens, as a screen full of black is nothing one can fly in.
 
-## What lives there
-- **The reef is asleep under the ice** (`src/icereef.ts`), and that is what one is there to bring back: coral heads, shoals that scatter from the ship's shadow and the octopus alike, jellies. Near a low
-  ship it wakes and shows its colours. It is real geometry under a sea one can see through.
+## What is there
+- **The reef stands in the ice** (`src/icecoral.ts`): thickets on the floes, and corals on every block and wall, which keep a little of their colour under the glaze. They are brittle. A ship goes straight
+  through one, a shot breaks it, and neither does harm. Snow is plastered on the side the wind comes from (`BLOW`), on them as on the ice.
+- **The reef is asleep under the ice** (`src/icereef.ts`), and that is what one is there to bring back: coral heads, shoals that scatter from the ship's shadow. Near a low ship it wakes and shows its colours. It is real
+  geometry under a sea one can see through where the wind has swept it.
 - **The sea is drawn before everything else one can see through** (`renderOrder` −5), and what glows under it before that (−6). Later than the sea it fails the depth test and is simply gone.
-- **Five leads of open water** (`OPEN`) with brash ice, where the whales come up to breathe and a ship throws spray. Elsewhere it ploughs the snow, or lights up the clear ice under it, with the same `Furrows` the desert has.
-- **Penguins, seals, terns and narwhals** (`src/icefolk.ts`). Penguins look up, and dive on their bellies from whoever comes too low. Terns fly along for eight seconds and then leave: nothing may follow a ship all the time.
 - **Stone turtles and marker stones** (`src/icestones.ts`) are all there is of the ones who were here before. The runes on the markers wake as a ship comes near.
 - **Icicles and snow** (`src/icefall.ts`) come down from arches and waves as a ship goes under, or when it shoots them. They do no harm.
 
 ## What it costs
-About 300,000 to 650,000 triangles in a picture. Icicles, penguins, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of thing like that too.
-The sea's shader counts each lead and each layer of bubbles only where there is one.
+About 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
+thing like that too. The near shape of a coral has ten thousand, so it is only used within 50 m, and under the ice within 24.
 
 ## To look at it
-`node tests/frost.mjs` photographs it from fixed places (`FROST=walls,ring`, or `s:a:y:yaw:pitch:seconds` for any place), and `node tests/frostfly.mjs` while the test's pilot flies it, or films that.
+`node tests/frost.mjs` photographs it from fixed places (`FROST=walls,ring`, or `s:a:y:yaw:pitch:seconds` for any place, and `:1` after that for the ship's own lens, which one wants under the ice), and `node tests/frostfly.mjs` while the test's pilot flies it, or films that.

@@ -50,7 +50,7 @@ const STANDS: readonly Stand[] = [
   ['stack', 905, 20, 0.5, 0.9],
   ['wave', 1010, 52, Math.PI, 1.06, 0.9],
   ['hulk', 1000, -130, 0.8, 1],
-  ['spire', 1112, -24, 2.4, 0.8],
+  ['spire', 1138, -66, 2.4, 0.8],
   ['wave', 1225, -52, 0.05, 1.2, 0.9],
   ['tower', 1235, 92, 3.1, 1],
   ['arch', 1365, 12, -0.1, 1.2, 0.8],
@@ -64,7 +64,7 @@ const STANDS: readonly Stand[] = [
   ['berg', 2205, 130, 1.1, 0.95],
   ['tower', 2325, -32, 2.2, 1],
   ['stack', 2445, 82, 0.9, 0.95],
-  ['arch', 2560, -34, 0.25, 1.1, 0.8],
+  ['arch', 2498, -16, 0.12, 1.1, 0.8],
   ['spire', 2585, 84, 2.8, 1],
   ['stack', 2700, 44, 4.4, 1.05],
   ['tower', 2760, -90, 5, 1],
@@ -99,7 +99,7 @@ const HEAVES: readonly Heave[] = [
   [2240, 30, 'blades', 1.1],
   [2262, -34, 'blades', 0.9],
   [2400, null, 'slab', 1.2],
-  [2500, 10, 'blades', 1.1],
+  [2440, 6, 'blades', 1.1],
   [2745, -14, 'slab', 1.15],
   [3250, 0, 'blades', 0.8],
   [4330, null, 'blades', 1],
@@ -237,7 +237,7 @@ export class Icefield implements Realm {
   onChip: (x: number, y: number, z: number) => void = () => {};
   /** The ship is under the ice. And what is known of the water there (icedeep.ts). */
   below = false;
-  water: { hole(x: number, z: number, more?: number): boolean; bed(x: number, z: number): number; readonly side: number } | null = null;
+  water: { hole(x: number, z: number, more?: number): boolean; near(x: number, z: number, more: number): THREE.Vector3 | null; bed(x: number, z: number): number; readonly side: number } | null = null;
   /** It has gone through a hole. */
   onThrough: (down: boolean) => void = () => {};
   /** What stops a shot and breaks, and nothing else. */
@@ -715,6 +715,13 @@ export class Icefield implements Realm {
     v.multiplyScalar(Math.exp(-0.22 * dt));
     const top = SEA - 4.2,
       over = p.y - top + v.y * 0.1;
+    // whoever turns up toward a hole from below is drawn to the middle of it and let up
+    const out = (k.nose > 0.12 || v.y > 3) && p.y > SEA - 30 ? water.near(p.x, p.z, 16) : null;
+    if (out) {
+      v.x = damp(v.x, clamp((out.x - p.x) * 1.6, -26, 26), 2.6, dt);
+      v.z = damp(v.z, clamp((out.z - p.z) * 1.6, -26, 26), 2.6, dt);
+      if (water.hole(p.x, p.z)) v.y = Math.min(Math.max(v.y, 34), v.y + 70 * dt);
+    }
     if (!water.hole(p.x, p.z)) {
       if (over > 0) v.y = damp(v.y, Math.min(v.y, -over * 7), 14, dt);
       if (p.y > SEA - 3) {

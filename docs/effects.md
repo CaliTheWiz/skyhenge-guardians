@@ -97,6 +97,7 @@
   | Void Whale's heart | Beat | A band of red light, two bright edges with a crooked line between them, and a wake on the inside | The heart swells with a thin ring round it, and that runs out to the walls | `heartSwell`, then `pulse` |
   | Nautilus of Icehenge | Ball of ink | A wet black ball with a hot violet rim | Its thrower swells first. Where it ends it blooms into a stain that hangs there and wears through from the thin places; a roll tears it up | `inkSwell`, `inkOut`, then `inkBloom`; `inkTorn` |
   | The octopus under the ice | Bergs | Cracks that run out white from one point over the sea | 1.25 s later a berg stands there, in a ring of spray | `iceSplit`, then `iceBlow` |
+  | The octopus under the ice | One arm | The same cracks, but off to one side; then an arm as high as a tower stands up out of the snow with its end rolled in | It hangs back for a moment and comes down across the way, and lies there before it slides off | `iceSplit`, `armSwing`, then `iceBlow` |
 
   Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 

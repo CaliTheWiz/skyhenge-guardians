@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / icelook.ts
-   How Icehenge looks: void ink over all of the sky with a dull sun behind it, a pale band of cold light under its edge, and ice.
+   How Icehenge looks: a blizzard that never lets up under a low white sky, and a reef frozen into what blows through it. And what one sees under the ice, which is next to nothing (`drowned`).
      Air      what every surface there shares: the sky in one small picture, the haze that is that same sky, and a page of cracks and frost
      iceMaterial, seaMaterial, paneMaterial, starMaterial, flakeMaterial, domeMaterial
    The sky is painted once. Everything that reflects it or fades into it reads that picture, so there is no seam between them. */

@@ -3558,6 +3558,10 @@ body.ready #fail.on {
     gap: 7px;
     font-size: 14px;
   }
+  /* (the crystals of a world are right under the hull there) */
+  body.touch #cold {
+    top: calc(100% + 27px);
+  }
   .card,
   .card.paused {
     width: calc(100vw - 24px);

@@ -36,7 +36,7 @@ await page.evaluate(
     }
     window.said = () => {
       const { pos, hull, dead } = game.skiff;
-      return `s ${Math.round(-2400 - pos.z)}, y ${Math.round(pos.y - 240)}, hull ${Math.round(hull)}${dead ? ' DEAD' : ''}, shadow ${Math.round(-2400 - L.kraken.at.z)}`;
+      return `s ${Math.round(-2400 - pos.z)}, y ${Math.round(pos.y - 240)}, hull ${Math.round(hull)}${dead ? ' DEAD' : ''}, ${L.field.below ? 'UNDER, ' : ''}cold ${L.deep.cold.toFixed(2)}, ${L.stalker.now ?? ''} gems ${L.gems.map(g => +(g.mark.hp > 0)).join('')}`;
     };
   },
   [at, process.env.FLY_SHIP ?? ''],

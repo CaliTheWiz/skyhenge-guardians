@@ -249,6 +249,7 @@ export class IceDeep {
       }
   }
   private hang(id: 'spire' | 'fang', x: number, z: number, size: number, turn: number) {
+    if (this.cracks.some(c => Math.hypot(c.at.x - x, c.at.z - z) < DEEP.hole + 9)) return;
     const b = this.field.ice.put(id, x, SEA + 1, z, { roll: Math.PI, yaw: turn * TAU, size, clear: 1.2, loose: true });
     b.on = false;
     this.hung.push(b);
@@ -279,7 +280,10 @@ export class IceDeep {
   /* ---------- through the ice ---------- */
   /** The crack that is over or under a place, if it is open: for the field, which otherwise keeps ships on their own side of the ice. */
   hole(x: number, z: number, more = 0) {
-    return this.cracks.some(c => c.open > 0.3 && Math.hypot(c.at.x - x, c.at.z - z) < DEEP.hole - 2.5 + more);
+    return !!this.near(x, z, more);
+  }
+  near(x: number, z: number, more: number) {
+    return this.cracks.find(c => c.open > 0.3 && Math.hypot(c.at.x - x, c.at.z - z) < DEEP.hole - 2.5 + more)?.at ?? null;
   }
   /** How high the bed is. */
   bed(x: number, z: number) {

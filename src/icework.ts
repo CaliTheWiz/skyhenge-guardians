@@ -543,7 +543,7 @@ export class Block implements Hard {
 const _l = V();
 
 /** How far off each degree of detail begins, in metres, for a block of 60 m. */
-const LEVELS = [0, 170, 480] as const,
+const LEVELS = [0, 115, 330] as const,
   /** Blocks are kept by where they are along z, in strips this wide. */
   STRIP = 160,
   EDGE = 60; // and every strip knows of what comes this near to it
@@ -589,7 +589,7 @@ export class Ice {
     for (const b of this.blocks) {
       const d = b.mid.distanceTo(eye) - b.reach,
         k = d * (60 / Math.max(30, b.reach)),
-        level = !b.on || d > sight ? -1 : k > LEVELS[2] ? 2 : k > LEVELS[1] - 135 * dim ? 1 : 0;
+        level = !b.on || d > sight ? -1 : k > LEVELS[2] ? 2 : k > LEVELS[1] - 90 * dim ? 1 : 0;
       b.props.forEach((p, i) => {
         p.visible = i === level;
         if (i !== level) return;

@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / kraken.ts
    The octopus of Icehenge, taken by the void. Under the ice it is a shadow: it swims hind end first, in strokes, with its arms drawn out behind it and its eyes turned up.
-   Once it has broken through it is there whole. Its arms are bent in the shader along a few points each (`bones`), which are all that is worked out here, so the shadow and the
+   Out of the ice it shows only some of itself (`hold`): a head in the snow, a few arms, or one that comes down. Once it has broken through it is there whole. Its arms are bent in the shader along a few points each (`bones`), which are all that is worked out here, so the shadow and the
    beast are the same shape.
    Its own space is upright: the mantle up along y, the eyes toward z. */
 import * as THREE from 'three';

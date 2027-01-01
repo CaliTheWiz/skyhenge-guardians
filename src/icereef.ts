@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / icereef.ts
-   What lies under the frozen sea: the reef that it was. Heads of rock with corals on them, pale and asleep, shoals that keep together and scatter when something large
-   goes over, and jellies with a light of their own. It is really down there, and the sea's ice is let through where it is clear (`see` in icelook.ts), so it slides past
+   What lies under the frozen sea: the reef that it was. Heads of rock as high as houses with corals on them, pale and asleep, shoals that keep together and scatter when something large
+   goes over, and jellies with a light of their own, all of which hide once the octopus has company down there. It is really down there, and the sea's ice is let through where it is clear (`see` in icelook.ts), so it slides past
    below like anything else that is further away. Corals and jellies light up under a ship that comes low. Only what is near is drawn: further off one sees no more than the sky in the ice. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, seeded, smooth } from './config';
