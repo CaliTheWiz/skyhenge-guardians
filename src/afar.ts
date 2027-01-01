@@ -181,10 +181,15 @@ export class Beyond {
 /** The ring's outer edge is 1 here, and these are against that (BAND in icering.ts, and how large the world is with its storm and without). */
 const STORMY = 820 / 1640,
   AWAKE = 635 / 1640,
-  RING = 1130 / 1640,
-  AXIS = V(0.3, 0.92, -0.2).normalize(),
-  X = V().crossVectors(THERE, AXIS).normalize(),
+  /** Closer in than it is, and tipped so that it is seen from above and nearly edge on. As it is there, it would lie open all round the ball from here
+      without ever crossing it, and then nothing says which is in front. */
+  RING = 0.55,
+  TIP = 0.3,
+  /** Which way it leans, as it does there. */
+  LEAN_RING = V(0.3, 0.92, -0.2),
+  X = V().crossVectors(THERE, LEAN_RING).normalize(),
   Y = V().crossVectors(X, THERE).normalize(),
+  AXIS = Y.clone().multiplyScalar(Math.sqrt(1 - TIP * TIP)).addScaledVector(THERE, -TIP),
   TALL = 0.66;
 /** How far it can be seen, 0 to 1, how much of its storm is left, and how dark the sky is that it stands in. */
 const LOOK = { value: new THREE.Vector2(0, 1) },
@@ -207,12 +212,17 @@ export const GL_AFAR = /* glsl */ `
     }
     vec3 o = a.rgb * a.rgb * 2.;
     // by day the air before it is as bright as the sky beside it, and its dark side is no darker than that
-    vec3 by = c * (1. - a.a * .80) + o * 1.08;
+    vec3 by = c * (1. - a.a * .88) + o;
     vec3 night = c * (1. - a.a * .55) + o * vec3(.30,.16,.46);
     return mix(c, mix(by, night, e), uAfar.x);
   }
 `;
 
+const light = (sun: THREE.Vector3) => sun.clone().addScaledVector(THERE, -1.08).normalize(),
+  cast = (sun: THREE.Vector3) => {
+    const l = light(sun);
+    return l.addScaledVector(AXIS, -l.dot(AXIS) + 0.42 * Math.sign(l.dot(AXIS) || 1)).normalize();
+  };
 const paintMaterial = (noise: string, sun: THREE.Vector3) => {
   const perm = new THREE.DataTexture(PERM.slice(0, 256), 256, 1, THREE.RedFormat);
   perm.needsUpdate = true;
@@ -226,7 +236,8 @@ const paintMaterial = (noise: string, sun: THREE.Vector3) => {
       ${noise}
       const vec3 X = ${gl(X)}, Y = ${gl(Y)}, AWAY = ${gl(THERE)}, AXIS = ${gl(AXIS)};
       // the sun stands behind it, seen from home, and would leave it the thinnest of sickles. It is brought round to the front, from the same side
-      const vec3 LIGHT = ${gl(sun.clone().addScaledVector(THERE, -1.35).normalize())};
+      const vec3 LIGHT = ${gl(light(sun))};
+      const vec3 CAST = ${gl(cast(sun))};
       int perm(int i){ return int(texelFetch(uPerm, ivec2(i & 255, 0), 0).r * 255. + .5); }
       float slope(int h, vec3 p){ h &= 15; float u = h < 8 ? p.x : p.y, v = h < 4 ? p.y : h == 12 || h == 14 ? p.x : p.z; return ((h & 1) == 1 ? -u : u) + ((h & 2) == 2 ? -v : v); }
       // as in globe.ts
@@ -251,7 +262,7 @@ const paintMaterial = (noise: string, sun: THREE.Vector3) => {
         return mix(c, vec3(1.,.66,.34), smoothstep(.58, .86, k)) * (.6 + .9 * smoothstep(.15, .7, k));
       }
       // its ground, and by how much that is higher a step nearer to the sun
-      vec3 awake(vec3 n, vec3 near, out float climb){
+      vec3 awake(vec3 n, vec3 near, out float climb, out float sea){
         float h = 0., last = 0.; vec4 more;
         for (int i = 0; i < uFour / 2; i++) {
           vec3 p = i == 0 ? near : n; last = h;
@@ -265,6 +276,7 @@ const paintMaterial = (noise: string, sun: THREE.Vector3) => {
           h = min(mix(h, -24., smoothstep(.075, .03, abs(more.x))), 104.);
         }
         climb = max(last, -10.) - max(h, -10.);
+        sea = smoothstep(.6, -2., h + 10.);
         vec3 g = n * 2.6 + 4.;
         vec4 wide = four(g, g * 2.1 + 7., g * 4.3 + 3., n * 60.9);
         float mid = dot(vec4(more.yzw, wide.w), SOFT) + .5, high = h + 10.;
@@ -274,6 +286,16 @@ const paintMaterial = (noise: string, sun: THREE.Vector3) => {
         c = mix(c, vec3(.85,.90,1.06), smoothstep(82., 96., high + (mid - .5) * 30.));
         return mix(mix(vec3(.012,.170,.210), vec3(.010,.060,.190), smoothstep(-2., -14., high)), c, smoothstep(-.6, .6, high));
       }
+      // the ring, \`k\` of the way out. Bands within bands, gold inside and blue outside as they are there, with a wide gap and a thin one. \`fine\` is how much
+      // of the smallest the picture has room for
+      vec4 bands(float k, float fine){
+        float b1 = vn(vec2(k * 13., 2.)), b2 = (vn(vec2(k * 47., 7.)) - .5) * fine, b3 = (vn(vec2(k * 110., 5.)) - .5) * fine;
+        float a = mix(.30, 1., smoothstep(.10, .20, k)) * (.70 + .46 * b1 + .5 * b2 + .3 * b3);
+        a *= mix(1., .74, smoothstep(.62, .66, k)) * (1. - .97 * smoothstep(.042, .024, abs(k - .61))) * (1. - .8 * smoothstep(.016, .006, abs(k - .86)) * fine);
+        a = clamp(a, 0., .97) * smoothstep(0., .03, k) * smoothstep(1., .975, k);
+        vec3 c = mix(mix(vec3(.62,.34,.20), vec3(1.15,.84,.48), smoothstep(.05, .38, k)), vec3(.42,.40,.88), smoothstep(.50, .92, k));
+        return vec4(c * (.38 + .95 * b1 + .9 * b2 + .5 * b3), 1.) * a;
+      }
       void main(){
         vec2 p = vUv * vec2(1., ${f(TALL)});
         float R = mix(${f(AWAKE)}, ${f(STORMY)}, uStormy), r = length(p), px = 1.5 / 900.;
@@ -282,36 +304,52 @@ const paintMaterial = (noise: string, sun: THREE.Vector3) => {
         float back = -dot(Y, AXIS) * p.y / dot(AWAY, AXIS);
         vec3 at = X * p.x + Y * p.y + AWAY * back;
         float far = length(at), k = (far - ${f(RING)}) / ${f(1 - RING)};
-        float bands = k < 0. || k > 1. ? 0. : smoothstep(0., .05, k) * smoothstep(1., .90, k) * (.34 + .66 * vn(vec2(k * 15., 2.))) * (.55 + .45 * vn(vec2(k * 52., 7.))) * (1. - .9 * smoothstep(.035, .012, abs(k - .62)));
-        float t = -dot(at, LIGHT), shade = t < 0. ? 1. : smoothstep(R * .94, R * 1.05, length(at + LIGHT * t));
-        vec4 ring = vec4(mix(vec3(.62,.50,.48), vec3(.95,.72,.50), vn(vec2(k * 9., 4.))) * mix(.16, 1.05, shade), 1.) * bands * .95;
+        float dk = fwidth(k); vec4 icy = vec4(0.);
+        for (int i = 0; i < uFour; i++) icy += bands(k + (float(i) - 1.5) * .3 * dk, clamp(1.5 - dk * 30., 0., 1.)) * .25;
+        float much = icy.a; vec3 ice = icy.rgb / max(much, 1e-3);
+        // the world's own shadow lies over the far side of it
+        float t = -dot(at, LIGHT), shade = t < 0. ? 1. : smoothstep(R * .95, R * 1.03, length(at + LIGHT * t));
+        float front = clamp(.5 - back / 1.9, 0., 1.);
+        ice = ice * mix(vec3(.07,.06,.15), vec3(1.10,1.02,.94) * (.72 + .55 * front), shade);
+        // and its day side lights the inner bands
+        ice += vec3(.20,.16,.12) * max(dot(at, LIGHT), 0.) * (1. - clamp(k, 0., 1.)) * (1. - front * .5);
+        vec4 ring = vec4(max(ice, 0.), 1.) * much;
         if (r < R + .09) {
           float z = sqrt(max(1. - r * r / (R * R), 0.));
           vec3 n = normalize(X * p.x / R + Y * p.y / R - AWAY * z), col;
           float s = dot(n, LIGHT), on = smoothstep(R + px, R - px, r), day = smoothstep(-.10, .30, s);
-          // what blows over it: all of the storm, or the clouds
+          // what blows over it: all of the storm, or the clouds. The storm's belts lie along the ring
           bool storm = uStormy > .5;
-          float fine = storm ? 4. : 3.;
-          vec3 w = four(n * fine, n * fine + 9., n * fine + (storm ? 21. : 17.), n).xyz;
-          float lat = n.y + .10 * w.y;
-          vec3 g = storm ? (n + .10 * w) * vec3(3., 9., 3.) + 2. : n * vec3(4.2, 7.5, 4.2) + 1.2 * w + 11.;
+          vec3 m = storm ? vec3(dot(n, X), dot(n, AXIS), dot(n, cross(X, AXIS))) : n;
+          float f1 = storm ? 4. : 3.;
+          vec3 w = four(m * f1, m * f1 + 9., m * f1 + (storm ? 21. : 17.), m).xyz;
+          float lat = m.y + .10 * w.y, sea = 0.;
+          vec3 g = storm ? (m + .10 * w) * vec3(3., 9., 3.) + 2. : n * vec3(4.2, 7.5, 4.2) + 1.2 * w + 11.;
           vec4 air = four(g, g * 2.1 + 7., g * 4.3 + 3., storm ? vec3(2., lat * 7., 5.) : g * 8.7);
-          if (storm) col = stormy(lat, air.w, dot(air.xyz, SOFT.xyz) + .5) * 1.25;
+          if (storm) col = stormy(lat, air.w, dot(air.xyz, SOFT.xyz) + .5);
           else {
             float climb;
-            col = awake(n, normalize(n + normalize(LIGHT - n * s) * .012), climb);
-            col *= 1.25 * clamp(1. - climb * .05, .30, 1.7);
-            col = mix(col, vec3(1.05,.95,.95), smoothstep(.60, .80, dot(air, SOFT) + .5) * .70);
+            col = awake(n, normalize(n + normalize(LIGHT - n * s) * .012), climb, sea);
+            col *= 1.15 * clamp(1. - climb * .07, .22, 1.8);
+            float cloud = smoothstep(.58, .78, dot(air, SOFT) + .5);
+            col = mix(col, vec3(1.0,.93,.95), cloud * .75);
+            sea *= 1. - cloud;
           }
-          // the ring's shadow lies across it
-          float d1 = -dot(n * R, AXIS) / dot(LIGHT, AXIS), q = length(n * R + LIGHT * d1);
-          col *= 1. - .5 * step(0., d1) * smoothstep(${f(RING)}, ${f(RING + 0.03)}, q) * smoothstep(1., .97, q);
-          col *= mix(vec3(1.5,.62,.34), vec3(1.35,1.14,.92), smoothstep(0., .45, s)) * day * (.35 + .8 * max(s, 0.));
-          col += mix(vec3(1.5,.55,.30), vec3(.50,.55,1.10), smoothstep(0., .4, s)) * smoothstep(-.3, .2, s) * pow(1. - z, 2.5) * .75;
-          col += vec3(.015,.030,.060);
+          // the ring's shadow lies across it. The sun is nearly level with the ring, which would leave a mere line, so for this it stands further off that
+          float d1 = -dot(n * R, AXIS) / dot(CAST, AXIS), q = (length(n * R + CAST * d1) - ${f(RING)}) / ${f(1 - RING)};
+          col *= 1. - .64 * step(0., d1) * smoothstep(0., .12, q) * smoothstep(1., .96, q) * (1. - .8 * smoothstep(.07, .03, abs(q - .61)));
+          // light that runs out toward the night side, red where it ends
+          col *= mix(vec3(1.9,.60,.30), vec3(1.30,1.16,1.0), smoothstep(0., .38, s)) * day * (.13 + .90 * pow(max(s, 0.), .85));
+          // and the sun in its seas
+          col += vec3(1.5,1.15,.75) * pow(max(dot(reflect(-LIGHT, n), -AWAY), 0.), 26.) * sea * .9;
+          // thicker air toward the edge, most of it where the sun comes in
+          float rim = 1. - z;
+          col *= 1. - .35 * rim;
+          col += mix(vec3(1.5,.50,.30), vec3(.36,.56,1.30), smoothstep(-.05, .35, s)) * smoothstep(-.25, .35, s) * (pow(rim, 3.) * .95 + .03);
+          col += vec3(.012,.018,.050);
           o = vec4(col, 1.) * on;
           // its air
-          o.rgb += (1. - on) * mix(vec3(1.1,.45,.28), vec3(.40,.44,.95), smoothstep(0., .4, s)) * smoothstep(-.3, .2, s) * exp(-(r - R) * 55.) * .45;
+          o.rgb += (1. - on) * mix(vec3(1.1,.45,.28), vec3(.40,.44,.95), smoothstep(0., .4, s)) * smoothstep(-.3, .2, s) * (exp(-(r - R) * 60.) * .55 + exp(-(r - R) * 20.) * .12) * smoothstep(.09, .05, r - R);
         }
         bool before = back < 0. || r > R;
         if (before) o = o * (1. - ring.a) + ring;

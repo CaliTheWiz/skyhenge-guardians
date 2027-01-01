@@ -174,8 +174,10 @@
 `src/afar.ts`, with the place in the sky in `AFAR` (`src/layout.ts`). Starhenge's world hangs over Skyhenge, at home and in a run, and home's planet hangs over Starhenge, so that the two read as one place under one sun.
 
 - **They lie straight across from one another.** What is one way from here is the other way from there, and the sun is the same way from both (`SUN`). Move one and the other moves with it.
-- **Starhenge's world is in the gap between the islands that is open from where you come home to**, upright and sideways. That is near the sun, so it would only be a thin sickle. Its light is brought round to the front, from the sun's own side.
-- **It is the world that one flies to:** the same lands and seas, from the same numbers (`PERM`, `rise`), and the same ring. It has its storm until the whale is free, and loses it while you watch, like the void its lands. Change `rise` in `src/globe.ts` and change it there.
+- **Starhenge's world is in the gap between the islands that is open from where you come home to**, upright and sideways. That is near the sun, so it would only be a thin sickle. Its light is brought round to the side, just far enough that a good third of it is night. Further round it looks like a flat disc.
+- **It is the world that one flies to:** the same lands and seas, from the same numbers (`PERM`, `rise`), and the same ring in gold and blue. It has its storm until the whale is free, and loses it while you watch, like the void its lands. Change `rise` in `src/globe.ts` and change it there.
+- **Its ring is tipped for depth.** As it is there, it would lie open round the ball from here without ever crossing it. In the sky it is nearly edge on and comes closer in, so that it goes behind the ball and before it, with the
+  ball's shadow on the ring and the ring's on the ball (`TIP`, `RING`). The storm's belts lie along it.
 - **In a run it is there too, as a dark thing in the eclipse**, often with the Titan in front of it. It hides under the clouds like all of the sky, and the desert and the wood don't have it.
 - **Home's planet is the ground of `src/planet.ts` laid round a ball**, seven times as large as it is from home, or the lands would be dots. The volcano is in the middle, with its clouds. Past the edge of that picture the ground goes on turned inside out, where nobody can tell.
 - **While the whale has the stars little more than its edge shows**, so that it comes back with them.

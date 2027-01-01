@@ -81,7 +81,7 @@ export default async ({ browser, url }) => {
     out.run = bare(shows);
     return out;
   }, WAY);
-  check(home.home > 0.03 && home.awake > 0.03, `Starhenge's world is in the sky of home (${(home.home * 100).toFixed(1)}% of the view in its storm, ${(home.awake * 100).toFixed(1)}% without)`);
+  check(home.home > 0.02 && home.awake > 0.02, `Starhenge's world is in the sky of home (${(home.home * 100).toFixed(1)}% of the view in its storm, ${(home.awake * 100).toFixed(1)}% without)`);
   check(home.real > 0.02, `and shows from where you come home to, with the islands before it: ${(home.real * 100).toFixed(1)}%`);
   check(home.storm === 1 && home.change > 0.01, `it has its storm until the whale is free, and looks another world after that (${(home.change * 100).toFixed(1)}% of the view)`);
   check(home.back[0] === 1 && home.back[1] > 0 && home.back[1] < 1 && home.back[2] === 0 && home.again === 0, `the storm is seen to go when you come home from winning there, and only then ${home.back} ${home.again}`);
