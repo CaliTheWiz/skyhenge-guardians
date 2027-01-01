@@ -217,6 +217,97 @@ export default async ({ browser, url }) => {
   check(r.ship > 1 && r.lens > 0.3, `its ground holds up a ship that dives at it, and the lens (${r.ship.toFixed(1)} and ${r.lens.toFixed(1)} m clear)`);
   check(r.shot && !r.open, 'shots stop at its rock and not in the ways through it ' + say(r));
 
+  // what a ship does to its water and to what grows there
+  r = await page.evaluate(() => {
+    const { awake } = land().deep,
+      { globe, garden, eddies, light } = awake,
+      { skiff: s, camera: c, renderer: gl } = game,
+      V = s.pos.constructor,
+      C = awake.root.position,
+      half = h => ((h >> 15 ? -1 : 1) * ((h >> 10) & 31 ? 2 ** (((h >> 10) & 31) - 15) * (1 + (h & 1023) / 1024) : (h & 1023) / 2 ** 24)),
+      most = (page, k) => {
+        const { width: w } = page,
+          b = new Uint16Array(w * w * 4);
+        gl.readRenderTargetPixels(page, 0, 0, w, w, b);
+        let m = 0;
+        for (let i = k; i < b.length; i += 4) m = Math.max(m, Math.abs(half(b[i])));
+        return +m.toFixed(3);
+      },
+      along = (n, f, high, secs, speed) => {
+        for (let t = 0; t < secs; t += 1 / 60) {
+          const a = ((t - secs / 2) * speed) / 605;
+          s.pos.copy(n).multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a));
+          s.pos.multiplyScalar(605 + high).add(C);
+          s.vel.copy(f).multiplyScalar(Math.cos(a) * speed).addScaledVector(n, -Math.sin(a) * speed);
+          game.tick(1 / 60);
+          awake.look(c, gl);
+        }
+      },
+      across = n => new V(0.3, 1, 0.2).addScaledVector(n, -n.dot(new V(0.3, 1, 0.2))).normalize(),
+      out = {};
+    s.damage = () => false;
+    let sea = null;
+    for (let i = 0; i < 4000 && !sea; i++) {
+      const y = 1 - ((i + 0.5) / 4000) * 2,
+        k = Math.sqrt(1 - y * y),
+        n = new V(Math.cos(i * 2.4) * k, y, Math.sin(i * 2.4) * k),
+        f = across(n);
+      if ([-0.09, -0.045, 0, 0.045, 0.09].every(a => globe.height(n.clone().addScaledVector(f, a).normalize()) < -16)) sea = n;
+    }
+    along(sea, across(sea), -5, 1.4, 60);
+    out.wave = most(eddies.pages[0], 0);
+    out.foam = most(eddies.pages[0], 2);
+    out.sheet = eddies.bow.mesh.visible;
+    const tree = garden.woods[0].spots.find(q => q.size > 24 && q.sore < 0),
+      n = tree.at.clone().normalize();
+    along(n, across(n), tree.at.length() - 605 + tree.size * 0.62, 1, 60);
+    out.bent = most(eddies.pages[2], 0);
+    out.leaves = garden.shed.next;
+    // it all comes to rest again
+    for (let i = 0; i < 500; i++) {
+      s.pos.copy(n).multiplyScalar(605 + 140).add(C);
+      s.vel.set(0, 0, 0);
+      game.tick(1 / 60);
+      awake.look(c, gl);
+    }
+    out.rest = [most(eddies.pages[0], 0), most(eddies.pages[2], 0)];
+    // One tree, looked at from one spot late in a long game while a ship goes by behind the lens (between the two, the tree would open round it): its leaves stir, and never jump about
+    const up = n,
+      side = across(n),
+      mid = tree.at.clone().addScaledVector(up, tree.size * 0.55).add(C),
+      was = light.uTime.value,
+      g = gl.getContext(),
+      [w, h] = [g.drawingBufferWidth, g.drawingBufferHeight];
+    s.root.visible = false;
+    c.clearViewOffset();
+    c.up.copy(up);
+    c.position.copy(mid).addScaledVector(side, 44).addScaledVector(up, 9);
+    c.lookAt(mid);
+    c.updateMatrixWorld();
+    let last = null;
+    out.jump = [];
+    for (let i = 0; i < 9; i++) {
+      light.uTime.value = 3000 + i / 60;
+      light.uWaker.value.copy(mid).addScaledVector(side, 70).addScaledVector(side.clone().cross(up), (i - 5) * 12);
+      game.draw();
+      const b = new Uint8Array(w * h * 4);
+      g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b);
+      if (last) {
+        let d = 0;
+        for (let k = 1; k < b.length; k += 4) d += Math.abs(b[k] - last[k]);
+        out.jump.push(+(d / (w * h)).toFixed(1));
+      }
+      last = b;
+    }
+    light.uTime.value = was;
+    s.root.visible = true;
+    return out;
+  });
+  check(r.wave > 0.3 && r.foam > 0.2 && r.sheet, 'a ship that flies low over its water leaves waves and foam, and throws up a sheet of it ' + say(r));
+  check(r.bent > 0.3 && r.leaves > 5, 'trees bend as it goes through them, and lose leaves');
+  check(r.rest.every(k => k < 0.06), 'and all of it comes to rest again ' + say(r.rest));
+  check(r.jump.slice(1).every(d => d < 6), 'leaves never jump about, however long the game has been open ' + say(r.jump));
+
   // the whale: once round, and then its song
   r = await page.evaluate(() => {
     const L = land(),

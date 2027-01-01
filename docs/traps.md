@@ -58,7 +58,8 @@
   direction, so it vanished. That hid the flankers' wing threads from the day they were written. Fixed in `VFXPool.update`.
 - **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that
   follows speed)`, so every change of speed threw the wings to a new place in their stroke, worse the longer the game had
-  been open. It showed as a flutter once the Shadow began to glide. Add `dt * rate` to a counter each frame instead.
+  been open. It showed as a flutter once the Shadow began to glide. Add `dt * rate` to a counter each frame instead. It came back in a shader, where
+  trees shook as a ship came near: there is no counter there, so the rate must be a fixed number, and only how far a thing moves may change.
 - **An angle worked out per corner breaks where it wraps.** `atan` jumps from one end of its range to the other inside one
   strip of a cylinder, and the whole pattern gets squeezed into that strip as a hard vertical line. Pass the direction
   along and take the angle in the fragment shader, as `draftMaterial` does.

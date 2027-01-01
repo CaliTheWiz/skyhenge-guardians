@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { GL_BLIGHT } from './blight';
 import { clamp } from './config';
-import { FACE, GLOBE } from './globe';
+import { GL_EDDIES } from './eddies';
+import { FACE, GLOBE, GL_CHART } from './globe';
 import { grain, swash } from './grain';
 import { GL_FOLD } from './orbs';
 import { TOUCH_DEVICE } from './touch';
@@ -101,15 +102,6 @@ export class Chart {
     this.texture.needsUpdate = true;
   }
 }
-export const GL_CHART = /* glsl */ `
-  uniform highp sampler2DArray uChart;
-  vec4 charted(vec3 p){
-    vec3 a = abs(p); vec2 q; float f;
-    if (a.x >= a.y && a.x >= a.z) { q = p.yz / a.x; f = p.x > 0. ? 0. : 1.; } else if (a.y >= a.z) { q = p.xz / a.y; f = p.y > 0. ? 2. : 3.; } else { q = p.xy / a.z; f = p.z > 0. ? 4. : 5.; }
-    q = (q + 1.) * ${(FACE / 2).toFixed(1)}; vec2 i = floor(q), t = q - i; q = i + t * t * (3. - 2. * t); // round between one place and the next, or the squares show in the water
-    return textureLod(uChart, vec3((q + .5) / ${(FACE + 1).toFixed(1)}, f), 0.);
-  }
-`;
 /** Lays a grain of grain.ts on from three sides, but only from those that show, and only where it is asked for. xy: how high the surface is there and whether that is an edge or a crevice. */
 export const GL_LAY = /* glsl */ `
   vec3 layX, layY; // how far on the next point of the picture is, which has to be asked for before anything is decided
@@ -136,12 +128,25 @@ export function soil(uniforms: Record<string, THREE.IUniform>) {
     uniforms,
     vertexShader: 'attribute vec4 own; varying vec3 vP, vN, vW; varying vec4 vO; void main(){ vP = position; vN = normal; vO = own; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */ `
-      varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uRockG, uTurfG, uSandG, uSwash; uniform samplerCube uHeaps; ${GL_LIGHT} ${GL_BLIGHT} ${GL_FOLD} ${GL_TURF} ${GL_CHART} ${GL_LAY}
-      // what hangs over the water: night straight up, and the glow of the air along the edge
+      varying vec3 vP, vN, vW; varying vec4 vO; uniform sampler2D uRockG, uTurfG, uSandG, uSwash; uniform samplerCube uHeaps, uNightS; ${GL_LIGHT} ${GL_BLIGHT} ${GL_FOLD} ${GL_TURF} ${GL_CHART} ${GL_LAY} ${GL_EDDIES}
+      // what hangs over the water: the sky as it is painted, and the glow of the air along the edge
       vec3 heaven(vec3 d, vec3 up, float s){
         float h = max(dot(d, up), 0.), day = smoothstep(-.2, .3, s), to = max(dot(d, uSun), 0.);
-        vec3 c = mix(mix(vec3(.05, .07, .20), vec3(.34, .36, .80), day), mix(vec3(.010, .012, .045), vec3(.030, .040, .150), day), smoothstep(.02, .55, h));
-        return c + vec3(1.15, .52, .22) * day * pow(to, 6.) * .7;
+        vec3 c = mix(mix(vec3(.05, .07, .20), vec3(.34, .36, .80), day), mix(vec3(.010, .012, .045), vec3(.030, .040, .150), day), smoothstep(.02, .55, h)), q = textureCube(uNightS, d).rgb;
+        q *= q * 6.; c += max(mix(vec3(dot(q, vec3(.3, .5, .2))), q, 1.3), 0.) * 1.1 + vec3(1.15, .52, .22) * day * pow(to, 6.) * .7;
+        // and the clouds that hang there
+        float a0 = uTime * .004; vec3 k = up * ${GLOBE.R.toFixed(1)}; float s0 = dot(k, d); k += d * (sqrt(s0 * s0 + ${((GLOBE.R + 150) ** 2 - GLOBE.R ** 2).toFixed(1)}) - s0); k.xz = mat2(cos(a0), sin(a0), -sin(a0), cos(a0)) * k.xz; vec4 h0 = textureCube(uHeaps, k);
+        return mix(c, mix(vec3(.10, .12, .30), mix(vec3(1.5, .7, .5), vec3(1.05, .92, 1.05), smoothstep(0., .4, s)), day), smoothstep(.62, .90, h0.r * .62 + h0.b * .55) * .8);
+      }
+      // what of the land stands in the way of a look that comes off the water at p: its colour, and in w how much of it there is
+      vec4 across(vec3 p, vec3 d, float s, float lit){
+        vec4 o = vec4(0.); float t = 3.; const float p1 = ${GLOBE.R.toFixed(1)}; for (int i = 0; i < ${TOUCH_DEVICE ? 7 : 11}; i++) {
+          t *= ${TOUCH_DEVICE ? '1.75' : '1.48'}; vec3 q = p + d * t; float r = length(q); vec4 m = charted(q / r); float wood = smoothstep(.25, .6, m.a) * step(1., m.r - ${GLOBE.sea.toFixed(1)}), in1 = ${GLOBE.R.toFixed(1)} + m.r + wood * 19. - r;
+          if (in1 > 0. && m.r > ${(GLOBE.sea - 1).toFixed(1)}) { // trees are only known by their shade, so what is high over the ground is the green of them
+            float high = m.r - ${GLOBE.sea.toFixed(1)}, day = smoothstep(-.18, .22, s); vec3 c = mix(mix(vec3(.50, .37, .28), vec3(.045, .17, .085), smoothstep(3., 8., high)), vec3(.20, .15, .15), smoothstep(30., 60., high)); vec3 w = q / r; c = mix(c, mix(vec3(.035, .150, .080), vec3(.42, .14, .15), smoothstep(.45, .7, smoothstep(-.4, .9, sin(w.x * 5. + 1.) + sin(w.z * 6. + 2.) * .8))) * (.55 + .9 * smoothstep(0., 19., r - p1 - m.r)), wood); // (rose where grove.ts has them so)
+            float a = smoothstep(0., 2.5 + t * .05, in1) * (1. - o.a); o += vec4(c * (vec3(.22, .24, .46) + vec3(1.9, 1.35, .85) * day * mix(.35, 1., lit)) * a, a); if (o.a > .95) break; }
+        }
+        return o;
       }
       void main(){
         layX = dFdx(vP); layY = dFdy(vP); vec3 n = normalize(vN), up = normalize(vP), b = sides(n), lean = vec3(0.);
@@ -225,8 +230,8 @@ export function soil(uniforms: Record<string, THREE.IUniform>) {
           vec3 tx = normalize(cross(up, abs(up.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), ty = cross(up, tx);
           vec2 rip = (a1.ba - .5) * .55 + (a3.ba - .5) * .7 + (a2.ab - .5) * .55 * near; rip *= 1. + churn * 1.5;
           leanW = tx * rip.x + ty * rip.y;
-          float ring = sin(by * .45 - t * 7.) * exp(-by * .035) * smoothstep(75., 20., by);
-          vec3 wn = normalize(up + leanW * mix(.10, .34, near) + (vW - uWaker) / max(by, 1.) * ring * .4);
+          float churn1, crest; vec3 swell = eddied(vP, churn1, crest); // the waves that a ship has made
+          vec3 wn = normalize(up + leanW * mix(.10, .34, near) - swell * 2.1); leanW -= swell * 1.2; churn = max(churn, churn1 * .9);
           float face = max(dot(-d, wn), 0.), skim = .03 + .97 * pow(1. - face, 5.), down = max(dot(-d, up), .12);
           // the bed, seen where the light bends to, and less of it the more water lies over it
           vec3 along = d + up * dot(-d, up), bed = vP + along / down * min(deep, 9.) * .55 - up * deep + leanW * deep * .5, lb = vec3(0.);
@@ -244,17 +249,25 @@ export function soil(uniforms: Record<string, THREE.IUniform>) {
           vec3 e = reflect(d, wn); e += up * max(0., .06 - dot(e, up)); e = normalize(e);
           vec3 st = e * 38., ai = floor(st), ah = h33(ai); float star = step(.92, h13(ai + 3.)) * smoothstep(.14, .02, length(fract(st) - .5 - (ah - .5) * .6));
           vec3 above = heaven(e, up, s) + mix(vec3(.6, .9, 1.8), vec3(2.2, 1.5, .8), ah.x) * star * (.5 + .5 * sin(t * 2. + ah.y * 40.)) * (.5 + .8 * dark) * smoothstep(600., 150., far);
-          w = mix(w, above, skim * .92);
-          w += vec3(3.4, 2.1, 1.0) * lit * smoothstep(-.1, .15, s) * (pow(max(dot(e, uSun), 0.), 320.) * 1.6 + pow(max(dot(e, uSun), 0.), 40.) * .10);
+          // the far shore stands in it upside down
+          if (skim > .06 && far < 700.) { vec4 land = across(vP, e, s, lit); land.rgb *= .6 + .75 * a1.a; land *= smoothstep(700., 400., far) * .86; above = above * (1. - land.a) + land.rgb; }
+          w = mix(w, above, min(1., skim * 1.15 + .03));
+          // so does the ship, dark against the sky, with its fire behind it
+          vec3 to1 = uWaker - vW; float at1 = dot(to1, e); if (at1 > 0. && at1 < 60.) { float off1 = length(to1 - e * at1), speed = length(uWent); vec3 tail = to1 - uWent / max(speed, 1.) * 5.; float off2 = length(tail - e * dot(tail, e)), k1 = smoothstep(60., 15., at1);
+            w = mix(w, vec3(.05, .045, .07) + .2 * w, smoothstep(4.2, 1.6, off1) * k1 * .7); w += vec3(2.2, 1.35, .6) * (exp(-off2 * off2 * .22) * .6 + exp(-off2 * .30) * .12) * k1 * smoothstep(5., 50., speed); }
+          // light comes through the top of a wave, and its far side is in its own shade
+          w = w * (1. + clamp(-dot(swell, uSun) * 2.2, -.35, .7)) * (1. - .30 * smoothstep(.0, 1., -crest)) + vec3(.04, .26, .27) * (.15 + day * mix(.4, 1., lit)) * min(max(crest, 0.) * 1.5, .8);
+          // the sun lies in it as a road of sparks, each of them on a ripple that leans just so
+          float gleam = max(dot(e, uSun), 0.), glint = smoothstep(.56, .80, a2.a * .55 + a1.b * .45) * near;
+          w += vec3(3.6, 2.3, 1.15) * lit * smoothstep(-.1, .15, s) * (pow(gleam, 420.) * 1.6 + pow(gleam, 60.) * .11 + pow(gleam, 14.) * glint * .75 + min(length(swell), .5) * pow(gleam, 8.) * .35);
           // foam: lines of it that come in to the shore one after another, and all that a fall throws up
           if (deep < 4.2 || churn > .01) {
           vec4 lace = lay(uSwash, vP + leanW * .8, bu, 1. / 25., 0., no), lace2 = near > .0 ? lay2(uSwash, vP - vec3(t * .2), bu, 1. / 9., 0., no) : lace;
           float roll = fract(deep * .30 + t * .11 + mid.g * 2.2), breaker = smoothstep(.0, .10, roll) * smoothstep(.55, .10, roll) * smoothstep(3.6, .6, deep) * (.45 + .55 * smoothstep(.4, .6, mid.r)), lip = smoothstep(.65, .05, deep + (lace.r - .5) * .5);
           float froth = max(max(breaker * .85, lip), churn * 1.15), foam = smoothstep(.92 - froth * .85, 1.12 - froth * .72, max(lace.g, lace2.g * .85) * .75 + lace.r * .25 + froth * .16);
-          w = mix(w, vec3(.93, .97, 1.) * (.10 + 1.05 * day * mix(.35, 1., lit) + .18 * dark) * (.75 + .4 * lace2.r), foam * .88);
+          w = mix(w, vec3(.93, .97, 1.) * (.10 + .82 * day * mix(.35, 1., lit) + .18 * dark) * (.62 + .5 * lace2.r), foam * .88);
           w += vec3(.1, .7, .8) * sung(vW) * foam * .6;
           }
-          w += vec3(.12, .62, .70) * (ring * .5 + .5) * smoothstep(80., 15., by) * smoothstep(6., 0., deep) * .15;
           w *= mix(vec3(1.), vec3(.22, .10, .20), bl.x * smoothstep(-6., 1., high) + bl.x * .6);
           o = mix(o, w, wet);
         }

@@ -56,11 +56,12 @@ export class Scatter {
   private readonly lists: THREE.InstancedBufferAttribute[] = [];
   private readonly eye = new THREE.Vector3(1e9, 0, 0);
   private readonly way = new THREE.Vector3();
+  private wide = 0;
   private readonly mid: Float32Array;
   /** `shapes` from the finest to the plainest, `steps` how far off each of them ends, and `vertex` and `fragment` what draws them. */
   constructor(
     root: THREE.Object3D,
-    private readonly spots: readonly Spot[],
+    readonly spots: readonly Spot[],
     shapes: readonly THREE.BufferGeometry[],
     private readonly steps: readonly number[],
     uniforms: Record<string, THREE.IUniform>,
@@ -96,8 +97,9 @@ export class Scatter {
   /** `eye` is the lens in the world's own measure, `way` where it looks, and `wide` the cosine of how far to the side it sees. */
   update(eye: THREE.Vector3, way: THREE.Vector3, wide: number) {
     // a little more than can be seen is kept ready, so there is only something to do now and then
-    if (this.eye.distanceToSquared(eye) < 8 ** 2 && this.way.dot(way) > 0.994) return;
+    if (this.eye.distanceToSquared(eye) < 8 ** 2 && this.way.dot(way) > 0.994 && Math.abs(wide - this.wide) < 0.01) return; // the lens also opens as a ship speeds up
     this.eye.copy(eye);
+    this.wide = wide;
     this.way.copy(way);
     const { spots, mid, steps, lists, round } = this,
       n = lists.map(() => 0),

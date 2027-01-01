@@ -152,7 +152,9 @@ export class Deep {
       airs.faces.push(w.skin);
       return w.root;
     }
-    this.root.add(yield* night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near, this.stars.sky), this.stars.mesh);
+    const sky = yield* night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near, this.stars.sky);
+    this.awake.under(sky.material.uniforms.uSkin.value as THREE.Texture);
+    this.root.add(sky, this.stars.mesh);
     yield;
     this.root.add(yield* world({
       at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
@@ -475,7 +477,7 @@ export class Deep {
     w.hoops = [];
     w.scene.onBeforeRender = (gl, _scene, camera) => {
       if (!this.root.visible) return;
-      this.awake.look(camera);
+      this.awake.look(camera, gl);
       const to = gl.getRenderTarget();
       this.airs.volume.paint(gl, camera, to ? _size.set(to.width, to.height) : gl.getDrawingBufferSize(_size));
     };

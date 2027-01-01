@@ -471,6 +471,7 @@ export class Starhenge implements Land {
       this.adrift = orbit.shut || orbit.near || current.off < 300 || orbit.lured < Infinity || orbit.homing || deep.sun.off < 1600 ? 0 : this.adrift + dt;
       if (this.stage !== 'belly') this.giant(dt);
       if (deep.woken >= 0 && !s.dead) this.hills(dt);
+      else deep.awake.feel(dt, s.pos, s.vel, true);
       if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
     this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && !this.guards.after && this.stage === 'hunt');
@@ -1146,9 +1147,10 @@ export class Starhenge implements Land {
   /** Over the great world and down in it: its ground takes a ship along, and never breaks it. */
   private hills(dt: number) {
     const { game, deep } = this,
-      { skiff: s, mist } = game,
+      { skiff: s } = game,
       { awake, orbit } = deep,
       { ground } = awake.orb;
+    const leaves = awake.feel(dt, s.pos, s.vel, false);
     if (!ground || s.pos.distanceTo(GIANT.at) > 800) return;
     const d = ground.clear(s.pos),
       speed = s.vel.length();
@@ -1170,12 +1172,25 @@ export class Starhenge implements Land {
       if (into > 0) s.vel.addScaledVector(n, into * 1.3);
       if (into > 8) game.audio.thud(0.3);
     }
+    // through the top of a tree: it is heard, and felt in the hands
+    if ((this.leafT -= dt) < 0 && leaves > 0.25 && speed > 8) {
+      this.leafT = 0.22;
+      game.audio.rustle();
+      game.rig.shake(0.03 + 0.06 * leaves * smooth(20, 90, speed));
+    }
     // low over water it throws up spray, and over what grows a dust of light
     const skim = smooth(24, 8, d) * smooth(25, 70, speed) * (1 - orbit.free);
     if (skim > 0.05) {
       if (awake.wet(s.pos)) {
-        mist.tint.setRGB(0.5, 1.1, 1.3);
-        mist.spray(dt, s.pos, s.vel, orbit.up, 40 * skim * game.fx.density);
+        // drops of it, out to both sides
+        for (let n = 70 * skim * game.fx.density * dt; n > Math.random(); n--) {
+          const side = Math.random() < 0.5 ? -1 : 1,
+            out = _c.crossVectors(s.vel, orbit.up).normalize().multiplyScalar(side),
+            up = rand(6, 17),
+            go = rand(7, 20);
+          _b.copy(s.pos).addScaledVector(orbit.up, 1 - d).addScaledVector(out, rand(2, 6));
+          game.fx.spark(_b.x, _b.y, _b.z, s.vel.x * 0.45 + out.x * go + orbit.up.x * up, s.vel.y * 0.45 + out.y * go + orbit.up.y * up, s.vel.z * 0.45 + out.z * go + orbit.up.z * up, rand(0.4, 0.9), rand(0.05, 0.13), 0.75, 1.05, 1.15, 0, 1.5);
+        }
       } else if (Math.random() < dt * 26 * skim) {
         _b.copy(s.pos).addScaledVector(orbit.up, -Math.min(d, 9)).add(_c.set(rand(-9, 9), rand(-9, 9), rand(-9, 9)));
         const [r, g, b] = Math.random() < 0.5 ? [0.4, 1.9, 1.5] : [2, 0.7, 1.7];
@@ -1194,6 +1209,7 @@ export class Starhenge implements Land {
     }
   }
   private warmed = 0;
+  private leafT = 0;
   /** What the ship does to the place as it goes through it: cloud, ice, and the sun it flies into. */
   private touches(dt: number, pierced: boolean) {
     const { game, deep } = this,
@@ -1243,6 +1259,7 @@ export class Starhenge implements Land {
     const { airs } = this.deep,
       u = airs.under(p);
     if (u > -R && u < R * 2) airs.volume.wakes.hole(p, clamp(u + R * 1.4, 20, 95), R * 1.1);
+    if (this.deep.woken >= 0) this.deep.awake.burst(p, R);
   }
   /** Through a ring that mends: its light closes round the ship. */
   private mended(at: THREE.Vector3, helped: boolean) {
