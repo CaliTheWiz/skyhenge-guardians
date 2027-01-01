@@ -213,6 +213,11 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/comet.ts`, `src/comettail.ts`, `src/iceheart.ts` | The comet that comes by there now and then: how it flies, carries whoever is in its tail, sheds ice and is shot open, the tail itself, and its head of ice and carved stone with what flies off that |
 | `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
+| `src/icehenge.ts`, `src/icefield.ts` | Icehenge, which is being built: the world from end to end, and the course over its frozen sea with all that moves there |
+| `src/icework.ts`, `src/icelook.ts` | The shapes of its ice, and how its sky, sea and ice are drawn |
+| `src/kraken.ts`, `src/breakout.ts` | The octopus under the ice, and how it breaks out between the stones |
+| `src/nautili.ts` | The void nautiluses that keep its crystals, and their ink |
+| `src/icereef.ts`, `src/icefolk.ts`, `src/icestones.ts`, `src/icefall.ts` | What is there besides: the reef asleep below, the animals, the stone turtles and markers, and the icicles and snow that come down |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |

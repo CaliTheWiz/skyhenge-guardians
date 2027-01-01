@@ -22,6 +22,7 @@ which one belongs where you are.
   | `belly` | Inside the whale | 3 | D minor, leaning on E flat | Organ, and a heart for a drum |
   | `collapse` | The race from the black hole | 4, the fastest | From B minor upward, a step in every bar | Horn, and the whale under it |
   | `deep` | Starhenge with the whale free | 12, slow | D with a raised fourth | The whale, and another that answers |
+  | `icehenge` | Icehenge's course | 7 | F# minor | Glass and bells, then horns that climb by steps too wide |
   | `wood` | The fox's wood | 5, slow | E, five notes and a few more | Plucked strings and silence |
   | `fox` | The Ninetail | 4, fast | The same | The wood's tune at a run, and a flute |
 

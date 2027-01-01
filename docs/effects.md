@@ -95,6 +95,8 @@
   | Spindle, alone | Whorl | A wheel of six gold hooks on a thread | Wound up in a coil of light, thrown out, stands there spinning, and is pulled back | `windUp`, and again with 0 as it goes |
   | Void Whale's heart | Thorns | Black spikes, alight at the root | Knuckles in the crust first, then straight out, and back in | `spitThorn` |
   | Void Whale's heart | Beat | A band of red light, two bright edges with a crooked line between them, and a wake on the inside | The heart swells with a thin ring round it, and that runs out to the walls | `heartSwell`, then `pulse` |
+  | Nautilus of Icehenge | Ball of ink | A wet black ball with a hot violet rim | Its thrower swells first. Where it ends it blooms into a stain that hangs there and wears through from the thin places; a roll tears it up | `inkSwell`, `inkOut`, then `inkBloom`; `inkTorn` |
+  | The octopus under the ice | Bergs | Cracks that run out white from one point over the sea | 1.25 s later a berg stands there, in a ring of spray | `iceSplit`, then `iceBlow` |
 
   Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 

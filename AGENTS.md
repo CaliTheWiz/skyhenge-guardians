@@ -43,6 +43,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/free-desert.md](docs/free-desert.md) | the desert after that: the oasis, the five wells, the cage in the den, the freed scorpion |
 | [docs/desert-scenery.md](docs/desert-scenery.md) | what stands and lies in the desert: ships, pyramids, bones, statues, buildings, ruins |
 | [docs/starhenge.md](docs/starhenge.md) | space: flying round worlds, their air, the Void Whale, what is left after it |
+| [docs/icehenge.md](docs/icehenge.md) | the frozen sea: its course, the octopus under it, the reef and the animals, what is not built yet |
 | [docs/fox.md](docs/fox.md) | the fox at home, the chase and the fight in the wood |
 | [docs/bosses.md](docs/bosses.md) | the Sky Dragon, the Void Titan, and how enemies and crystals look |
 | [docs/ships.md](docs/ships.md) | how a ship flies, looks or moves, its skin, or a new ship |
