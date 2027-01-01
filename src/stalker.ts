@@ -1,37 +1,50 @@
 /* SKYHENGE GUARDIANS / stalker.ts
    The octopus hunts. Nobody sees it before the ring: what comes is its arms (tentacles.ts), through the ice and out of the walls, never twice in a row in the same way, and between
    them only a knock that walks along beside the ship under the ice. Each is over in a few seconds, and then there is nothing for a while, which is worse.
-   Where along the way each comes is set (`BEATS`), give or take; which side it is on is different every time. */
+   Where each comes is set (`BEATS`), and there are two or three places for most, so that no flight is quite like the last. */
 import * as THREE from 'three';
-import { clamp, lerp, rand, smooth } from './config';
+import { clamp, smooth } from './config';
 import { along, middle, spot } from './icefield';
-import { SEA } from './icelook';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Icefield } from './icefield';
-import type { Tentacle, Tentacles } from './tentacles';
+import type { Hard } from './icework';
+import type { Act, Tentacle, Tentacles } from './tentacles';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type Kind = 'knock' | 'rear' | 'lash' | 'sweep' | 'arch' | 'row' | 'wall' | 'grope' | 'bed';
-/** How far along, what, and on which side if it can't be either. */
-const BEATS: readonly (readonly [s: number, kind: Kind, side?: number])[] = [
-  [330, 'knock'],
-  [690, 'rear'],
-  [900, 'lash'],
-  [1290, 'row'],
-  [1615, 'sweep'],
-  [1840, 'knock'],
-  [1985, 'arch'],
-  [2960, 'wall'],
-  [3180, 'row'],
-  [3430, 'lash'],
-  [3680, 'wall'],
-  [4250, 'sweep', -1],
-  [4450, 'wall', 1],
-  [4640, 'row'],
-  [4850, 'arch'],
+/** How far along one comes through, how far to the right, which side it is on, how long it is, of 1, and how many seconds after the first. */
+type Place = readonly [s: number, a: number, side: number, long: number, late?: number];
+/** What comes, and where. A wall has a height instead of how far to the right. */
+type Turn = readonly [kind: Exclude<Kind, 'grope' | 'bed'>, ...places: Place[]];
+/** What comes along the way, one of several each time. Each place was looked for with `node tests/armplan.mjs`: there an arm is in the open, whoever flies there sees it come, and it goes through
+    nothing but what breaks. The test `icehenge` tries them all, so move one only to where that is so. */
+const BEATS: readonly (readonly Turn[])[] = [
+  [['knock', [330, 0, 0, 0]]],
+  [['rear', [500, -48, -1, 1.15]], ['rear', [524, 36, 1, 1]]],
+  // out of the waves that froze
+  [['wall', [732, 30, -1, 0.75]], ['wall', [756, 30, -1, 0.75]]],
+  [['wall', [1032, 30, 1, 1]], ['wall', [1248, 30, -1, 0.75]]],
+  [['row', [1400, 22, 1, 1], [1436, -30, -1, 1, 0.34], [1472, 22, 1, 1, 0.68]], ['row', [1424, 22, 1, 1], [1460, -30, -1, 1, 0.34], [1496, 22, 1, 1, 0.68]]],
+  // a whole stack goes
+  [['sweep', [1792, 100, 1, 0.75]]],
+  [['arch', [1996, -40, -1, 1], [2020, 100, 1, 1, 0.28]], ['arch', [1996, 100, 1, 1], [2020, -40, -1, 1, 0.28]]],
+  [['knock', [2110, 0, 0, 0]]],
+  [['lash', [2428, -52, -1, 0.88]], ['lash', [2392, 88, 1, 0.88]], ['rear', [2404, 48, 1, 1.15]]],
+  // between the walls, where a spire stands in the way until then
+  [['wall', [3060, 30, -1, 0.75]], ['wall', [3096, 42, 1, 0.75]]],
+  [['lash', [3400, 40, 1, 0.62]], ['lash', [3390, 40, 1, 0.5]]],
+  [['wall', [3896, 54, 1, 1]], ['lash', [3884, 40, 1, 0.5]]],
+  // under the great wave, and out of it
+  [['sweep', [4346, -40, -1, 0.5]], ['sweep', [4418, 40, 1, 0.62]]],
+  [['wall', [4534, 70, 1, 1]], ['wall', [4558, 70, 1, 1]]],
+  [['row', [4706, 22, 1, 1], [4730, -14, -1, 1, 0.34]]],
+  [['wall', [4894, 70, 1, 1]], ['wall', [4918, 54, 1, 1]]],
 ];
-const KNOCKS = 1.9;
+const ACTS = { rear: 'rear', lash: 'lash', sweep: 'sweep', arch: 'arch', row: 'spike', wall: 'reach' } as const,
+  /** When the ship is so many seconds, and metres, from the first of them it starts: what it does is then done just before the ship is there. */
+  LEAD: Readonly<Record<keyof typeof ACTS | 'knock', readonly [secs: number, more: number]>> = { knock: [0, 0], rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 46] },
+  KNOCKS = 1.9;
 
 export class Stalker {
   /** What is happening, or null, for how long, and on which side. */
@@ -39,7 +52,6 @@ export class Stalker {
   t = 0;
   side = 1;
   private next = 0;
-  private at = 0;
   private knocks = 0;
   private readonly p = V();
   private readonly q = V();
@@ -52,13 +64,14 @@ export class Stalker {
   /** And down in the water: seconds since the ship went in, and which visits it has had. */
   private wet = 0;
   private readonly visits = new Set<number>();
-  /** Where the ship is when the next one is sent. */
-  private readonly from = { s: 0, x: 0, y: 0 };
+  /** All there is to come, for the tests. */
+  readonly beats = BEATS;
+  /** What comes next. */
+  turn: Turn | null = null;
 
   constructor(
     private readonly field: Icefield,
     private readonly arms: Tentacles,
-    private readonly cracks: readonly { readonly at: THREE.Vector3 }[],
     private readonly audio: AudioEngine,
   ) {
     for (let i = 0; i < 4; i++) this.stars.push(field.star(200 + i * 7));
@@ -66,12 +79,17 @@ export class Stalker {
   reset(s: number) {
     this.now = null;
     this.arms.clear();
-    this.next = BEATS.findIndex(b => b[0] > s + 60);
-    if (this.next < 0) this.next = BEATS.length;
-    this.at = (BEATS[this.next]?.[0] ?? 1e9) + rand(-30, 40);
+    this.next = 0;
+    do this.pick();
+    while (this.turn && this.turn[1][0] < s + 130 && ++this.next);
     for (const k of this.stars) k.mesh.visible = false;
     this.wet = 0;
     this.visits.clear();
+  }
+  /** Which turn the next one takes. Not the same ones every time. */
+  private pick() {
+    const all = BEATS[this.next];
+    this.turn = all ? all[Math.floor(Math.random() * all.length)] : null;
   }
   /** Down under the ice, where it is at home. Twice in all its arms come out of the dark there, to the edge of what the lamp shows. */
   below(dt: number, ship: PlayerSkiff, going: boolean) {
@@ -94,98 +112,55 @@ export class Stalker {
     this.wet = 0;
     this.fade(dt);
     this.act(dt, ship);
-    if (this.now || !going || s < this.at || this.next >= BEATS.length) return;
-    const [from, kind, side] = BEATS[this.next];
-    this.begin(kind, ship, side);
-    // with no room for it here there may be some further on
-    if (!this.now && s < from + 170) return void (this.at = s + 24);
+    const { turn } = this;
+    if (!turn || !going || (this.now && !this.arms.leaving)) return;
+    const [kind, [to, , side]] = turn,
+      [secs, more] = LEAD[kind],
+      left = (to - s - more) / Math.max(34, -ship.vel.z);
+    if (left > secs) return;
+    // whoever comes up out of the water too near to one, or past it, has missed it
+    if (left > secs * 0.7 - 0.1) this.begin(kind, ship, side || undefined);
     this.next++;
-    this.at = Math.max((BEATS[this.next]?.[0] ?? 1e9) + rand(-45, 45), s + 120);
+    this.pick();
   }
-  /** A place on the sea with room for one: as near to (s, a) as there is, toward the middle first. */
-  private room(s: number, a: number) {
-    for (const ds of [0, 16, -16, 34, -30, 54])
-      for (const k of [1, 0.84, 1.15, 0.68, 0.5]) {
-        const p = spot(s + ds, a * k, 9, this.p);
-        if (this.field.ice.gap(p, 22) < 20 || this.cracks.some(c => Math.hypot(c.at.x - p.x, c.at.z - p.z) < 64)) continue;
-        if (this.field.rises.some(r => (r.t >= 0 || r.of[1] !== null) && Math.abs(along(p.z) - r.of[0]) < 46)) continue;
-        // nor anything overhead, where it has to go
-        if ([50, 95].some(y => this.field.ice.gap(this.q.copy(p).setY(SEA + y), 16) < 14)) continue;
-        if (!this.open(p)) continue;
-        p.y = SEA;
-        return p;
-      }
-    return null;
-  }
-  /** Whether whoever flies on from here sees what stands at `p`. */
-  private open(p: THREE.Vector3) {
-    for (let k = 0.24; k < 0.9; k += 0.11) {
-      spot(lerp(this.from.s, along(p.z), k), 0, lerp(this.from.y, 50, k), this.q);
-      this.q.x = lerp(this.from.x, p.x, k);
-      if (this.field.ice.gap(this.q, 3) < 1.5) return false;
+  /** Where ice stands up beside the way, its face `y` up, and which way that looks. */
+  wall(s: number, side: number, y: number): { at: THREE.Vector3; n: THREE.Vector3; host: Hard } | null {
+    const { p, n } = this,
+      { ice } = this.field;
+    for (let a = 30; a < 200; a += 3) {
+      spot(s, side * a, y, p);
+      if (ice.gap(p, 4) > 1) continue;
+      let host: Hard | null = null;
+      ice.about(p, 4, b => {
+        if (!host && b.vel.lengthSq() < 1 && b.far(p) <= 1) (host = b).out(p, n);
+      });
+      if (!host) continue;
+      // it has to look over the way, more or less
+      if (-n.x * side < 0.45 || Math.abs(n.y) > 0.75) return null;
+      return { at: p.addScaledVector(n, -(host as Hard).far(p)), n, host };
     }
-    return true;
-  }
-  /** Where ice stands up beside the way, its face, and which way that looks. */
-  private wall(s: number, side: number) {
-    const { p, q, n, field } = this;
-    for (const ds of [0, 20, -20, 40, 60, 84])
-      for (const y of [46, 34, 58])
-        for (let a = 34; a < 200; a += 4) {
-          spot(s + ds, side * a, y, p);
-          if (field.ice.gap(p, 4) > 1) continue;
-          let to: THREE.Vector3 | null = null;
-          field.ice.about(p, 4, b => {
-            if (!to && b.vel.lengthSq() < 1 && b.far(p) <= 1) to = b.out(p, n);
-          });
-          // it has to look over the way, more or less
-          if (to && -n.x * side > 0.45 && Math.abs(n.y) < 0.75) {
-            const d = field.ice.gap(q.copy(p), 3);
-            p.addScaledVector(n, -d);
-            return p;
-          }
-          break;
-        }
     return null;
+  }
+  /** One comes through at a place of its own. */
+  send(act: Act, [s, a, side, long, late = 0]: Place, to: THREE.Vector3) {
+    const { arms, p, f } = this;
+    if (act === 'reach') {
+      const w = this.wall(s, side, a);
+      return w && arms.send(act, w.at, w.n, f.subVectors(to, w.at), side, late, long, w.host);
+    }
+    return arms.send(act, spot(s, a, 0, p), UP, f.set(-side, 0, 0), side, late, long);
   }
   begin(kind: Kind, ship: PlayerSkiff, side = Math.random() < 0.5 ? -1 : 1): void {
     const { arms, q } = this,
       s = along(ship.pos.z),
-      v = clamp(-ship.vel.z, 34, 120),
-      up = UP,
-      over = (x: number) => this.f.set(x, 0, 0);
-    Object.assign(this.from, { s, x: ship.pos.x, y: ship.pos.y - SEA });
+      v = clamp(-ship.vel.z, 34, 120);
     this.t = 0;
     this.side = side;
     this.knocks = 0;
     this.now = kind;
     const sent: (Tentacle | null)[] = [];
-    if (kind === 'rear') {
-      const at = this.room(s + v * 2.3 + 46, side * 62);
-      if (at) sent.push(arms.send('rear', at, up, over(-side), side));
-    } else if (kind === 'lash') {
-      // it comes down where the ship would be by then
-      const at = this.room(s + v * 2.25 + 22, clamp(ship.pos.x + ship.vel.x * 1.4 - middle(s), -40, 40) + side * 104);
-      if (at) sent.push(arms.send('lash', at, up, over(-side), side));
-    } else if (kind === 'sweep') {
-      const at = this.room(s + v * 2.1 + 34, side * 92);
-      if (at) sent.push(arms.send('sweep', at, up, over(-side), side));
-    } else if (kind === 'arch') {
-      for (const k of [side, -side]) {
-        const at = this.room(s + v * 2.5 + 60 + (k === side ? 0 : 14), k * 74);
-        if (at) sent.push(arms.send('arch', at, up, over(-k), k, k === side ? 0 : 0.28));
-      }
-    } else if (kind === 'row') {
-      // one after the other out of the way itself, left and right of it
-      for (let i = 0, k = side; i < 4; i++, k = -k) {
-        const at = this.room(s + v * (1.55 + 0.42 * i) + 34 + i * 14, k * rand(20, 42));
-        if (at) sent.push(arms.send('spike', at, up, over(-k), k, i * 0.34));
-      }
-    } else if (kind === 'wall') {
-      const k = this.wall(s + v * 1.9 + 46, side) ? side : this.wall(s + v * 1.9 + 46, -side) ? -side : 0;
-      if (k) sent.push(arms.send('reach', this.p, this.n, this.f.subVectors(ship.pos, this.p), k));
-      else return this.begin('rear', ship, side);
-    } else if (kind === 'grope' || kind === 'bed') {
+    if (kind in ACTS) for (const o of this.turn!.slice(1) as Place[]) sent.push(this.send(ACTS[kind as keyof typeof ACTS], o, ship.pos));
+    else if (kind !== 'knock') {
       // out of what the lamp does not reach, and never so far that it gets to the ship
       const side2 = kind === 'grope';
       for (let i = 0; i < 3; i++) {

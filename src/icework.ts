@@ -64,7 +64,7 @@ const rough = (d: number, x: number, y: number, z: number, big = 1) => {
 
 export type Fn = (x: number, y: number, z: number) => number;
 /** A crystal: flat faces all round a stretched ball. */
-const crystal = (seed: number, c: readonly number[], r: readonly number[], n = 15, lean = [0, 0]): Fn => {
+export const crystal = (seed: number, c: readonly number[], r: readonly number[], n = 15, lean = [0, 0]): Fn => {
   const q = seeded(seed * 7919 + 13),
     planes: [number, number, number, number][] = [];
   for (let i = 0; i < n; i++) {
@@ -487,7 +487,6 @@ export class Mould {
   }
 }
 
-/** One piece of ice. Move `at` and `q`, then `set()`. */
 /** Anything that can be run into. */
 export interface Hard {
   readonly on: boolean;
@@ -498,6 +497,7 @@ export interface Hard {
   far(p: THREE.Vector3): number;
   out(p: THREE.Vector3, to: THREE.Vector3): THREE.Vector3;
 }
+/** One piece of ice. Move `at` and `q`, then `set()`. */
 export class Block implements Hard {
   readonly at = V();
   readonly q = new THREE.Quaternion();
@@ -506,8 +506,15 @@ export class Block implements Hard {
   /** The middle of it, and how far it goes from there. */
   readonly mid = V();
   reach = 0;
-  /** It is there: seen and met. */
-  on = true;
+  /** It is there: seen and met. Something may have gone through it, and then it is not, whatever else it was about to do. */
+  get on() {
+    return this.there && !this.broken;
+  }
+  set on(on) {
+    this.there = on;
+  }
+  private there = true;
+  broken = false;
   /** How clear it is, from white to deep blue, and how much light is in it. */
   clear = 0.5;
   glow = 0;

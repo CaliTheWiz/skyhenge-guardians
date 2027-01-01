@@ -27,6 +27,23 @@ export const teach = () => {
     game.go('icehenge');
     for (let i = 0; i < 60; i++) game.tick(1 / 60);
   };
+  /** How much room the octopus's arms have to the ice about them, in metres, 9 at most. Below 0 one is in it. */
+  window.free = ({ field, limbs }) => {
+    let room = 9;
+    for (const a of limbs.arms) {
+      if (a.t === null || a.out < 16) continue;
+      const step = a.p.length - 1;
+      for (let j = 0; j < step; j++) {
+        // where it comes out of the ice it is in it
+        if (a.p[j].distanceTo(a.at) < 20) continue;
+        const r = 0.73 * (15 * (1 - j / step) ** 0.78 + 0.7);
+        field.ice.about(a.p[j], r + 9, b => {
+          if (b !== limbs && b !== a.host && b.on) room = Math.min(room, b.far(a.p[j]) - r);
+        });
+      }
+    }
+    return room;
+  };
   window.want = null;
   window.pilot = (secs, until) => {
     const { skiff: s, rig } = game,
@@ -148,7 +165,7 @@ const through = async (to, ships) => {
       fresh();
       const L = game.lands.icehenge,
         s = game.skiff,
-        o = { deaths: 0, hits: 0, seen: 0, all: 0, dives: 0, cold: 0, kinds: [], gates: [] },
+        o = { deaths: 0, hits: 0, seen: 0, all: 0, dives: 0, cold: 0, kinds: [], gates: [], in: [0, 0] },
         through = L.through.bind(L),
         down = L.down.bind(L),
         on = s.onDamage;
@@ -157,6 +174,8 @@ const through = async (to, ships) => {
       L.through = down => (down && o.dives++, through(down));
       o.secs = pilot(290, i => {
         o.cold = Math.max(o.cold, +L.deep.cold.toFixed(2));
+        // whether an arm is in any ice, over it and under it
+        if (i % 10 === 0 && L.limbs.seen) o.in[+L.field.below] = Math.min(o.in[+L.field.below], +free(L).toFixed(1));
         // how much of the way there is anything to be seen of it
         if (L.field.s > 350 && L.finale.t < 0 && i % 30 === 0) {
           const { kraken: k, stalker: t } = L;
@@ -181,10 +200,61 @@ const through = async (to, ships) => {
     check(r.secs > 40 && r.secs < 290, `the ${ship} gets from the first ice to the octopus ${say(r)}`);
     check(r.deaths < 4 && r.hits > 0, `and it is neither deadly nor tame`);
     check(r.seen / r.all > 0.08 && r.seen / r.all < 0.45 && r.kinds.length > 4, `the octopus is seen in glimpses, ${r.seen} of ${r.all} half seconds, and in many ways`);
+    check(Math.min(...r.in) > -1, `and its arms go through no ice, over it or under it ${say(r.in)}`);
     check(!r.whole, 'and only its arms, never the whole of it');
     check(r.dives >= 2 && r.cold > 0.1, `it has been under the ice, ${r.dives} times`);
   }
   if (ships.includes('interceptor')) await shot(page, 'icehenge-octopus');
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
+/** Every place where an arm may come through: none of them lies in ice or goes through any, but for what breaks. */
+const places = async to => {
+  const { page, errors } = await open(to, 4);
+  const r = await page.evaluate(() => {
+    fresh();
+    const L = game.lands.icehenge,
+      { field: F, limbs, stalker: S } = L,
+      s = game.skiff,
+      LEAD = { rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 46] },
+      o = { turns: 0, none: [], in: [], breaks: 0, broke: {}, stood: 0 };
+    S.beats.forEach((turns, i) =>
+      turns.forEach((turn, k) => {
+        const [kind, ...at] = turn;
+        if (kind === 'knock') return;
+        const from = at[0][0] - 62 * LEAD[kind][0] - LEAD[kind][1],
+          name = `${kind} ${at[0][0]}`,
+          lane = (k % 3) * 20 - 20;
+        o.turns++;
+        L.set(from);
+        o.stood += F.ice.blocks.filter(b => b.broken).length;
+        S.next = 99;
+        S.turn = turn;
+        S.begin(kind, s, at[0][2]);
+        S.turn = null;
+        if (limbs.arms.filter(a => a.t !== null).length !== at.length) o.none.push(name);
+        let worst = 9;
+        for (let n = 0; n < 290; n++) {
+          s.safe = 9;
+          s.pos.set(mid(from + n * 1.03) + lane, 340, -2400 - from - n * 1.03);
+          s.vel.set(0, 0, -62);
+          game.tick(1 / 60);
+          if (n % 3) continue;
+          worst = Math.min(worst, free(L));
+        }
+        // what lies against it is pressed out of it, and has touched it
+        if (worst < -0.4) o.in.push(`${name} ${worst.toFixed(1)}`);
+        for (const b of F.ice.blocks) if (b.broken) ((o.breaks += 1), (o.broke[b.mould.id] = (o.broke[b.mould.id] ?? 0) + 1));
+      }),
+    );
+    L.set(0);
+    o.stood += F.ice.blocks.filter(b => b.broken).length;
+    return o;
+  });
+  check(r.turns > 18 && !r.none.length, `there are ${r.turns} turns for the arms to come, and each finds its place ${say(r.none)}`);
+  check(!r.in.length, `and none of them goes through ice ${say(r.in)}`);
+  check(r.breaks > 8 && !r.stood, `but for ${r.breaks} blocks that break, and stand again afterwards ${say(r.broke)}`);
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
 };
@@ -375,5 +445,5 @@ const rules = async to => {
 };
 
 export default async to => {
-  await Promise.all([...[0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i))), rules(to)]);
+  await Promise.all([...[0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i))), rules(to), places(to)]);
 };

@@ -530,6 +530,7 @@ export class Icefield implements Realm {
       up = u < 0.2 ? smooth(-0.2, 0.2, u) * 2 - 1 : 1,
       over = 1 + 0.14 * Math.sin(Math.min(u * 9, Math.PI)) * Math.exp(-u * 3),
       was = b.at.y;
+    if (b.broken) return void r.star.set(1, 0, smooth(6, 2, u));
     if (!b.on && u < 1) {
       b.on = true;
       b.size = size;
@@ -575,6 +576,7 @@ export class Icefield implements Realm {
   }
   private topple(t: Topple, dt: number, going: boolean) {
     const [s, a, size] = t.of;
+    if (t.block.broken) return;
     if (t.t < 0) {
       const ahead = s - this.s;
       if (!going || ahead < 0 || ahead > Math.max(130, this.pace * 2.9)) return;

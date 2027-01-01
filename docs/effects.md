@@ -103,6 +103,7 @@
   | The octopus under the ice | A pair | Both sides of the way at once, one a little later | They meet over the way and close | `iceSplit`, `iceBlow` |
   | The octopus under the ice | A row | Four small ones, left and right of the way in turn | Straight up as fast as a shot, and gone again | `iceSplit`, `iceBlow` |
   | The octopus under the ice | Out of a wall | The pieces fall down the face of a wall, or of the great wave | It reaches out level, feeling about, with its end open | `iceSplit`, `iceBlow` |
+  | The octopus under the ice | Ice in its way | A spire or a stack goes all at once where an arm hits it, in large pieces, snow dust and splinters | The pieces fall, bounce once and lie there, then sink in; under the water they drift down | `iceBlow`, `icicles` |
 
   Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 

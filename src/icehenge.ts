@@ -18,11 +18,13 @@ import { HOLLOW } from './icework';
 import { Kraken } from './kraken';
 import { NAUTILUS, Nautili } from './nautili';
 import { Stalker } from './stalker';
+import { Shatter } from './shatter';
 import { Tentacles } from './tentacles';
 import type { Tentacle } from './tentacles';
 import { FOOT } from './altar';
 import { gemMaterial } from './titan';
 import { PAY } from './upgrades';
+import type { Block } from './icework';
 import type { Exit } from './homeward';
 import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
@@ -56,6 +58,7 @@ export class Icehenge implements Land {
   nautili!: Nautili;
   stalker!: Stalker;
   limbs!: Tentacles;
+  rubble!: Shatter;
   reef!: IceReef;
   loose!: Icefall;
   coral!: IceCoral;
@@ -125,6 +128,8 @@ export class Icehenge implements Land {
     field.ice.more.push(this.kraken);
     this.limbs = new Tentacles(field, this.kraken);
     field.ice.more.push(this.limbs);
+    this.rubble = new Shatter(field);
+    yield* this.rubble.raise();
     this.finale = new Breakout(field, this.kraken);
     yield* this.finale.raise();
     // the crystals, each in its place in a pane
@@ -157,7 +162,7 @@ export class Icehenge implements Land {
     field.root.add(this.nautili.root);
     yield;
     /* ---- what is heard and seen of all that ---- */
-    this.stalker = new Stalker(field, this.limbs, this.deep.cracks, audio);
+    this.stalker = new Stalker(field, this.limbs, audio);
     const l = this.limbs;
     l.onThrough = t => this.pierced(t);
     l.onSlam = (p, n) => {
@@ -168,6 +173,18 @@ export class Icehenge implements Land {
     };
     l.onBack = t => {
       if (!field.below) audio.iceCreak(t.at.x, t.at.z, 0.8);
+    };
+    l.onSwept = (p, r, v) => this.coral.swept(p, r, v);
+    l.onBreak = (b, p, v) => this.rubble.break(b, p, v);
+    l.onBite = (p, n, v) => {
+      this.rubble.bite(p, n, v);
+      audio.iceBlow(p.x, p.z, 0.45);
+      for (let i = 0; i < 6; i++) fx.puff(p.x, p.y, p.z, n.x * 9 + rand(-7, 7), n.y * 9 + rand(-4, 8), n.z * 9 + rand(-7, 7), rand(0.6, 1.2), rand(2, 4.5), 0.72, 0.82, 0.92);
+    };
+    this.rubble.onBreak = (b, p) => this.smashed(b, p);
+    this.rubble.onLand = (p, r) => {
+      if (Math.random() < 0.3) audio.iceBlow(p.x, p.z, 0.25 + r * 0.04);
+      if (!field.below) this.spray(p, 4, r * 1.2, 16);
     };
     l.onHurt = p => {
       audio.inkTorn(p.x, p.z);
@@ -309,6 +326,7 @@ export class Icehenge implements Land {
     const { game, field, kraken } = this,
       { skiff } = game,
       p = spot(s, 0, 30);
+    this.rubble.reset();
     field.reset(s);
     for (const g of this.gems) if (g.mark.hp <= 0 && g.nth !== null) field.gates[g.gate].holds[g.nth].z = 0;
     this.deep.surface();
@@ -385,6 +403,7 @@ export class Icehenge implements Land {
     this.nautili.root.visible = !below;
     this.stones.update(s.pos.z, below);
     this.stalk(dt, going);
+    this.rubble.update(dt, s.pos);
     finale.update(dt);
     this.outside = finale.out ? this.outside + dt : 0;
     // and its ink goes up over the white sky
@@ -598,6 +617,26 @@ export class Icehenge implements Land {
     }
     game.wave(at, 0.7);
     game.rig.shake(0.4 * smooth(200, 40, d));
+  }
+  /** One of them goes through a whole rock: that turns to powder and pieces from where it was hit, and whatever stood on it goes too. */
+  private smashed(b: Block, p: THREE.Vector3) {
+    const { game } = this,
+      { fx, audio, skiff: s } = game,
+      big = Math.min(1, b.reach / 60);
+    this.coral.felled(b, p);
+    this.loose.blown(p, b.reach * 0.4);
+    audio.iceBlow(p.x, p.z, 0.7 + 0.6 * big);
+    audio.icicles(p.x, p.z, 9);
+    for (let i = 0; i < 260 && i * 0.2 < 40 * big && !this.field.below; i++) {
+      _a.copy(b.mid).add(_b.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(b.reach));
+      if (_a.y < SEA || b.far(_a) > 1) continue;
+      const k = Math.exp(-_a.distanceTo(p) / 40);
+      _b.subVectors(_a, p).normalize().multiplyScalar(6 + 20 * k);
+      fx.puff(_a.x, _a.y, _a.z, _b.x + rand(-4, 4), _b.y + rand(-5, 7), _b.z + rand(-4, 4), rand(0.9, 2.1), rand(4, 9), 0.72, 0.82, 0.92);
+      fx.spark(_a.x, _a.y, _a.z, _b.x * 2 + rand(-9, 9), _b.y * 2 + rand(-4, 16), _b.z * 2 + rand(-9, 9), rand(0.8, 1.6), rand(0.16, 0.4), 0.9, 1.7, 2, 44, 0.35);
+    }
+    game.wave(p, 0.6);
+    game.rig.shake(0.3 * big * smooth(190, 40, p.distanceTo(s.pos)));
   }
   /** Ice, snow and water thrown up out of the sea. */
   private spray(p: THREE.Vector3, n: number, wide: number, up: number) {

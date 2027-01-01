@@ -1,11 +1,10 @@
 /* Icehenge's tentacles, photographed as they come through the ice, for judging how they look and move. It checks nothing.
-   ARMS=lash,row node tests/arms.mjs   some of them only (see `BEATS` in src/stalker.ts); ARMS_AT=0.9,1.1 when, in seconds; ARMS_FROM=ship as whoever flies there sees it,
-   ARMS_NEAR=0.5 from closer by */
+   ARMS=rear,9.1 node tests/arms.mjs   some of them only: a kind, a number of `BEATS` in src/stalker.ts, or one of its turns; ARMS_AT=0.9,1.1 when, in seconds; ARMS_FROM=ship as whoever
+   flies there sees it, ARMS_NEAR=0.5 from closer by. The two under the water are `grope` and `bed` */
 import fs from 'node:fs';
 import path from 'node:path';
 import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
-const ALL = { rear: 700, lash: 960, sweep: 1630, arch: 1985, row: 1290, wall: 3100, wave: 4500, grope: 2640, bed: 3990 },
-  names = process.env.ARMS?.split(',') ?? Object.keys(ALL),
+const names = process.env.ARMS?.split(',') ?? null,
   at = (process.env.ARMS_AT ?? '0.6,0.93,1.0,1.1,1.25,1.5,1.8,2.1,2.5,3,3.5,4.2').split(',').map(Number),
   own = process.env.ARMS_FROM === 'ship',
   out = path.join(SHOTS, process.env.ARMS_OUT ?? 'arms');
@@ -21,13 +20,14 @@ await page.evaluate(async () => {
   await game.fetch('icehenge');
   game.go('icehenge');
   for (let i = 0; i < 90; i++) game.tick(1 / 60);
-  // the ship goes its way, 50 m a second, and nothing harms it
+  // the ship goes its way, 60 m a second, and nothing harms it
+  window.PACE = 60;
   window.fly = (n, y, x) => {
     const s = game.skiff;
     for (let i = 0; i < n; i++) {
       s.safe = 9;
       s.pos.set(x, y, s.pos.z);
-      s.vel.set(0, 0, -50);
+      s.vel.set(0, 0, -PACE);
       game.rig.yaw = game.inp.yaw = 0;
       game.rig.pitch = game.inp.pitch = -0.02;
       game.tick(1 / 60);
@@ -35,24 +35,36 @@ await page.evaluate(async () => {
   };
 });
 await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
-for (const name of names) {
+const turns = [...(await page.evaluate(() => game.lands.icehenge.stalker.beats.flatMap((b, i) => b.map(([kind, to], k) => ({ i, k, kind, s: to[0] }))))).filter(t => t.kind !== 'knock'), { kind: 'grope', s: 2640 }, { kind: 'bed', s: 3990 }];
+for (const turn of turns) {
+  const { i, k, kind, s: to } = turn,
+    name = i === undefined ? kind : `${String(i).padStart(2, '0')}.${k}-${kind}`;
+  if (names && !names.some(q => q === kind || q === String(i) || q === `${i}.${k}`)) continue;
   const said = await page.evaluate(
-    ([name, s]) => {
+    ({ i, k, kind, s }) => {
       const L = game.lands.icehenge,
-        wet = name === 'grope' || name === 'bed';
-      L.set(s);
-      const k = game.skiff;
-      window.lane = [wet ? 212 : 268, k.pos.x];
-      if (wet) ((L.field.below = true), (k.pos.y = 212), (L.deep.cold = 0));
-      k.pos.z = -2400 - s;
+        wet = i === undefined,
+        S = L.stalker,
+        ship = game.skiff;
+      const LEAD = { rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 46] }[kind];
+      const from = wet ? s : s - PACE * LEAD[0] - LEAD[1];
+      window.PACE = wet ? 50 : 60;
+      L.set(from - 20);
+      window.lane = [wet ? 212 : 268, ship.pos.x];
+      if (wet) ((L.field.below = true), (ship.pos.y = 212), (L.deep.cold = 0));
       game.rig.snap = true;
+      // as somebody finds it who has shot his way there
+      L.field.gates.forEach((g, i) => g.s < s + 150 && (L.gems.forEach(q => q.gate === i && Object.assign(q.mark, { hp: 0, alive: false })), Object.assign(g, { broke: 99 })));
+      S.next = 99;
+      S.turn = null;
       fly(20, ...lane);
-      L.stalker.next = 99;
-      L.stalker.begin(name === 'wave' ? 'wall' : name, k, name === 'wave' ? 1 : -1);
+      if (!wet) S.turn = S.beats[i][k];
+      S.begin(kind, ship, wet ? -1 : S.turn[1][2]);
+      S.turn = null;
       window.arm = L.limbs.arms.find(a => a.t !== null);
-      return arm ? `${L.stalker.now} at ${Math.round(-2400 - arm.at.z)}, ${Math.round(arm.at.x - k.pos.x)}, ${Math.round(arm.at.y - 240)}` : 'no room';
+      return arm ? `at ${Math.round(-2400 - arm.at.z)}, ${Math.round(arm.at.x - ship.pos.x)}, ${Math.round(arm.at.y - 240)}` : 'no room';
     },
-    [name, ALL[name]],
+    turn,
   );
   console.log(name, said);
   let n = 0;

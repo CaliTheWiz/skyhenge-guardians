@@ -2,12 +2,15 @@
    The octopus's arms, each by itself, long before there is anything more of it to see. One lies under the ice with its end against it, the ice swells and cracks (`TELL`), and then it
    comes through: out of the hole end first, as long as it has room for and thicker all the way, and back down the same way. So it is never lifted or lowered, only pushed out.
    What it does out there is a way for each place along it to lean (`pose`), which it is pulled toward like something heavy: near the ice it obeys, and its end comes after.
-   Each way of coming (`Act`) moves like no other one does. */
+   Each way of coming (`Act`) moves like no other one does.
+   Ice is solid to them: what is slender breaks, and round what is not they lie (`meet`). */
 import * as THREE from 'three';
 import { clamp, lerp, rand, smooth } from './config';
 import { SEA } from './icelook';
 import { ARMS, BONES, LONG, THICK } from './kraken';
 import { Icebreak } from './icebreak';
+import { Block } from './icework';
+import { frail } from './shatter';
 import type { Icefield } from './icefield';
 import type { Hard } from './icework';
 import type { Kraken } from './kraken';
@@ -24,6 +27,8 @@ const OUT: Record<Act, readonly [secs: number, long: number]> = { rear: [2.3, 0.
   FALLS = [0.45, 0.95] as const,
   SWINGS = [0.5, 1.15] as const,
   BACK = 1.15,
+  /** How far into the ice it reaches, in metres. */
+  ROOT = 9,
   SIZE = 0.86,
   L = LONG * SIZE,
   STEP = L / (BONES - 1),
@@ -42,7 +47,10 @@ export class Tentacle {
   readonly b = V();
   side = 1;
   ice: Icebreak | null = null;
-  /** How much of it is out, in metres. */
+  /** What it comes out of, if that is not the sea. */
+  host: Hard | null = null;
+  /** How much of it there is at the most, and how much of it is out, in metres. */
+  most = 0;
   out = 0;
   /** Seconds after it came out when it starts back. */
   until = 0;
@@ -58,8 +66,10 @@ export class Tentacle {
   /** How fast each place on it is going. */
   readonly v = Array.from({ length: BONES }, () => V());
 
-  send(act: Act, at: THREE.Vector3, n: THREE.Vector3, f: THREE.Vector3, side: number, late: number, ice: Icebreak | null) {
+  send(act: Act, at: THREE.Vector3, n: THREE.Vector3, f: THREE.Vector3, side: number, late: number, ice: Icebreak | null, long = 1, host: Hard | null = null) {
     this.act = act;
+    this.most = L * OUT[act][1] * long;
+    this.host = host;
     this.t = -late;
     this.at.copy(at);
     this.n.copy(n).normalize();
@@ -120,8 +130,9 @@ export class Tentacle {
         to.turn = 0.35 * Math.sin(u * 2.1 - q * 4);
     }
   }
-  /** Puts its places where its leanings lead, from the ice outward. What is not out yet goes straight on down. */
-  private lie(dt: number, low = -1e9, high = 1e9, hit?: (p: THREE.Vector3, i: number) => void) {
+  /** Puts its places where its leanings lead, from the ice outward. What is not out yet is rolled up just behind the hole: laid out
+      straight it would come out of the back of whatever it is in. */
+  private lie(dt: number, low = -1e9, high = 1e9, hit?: (p: THREE.Vector3, i: number) => void, meet?: Meet) {
     const { p, was, v, up, at, n, f, b, lean, turn } = this,
       hid = L - this.out;
     p.forEach((o, i) => was[i].copy(o));
@@ -130,7 +141,7 @@ export class Tentacle {
     for (let i = 0; i < BONES; i++) {
       const m = i * STEP - hid;
       if (m <= 0) {
-        p[i].copy(at).addScaledVector(n, m);
+        p[i].copy(at).addScaledVector(n, -ROOT * (1 - Math.exp(m / ROOT)));
         up[i].copy(f);
         continue;
       }
@@ -146,6 +157,7 @@ export class Tentacle {
         _o.y = rest;
       }
       if (_o.y > high) _o.y = high;
+      if (meet && m > 14) meet(this, _o, i, fat(i));
       p[i].copy(_o);
       up[i].copy(n).multiplyScalar(-s).addScaledVector(_w, c);
     }
@@ -155,7 +167,7 @@ export class Tentacle {
   flee() {
     if (this.t !== null && this.gone < this.until) this.until = Math.max(0.3, this.gone);
   }
-  update(dt: number, see: THREE.Vector3, on: { through(t: Tentacle): void; slam(p: THREE.Vector3, n: number): void; back(t: Tentacle): void }, wet: boolean) {
+  update(dt: number, see: THREE.Vector3, on: { through(t: Tentacle): void; slam(p: THREE.Vector3, n: number): void; back(t: Tentacle): void }, wet: boolean, meet?: Meet) {
     if (this.t === null) return;
     const before = this.gone;
     this.t += dt;
@@ -172,10 +184,9 @@ export class Tentacle {
       ice?.burst();
       on.through(this);
     }
-    const [, long] = OUT[this.act],
-      slow = this.act === 'grope' ? 1.9 : this.act === 'spike' ? 9 : 6.5,
+    const slow = this.act === 'grope' ? 1.9 : this.act === 'spike' ? 9 : 6.5,
       home = clamp((u - this.until) / BACK, 0, 1),
-      to = L * long * (1 - Math.exp(-u * slow)) * (1 - home ** 1.5);
+      to = this.most * (1 - Math.exp(-u * slow)) * (1 - home ** 1.5);
     if (this.act === 'grope') {
       // in the dark it feels for whoever comes, and never quite has them: it shrinks back from the lamp
       const near = Math.min(...this.p.map((p, i) => (i * STEP > L - this.out ? p.distanceTo(see) : 1e9)));
@@ -221,7 +232,7 @@ export class Tentacle {
       }
     this.lie(dt, wet ? -1e9 : SEA, wet ? SEA - 7 : 1e9, (p, i) => {
       if (this.act === 'lash' && i % 3 === 0) on.slam(p, this.fell++);
-    });
+    }, meet);
   }
   /** Something has hit it at `i`. */
   flinch(i: number) {
@@ -229,11 +240,14 @@ export class Tentacle {
     if (++this.hurt >= PLUCK) this.flee();
   }
 }
+/** Somewhere on one, `r` thick, is to be at `p`. Moves that to where it can be. */
+type Meet = (t: Tentacle, p: THREE.Vector3, i: number, r: number) => void;
 const _to = { lean: 0, turn: 0 },
   _o = V(),
   _w = V(),
   _n = V(),
   _q = V(),
+  _m = V(),
   UP = V(0, 1, 0);
 
 /** All there are at once. What they are to a ship: one thing that is solid where one of them is. */
@@ -250,9 +264,15 @@ export class Tentacles implements Hard {
   onSlam: (p: THREE.Vector3, n: number) => void = () => {};
   onBack: (t: Tentacle) => void = () => {};
   onHurt: (p: THREE.Vector3) => void = () => {};
+  /** One goes through the air somewhere, or through ice that can't stand it, or hits some that can. */
+  onSwept: (p: THREE.Vector3, r: number, v: THREE.Vector3) => void = () => {};
+  onBreak: (b: Block, p: THREE.Vector3, v: THREE.Vector3) => void = () => {};
+  onBite: (p: THREE.Vector3, n: THREE.Vector3, v: THREE.Vector3) => void = () => {};
+  /** Seconds until it may be told again that ice was hit. */
+  private bit = 0;
 
   constructor(
-    field: Icefield,
+    private readonly field: Icefield,
     private readonly kraken: Kraken,
   ) {
     const g = Icebreak.shape();
@@ -269,12 +289,16 @@ export class Tentacles implements Hard {
   get busy() {
     return this.arms.some(t => t.t !== null);
   }
+  /** All that are out are on their way back. */
+  get leaving() {
+    return this.arms.every(t => t.t === null || t.gone > t.until);
+  }
   /** It is met up there only. Down in the dark they are never near enough. */
   get on() {
     return !this.wet && this.seen;
   }
   /** Sends one: where it comes out, which way that is, which way it bends, and how many seconds from now the ice begins to swell. */
-  send(act: Act, at: THREE.Vector3, n: THREE.Vector3, f: THREE.Vector3, side = 1, late = 0) {
+  send(act: Act, at: THREE.Vector3, n: THREE.Vector3, f: THREE.Vector3, side = 1, late = 0, long = 1, host: Hard | null = null) {
     const t = this.arms.find(a => a.t === null);
     if (!t) return null;
     let i = -1;
@@ -284,7 +308,7 @@ export class Tentacles implements Hard {
       i = free.sort((a, b) => (this.breaks[a].on ? this.breaks[a].t : 1e9) < (this.breaks[b].on ? this.breaks[b].t : 1e9) ? 1 : -1)[0] ?? -1;
       if (i < 0) return null;
     }
-    t.send(act, at, n, f, side, late, i < 0 ? null : this.breaks[i]);
+    t.send(act, at, n, f, side, late, i < 0 ? null : this.breaks[i], long, host);
     this.wet = act === 'grope';
     if (i >= 0) {
       this.stars[i].mesh.visible = false;
@@ -306,9 +330,24 @@ export class Tentacles implements Hard {
     for (const r of this.breaks) if (wet) r.hide();
     for (const s of this.stars) if (wet) s.mesh.visible = false;
   }
+  private readonly meet: Meet = (t, p, i, r) => {
+    const v = t.v[i];
+    if (i % 2) this.onSwept(p, r, v);
+    this.field.ice.about(p, r, b => {
+      if (b === this || b === t.host) return;
+      const d = b.far(p) - r * 0.85;
+      if (d >= 0) return;
+      if (b instanceof Block && frail(b)) return this.onBreak(b, p, v);
+      p.addScaledVector(b.out(p, _m), -d);
+      if (this.wet || this.bit > 0 || v.dot(_m) > -24) return;
+      this.bit = 0.1;
+      this.onBite(p, _m, v);
+    });
+  };
   update(dt: number, see: THREE.Vector3) {
+    this.bit -= dt;
     const { kraken, breaks, stars } = this;
-    for (const t of this.arms) t.update(dt, see, { through: k => this.onThrough(k), slam: (p, n) => this.onSlam(p, n), back: k => this.onBack(k) }, this.wet);
+    for (const t of this.arms) t.update(dt, see, { through: k => this.onThrough(k), slam: (p, n) => this.onSlam(p, n), back: k => this.onBack(k) }, this.wet, this.meet);
     breaks.forEach((r, i) => {
       r.update(dt);
       const s = stars[i],

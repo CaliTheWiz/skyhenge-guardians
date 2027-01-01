@@ -36,12 +36,18 @@ sky, sea and ice as they are drawn.
 **Nobody sees the whole octopus before the fight.** What comes for a ship on the way is its arms, out of the ice in all sorts of places, so that it is as big as one thinks it is. The body is only drawn once it breaks out
 at the ring, and the `icehenge` test checks that.
 
-`src/stalker.ts` says what comes where (`BEATS`), and looks for an open place for it that whoever flies there can see. Now and then it is only a knock that walks along beside the ship, and twice arms come feeling out of the dark under the ice.
+`src/stalker.ts` says what comes where (`BEATS`). **Every place is fixed, and was looked for**: an arm is as long as the course is wide, so wherever it comes by chance it ends up in a rock or behind one. `node tests/armplan.mjs` tries
+places all along a stretch, and lists those where an arm has room, whoever flies there sees it, and what stands in its way can break; it also says how long the arm may be there (`long`). Most beats have two or three such places and take
+one of them each time. Now and then it is only a knock that walks along beside the ship, and twice arms come feeling out of the dark under the ice.
 They shrink back from the lamp, so they never quite have the ship and never lie across the lens.
 
 `src/tentacles.ts` moves them. Seven ways (`Act`), which are told apart by where they come from and how they move: one stands up and bends down to look, one falls across the way, one whips low over the ice, a pair closes over it,
 a row shoots up out of the way itself, one reaches out of a wall, and one gropes about below. **An arm is pushed out of its hole, end first** (`out`), and pulled back in: it never rises as a whole, which looked like something on a lift. Each of its
-parts is a spring that follows a little after the one before it. It can be flown into, and it lets go after seven shots.
+parts is a spring that follows a little after the one before it. What is not out yet is rolled up just behind the hole, or it would come out of the back of a thin wave. It can be flown into, and it lets go after seven shots.
+
+**No arm goes through ice.** Each part of it asks what is there (`meet`). What is slender breaks altogether, whatever it stood on or carried with it: spires, stacks, pillars, blades, slabs, icicles (`FRAIL` in `src/shatter.ts`). Its
+pieces are packed where it stood for an instant and then come down, those nearest to the blow first; they lie for some seconds, sink in, and only ever get knocked aside by a ship. What is as big as a house stays, loses splinters, and
+pushes the arm out, so that it lies round it. Coral in the way breaks too. Going back to a gate, or on a new visit, all of it stands again. The `icehenge` test measures the room round every arm, at each place and in flight with every ship.
 
 `src/icebreak.ts` is the ice it comes through, and there is no arm without it. It swells and cracks for about a second first, which is the warning. Then the pieces that fitted together come apart: the middle flies and lands flat, the
 rim stays leaning round the arm as a crown, and the hole freezes over when it has gone. Five of these are enough for everything that is out at once.
@@ -67,4 +73,4 @@ thing like that too. The near shape of a coral has ten thousand, so it is only u
 
 ## To look at it
 `node tests/frost.mjs` photographs it from fixed places (`FROST=walls,ring`, or `s:a:y:yaw:pitch:seconds` for any place, and `:1` after that for the ship's own lens, which one wants under the ice), and `node tests/frostfly.mjs` while the test's pilot flies it, or films that.
-`node tests/arms.mjs` photographs the octopus's arms as they come through the ice, each way by itself (`ARMS=lash,wall`), and `ARMS_FROM=ship` from where the ship is.
+`node tests/arms.mjs` photographs the octopus's arms at each place where they come through the ice (`ARMS=lash,9.1`: a kind, or a beat and which of its places), and `ARMS_FROM=ship` from where the ship is. `node tests/armplan.mjs` looks for such places.

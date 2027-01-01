@@ -12,7 +12,7 @@ import { Mould, noise } from './icework';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Icefield } from './icefield';
-import type { Cut, Fn } from './icework';
+import type { Cut, Fn, Hard } from './icework';
 import type { Making } from './making';
 import type { VFXPool } from './world';
 
@@ -350,6 +350,14 @@ export class IceCoral {
     const c = this.at(x, y, z, 1.5);
     if (c) this.break(c, _v.set(0, 0, -20));
     return !!c;
+  }
+  /** Something goes by at `p`, as thick as `r` and as fast as `v`. */
+  swept(p: THREE.Vector3, r: number, v: THREE.Vector3) {
+    for (const c of this.near) if (c.whole && c.mid.distanceToSquared(p) < (c.r * 0.8 + r) ** 2) this.break(c, v);
+  }
+  /** What stood on a block goes with it. */
+  felled(b: Hard, p: THREE.Vector3) {
+    for (const c of this.near) if (c.whole && c.mid.distanceToSquared(b.mid) < (b.reach + c.r) ** 2 && b.far(c.mid) < 1.5 + c.r * 0.6) this.break(c, _v.subVectors(c.mid, p).setLength(16));
   }
   blown(p: THREE.Vector3, R: number) {
     for (const c of this.near) if (c.whole && c.mid.distanceTo(p) < R + c.r) this.break(c, _v.subVectors(c.mid, p).setLength(34));
