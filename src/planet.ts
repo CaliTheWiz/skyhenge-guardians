@@ -53,39 +53,23 @@ export const GL_OPEN = /* glsl */ `
   }
 `;
 
-const GL_LAND = /* glsl */ `
+/** Where the lands are. */
+const GL_LANDS = /* glsl */ `
   const vec2 LAND[4] = vec2[4](${each(l => `vec2(${f(l.x)}, ${f(l.z)})`)});
   const float WIDE[4] = float[4](${each(l => f(l.wide))});
 `;
-
-/** `planet` lays the ground over the sky's own colour `c` in the direction `d`. `a` is how near that is to the sun. */
-export const GL_PLANET = /* glsl */ `
-  uniform float uBelow;
+/** What the ground looks like at a spot `g`, with its weather and with what the void holds of it. `gx` and `gy` are how far the spot moves from one dot to the next, and `foot` how far
+    that is at all. `d` is the way it is looked at, `up` the way off the ground and `sun` the way to the sun, all measured at the mountain. `a` is how near the sun the look goes, and `air` how much weather there is. Needs `vn`, `h21` and `uTime`. */
+export const GL_LAND = /* glsl */ `
   uniform vec4 uStain;
   uniform sampler2D uGround, uField;
-  ${GL_LAND}
+  ${GL_LANDS}
   /** Where a spot on the ground is in the pictures, and how it moves from one dot to the next. The way round is worked out from the spot's own steps,
       because where it comes round again it jumps. */
   vec2 ringed(vec2 g){ return vec2(atan(g.y, g.x) / 6.283185, log(max(length(g), 1e-5) / ${f(FROM)}) / ${f(Math.log(TO / FROM))}); }
   vec2 stride(vec2 g, vec2 s){ return vec2(g.x * s.y - g.y * s.x, 0.) / (max(dot(g, g), 1e-9) * 6.283185) + vec2(0., dot(g, s) / (max(dot(g, g), 1e-9) * ${f(Math.log(TO / FROM))})); }
   vec4 look(sampler2D t, vec2 g, vec2 gx, vec2 gy){ return textureGrad(t, ringed(g), stride(g, gx), stride(g, gy)); }
-  vec3 planet(vec3 d, vec3 c, float a){
-    // the horizon sinks as you climb, much faster than it would. From where you come home to it is a strip behind the clouds, and it opens out on the way up
-    float dip = mix(.045, .165, clamp((cameraPosition.y - 30.) / 150., 0., 1.)), over = (d.y + sin(dip)) / .035;
-    if (over > 7.) return c;
-    // only the edge moves. The land keeps its place and size under you, or it would rush away below a ship that climbs
-    float low = -d.y / max(length(d.xz), 1e-4), edge = tan(dip);
-    low += (${f(Math.tan(DIP))} - edge) * exp(-max(low - edge, 0.) / .25);
-    vec3 v = normalize(vec3(d.xz / max(length(d.xz), 1e-4), -low)).xzy;
-    const float up = ${f(1 / Math.cos(DIP))};
-    float b = v.y * up, t = -b - sqrt(max(b * b - up * up + 1., 0.));
-    vec2 g = v.xz * t + cameraPosition.xz * ${((1 / Math.cos(DIP) - 1) / 2600).toExponential(4)};
-    vec2 gx = dFdx(g), gy = dFdy(g);
-    vec3 far = vec3(d.x, 0., d.z) / max(length(d.xz), 1e-4), air = skyBase(far, uEcl);
-    vec3 rim = c + mix(vec3(.95,.62,.50), vec3(1.2,.72,.36), a * a) * (.30 * (1. - uEcl)) * exp(-max(over, 0.) * 1.3);
-    if (over > .15) return mix(c, rim, uBelow);
-    float foot = sqrt(length(gx) * length(gy));
-
+  vec3 land(vec2 g, vec2 gx, vec2 gy, float foot, vec3 d, vec3 up, vec3 sun, float a, float air){
     vec4 ground = look(uGround, g, gx, gy), field = look(uField, g, gx, gy);
     vec3 col = ground.rgb * ground.rgb * 1.44;
     // close to, there is more to it than was painted
@@ -99,13 +83,13 @@ export const GL_PLANET = /* glsl */ `
     }
     float inside = smoothstep(1.05, .8, near);
     // the sun's road over the sea
-    vec3 glass = reflect(d, normalize(vec3((ground.g - .5) * .12, 1., (ground.b - .5) * .12)));
-    col += field.g * vec3(1.1,.56,.24) * pow(max(dot(glass, SUN_DIR), 0.), 14.);
+    vec3 glass = reflect(d, normalize(up + vec3((ground.g - .5) * .12, 0., (ground.b - .5) * .12)));
+    col += field.g * vec3(1.1,.56,.24) * pow(max(dot(glass, sun), 0.), 14.);
     // weather goes round the mountain, slowly, and throws a shadow
-    float turn = uTime * .0006, cs = cos(turn), sn = sin(turn), bare = 1. - inside * (here == 0 ? .8 : here == 2 ? .65 : .2);
+    float turn = uTime * .0006, cs = cos(turn), sn = sin(turn), bare = air * (1. - inside * (here == 0 ? .8 : here == 2 ? .65 : .2));
     mat2 round = mat2(cs, -sn, sn, cs);
     vec2 w = round * g, wx = round * gx, wy = round * gy;
-    float cover = smoothstep(.50, .66, look(uField, w, wx, wy).r), shade = smoothstep(.50, .66, look(uField, w + round * normalize(SUN_DIR.xz) * .0014, wx, wy).r);
+    float cover = smoothstep(.50, .66, look(uField, w, wx, wy).r), shade = smoothstep(.50, .66, look(uField, w + round * normalize(sun.xz) * .0014, wx, wy).r);
     col *= 1. - shade * .30 * bare;
     col = mix(col, mix(vec3(.92,.74,.78), vec3(1.15,.90,.72), .5 + a * .5), cover * bare * .85);
     // the storm that never moves on, only round itself
@@ -126,6 +110,32 @@ export const GL_PLANET = /* glsl */ `
       col = mix(col, mix(vec3(.030,.012,.065), vec3(.11,.05,.20), field.r), k * .94);
       col += vec3(.42,.12,.95) * (field.a * k * (.7 + .3 * sin(uTime * .7 + near * 8.)) + smoothstep(.09, .0, abs(field.b - brink + .17)) * (.22 + .9 * (1. - held)) * step(near, 1.2));
     }
+    return col;
+  }
+`;
+
+/** `planet` lays the ground over the sky's own colour `c` in the direction `d`. `a` is how near that is to the sun. */
+export const GL_PLANET = /* glsl */ `
+  uniform float uBelow;
+  ${GL_LAND}
+  vec3 planet(vec3 d, vec3 c, float a){
+    // the horizon sinks as you climb, much faster than it would. From where you come home to it is a strip behind the clouds, and it opens out on the way up
+    float dip = mix(.045, .165, clamp((cameraPosition.y - 30.) / 150., 0., 1.)), over = (d.y + sin(dip)) / .035;
+    if (over > 7.) return c;
+    // only the edge moves. The land keeps its place and size under you, or it would rush away below a ship that climbs
+    float low = -d.y / max(length(d.xz), 1e-4), edge = tan(dip);
+    low += (${f(Math.tan(DIP))} - edge) * exp(-max(low - edge, 0.) / .25);
+    vec3 v = normalize(vec3(d.xz / max(length(d.xz), 1e-4), -low)).xzy;
+    const float up = ${f(1 / Math.cos(DIP))};
+    float b = v.y * up, t = -b - sqrt(max(b * b - up * up + 1., 0.));
+    vec2 g = v.xz * t + cameraPosition.xz * ${((1 / Math.cos(DIP) - 1) / 2600).toExponential(4)};
+    vec2 gx = dFdx(g), gy = dFdy(g);
+    vec3 far = vec3(d.x, 0., d.z) / max(length(d.xz), 1e-4), air = skyBase(far, uEcl);
+    vec3 rim = c + mix(vec3(.95,.62,.50), vec3(1.2,.72,.36), a * a) * (.30 * (1. - uEcl)) * exp(-max(over, 0.) * 1.3);
+    if (over > .15) return mix(c, rim, uBelow);
+    float foot = sqrt(length(gx) * length(gy));
+
+    vec3 col = land(g, gx, gy, foot, d, vec3(0., 1., 0.), SUN_DIR, a, 1.);
     // its air: thicker toward the edge, where it is the sky's own colour
     float haze = 1. - exp(-pow(t / ${f(DIP * 1.02)}, 3.2) * 1.5);
     col = mix(mix(col, vec3(.42,.36,.60), .13), air * .92, haze * .74);
@@ -147,7 +157,7 @@ const paintMaterial = (noise: string, sun: THREE.Vector3) =>
       uniform float uPart, uTall;
       varying vec2 vUv;
       ${noise}
-      ${GL_LAND}
+      ${GL_LANDS}
       const vec2 SUNWARD = vec2(${f(sun.x / Math.hypot(sun.x, sun.z))}, ${f(sun.z / Math.hypot(sun.x, sun.z))});
       /** Hills on hills, no finer than a dot of the picture. */
       float land(vec2 p, float foot){

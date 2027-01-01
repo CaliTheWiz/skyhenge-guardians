@@ -23,7 +23,8 @@ import { Guards } from './guards';
 import { Pikes } from './pikes';
 import { Jet, OUT } from './shaft';
 import { Spout } from './spout';
-import { SUN } from './textures';
+import { Beyond } from './afar';
+import { GL_NOISE, SUN } from './textures';
 import { savedPlace } from './saves';
 import { PAY } from './upgrades';
 import type { Bed } from './altar';
@@ -74,6 +75,8 @@ export class Starhenge implements Land {
   stage: 'hunt' | 'gulp' | 'belly' | 'race' | 'free' = 'hunt';
   /** Seconds in that. */
   private at = 0;
+  /** Home's planet, in the sky. */
+  private beyond!: Beyond;
   /** What is over the picture for a moment: how much of it, which way that goes, how fast, and what happens when it is shut. */
   private veil!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private veilTo = 0;
@@ -105,6 +108,12 @@ export class Starhenge implements Land {
     const { game } = this,
       { world, scene, renderer } = game;
     this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.twin(WINS), new Joining(game));
+    // home's own planet hangs in the sky here
+    while (world.planet.paint(renderer)) yield 'wait';
+    this.beyond = new Beyond(renderer, GL_NOISE, SUN);
+    yield* this.beyond.ready();
+    this.sees();
+    yield 'wait';
     yield* this.deep.raise();
     this.pikes = new Pikes(this.deep.root, this.deep.way(), this.deep.orbit);
     yield* this.deep.awake.paint();
@@ -379,6 +388,7 @@ export class Starhenge implements Land {
     this.belly.leave();
     this.hunt.begin();
     this.freed = game.progress.done('starhenge');
+    this.sees();
     if (this.freed) this.guards.clearOut();
     else this.guards.begin();
     this.frolic.begin(false);
@@ -475,6 +485,10 @@ export class Starhenge implements Land {
     }
     this.pikes.update(them, s, playing && !deep.feast.on && !this.hunt.ridden && !this.guards.after && this.stage === 'hunt');
     this.tale(dt, playing);
+  }
+  /** Home's planet in the sky, with the void on the lands that it still has in this save. */
+  private sees() {
+    this.beyond.paint(id => this.game.progress.done(id));
   }
   private go(stage: Starhenge['stage']) {
     this.stage = stage;

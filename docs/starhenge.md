@@ -137,6 +137,11 @@ Now and then one comes by once the whale is free (`src/comet.ts`), so that there
 - **It pays up to 68 runes** (`wish`, `slab` and `comet` in `src/upgrades.ts`): 1 for each light in its tail, 3 for each of seven slabs, 24 for the stone. Most of it is for cracking it open. The next comes two and a half to four minutes after the last has gone.
 - **It stays as long as somebody rides it**, and otherwise for about three minutes. What was broken stays broken, so whoever loses the ship can catch up with it again.
 
+## Home in the sky
+Home's planet hangs over all of it, straight across from where home sees this world. How and why: [The worlds in each other's sky](home.md#the-worlds-in-each-others-sky).
+
+What belongs to Skyhenge is put out of sight here one thing at a time, and `hide` in `src/world.ts` must not bring any of it back: the far half of its clouds once hung out here as a pale square.
+
 ## What hides in the sun
 `src/sunrock.ts` keeps a rock exactly between the ship and the sun until somebody flies into the glare. Nothing points to it. The glare is hidden by whatever stands before the sun, like the sun itself. The Shadow's creature is in a cage there, which holds until the
 whale is free.

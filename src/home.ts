@@ -477,6 +477,7 @@ export class Home {
   }
   /** For a run: every ring stands where it does at home, sealed, whatever this save has won. */
   seal(won: Progress) {
+    this.world.afar.hold(won.done('starhenge'));
     this.knew = lit(won);
     this.blacken();
     this.sealed = true;
@@ -553,6 +554,7 @@ export class Home {
     this.settle();
     this.dot(lit(won));
     this.world.planet.hold(id => won.done(id), null);
+    this.world.afar.hold(won.done('starhenge'));
     this.stray.wake(won.fox, won.crack, won.done('foxwood'));
     for (const s of this.stands) s.up = 0;
     this.primer.rise(0);
@@ -635,7 +637,9 @@ export class Home {
   private unveil(won: Progress) {
     const due = this.on ? this.due(won) : null,
       n = lit(won);
-    this.world.planet.hold(id => won.done(id), this.on && this.knew !== null && n > this.knew ? WAY[n - 1].id : null);
+    const last = this.on && this.knew !== null && n > this.knew ? WAY[n - 1].id : null;
+    this.world.planet.hold(id => won.done(id), last);
+    this.world.afar.hold(won.done('starhenge'), last === 'starhenge');
     this.world.planet.part(1);
     this.root.visible = this.place.visible = true;
     this.world.fell(1);
