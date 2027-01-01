@@ -80,6 +80,71 @@ export const TRACKS = {
       { by: 'shaker', vol: 0.21, wet: 0.15, pan: -0.35, say: { '*': 'o.x.o.x.o.x.o.x.', I: '................' } },
     ],
   }),
+  /** Candidate 1: a fanfare at a march. */
+  title1: track({
+    bpm: 112, beat: 4, bar: 16, vol: 0.55, echo: 3, sharp: true, form: 'IABAC',
+    chords: { I: 'D G/D D A', A: 'D A/C# Bm G D/F# G A:2', B: 'Bm G D A Em G Asus4 A', C: 'G D/F# Em A Bm G Em A' },
+    parts: [
+      { by: 'brass', vol: 0.47, wet: 0.35, pan: 0.05, say: {
+        I: 'D4:3! D4 D4:4! A4:8 | B4:3! A4 G4:4 B4:8 | A4:3! G4 F#4:4 D4:4 F#4:4 | E4:8! C#4:4 E4:4',
+        A: 'A3:4 D4:6! E4:2 F#4:4 | G4:3! F#4 E4:8 C#4:4 | D4:4 F#4:4 B4:6! A4:2 | G4:12 F#4:2 G4:2 | A4:4 D5:6! C#5:2 B4:4 | B4:4 A4:2 G4:2 F#4:4 G4:4 | E4:6! F#4:2 G4:4 E4:4 | C#4:8 E4:8',
+        B: 'F#4:6! E4:2 D4:4 C#4:4 | D4:6 C#4:2 B3:8 | A3:4 D4:4 F#4:6! G4:2 | E4:12 C#4:4 | G4:6! F#4:2 E4:4 D4:4 | B3:4 D4:4 G4:8 | E4:4 D4:4 E4:4 F#4:4 | E4:8! C#4:8' } },
+      { by: 'strings', vol: 0.34, wet: 0.35, wide: true, say: {
+        B: 'F#5:6 E5:2 D5:4 C#5:4 | D5:6 C#5:2 B4:8 | A4:4 D5:4 F#5:6 G5:2 | E5:12 C#5:4 | G5:6 F#5:2 E5:4 D5:4 | B4:4 D5:4 G5:8 | E5:4 D5:4 E5:4 F#5:4 | E5:16' } },
+      { by: 'horn', vol: 0.36, wet: 0.4, say: { C: 'B3:6 C#4:2 D4:4 G4:4 | F#4:6 E4:2 D4:8 | G4:6 F#4:2 E4:4 B3:4 | C#4:12 E4:4 | D4:6 E4:2 F#4:4 B4:4 | A4:4 G4:4 D4:8 | E4:4 F#4:4 G4:4 B4:4 | A4:16' } },
+      { by: 'brass', vol: 0.11, low: 'D3', wet: 0.3, wide: true, say: { I: '*:3! * *:4! *:8', A: '*:12 *:2 *:2', B: '*:3! * *:4 *:3 * *:4' } },
+      { by: 'hum', vol: 0.09, low: 'D3', wide: true, wet: 0.5, say: { C: '*:16' } },
+      { by: 'bows', vol: 0.27, low: 'D3', wet: 0.2, pan: 0.2, say: { '*': 'b! r b b b r b b f! r f f b r b b', C: 'b:2 0:2 1:2 2:2 1:2 0:2 1:2 2:2' } },
+      { by: 'bass', vol: 0.24, low: 'A1', wet: 0.06, say: { '*': 'b:4 b:2 b:2 f:4 b:4', C: 'b:16' } },
+      { by: 'taiko', vol: 0.7, wet: 0.35, pump: 0.15, say: { '*': 'X.....x.X....... | X.....x.X...x.x.', I: 'X..xX...X....... | X..xX...X....... | X..xX...X...X... | X.......x.x.xxXX', C: 'X............... | ........x...x...' } },
+      { by: 'snare', vol: 0.26, wet: 0.3, pan: -0.1, say: { '*': 'o..xX..xo.xxX.x. | o..xX..xo.xxXxxx', I: '................', C: '................ | ................ | ................ | ................ | o...o...o...o... | o...o...o...o... | o.o.o.o.o.o.o.o. | ooooxxxxxxxxXXXX' } },
+      { by: 'crash', vol: 0.45, wet: 0.4, pan: 0.25, say: { A: 'X............... | ................ | ................ | ................ | ................ | ................ | ................ | ................', B: 'X............... | ................ | ................ | ................ | x............... | ................ | ................ | ................' } },
+    ],
+  }),
+  /** Candidate 2: a guitar, a drum kit, and room between the chords. */
+  title2: track({
+    bpm: 124, beat: 4, bar: 16, vol: 0.55, echo: 3, sharp: true, form: 'IABACB',
+    chords: { I: 'Bm G D A', A: 'Bm G D A Bm G F#:2', B: 'G A Bm D G A D A', C: 'Em Em G G Em G F#:2' },
+    parts: [
+      { by: 'power', vol: 0.26, low: 'E2', wet: 0.14, pan: -0.2, say: { '*': 'b:6! b:6! b:4', I: 'b:6! b:6! b:4', B: 'b:8! b:4 b:4', C: 'b:16!' } },
+      { by: 'power', vol: 0.2, low: 'E2', wet: 0.08, pan: 0.3, short: 0.45, dull: 1500, say: { '*': 'b:2 b:2 b:2 b:2 b:2 b:2 b:2 b:2', I: 'r:16', B: 'r:16' } },
+      { by: 'lead', vol: 0.31, wet: 0.35, echo: 0.2, pan: 0.05, say: {
+        A: 'F#4:6! G4:2 F#4:4 D4:4 | B4:10! A4:2 G4:4 | A4:6! G4:2 F#4:4 D4:4 | E4:12 C#4:4 | D4:6! E4:2 F#4:4 B4:4 | D5:6! C#5:2 B4:8 | A#4:6! B4:2 C#5:4 E5:4 | C#5:8 A#4:4 F#4:4',
+        B: 'D5:4! D5:2 B4:2 G4:4 B4:4 | C#5:6 D5:2 E5:8 | F#5:6! E5:2 D5:4 C#5:4 | A4:8 F#5:4 E5:4 | D5:6! C#5:2 B4:4 D5:4 | E5:6 F#5:2 G5:4 E5:4 | F#5:16! | r:8 E5:4 C#5:4' } },
+      { by: 'brass', vol: 0.1, low: 'D4', wide: true, wet: 0.3, say: { B: '*:16' } },
+      { by: 'organ', vol: 0.05, low: 'B3', wide: true, wet: 0.35, say: { '*': '*:16' } },
+      { by: 'horn', vol: 0.29, wet: 0.4, say: { C: 'G4:6 F#4:2 E4:8 | r:4 B3:4 E4:4 F#4:4 | G4:6 A4:2 B4:8 | r:4 B4:4 A4:4 G4:4 | G4:6 F#4:2 E4:4 G4:4 | B4:6 C5:2 B4:4 G4:4 | A#4:16 | C#5:16' } },
+      { by: 'bass', vol: 0.3, low: 'E1', wet: 0.03, say: { '*': 'b:2 b:2 b:2 b:2 b:2 b:2 b:2 b:2', I: 'b:6! b:6! b:4', C: 'b:16' } },
+      { by: 'kick', vol: 0.7, wet: 0.03, pump: 0.25, say: { '*': 'X.....X.X....... | X.....X.X.X.....', I: 'X.....X.....X...', C: 'X............... | X.............x.' } },
+      { by: 'snare', vol: 0.5, wet: 0.22, say: { '*': '....X.......X...', I: '................ | ................ | ................ | ....X...X.X.XXXX', C: '................ | ................ | ................ | ................ | ....X.......X... | ....X.......X... | X...X...X...X... | X.X.X.X.XXXXXXXX' } },
+      { by: 'tom', vol: 0.45, wet: 0.25, pan: 0.25, say: { A: '................ | ................ | ................ | ..........x.xxx.', C: 'X..x..x.X..x..x.' } },
+      { by: 'hat', vol: 0.2, wet: 0.08, pan: -0.3, say: { '*': 'x.o.x.o.x.o.x.o.', I: 'x...x...x...x...', C: '................' } },
+      { by: 'crash', vol: 0.45, wet: 0.35, pan: 0.3, say: { I: 'X............... | ................ | ................ | ................', A: 'X............... | ................ | ................ | ................ | x............... | ................ | ................ | ................', B: 'X............... | ................ | ................ | ................ | X............... | ................ | ................ | ................' } },
+    ],
+  }),
+  /** Candidate 3: a hall full of low voices that stamp along, in threes. */
+  title3: track({
+    bpm: 116, beat: 3, bar: 12, vol: 0.55, echo: 3, sharp: true, form: 'IABAC',
+    chords: { I: 'Dm Dm Gm A', A: 'Dm Dm C C Dm Bb Dm A7:0.5 Dm:0.5', B: 'F C Dm Bb F C Gm A', C: 'Dm:2 Gm:2 Bb:2 A:2' },
+    parts: [
+      { by: 'choir', vol: 0.47, wet: 0.3, wide: true, say: {
+        B: 'A3:3! C4:3 C4:2 Bb3 A3:2 G3 | G3:2 A3 G3:2 E3 C4:6 | F3:2! G3 A3:2 Bb3 A3:3 F3:3 | D4:3! D4:2 C4 Bb3:6 | A3:2! Bb3 C4:3 F4:3! E4:2 D4 | C4:2 Bb3 A3:2 G3 E3:6 | D4:2! C4 Bb3:2 A3 G3:3 Bb3:3 | A3:6 C#4:3! E4:3',
+        A: 'D4:2! E4 F4:2 G4 A4:3! A4:2 G4 | F4:2! G4 A4:2 F4 D4:6 | E4:2! F4 G4:2 E4 C4:3! C4:2 D4 | E4:2! F4 G4:2 E4 C4:6 | D4:2! E4 F4:2 G4 A4:3 D5:3! | D5:2 C5 Bb4:2 A4 Bb4:6 | A4:2! G4 F4:2 E4 F4:3 D4:3 | E4:3! C#4:3 D4:6!' } },
+      { by: 'brass', vol: 0.4, wet: 0.3, say: {
+        I: 'D4:6! A3:6 | D4:3! E4:3 F4:6 | G4:3! A4:3 Bb4:3 G4:3 | A4:3! G4:3 E4:3 C#4:3',
+        B: 'A4:3! C5:3 C5:2 Bb4 A4:2 G4 | G4:2 A4 G4:2 E4 C4:6 | F4:2! G4 A4:2 Bb4 A4:3 F4:3 | D5:3! D5:2 C5 Bb4:6 | A4:2! Bb4 C5:3 F5:3! E5:2 D5 | C5:2 Bb4 A4:2 G4 E4:6 | D5:2! C5 Bb4:2 A4 G4:3 Bb4:3 | A4:6 C#5:3! E5:3' } },
+      { by: 'viol', vol: 0.3, wet: 0.4, say: { C: 'D4:2 E4 F4:3 A4:6 | G4:2 F4 E4:3 D4:6 | Bb4:3 A4:2 G4 D4:6 | G4:2 A4 Bb4:3 A4:2 G4 F4:3 | F4:3 D4:3 Bb3:6 | D4:2 E4 F4:3 G4:2 F4 D4:3 | E4:12 | C#4:6 E4:6' } },
+      { by: 'strings', vol: 0.11, low: 'C4', wide: true, wet: 0.35, say: { B: '*:12' } },
+      { by: 'hum', vol: 0.1, low: 'D3', wide: true, wet: 0.5, say: { C: '*:24' } },
+      { by: 'bows', vol: 0.3, low: 'D3', wet: 0.2, pan: 0.2, say: { '*': 'b:2! b b:2 b f:2! b b:2 b', C: 'b:3 r:3 b:3 r:3' } },
+      { by: 'bass', vol: 0.26, low: 'F1', wet: 0.05, say: { '*': 'b:3 r:2 b b:3 f:3', C: 'b:12' } },
+      { by: 'taiko', vol: 0.85, wet: 0.35, pump: 0.15, say: { '*': 'X....xX..... | X....xX..x.x', I: 'X.....X..... | X.....X..... | X.....X..x.x | X..X..X.xXXX', C: 'X........... | ......x.....' } },
+      { by: 'frame', vol: 0.8, wet: 0.25, pan: -0.2, say: { '*': '..x..x..x..x', I: '............', C: '..o..o..o..o' } },
+      { by: 'clap', vol: 0.55, wet: 0.35, say: { '*': '...X.....X..', I: '............ | ...X.....X.. | ...X.....X.. | ...X.....X..', C: '............' } },
+      { by: 'tom', vol: 0.6, wet: 0.3, pan: 0.3, say: { '*': '............ | ........x.xx', C: '............' } },
+      { by: 'crash', vol: 0.45, wet: 0.4, pan: 0.25, say: { B: 'X........... | ............ | ............ | ............ | x........... | ............ | ............ | ............' } },
+    ],
+  }),
   /** Home, once Skyhenge is won back: the same tune, as a slow waltz. */
   home: track({
     bpm: 104, beat: 2, bar: 6, vol: 0.58, echo: 3, form: 'CABAD',

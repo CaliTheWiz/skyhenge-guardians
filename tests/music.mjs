@@ -13,7 +13,7 @@ import { apart, print, wav } from './sounds.mjs';
 
 const RATE = 32000,
   // how lively each is when nothing much goes on there, and at its height
-  HEAT = { title: [0.04], home: [0.1, 0.4], wood: [0.1, 0.4], tunnel: [0.1, 0.9], warren: [0.1, 0.45], hunt: [0.1, 0.9], belly: [0.74, 1], collapse: [0.74, 1], deep: [0.1, 0.5], islands: [0.2, 0.9], dragon: [0.74, 1], titan: [0.74, 1], desert: [0.1, 0.5], race: [0.5, 0.95], scorpion: [0.74, 1], fox: [0.74, 1] };
+  HEAT = { title: [0.04], title1: [0.04], title2: [0.04], title3: [0.04], home: [0.1, 0.4], wood: [0.1, 0.4], tunnel: [0.1, 0.9], warren: [0.1, 0.45], hunt: [0.1, 0.9], belly: [0.74, 1], collapse: [0.74, 1], deep: [0.1, 0.5], islands: [0.2, 0.9], dragon: [0.74, 1], titan: [0.74, 1], desert: [0.1, 0.5], race: [0.5, 0.95], scorpion: [0.74, 1], fox: [0.74, 1] };
 
 /** Runs in the page. */
 const record = async ([id, heat, sec, rate]) => {
