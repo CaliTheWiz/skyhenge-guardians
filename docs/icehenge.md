@@ -2,8 +2,13 @@
 
 The fourth world: a reef under a sea that froze over as it was, in the middle of a storm. A giant octopus did that, and it lives here, as every boss belongs in the place it holds.
 **It is a reef and not the far north.** No polar animals, no icebergs adrift, no open water: whatever is there was a reef, and the cold is the octopus's. It is a hard place to be in, with a
-blizzard that never stops, and nothing in it is pretty for its own sake. **Only its first
-part is built**: the course over the ice up to where the octopus breaks out. Its portal at home stays shut until there is a fight. `game.go('icehenge')` in a test build goes there, and so does the preview's list of places.
+blizzard that never stops, and nothing in it is pretty for its own sake.
+
+**Only its first part is built**: the course over the ice up to where the octopus breaks out. It can be visited all the same: its portal opens once Starhenge is free, like any other. Past the octopus stands the way home (`last` in
+`src/icehenge.ts`), ahead of whoever just flies on. **Nothing may call `beat('icehenge')`, and it stays out of `HUNG`, until there is a fight**, so a save doesn't know that anybody was there: it has neither the Hammer nor a piece of the
+mirror from it, and the next portal stays shut. Once the fight is there, everybody has it still before them. The `icehenge` test goes in and out by the portals and compares the save.
+
+`game.go('icehenge')` in a test build goes there, and so does the preview's list of places.
 
 `src/icehenge.ts` is the world as `Land` asks for it, `src/icefield.ts` the place and everything in it that moves or stops a ship, `src/icework.ts` the shapes of the ice, `src/icelook.ts` its
 sky, sea and ice as they are drawn.

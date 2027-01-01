@@ -91,7 +91,8 @@ export class Icehenge implements Land {
     const a = spot(120, -92, FOOT),
       b = this.field.ring;
     this.first = { x: a.x, y: a.y, z: a.z, yaw: -0.5, bed: BED };
-    this.last = { x: b.x + 178, y: SEA + FOOT, z: b.z + 268, yaw: 0.6, bed: BED };
+    // past the octopus, between the cliffs: whoever flies on sees it ahead, and nobody has to turn round for it
+    this.last = { x: b.x + 6, y: SEA + FOOT, z: b.z - 345, yaw: 0.12, bed: BED };
   }
   static *make(game: GameManager): Making<Icehenge> {
     const land = new Icehenge(game);

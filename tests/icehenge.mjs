@@ -1,6 +1,6 @@
 /* Icehenge's course: a pilot with a pair of thumbs gets from the first ice to the octopus in every ship, the gates hold until their crystals are gone, nothing that moves comes
    without a word, the octopus is seen in glimpses, whoever loses the hull goes on from the last stop, and under the ice one freezes, but not before there was time to get out. */
-import { check, homeward, openGame, shot } from './lib.mjs';
+import { check, homeward, openGame, run, shot } from './lib.mjs';
 
 const say = o => JSON.stringify(o),
   SHIPS = (process.env.ICE_SHIPS ?? 'interceptor,vanguard,phantom,orrery,dragonfly,needle,shard').split(',');
@@ -443,6 +443,61 @@ const rules = async to => {
   await page.close();
 };
 
+/** In through its portal at home and out again past the octopus, with a save that has come so far. Nothing is won there yet, so the save stays as it was. */
+const visit = async ({ browser, url }) => {
+  const won = (...beaten) => `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly', 'phantom'], beaten })}')`,
+    /** Flies at its portal from in front of it, and says where that led. */
+    knock = page =>
+      page.evaluate(async () => {
+        await game.fetch('icehenge');
+        game.goHome();
+        for (let i = 0; i < 60; i++) game.tick(1 / 60);
+        const d = game.home.doors.find(q => q.id === 'icehenge'),
+          s = game.skiff;
+        for (let i = 0; i < 90 && !game.passage.on; i++) {
+          if (!i) s.pos.set(d.x + d.nx * 40, d.at.y, d.z + d.nz * 40);
+          s.vel.set(-d.nx * 40, 0, -d.nz * 40);
+          game.tick(1 / 60);
+        }
+        return { open: d.sheet.open, in: game.passage.on };
+      }),
+    early = await openGame(browser, url, { w: 320, h: 180, seed: 5, before: won('skyhenge', 'sandhenge') }),
+    shut = await knock(early.page);
+  check(!shut.open && !shut.in, `its portal is shut until Starhenge is free ${say(shut)}`);
+  await early.context.close();
+  const { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, before: won('skyhenge', 'sandhenge', 'starhenge') }),
+    kept = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('skyhenge-levels')))),
+    before = await kept(),
+    open = await knock(page);
+  check(open.open && open.in, `and open from then on ${say(open)}`);
+  for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
+  check(await page.evaluate(() => game.stage === 'away' && game.level === 'icehenge' && game.state === 'PLAYING'), 'it leads to the frozen sea');
+  await page.evaluate(teach);
+  const r = await page.evaluate(() => {
+    const L = game.lands.icehenge,
+      o = { secs: Math.round(pilot(290, () => L.finale.over)) };
+    // whoever just flies on comes to it, and sees it ahead from the moment the octopus is out
+    const at = L.exits().at(-1),
+      s = game.skiff;
+    o.ahead = Math.round(s.pos.z - at.z);
+    o.room = Math.round(L.field.ice.gap(s.pos.clone().set(at.x, at.y, at.z), 60));
+    o.more = Math.round(pilot(60, () => game.passage.on));
+    o.through = game.passage.on;
+    return o;
+  });
+  check(r.secs > 40 && r.ahead > 200 && r.ahead < 700 && r.room > 34, `where the course ends there is a way home ahead, with room around it ${say(r)}`);
+  check(r.through && r.more < 40, `and whoever flies on gets into it, ${r.more} s later`);
+  for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
+  check(await page.evaluate(() => game.stage === 'home' && game.state === 'PLAYING'), 'it leads home');
+  const after = await kept();
+  check(after === before, `nothing is won there yet: the save is as it was ${before === after ? '' : before + ' / ' + after}`);
+  await page.reload();
+  await page.waitForFunction(() => window.game?.state === 'TITLE');
+  check((await kept()) === before && (await page.evaluate(() => !game.progress.done('icehenge') && !game.progress.has('vanguard') && !game.progress.fox && !game.progress.pieces.length)), 'and so it is when the game is opened again');
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
 export default async to => {
-  await Promise.all([...[0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i))), rules(to), places(to)]);
+  await Promise.all([...[0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i))), rules(to), places(to), visit(to)]);
 };
