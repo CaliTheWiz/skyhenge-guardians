@@ -76,7 +76,7 @@ function turtle(b: GeoBatch, gold: GeoBatch, at: THREE.Matrix4, tone: number) {
   const plates: [number, number][] = [];
   for (let i = 0; i < 5; i++) plates.push([0, lerp(-0.72, 0.72, i / 4)]);
   for (let i = 0; i < 4; i++) for (const k of [-1, 1]) plates.push([k * 0.56, lerp(-0.56, 0.56, i / 3)]);
-  const g = new THREE.SphereGeometry(1, 72, 36, 0, TAU, 0, Math.PI * 0.56),
+  const g = new THREE.SphereGeometry(1, 112, 52, 0, TAU, 0, Math.PI * 0.56),
     p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -92,17 +92,20 @@ function turtle(b: GeoBatch, gold: GeoBatch, at: THREE.Matrix4, tone: number) {
       flare = 1 + 0.1 * smooth(0.34, 0.05, y);
     p.setXYZ(i, x * (R.x * flare + bump * 12), y * R.y + bump * R.y * 1.6, z * (R.z * flare + bump * 12));
   }
-  b.add(g, at, tone, { jitter: 0.04 });
+  const was = b.crisp;
+  b.crisp = 72;
+  b.add(g, at, tone, { jitter: 0 });
+  b.crisp = was;
   // gold let into the middle plates
   for (let i = 0; i < 5; i++) {
     const z = lerp(-0.72, 0.72, i / 4),
       y = Math.sqrt(1 - z * z);
     gold.add(new THREE.TorusGeometry(1.5 - Math.abs(i - 2) * 0.2, 0.2, 6, 6), at.clone().multiply(M(0, y * R.y + 0.55, z * R.z * 1.02, Math.PI / 2 + Math.asin(z) * 0.62)), 0xffffff, { gold: 1 });
   }
-  const put = (pts: THREE.Vector3[], size: (t: number) => readonly [number, number], n: number, rows: number) => limb(b, pts, size, n, tone, { at, rows, crisp: 40 });
+  const put = (pts: THREE.Vector3[], size: (t: number) => readonly [number, number], n: number, rows: number) => limb(b, pts, size, n, tone, { at, rows, crisp: 62 });
   // neck and head, held up
   put([V(0, 3.4, -14), V(0, 4.6, -18.5), V(0, 7.4, -21.5)], t => [3.6 - 0.9 * t, 3.3 - 0.8 * t], 14, 9);
-  put([V(0, 6.6, -19.6), V(0, 8.9, -22.2), V(0, 9.2, -25.4), V(0, 8.1, -28.4)], t => [3.7 * Math.sin(0.55 + t * 2.1) ** 0.8, 3.3 * Math.sin(0.6 + t * 1.95) ** 0.8], 16, 12);
+  put([V(0, 6.6, -19.6), V(0, 8.9, -22.2), V(0, 9.2, -25.4), V(0, 8.1, -28.4)], t => [3.7 * Math.sin(0.55 + t * 2.1) ** 0.8, 3.3 * Math.sin(0.6 + t * 1.95) ** 0.8], 22, 16);
   put([V(0, 8.3, -26.2), V(0, 7.9, -28.6), V(0, 6.5, -30)], t => [2.3 * (1 - t) ** 0.7 + 0.1, 2 * (1 - t) ** 0.7 + 0.1], 10, 7);
   for (const k of [-1, 1]) {
     b.add(new THREE.SphereGeometry(0.95, 14, 10), at.clone().multiply(M(k * 2.95, 9.4, -25.2)), 0x1c2a30, { jitter: 0 });
@@ -111,6 +114,22 @@ function turtle(b: GeoBatch, gold: GeoBatch, at: THREE.Matrix4, tone: number) {
     // the great flippers before, and short ones behind
     put([V(k * 10, 2.2, -9.5), V(k * 18, 3, -13.5), V(k * 25.5, 2.2, -11.5), V(k * 31, 0.4, -5)], t => [5.2 * Math.sin(0.62 + t * 2.3) ** 0.75, 1.5 * (1 - 0.66 * t)], 14, 16);
     for (const [o, w] of [[0.9, 0.5], [-1.5, 0.42]]) put([V(k * 12, 3, -11 - o), V(k * 18.5, 3.7, -15 - o * 0.9), V(k * 25.5, 2.4, -12.4 - o * 0.9), V(k * 30.4, 0.1, -5 - o * 0.4)], t => [w * (1 - 0.6 * t), w], 6, 14);
+    // scales cut into them, the largest along the front edge
+    const arm = new THREE.CatmullRomCurve3([V(k * 10, 2.2, -9.5), V(k * 18, 3, -13.5), V(k * 25.5, 2.2, -11.5), V(k * 31, 0.4, -5)], false, 'centripetal');
+    for (let i = 0; i < 9; i++)
+      for (let j = 0; j < 3; j++) {
+        const t = 0.27 + (i + (j % 2) * 0.5) * 0.073,
+          c = arm.getPoint(t),
+          d = arm.getTangent(t),
+          w = 5.2 * Math.sin(0.62 + t * 2.3) ** 0.75,
+          u = lerp(0.56, -0.5, j / 2),
+          r = (1.75 - j * 0.3) * (1.12 - t * 0.45),
+          lift = 1.5 * (1 - 0.66 * t) * Math.sqrt(1 - u * u);
+        b.add(new THREE.CylinderGeometry(r * 0.66, r, 0.3, 6), at.clone().multiply(M(c.x + d.z * k * w * u, c.y + lift - 0.02, c.z - d.x * k * w * u, 0, Math.atan2(d.x, d.z), -k * Math.asin(u) * 0.28)), tone, { jitter: 0.16 });
+      }
+    // and on the cheeks and the brow
+    for (const [x, y, z, r] of [[2.55, 7.9, -23.6, 0.75], [2.75, 9.3, -23, 0.7], [1.9, 11.2, -22.9, 0.75], [0.85, 12, -24.1, 0.72], [1.05, 11.7, -25.9, 0.66], [2.5, 7.5, -25.4, 0.6]])
+      b.add(new THREE.SphereGeometry(r, 8, 6).scale(1, 0.7, 1), at.clone().multiply(M(k * x, y, z)), tone, { jitter: 0.16 });
     limb(gold, [V(k * 13.6, 0.4, -16.4), V(k * 14.6, 3.5, -12.8), V(k * 14.4, 1.2, -8.4)], () => [0.75, 0.3], 7, 0xffffff, { at, rows: 10, code: 1, up: V(k, 0, 0) });
     put([V(k * 8, 1.2, 14), V(k * 13, 1.1, 18.5), V(k * 15.5, 0.2, 23.5)], t => [3.1 * Math.sin(0.5 + t * 2.4) ** 0.7, 1 * (1 - 0.5 * t)], 12, 8);
   }

@@ -63,7 +63,13 @@ export const aired =
       '#include <fog_fragment>',
       `${
         frost
-          ? `{ vec3 fN = normalize(cross(dFdx(vPatW), dFdy(vPatW))); vec3 fA = abs(fN); float fr = texture2D(uPage, vPatW.xz * .021).r * fA.y + texture2D(uPage, vPatW.zy * .021).r * fA.x + texture2D(uPage, vPatW.xy * .021).r * fA.z; fr /= fA.x + fA.y + fA.z;
+          ? `{
+        #ifdef FLAT_SHADED
+        vec3 fN = normalize(cross(dFdx(vPatW), dFdy(vPatW)));
+        #else
+        vec3 fN = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        #endif
+        vec3 fA = abs(fN); float fr = texture2D(uPage, vPatW.xz * .021).r * fA.y + texture2D(uPage, vPatW.zy * .021).r * fA.x + texture2D(uPage, vPatW.xy * .021).r * fA.z; fr /= fA.x + fA.y + fA.z;
         float sn = smoothstep(.30, .70, fN.y + (fr - .5) * .9), ho = smoothstep(.50, .66, fr + smoothstep(${(SEA + 26).toFixed(1)}, ${SEA.toFixed(1)}, vPatW.y) * .34) * .62; gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.30, .43, .55) * (.55 + .6 * fr), ho * ${frost.toFixed(2)}); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.58, .64, .76), sn * ${frost.toFixed(2)}); }`
           : ''
       } gl_FragColor.rgb = hazed(gl_FragColor.rgb, vPatW);`,

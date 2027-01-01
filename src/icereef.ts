@@ -372,6 +372,7 @@ export class IceReef {
     }
     g.setAttribute('aBy', new THREE.InstancedBufferAttribute(by, 4));
     m.frustumCulled = false;
+    m.renderOrder = -6; // ahead of the sea, which lies over them
     return m;
   }
 

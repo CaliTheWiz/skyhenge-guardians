@@ -201,8 +201,8 @@ const inkMaterial = (air: Air) =>
     fragmentShader: /* glsl */ `
       varying vec3 vN, vO, vP, vI; ${GL_AIRY} uniform sampler2D uPage; uniform float uTime;
       void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO), a = abs(normalize(vN)); float n = texture2D(uPage, vP.xy * .13 + uTime * .01).r * (a.z + .2) + texture2D(uPage, vP.zy * .13 - uTime * .008).r * a.x + texture2D(uPage, vP.xz * .13).r * a.y; n /= a.x + a.y + a.z + .2;
-        float F = 1. - clamp(abs(dot(N, V)), 0., 1.), gone = vI.x * 1.25 - .12 + F * F * .30 * step(.001, vI.x), e = n - gone * .9; if (e < 0.) discard;
-        vec3 c = vec3(.012, .005, .03) + vec3(.16, .05, .27) * F * F + vec3(.25, .12, .7) * F * F * F * F + (vec3(2.4, .24, 1.3) * smoothstep(.06, .0, e) * step(.001, vI.x) * .7 + vec3(2.6, .3, 1.5) * F * F * vI.z) + skyAt(reflect(-V, N), 2.) * .05; gl_FragColor = vec4(hazed(c, vO), 1.); }`,
+        float F = 1. - clamp(abs(dot(N, V)), 0., 1.), gone = vI.x * 1.25 - .12 + F * F * .30 * step(.001, vI.x) + 1.3 * smoothstep(17., 6., distance(cameraPosition, vO)), e = n - gone * .9; if (e < 0.) discard;
+        float curl = abs(fract(n * 5. + uTime * .05) - .5) * 2.; vec3 c = vec3(.012, .005, .03) + vec3(.10, .03, .19) * curl * curl * curl * (1. - F) + vec3(.16, .05, .27) * F * F + vec3(.25, .12, .7) * F * F * F * F + (vec3(2.4, .24, 1.3) * smoothstep(.06, .0, e) * step(.001, vI.x) * .7 + vec3(2.6, .3, 1.5) * F * F * vI.z) + skyAt(reflect(-V, N), 2.) * .05; gl_FragColor = vec4(hazed(c, vO), 1.); }`,
   });
 
 export class Nautili {
