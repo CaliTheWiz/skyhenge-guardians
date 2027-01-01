@@ -785,7 +785,7 @@ export class GameManager {
     this.world.sun.shadow.mapSize.setScalar(this.look.shadow);
     this.world.environment(r);
     this.world.planet = new Planet(GL_NOISE, SUN, ROUGH ? 256 : 2048);
-    this.world.afar = new Afar(GL_NOISE, SUN, ROUGH ? 128 : 640);
+    this.world.afar = new Afar(GL_NOISE, SUN, ROUGH ? 128 : 768);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
     this.mist = new Mist(this.scene);

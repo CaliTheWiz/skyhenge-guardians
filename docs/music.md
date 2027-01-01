@@ -8,7 +8,7 @@ which one belongs where you are.
 
   | Tune | Where | Time | Scale | What leads |
   | --- | --- | --- | --- | --- |
-  | `title` | The menus | 4 | B minor | Horns, the theme low down over a driven riff and a stomp |
+  | `title` | The menus | 4 | B minor | One horn alone, then brass with everything behind it |
   | `home` | Home, and the end of every win | 3 | D major | Flute, then a viol |
   | `tunnel` | The way out of the volcano, from the waking on, and Skyhenge under the clouds | 4 | B minor, with a C in it | Bars of stone, over a heartbeat |
   | `warren` | The tunnels under home | 4, slow | B minor | Bars of stone |
@@ -28,10 +28,11 @@ which one belongs where you are.
   | `wood` | The fox's wood | 5, slow | E, five notes and a few more | Plucked strings and silence |
   | `fox` | The Ninetail | 4, fast | The same | The wood's tune at a run, and a flute |
 
-- **One theme holds Skyhenge together** (`THEME`): A D E F#. It is low and steady on the menu, whole over the islands, in the minor for the Titan and a waltz
+- **One theme holds Skyhenge together** (`THEME`): A D E F#. It wakes up on the menu, whole over the islands, in the minor for the Titan and a waltz
   at home. The void's other places and the wood don't have it.
-- **The menu is the first thing anybody hears**, so it starts at full strength and says what kind of game this is: low horns, a riff and a stomp, nothing high and nothing fast. One
-  section in four lets go of the drums, because people sit in a menu for a while.
+- **The menu says what the game is about: the last guardian wakes, and gets up anyway.** One horn has four rising notes to itself, in the minor, over something very large. A heart starts to
+  beat, strings start to run, and after half a minute the drums fall in and the same four notes are the theme. Then it sinks back to the horn, because people sit in a menu for a while.
+- **Keep to the whole scale, half steps included.** Five notes on a plucked string over big drums bring a real part of the world to mind, which Skyhenge isn't.
 - **The way out of the volcano is an escape**, so its low string and its heartbeat play from the first bar and wait for nothing, even while the ship hardly moves. It goes on without a break into the canyon over the lava, where the
   drums and running notes join it and stay (`tune` gives it a least there): there is a Dragon in chains and a floor that kills, and a tune that rested whenever the ship slowed down
   made that a pleasant place. The tunnels under home

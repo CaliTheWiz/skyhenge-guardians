@@ -107,6 +107,21 @@ const driven = (p: Pluck, drive: number, dull: number) => (f: number) => {
   return level(out);
 };
 
+/** A note, the fifth and the octave over it, driven together. */
+const chug = (f: number) => {
+  const p: Pluck = { ring: 2.6, bright: 0.62, at: 0.28, pair: 0.003 },
+    k = 1 - Math.exp((-TAU * 2600) / RATE),
+    out = pluck(p)(f);
+  for (const [times, vol] of [[1.498, 0.8], [2, 0.6]]) pluck({ ...p, pair: 0 })(f * times).forEach((v, i) => (out[i] += v * vol));
+  let a = 0,
+    b = 0;
+  for (let i = 0; i < out.length; i++) {
+    a += (Math.tanh(out[i] * 7 + 0.15) - 0.149 - a) * k;
+    out[i] = b += (a - b) * k;
+  }
+  return level(out);
+};
+
 /* ---- things that are struck ---- */
 /** Notes that ring at once and each die in their own time: [times the pitch, loudness, seconds]. `knock` is the beater. */
 const struck = (parts: readonly (readonly [number, number, number])[], knock = 0, sec = 0) => (f: number) => {
@@ -291,6 +306,8 @@ export const INSTRUMENTS = {
   koto: { make: pluck({ ring: 2.4, bright: 0.66, at: 0.1, bend: 0.012 }) },
   bass: { make: pluck({ ring: 1.5, bright: 0.42, at: 0.22, pair: 0.002 }) },
   iron: { make: driven({ ring: 1.6, bright: 0.5, at: 0.14, pair: 0.004 }, 5, 2300) },
+  /* three strings of a guitar through one amplifier, which is what makes a chord of them growl as one */
+  power: { make: chug },
   /* struck. The bars are stone, which has the overtones of a xylophone and hardly rings */
   stone: { make: struck([[1, 1, 0.75], [2.76, 0.3, 0.3], [5.4, 0.12, 0.12]], 0.5) },
   bell: { make: struck([[0.5, 0.35, 4], [1, 1, 3.4], [1.19, 0.24, 2.4], [2, 0.42, 2], [2.74, 0.2, 1.2], [3.76, 0.09, 0.7]], 0.05, 3.6) },
@@ -307,6 +324,7 @@ export const INSTRUMENTS = {
   bows: { make: crowd(18, (n, hz) => 1 / n ** 0.8 / (1 + (hz / 2200) ** 2)), loop: ROUND, swell: 0.012, fade: 0.05 },
   choir: { make: crowd(23, mouth(AH), 0.5), loop: ROUND, swell: 0.4, fade: 0.35 },
   hum: { make: crowd(20, mouth(OO), 0.3), loop: ROUND, swell: 0.7, fade: 0.6 },
+  brass: { make: crowd(9, (n, hz) => 1 / n ** 0.45 / (1 + (hz / 1900) ** 3)), loop: ROUND, swell: 0.03, fade: 0.11 },
   organ: { make: crowd(7, (n, hz) => ([1, 0.8, 0.5, 0.55, 0.12, 0.3, 0, 0.3][n - 1] ?? 0) / (1 + (hz / 3000) ** 2)), loop: ROUND, swell: 0.05, fade: 0.12 },
   drone: { make: crowd(12, (n, hz) => (1 + 0.8 * Math.sin(n * 1.9)) / n ** 0.7 / (1 + (hz / 900) ** 2)), loop: ROUND, swell: 1.2, fade: 0.9 },
   synth: { make: crowd(14, (n, hz) => 1 / n / (1 + (hz / 1500) ** 4)), loop: ROUND, swell: 0.12, fade: 0.2 },
@@ -331,6 +349,7 @@ export const INSTRUMENTS = {
   hat: { make: grain(5200, 11000, 0.016), drum: true },
   jingle: { make: grain(4200, 8200, 0.045, 0.002, 3), drum: true },
   rattle: { make: grain(1800, 5200, 0.02, 0.006, 5), drum: true },
+  crash: { make: grain(2200, 7000, 0.42), drum: true },
   clap: { make: grain(700, 2600, 0.03, 0.001, 3), drum: true },
 } satisfies Record<string, Instrument>;
 export type InstrumentId = keyof typeof INSTRUMENTS;
