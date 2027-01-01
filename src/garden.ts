@@ -2,13 +2,14 @@
    What makes the awake world a living one: woods with trees as tall as towers, water that falls from the hills, birds in flocks over them, and seeds that glow and drift in
    the air wherever a ship is. The graphics card moves all of it, so that it costs the game nothing. The light on all of that world is here too. */
 import * as THREE from 'three';
-import { TAU, seeded } from './config';
+import { TAU, rand, seeded, smooth } from './config';
 import { Cascades } from './cascades';
 import { GLOBE } from './globe';
-import { grove } from './grove';
+import { CROWN, grove, leafHue } from './grove';
 import { petals } from './petals';
 import { GL_LIGHT } from './soil';
 import { leafSheet } from './leaves';
+import { Shed } from './shed';
 import { tors } from './tors';
 import { TOUCH_DEVICE } from './touch';
 import { Verge } from './verge';
@@ -16,31 +17,42 @@ import type { Blight } from './blight';
 import type { Lump } from './deep';
 import type { Globe } from './globe';
 import type { Making } from './making';
+import type { V3 } from './orbs';
 import type { Scatter } from './scatter';
 import type { Chart } from './soil';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const FLOCKS = 9,
-  BIRDS = 26;
+const FLOCKS = 3, // few of them: the sky over so small a world is soon full
+  BIRDS = 13;
 
 export class Garden {
   readonly root = new THREE.Group();
   readonly cascades = new Cascades();
   private readonly scattered: Scatter[] = [];
   private verge?: Verge;
+  /** The trees, by kind, and what comes off them. */
+  private woods: readonly Scatter[] = [];
+  readonly shed: Shed;
+  private owed = 0;
   constructor(
     private readonly globe: Globe,
     private readonly light: Record<string, THREE.IUniform>,
-  ) {}
+  ) {
+    this.shed = new Shed(light);
+    this.root.add(this.shed.mesh);
+  }
   /** Where something stands that nothing may grow into. */
   readonly taken: { readonly n: THREE.Vector3; readonly r: number }[] = [];
   *springs(chart: Chart): Making<void> {
     yield* this.cascades.raise(this.root, this.globe, chart, this.light);
   }
+  private blight!: Blight;
   *raise(blight: Blight, chart: Chart, lumps: Lump[]): Making<void> {
     const { root, globe, light } = this;
+    this.blight = blight;
     const free = (n: THREE.Vector3, pad: number) => !this.cascades.at(n, pad) && !this.taken.some(t => t.n.distanceToSquared(n) < ((t.r + pad) / GLOBE.R) ** 2);
-    this.scattered.push(...(yield* grove(root, globe, blight, chart, light, free)), ...(yield* tors(root, globe, blight, chart, light, lumps, this.cascades.rocks, free)), yield* petals(root, globe, blight, chart, light, free));
+    this.woods = yield* grove(root, globe, blight, chart, light, free);
+    this.scattered.push(...this.woods, ...(yield* tors(root, globe, blight, chart, light, lumps, this.cascades.rocks, free)), yield* petals(root, globe, blight, chart, light, free));
     this.verge = new Verge(root, globe, blight, free, { ...light, uLeaves: { value: leafSheet() } });
     this.flocks();
     this.seeds();
@@ -49,6 +61,31 @@ export class Garden {
   look(eye: THREE.Vector3, way: THREE.Vector3, wide: number) {
     for (const s of this.scattered) s.update(eye, way, wide);
     this.verge?.update(eye, way, wide);
+  }
+  /** A ship at `p` goes at `vel`, both the world's own. Says how deep it is in the crown of a tree, 0 to 1, and has the leaves fly. */
+  brush(dt: number, p: THREE.Vector3, vel: THREE.Vector3) {
+    this.shed.update();
+    let most = 0,
+      hue: V3 | null = null;
+    for (const [kind, wide] of CROWN.entries())
+      for (const s of this.woods[kind]?.spots ?? []) {
+        if (Math.abs(s.at.x - p.x) > 45 || s.at.distanceToSquared(p) > (s.size * 1.1) ** 2 || (s.sore >= 0 && this.blight.sores[s.sore].t < 0)) continue;
+        const up = _up.copy(s.at).normalize(),
+          y = _off.subVectors(p, s.at).dot(up) / s.size,
+          out = _off.addScaledVector(up, -y * s.size).length() / s.size,
+          deep = smooth(0.25, 0.42, y) * smooth(1.06, 0.92, y) * smooth(wide * 1.1, wide * 0.7, out);
+        if (deep > most) [most, hue] = [deep, leafHue(s.a, s.b)];
+      }
+    if (!hue || most < 0.05) return 0;
+    const speed = vel.length();
+    this.owed += dt * most * (16 + speed * 2.2);
+    for (; this.owed > 1; this.owed--) {
+      const v = () => rand(-1, 1) * (3 + speed * 0.12),
+        k = rand(0.25, 0.85),
+        back = rand(0, speed * 0.05);
+      this.shed.let(p.x - vel.x * 0.05 + rand(-5, 5) - (vel.x / (speed || 1)) * back, p.y - vel.y * 0.05 + rand(-5, 5), p.z - vel.z * 0.05 + rand(-5, 5), vel.x * k + v(), vel.y * k + v(), vel.z * k + v(), hue);
+    }
+    return most;
   }
   /** Birds of light in flocks, each flock on a wide round of its own over the hills, that open out as a ship comes through. */
   private flocks() {
@@ -130,3 +167,5 @@ export class Garden {
     this.root.add(m);
   }
 }
+const _up = V(),
+  _off = V();

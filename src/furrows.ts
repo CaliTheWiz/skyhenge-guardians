@@ -4,11 +4,13 @@
    goes up a sheet of whatever it is, like the bow wave of a boat. Whatever grows there leans out of the way, and falling sand and falling water are cut
    where the ship has gone through: what was above it pours down again a moment later. */
 import * as THREE from 'three';
+import { Bow } from './bow';
 import { clamp, damp, smooth } from './config';
-import { GL_NOISE, TIME } from './textures';
 import type { PlayerSkiff } from './entities';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
+  UP = V(0, 1, 0),
+  _foot = V();
 const SIZE = 256,
   HALF = 112, // metres from the middle of the picture to its edge
   CELL = (HALF * 2) / SIZE,
@@ -64,9 +66,6 @@ interface Mark {
   readonly wide: number;
   readonly wet: boolean;
 }
-const LONG = 30, // how many pieces of the bow wave there are at once
-  ROWS = 6,
-  AHEAD = 5;
 
 export class Furrows {
   private pages: THREE.WebGLRenderTarget[] = [];
@@ -85,11 +84,9 @@ export class Furrows {
   private readonly was = new Map<string, THREE.Vector3>();
   private past = 0;
   private quiet = 99;
-  /** The bow wave: where it began and which way is out from there, how strong it is and how much of it is water, and how old it is. */
-  private readonly bow = Array.from({ length: LONG }, () => ({ x: 0, y: 0, z: 0, ax: 0, az: 0, k: 0, wet: 0, t: 9, u: 0 }));
-  private head = 0;
-  private run = 0;
-  readonly wave: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly bow = new Bow();
+  /** The sheets that go up beside the ship. */
+  readonly wave = this.bow.mesh;
   private stepT = 0;
   /** How low and how fast the ship goes, 0 to 1. */
   low = 0;
@@ -129,42 +126,6 @@ export class Furrows {
       }),
     );
     this.sheet.frustumCulled = false;
-    const n = LONG * ROWS * 2,
-      g = new THREE.BufferGeometry(),
-      idx: number[] = [];
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('aHow', new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    for (let i = 1; i < LONG; i++)
-      for (const e of [0, 1])
-        for (let j = 1; j < ROWS; j++) {
-          const o = (i * 2 + e) * ROWS + j,
-            p = o - 2 * ROWS;
-          idx.push(p - 1, p, o - 1, o - 1, p, o);
-        }
-    g.setIndex(idx);
-    this.wave = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        uniforms: { uTime: TIME },
-        vertexShader: 'attribute vec4 aHow; varying vec4 vH; varying float vFar; void main(){ vH = aHow; vec4 q = modelViewMatrix * vec4(position, 1.); vFar = -q.z; gl_Position = projectionMatrix * q; }',
-        fragmentShader: /* glsl */ `
-          varying vec4 vH; varying float vFar; uniform float uTime; ${GL_NOISE}
-          void main(){
-            // vH: how far along, how far up in it, how much there is, and how much of that is water
-            float n = vn(vec2(vH.x * .42, vH.y * 3.2)) * .5 + vn(vec2(vH.x * 1.3, vH.y * 8. - uTime * 2.)) * .32 + vn(vec2(vH.x * 3.6, vH.y * 19. - uTime * 3.)) * .18;
-            float a = smoothstep(.30, .72, n + .42 * (1. - vH.y)) * smoothstep(1., .72, vH.y + (n - .5) * .5) * vH.z * smoothstep(3., 9., vFar);
-            if (a < .01) discard;
-            vec3 sand = mix(vec3(.58, .36, .17), vec3(1.02, .76, .46), smoothstep(.25, .8, n + .3 * vH.y)), water = mix(vec3(.30, .62, .68), vec3(1.05, 1.06, 1.04), smoothstep(.3, .62, n));
-            gl_FragColor = vec4(mix(sand, water, vH.w), a * mix(.82, .92, vH.w));
-          }`,
-      }),
-    );
-    this.wave.frustumCulled = false;
-    this.wave.renderOrder = 4;
-    this.wave.visible = false;
   }
   /** Something low over the ground: `who` it is, where, how deep and wide a mark it makes, and whether that is in water. */
   plough(who: string, p: THREE.Vector3, deep: number, wide: number, wet: boolean) {
@@ -184,9 +145,8 @@ export class Furrows {
     this.quiet = 99;
     TRACK.uTrackAt.value.set(1e6, 1e6, 0);
     WASH.uWash.value.w = 0;
-    for (const b of this.bow) b.t = 9;
+    this.bow.clear();
     for (const q of PATH.uPath.value) q.set(1e6, 1e6, 1e6, 9);
-    this.wave.visible = false;
   }
   /** `ground` is what is under the ship, and `wet` whether that is water. */
   update(dt: number, k: PlayerSkiff, ground: number, wet: boolean) {
@@ -208,60 +168,7 @@ export class Furrows {
     this.plough('ship', p, low * (wet ? 1 : 1.15), 2.7 + 0.8 * low, wet);
     if (low > 0.02) this.quiet = 0;
     this.quiet += dt;
-    this.bank(dt, k, ground, wet, low);
-  }
-  private bank(dt: number, k: PlayerSkiff, ground: number, wet: boolean, low: number) {
-    const { bow } = this,
-      flat = Math.hypot(k.vel.x, k.vel.z) || 1;
-    let any = false;
-    for (const q of bow) {
-      q.t += dt;
-      any ||= q.t < 1.5 && q.k > 0.02;
-    }
-    this.run += flat * dt;
-    const last = bow[this.head],
-      far = Math.hypot(last.x - k.pos.x - (k.vel.x / flat) * AHEAD, last.z - k.pos.z - (k.vel.z / flat) * AHEAD);
-    if (far > 3.4 || last.t > 0.2) {
-      this.head = (this.head + 1) % LONG;
-      const q = bow[this.head];
-      // it starts a little ahead of the nose, so that it stands to both sides of the ship and not only behind
-      q.x = k.pos.x + (k.vel.x / flat) * AHEAD;
-      q.z = k.pos.z + (k.vel.z / flat) * AHEAD;
-      q.y = ground;
-      q.ax = -k.vel.z / flat;
-      q.az = k.vel.x / flat;
-      q.k = far > 40 ? 0 : low;
-      q.wet = +wet;
-      q.u = this.run;
-      q.t = 0;
-    }
-    this.wave.visible = any;
-    if (!any) return;
-    const pos = this.wave.geometry.attributes.position as THREE.BufferAttribute,
-      how = this.wave.geometry.attributes.aHow as THREE.BufferAttribute,
-      a = pos.array as Float32Array,
-      h = how.array as Float32Array;
-    for (let i = 0; i < LONG; i++) {
-      const q = bow[(this.head - i + LONG) % LONG],
-        t = Math.min(q.t, 1.5),
-        up = (q.wet ? 19 : 15) * q.k,
-        out = ((q.wet ? 24 : 28) * q.k * (1 - Math.exp(-2.6 * t))) / 2.6;
-      for (const e of [0, 1])
-        for (let j = 0; j < ROWS; j++) {
-          const f = j / (ROWS - 1),
-            o = (i * 2 + e) * ROWS + j,
-            to = (e ? 1 : -1) * (1.7 + (0.3 + 0.7 * f) * out),
-            y = Math.max(0, f * (up * t + 0.4 * q.k) - 11 * f * t * t);
-          a[o * 3] = q.x + q.ax * to;
-          a[o * 3 + 1] = q.y + y - 0.1;
-          a[o * 3 + 2] = q.z + q.az * to;
-          h[o * 4] = q.u + e * 90;
-          h[o * 4 + 1] = f;
-          h[o * 4 + 2] = Math.min(1, q.k * 1.5) * smooth(1.3, 0.35, q.t) * smooth(0, 0.07, q.t);
-          h[o * 4 + 3] = q.wet;
-        }
-    }
-    pos.needsUpdate = how.needsUpdate = true;
+    this.bow.update(dt, p, k.vel, UP, _foot.set(p.x, ground, p.z), low, wet);
   }
   /** Brings the picture up to date, round `p`. Once for each picture of the game, and not at all while nothing has touched the ground for a while. */
   paint(gl: THREE.WebGLRenderer, p: THREE.Vector3) {

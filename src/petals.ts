@@ -3,6 +3,7 @@
    and open wide for whoever passes. */
 import * as THREE from 'three';
 import { TAU, seeded, smooth } from './config';
+import { GL_EDDIES } from './eddies';
 import { GLOBE } from './globe';
 import { GL_FADED, GL_SPOT, Scatter, footing, upright } from './scatter';
 import { GL_LIGHT, lie } from './soil';
@@ -51,7 +52,7 @@ function flower(fine: number) {
 const GLASS: Omit<THREE.ShaderMaterialParameters, 'uniforms'> = {
   side: THREE.DoubleSide,
   vertexShader: /* glsl */ `
-    attribute vec4 part; varying vec3 vP, vN, vW; varying vec4 vL, vK; uniform vec3 uWaker, uSun; uniform vec4 uSong; uniform float uTime; ${GL_SPOT}
+    attribute vec4 part; varying vec3 vP, vN, vW; varying vec4 vL, vK; uniform vec3 uWaker, uSun; uniform vec4 uSong; uniform float uTime; ${GL_SPOT} ${GL_EDDIES}
     void main(){
       spot(); vec3 foot = sAt + uHome; float s = dot(normalize(sAt), uSun), by = length(foot - uWaker), kind = part.w, a = part.x, o = part.y, w = part.z;
       float open = clamp(mix(.22, .58, smoothstep(.2, -.2, s)) + max(smoothstep(190., 60., by), uSong.w < 0. ? 0. : smoothstep(330., 0., abs(length(foot - uSong.xyz) - uSong.w))), 0., 1.) + .03 * sin(uTime * 1.1 + sAt.x);
@@ -68,7 +69,8 @@ const GLASS: Omit<THREE.ShaderMaterialParameters, 'uniforms'> = {
       }
       p *= 1. - .9 * sBlight.x * step(.5, kind); float up1 = max(p.y, 0.), lean = sOwn.y * 40.;
       p.xz += vec2(cos(lean), sin(lean)) * .13 * up1 * up1 + vec2(sin(uTime * .8 + sAt.z), cos(uTime * .7 + sAt.x)) * .022 * up1 * up1; p.y -= .02 * up1 * up1; if (kind < .5) p.xz += vec2(sin(lean), -cos(lean)) * .05 * sin(up1 * 3.14159);
-      vP = sAt + spun(p * sSize, sTurn); vN = spun(n, sTurn); vL = vec4(o, w, kind, open); vK = vec4(sOwn.xy, sBlight.x, 0.);
+      float stir; vec3 bent = gusted(sAt + spun(p * sSize, sTurn), stir); // it nods, and its petals with it
+      vP = sAt + spun(p * sSize, sTurn) + (bent * (1. + .25 * stir * sin(uTime * 9. + a * 2. + sOwn.y * 40.)) - normalize(sAt) * dot(bent, bent) * .25) * sSize * .34 * up1 * up1; vN = spun(n, sTurn); vL = vec4(o, w, kind, open); vK = vec4(sOwn.xy, sBlight.x, 0.);
       vec4 g = modelMatrix * vec4(vP, 1.); vW = g.xyz; gl_Position = projectionMatrix * viewMatrix * g; }`,
   fragmentShader: /* glsl */ `
     varying vec3 vP, vN, vW; varying vec4 vL, vK; ${GL_FADED} ${GL_LIGHT}

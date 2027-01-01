@@ -209,13 +209,14 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/feast.ts`, `src/sunder.ts`, `src/spout.ts`, `src/wreck.ts` | How it eats a world and the ship, what it blows out of the top of its head, and what is left where the world stood |
 | `src/awake.ts`, `src/globe.ts`, `src/garden.ts`, `src/blight.ts`, `src/starfall.ts`, `src/frolic.ts` | Once it is free: the great world with its hills, caves and hollow middle, the shape of all that, its birds and seeds, the crystals the void left there, the stars that fill the sky, and how the whale leaps and sings |
 | `src/soil.ts`, `src/scatter.ts`, `src/grove.ts`, `src/verge.ts`, `src/tors.ts`, `src/cascades.ts`, `src/petals.ts`, `src/lodes.ts` | What that world is made of: its ground and water, how thousands of things are strewn over it, and those things, in order: trees, grass, rocks, waterfalls, glass flowers, and what is in its caves |
+| `src/eddies.ts`, `src/shed.ts` | What a ship does to the water and the plants of that world, and the leaves it knocks off |
 | `src/comet.ts`, `src/comettail.ts`, `src/iceheart.ts` | The comet that comes by there now and then: how it flies, carries whoever is in its tail, sheds ice and is shot open, the tail itself, and its head of ice and carved stone with what flies off that |
 | `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
 | `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
-| `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
+| `src/furrows.ts`, `src/bow.ts` | What a ship does to sand, water, plants and whatever falls as it goes by, and the sheet of it that goes up on either side, in space too |
 | `src/keepers.ts` | The scorpions, scarabs and cobras of the void that sit round a crystal in the desert, before it is free and after |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
