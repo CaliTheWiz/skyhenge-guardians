@@ -13,16 +13,16 @@ import type { PlayerSkiff } from './entities';
 import type { VFXPool } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-type Tri = readonly (readonly [number, number, number])[];
+export type Tri = readonly (readonly [number, number, number])[];
 /** What a part of an animal does when it moves: nothing, a wing, a leg, the neck or the tail. */
-const BODY = 0,
+export const BODY = 0,
   WING = 1,
   LEG = 2,
   NECK = 3,
   TAIL = 4;
 
 /** Puts an animal together from a few plain solids. It looks along -z. */
-class Kit {
+export class Kit {
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
@@ -82,7 +82,7 @@ class Kit {
 }
 const TURN = 'vec2 turned(vec2 q, float a){ float c = cos(a), s = sin(a); return vec2(q.x * c - q.y * s, q.x * s + q.y * c); }';
 /** Moves what is drawn with `m`: `glsl` works on `transformed`, and has the part of the animal, the time and, if it wants one, `aDo` for each of them. */
-function moved<T extends THREE.Material>(m: T, own: Record<string, THREE.IUniform>, glsl: string, head = '') {
+export function moved<T extends THREE.Material>(m: T, own: Record<string, THREE.IUniform>, glsl: string, head = '') {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, WASH, own, { uTime: TIME });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aPart; uniform float uTime; ${TURN} ${head}`).replace('#include <begin_vertex>', `vec3 transformed = position; ${glsl}`);

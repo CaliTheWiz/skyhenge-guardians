@@ -5174,6 +5174,7 @@ export class GameManager {
       if (b.life <= 0) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z)) {
         b.life = 0;
+        if (this.world.realm?.on) this.world.realm.chip?.(b.p.x, b.p.y, b.p.z);
         if (!this.world.warren!.met(b.p.x, b.p.y, b.p.z, b.dmg, this)) this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }

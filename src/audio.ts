@@ -1861,6 +1861,47 @@ export class AudioEngine {
     this.tone('sawtooth', 68, 132, D, 0.1 * vol, { attack: D * 0.5, wet: wet + 0.2, pan });
     for (let i = 0; i < 12; i++) this.hiss('bandpass', 500 + i * 90 + rand(0, 200), 420, 0.05, rand(0.1, 0.26) * vol, 7, wet, pan, (i / 12) * D);
   }
+  /** Icicles that let go, `n` of them: thin glass, high to low, no two alike. */
+  icicles(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < Math.min(5, n); i++) {
+      const f = [1568, 1865, 2093, 2489, 2793, 3136][Math.floor(Math.random() * 6)];
+      this.tone('sine', f, f * 0.985, 0.34, 0.04 * vol, { attack: 0.002, at: i * 0.055 + rand(0, 0.03), wet: wet + 0.3, pan });
+      this.tone('triangle', f * 2.42, f * 2.4, 0.07, 0.014 * vol, { attack: 0.001, at: i * 0.055, wet, pan });
+    }
+  }
+  /** Snow that slides off something high: soft, and gone at once. */
+  snowSlide(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('lowpass', 1400, 260, 0.55, 0.13 * vol * k, 0.5, wet, pan);
+  }
+  /** Penguins that have been startled, `n` of them: short brays, all over one another. */
+  bray(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < Math.min(6, n); i++) {
+      const f = rand(420, 620),
+        at = i * 0.09 + rand(0, 0.06);
+      this.tone('sawtooth', f, f * 0.72, 0.11, 0.035 * vol, { attack: 0.02, at, wet, pan });
+      this.tone('triangle', f * 0.8, f * 1.1, 0.07, 0.06 * vol, { attack: 0.01, at: at + 0.12, wet, pan });
+    }
+  }
+  /** A seal, once. */
+  bark(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const at of [0, 0.19]) this.tone('sawtooth', 210, 128, 0.14, 0.06 * vol, { attack: 0.02, at, wet, pan });
+  }
+  /** One of the narwhals breathes out as it comes up, and sings a little. */
+  spoutBreath(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 1800, 700, 0.5, 0.2 * vol, 0.6, wet, pan);
+    this.tone('sine', 880, 1480, 0.42, 0.045 * vol, { attack: 0.1, at: 0.1, wet: 0.7, pan });
+    this.tone('sine', 1480, 1180, 0.5, 0.035 * vol, { attack: 0.08, at: 0.5, wet: 0.8, pan });
+  }
   /** One of the nautiluses takes in air, or whatever it is that it breathes. */
   inkSwell(x: number, z: number, D: number) {
     if (!this.ctx) return;

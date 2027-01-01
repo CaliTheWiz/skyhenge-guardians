@@ -26,7 +26,7 @@ const STONE = [0xd6dbe6, 0xcbd1df, 0xe0e3ea, 0xbfc7d8],
   HIGH = 82;
 
 /** One stone: it cannot be flown through. */
-class Slab implements Hard {
+export class Slab implements Hard {
   readonly on = true;
   readonly vel = V();
   readonly mid = V();
@@ -63,7 +63,7 @@ class Slab implements Hard {
   }
 }
 /** A dressed stone that has stood in the wind for a long time. */
-function dressed(w: number, h: number, d: number, seed: number, taper = 0.14) {
+export function dressed(w: number, h: number, d: number, seed: number, taper = 0.14) {
   const g = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w / 4)), Math.max(2, Math.round(h / 5)), Math.max(2, Math.round(d / 4))),
     p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {

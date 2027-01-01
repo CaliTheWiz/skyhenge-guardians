@@ -83,6 +83,14 @@ const STANDS: readonly Stand[] = [
   ['tower', 4965, -140, 0.5, 1],
   ['tower', 5050, 150, 2.5, 1.05],
 ];
+/** Open water: how far along its middle is, how far to the right, half its length and half its width. */
+export const OPEN: readonly (readonly [s: number, a: number, long: number, wide: number])[] = [
+  [470, 40, 62, 27],
+  [1120, 12, 70, 24],
+  [1800, 2, 60, 25],
+  [2385, 62, 74, 28],
+  [4480, -40, 84, 30],
+];
 /** Gates, and where in each pane its crystals sit. */
 export const GATES: readonly { readonly s: number; readonly holds: readonly (readonly [x: number, y: number])[] }[] = [
   { s: 1570, holds: [[0, 41]] },
@@ -232,6 +240,8 @@ export class Icefield implements Realm {
   onClap: (at: THREE.Vector3) => void = () => {};
   /** Ice that was on its way somewhere has hit the ship, `n` being the way it throws it. */
   onStruck: (n: THREE.Vector3, hard: number) => void = () => {};
+  /** A shot of the ship's has ended on ice. */
+  onChip: (x: number, y: number, z: number) => void = () => {};
   /** How near the closest ice is to the ship, for the wind in one's ears. */
   near = 99;
   /** Where the ship is along it, and how fast it is getting on. */
@@ -274,10 +284,10 @@ export class Icefield implements Realm {
     yield;
     yield* this.hangPanes();
     // the sea goes on past where anything can be seen of it
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.ring));
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.ring, OPEN.map(([s, a, long, wide]) => new THREE.Vector4(middle(s) + a, START - s, long, wide))));
     this.sea.position.y = SEA;
     this.sea.frustumCulled = false;
-    this.sea.renderOrder = 1;
+    this.sea.renderOrder = -5; // before anything else one can see through
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), domeMaterial(this.air));
     this.dome.frustumCulled = false;
     this.dome.renderOrder = 20;
@@ -593,9 +603,18 @@ export class Icefield implements Realm {
     });
   }
 
+  /** Whether there is open water under somebody. */
+  wet(x: number, z: number) {
+    const s = along(z);
+    return OPEN.some(([at, a, long, wide]) => Math.hypot(x - middle(at) - a, Math.max(0, Math.abs(s - at) - long)) < wide - 4);
+  }
+
   /* ---------- what is solid (Realm) ---------- */
   floor() {
     return SEA;
+  }
+  chip(x: number, y: number, z: number) {
+    this.onChip(x, y, z);
   }
   solid(x: number, y: number, z: number) {
     if (y < SEA) return true;

@@ -103,6 +103,8 @@ export interface Realm {
   /** The highest one can fly there. */
   readonly lid: number;
   floor(x: number, z: number): number;
+  /** One of the ship's shots has ended on something solid. */
+  chip?(x: number, y: number, z: number): void;
   solid(x: number, y: number, z: number): boolean;
   /** Called once the ship has been moved by its speed: puts it out of whatever it has run into, and returns how high the ground is under it. */
   hold(ship: PlayerSkiff, dt: number): number;

@@ -2,6 +2,7 @@
 
    node tests/frost.mjs                      every place, sideways on a phone, into shots/frost/
    FROST=gate1,ring node tests/frost.mjs     only some. A number is that far along, from the ship's own lens
+   FROST=470:40:9:0.4:-0.1:3                 s:a:y:yaw:pitch, after the ship has hung about a little before there for so many seconds
    FROST_SIZE=390x844 FROST_SCALE=2          another size, or sharper
    FROST_KEEP=1                              of the build that is already there */
 import fs from 'node:fs';
@@ -37,6 +38,11 @@ const pose = v => {
     x = sm(k) * sm(e) * (86 * Math.sin(v.s / 610) + 38 * Math.sin(v.s / 263 + 1)) + (v.a ?? 0),
     { yaw = 0, pitch = -0.04 } = v;
   s.damage = () => false;
+  for (let i = 0; i < (v.wait ?? 0) * 60; i++) {
+    s.pos.set(x, 240 + 40, -2400 - v.s + 110);
+    s.vel.set(0, 0, 0);
+    game.tick(1 / 60);
+  }
   s.pos.set(x, 240 + v.y, -2400 - v.s);
   s.vel.set(0, 0, 0);
   s.yaw = game.rig.yaw = game.inp.yaw = yaw;
@@ -97,9 +103,10 @@ await page.evaluate(() => {
 });
 await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
 for (const n of names) {
-  const v = PLACES[n] ?? { s: +n, a: 0, y: 24, own: 1 };
+  const [s, a, y, yaw, pitch, wait] = n.split(':').map(Number),
+    v = PLACES[n] ?? (n.includes(':') ? { s, a, y, yaw, pitch, wait } : { s, a: 0, y: 24, own: 1 });
   const said = await page.evaluate(pose, v);
-  await page.screenshot({ path: path.join(out, n + '.jpg'), type: 'jpeg', quality: 90 });
+  await page.screenshot({ path: path.join(out, n.replaceAll(':', '_') + '.jpg'), type: 'jpeg', quality: 90 });
   console.log(`  ${n.padEnd(8)} ${said}`);
 }
 const broken = await page.evaluate(() => window.broken ?? []);

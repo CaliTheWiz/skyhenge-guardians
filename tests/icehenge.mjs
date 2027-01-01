@@ -6,7 +6,7 @@ const say = o => JSON.stringify(o),
   SHIPS = (process.env.ICE_SHIPS ?? 'interceptor,vanguard,phantom,orrery,dragonfly,needle,shard').split(',');
 
 /** The pilot. It sees what is there a tenth of a second late, turns no faster than a thumb, and shoots at what the game aims at. */
-const teach = () => {
+export const teach = () => {
   game.go('icehenge');
   const { icehenge: L } = game.lands,
     F = L.field,

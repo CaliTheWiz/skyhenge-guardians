@@ -5,7 +5,12 @@ import * as THREE from 'three';
 import { Breakout, HOLE, WHEN } from './breakout';
 import { CFG, TAU, clamp, rand, smooth } from './config';
 import { Crowned } from './crowned';
+import { Furrows } from './furrows';
 import { GATES, Icefield, RING, along, spot } from './icefield';
+import { IceFolk } from './icefolk';
+import { Icefall } from './icefall';
+import { IceReef } from './icereef';
+import { IceStones } from './icestones';
 import { SEA, aired } from './icelook';
 import { HOLLOW } from './icework';
 import { Kraken } from './kraken';
@@ -42,6 +47,11 @@ export class Icehenge implements Land {
   kraken!: Kraken;
   finale!: Breakout;
   nautili!: Nautili;
+  reef!: IceReef;
+  folk!: IceFolk;
+  loose!: Icefall;
+  /** What a low ship does to the snow, to the water, and to what glows in the sea under the ice. */
+  private readonly furrows = new Furrows(['.40, .48, .62', '.86, .93, 1.02']);
   readonly gems: Gem[] = [];
   private crowned!: Crowned;
   private shut: { near: number; far: number } | null = null;
@@ -76,6 +86,16 @@ export class Icehenge implements Land {
       { fx, audio } = game;
     yield* field.raise(game.renderer);
     const { air } = field;
+    this.reef = new IceReef(air);
+    yield* this.reef.raise();
+    field.root.add(this.reef.root, this.furrows.wave);
+    yield* new IceStones().raise(field);
+    this.loose = new Icefall(field, fx, audio);
+    yield* this.loose.raise();
+    field.onChip = (x, y, z) => this.loose.chip(x, y, z);
+    this.folk = new IceFolk(field, fx, audio);
+    yield* this.folk.raise();
+    field.root.add(this.folk.root);
     this.kraken = new Kraken(air);
     yield* this.kraken.raise();
     field.root.add(this.kraken.root);
@@ -223,6 +243,10 @@ export class Icehenge implements Land {
     field.reset(s);
     for (const g of this.gems) if (g.mark.hp <= 0) field.gates[g.gate].holds[g.nth].z = 0;
     this.nautili.begin(s);
+    this.reef.reset();
+    this.folk.reset(s);
+    this.loose.reset();
+    this.furrows.clear();
     skiff.reset(p.x, p.z, 0);
     skiff.pos.y = skiff.mark.y = p.y;
     if (!this.finale.out) {
@@ -252,6 +276,7 @@ export class Icehenge implements Land {
     const { game, field } = this,
       { camera, world: w } = game;
     field.on = field.root.visible = false;
+    this.furrows.clear();
     w.realm = null;
     if (this.kept) Object.assign(w, this.kept);
     this.kept = null;
@@ -276,12 +301,25 @@ export class Icehenge implements Land {
     this.nautili.update(them, s, going);
     this.stalk(dt, going);
     finale.update(dt);
+    this.wake(dt, s);
     kraken.update(dt, s.pos);
     this.thrown = Math.max(0, this.thrown - dt);
     if (going) this.ride(dt);
     // whoever has hung about before a gate is told what it takes
     const shut = field.gates.find(g => g.broke < 0);
     this.stuck = going && shut && field.s > shut.s - 130 ? this.stuck + dt : 0;
+  }
+  /** What the ship does to whatever it goes over. */
+  private wake(dt: number, s: GameManager['skiff']) {
+    const { furrows, field } = this,
+      wet = field.wet(s.pos.x, s.pos.z);
+    furrows.update(dt, s, SEA, wet);
+    // over ice, both: a furrow where there is snow on it, and light where there is none
+    const low = s.dead ? 0 : smooth(30, 4, s.pos.y - SEA) * smooth(16, 50, s.speed);
+    if (!wet) furrows.plough('light', s.pos, low, 3.4 + 3 * low, true);
+    this.reef.update(dt, s.pos, low, this.kraken.at);
+    this.folk.update(dt, s, furrows);
+    this.loose.update(dt, s);
   }
   /** Where it swims. */
   private stalk(dt: number, going: boolean) {
@@ -371,6 +409,7 @@ export class Icehenge implements Land {
   }
   blown(at: THREE.Vector3, R: number) {
     this.nautili.blown(at, R);
+    this.loose.blown(at, R);
   }
   /** One of the crystals goes, and with the last of a gate the gate. */
   private shatter(g: Gem) {
@@ -511,6 +550,7 @@ export class Icehenge implements Land {
     this.field.lens(at, this.game.skiff.view);
   }
   draw(gl: THREE.WebGLRenderer) {
+    this.furrows.paint(gl, this.game.skiff.pos);
     this.kraken.draw(gl);
   }
   wind() {
