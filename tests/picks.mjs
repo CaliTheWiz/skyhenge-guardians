@@ -67,6 +67,7 @@ export const TESTS = {
   offline: { s: 70, sharp: true, of: 'chisel' },
   graphics: { s: 115, sharp: true, of: 'sight post bake voxels seep patina grain textures edges leaves flora fabric geodes' },
   edges: { s: 30, sharp: true, of: 'edges mist planet' },
+  skies: { s: 90, sharp: true, of: 'afar planet globe orbs home starhenge layout' },
   planet: { s: 40, sharp: true, of: 'planet home dawn progress layout sight edges' },
   effects: { s: 240, sharp: true, of: 'shots salvo embers fumes dragonfire torrent dragonskin surge foxfire cuts quills swoop stoop kindling featherwork ordnance foes titan hurl tethers heavens squall sting warden keeper exodus seals ways tail chain volts dynamo tracer levin gloom haunt prowl veil umbra shades' },
   sounds: { s: 48, of: 'audio engines dragonday' },

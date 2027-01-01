@@ -3,7 +3,8 @@
    in its middle. It is one field of distances on a grid. What is drawn is laid over that field, and what stops a ship, a shot and the lens is read from the same one,
    so that they can't disagree. Everything here is measured from the middle of the world. */
 import * as THREE from 'three';
-import { clamp, lerp, seeded, smooth } from './config';
+import { PERM } from './afar';
+import { clamp, lerp, smooth } from './config';
 import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -15,15 +16,6 @@ const N = 112, // cells to a side
 export const FACE = 128;
 
 /* ---------- lumps in space, the same every time ---------- */
-const PERM = (() => {
-  const r = seeded(4127),
-    p = Array.from({ length: 256 }, (_, i) => i);
-  for (let i = 255; i > 0; i--) {
-    const j = (r() * (i + 1)) | 0;
-    [p[i], p[j]] = [p[j], p[i]];
-  }
-  return Uint8Array.from([...p, ...p]);
-})();
 const slope = (h: number, x: number, y: number, z: number) => {
     const u = h & 8 ? y : x,
       v = (h & 12) === 0 ? y : (h & 13) === 12 ? x : z;

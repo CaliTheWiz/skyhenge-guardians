@@ -155,6 +155,8 @@ export const LAND: readonly { readonly id: string; readonly x: number; readonly 
   { id: 'wildhenge', x: -0.031, z: -0.05, wide: 0.025 },
   { id: 'stormhenge', x: -0.062, z: -0.02, wide: 0.026 },
 ];
+/** Where Starhenge's world hangs in the sky of Skyhenge (afar.ts), and half of how wide its ring stands there, in radians. From there, home's planet lies straight the other way. */
+export const AFAR: { readonly way: readonly [x: number, y: number, z: number]; readonly wide: number } = { way: [0.224, 0.284, -0.932], wide: 0.19 };
 /** Pairs of islands with a way to fly between them, which the waterfalls stay out of. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 2],

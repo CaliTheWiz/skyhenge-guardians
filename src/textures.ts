@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
+import { GL_AFAR, GL_SUN, SKYWARD } from './afar';
 import { BANKS, GL_OPEN, GL_PLANET, OPEN, PLANET } from './planet';
 import { CFG, HEAT_AT, MELT, PALETTE, clamp, hash2, seeded, smooth } from './config';
 import { GL_GRAIN, grain } from './grain';
@@ -378,7 +379,7 @@ export const skyMaterial = () =>
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, ...PLANET, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, ...PLANET, ...SKYWARD, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
     vertexShader: `
       varying vec3 vD;
       void main(){
@@ -395,6 +396,8 @@ export const skyMaterial = () =>
       uniform float uTime, uSun, uEcl, uDeep, uHot, uSand, uFair;
       varying vec3 vD;
       ${GL_PLANET}
+      ${GL_SUN}
+      ${GL_AFAR}
       float vn3(vec3 p){ float i = floor(p.z), f = p.z - i; f = f*f*(3.-2.*f); return mix(vn(p.xy + i * 37.17), vn(p.xy + (i + 1.) * 37.17), f); }
       /** The desert's sky: a bank of sand that stands all round, dunes in front of it, and torn clouds of more sand racing over. */
       vec3 storm(vec3 d, float a){
@@ -466,6 +469,7 @@ export const skyMaterial = () =>
         vec3 d = normalize(vD);
         vec3 c = skyBase(d, uSand > .5 ? -1. : uEcl);
         float a = max(dot(d, SUN_DIR), 0.);
+        if (uSand < .5 && uEcl <= 1.) c = afar(d, c, uEcl);
         if (d.y > 0. && uSand < .5) {
           vec2 p = d.xz / (d.y + .16);
           float w = fbm(p * vec2(1.1, 2.6) + uTime * .006 + fbm(p * 2.) * .9);
@@ -486,12 +490,10 @@ export const skyMaterial = () =>
         if (a > .5) {
           float disc = 1. - smoothstep(.965, 1., sr);
           float limb = sqrt(max(1. - sr*sr, 0.));
-          vec3 body = mix(vec3(1.7,.44,.18), vec3(2.7,1.62,.62), smoothstep(-.9, .8, q.y)) * (.60 + .46*limb);
-          body *= .88 + .24*fbm(q*3.2 + vec2(uTime*.05, -uTime*.03));
+          vec3 body = sunFace(q, uTime);
           float bars = smoothstep(.50, .60, fbm(vec2(q.x*.55 + uTime*.018, q.y*4.6))) * smoothstep(.55, -.75, q.y);
           body = mix(body, vec3(.92,.42,.25), bars*.8);
-          float rays = .55 + .45*vn(vec2(sa*5. + uTime*.07, 3.)) * vn(vec2(sa*11. - uTime*.05, 9.));
-          vec3 cor = vec3(.80,.36,.12) * exp(-max(sr-1., 0.)*1.9) * rays * .62 + vec3(1.2,.62,.22) * exp(-abs(sr-1.)*22.) * .5;
+          vec3 cor = sunGlow(sr, sa, uTime);
           if (uSand > .5) { body = mix(mix(c, vec3(1.9, 1.38, .82), .55 + .3 * limb), vec3(2.1, 1.75, 1.2), uFair); cor *= .5; } // all that the storm lets through
           c += uSun * mix(cor * (1.-uEcl), vec3(0.), disc);
           c = mix(c, body, disc * uSun);
