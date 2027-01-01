@@ -8,6 +8,7 @@ import { Block } from './icework';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Icefield } from './icefield';
+import type { IceWave } from './icewave';
 import type { Mould } from './icework';
 import type { Making } from './making';
 import type { VFXPool } from './world';
@@ -20,7 +21,7 @@ const PULL = 46,
   GROWS = 24; // seconds until one is there again
 
 export class Icefall {
-  private mesh!: THREE.InstancedMesh;
+  mesh!: THREE.InstancedMesh;
   private drop!: THREE.InstancedBufferAttribute;
   /** All of them, along the way. `slot` is which of those that are drawn it is, or -1: only the ones that are near go to the graphics card. */
   private readonly all: { readonly m: THREE.Matrix4; readonly at: THREE.Vector3; readonly long: number; fell: number; lands: number; slot: number }[] = [];
@@ -34,6 +35,7 @@ export class Icefall {
     private readonly field: Icefield,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
+    private readonly wave: IceWave,
   ) {}
   *raise(): Making<void> {
     const q = seeded(606),
@@ -58,6 +60,18 @@ export class Icefall {
       this.tops.set(b.mould, some(up, 160));
       yield;
     }
+    const tuft = (p: THREE.Vector3, big: number) => {
+      for (let j = 0, m = 1 + q() * 3; j < m; j++) {
+      // in tufts, the longest in the middle
+      const long = (2.4 + 4.6 * big) * (j ? 0.3 + q() * 0.4 : 1);
+      o.position.set(p.x + (j ? (q() - 0.5) * 2.4 : 0), p.y + 0.9, p.z + (j ? (q() - 0.5) * 2.4 : 0));
+      o.rotation.set((q() - 0.5) * 0.12, q() * TAU, (q() - 0.5) * 0.12);
+      o.scale.set(0.28 + long * 0.075, long, 0.28 + long * 0.075);
+      o.updateMatrix();
+      this.all.push({ m: o.matrix.clone(), at: o.position.clone(), long, fell: -1e3, lands: 0, slot: -1 });
+    }
+    };
+    this.wave.drips((p, size) => tuft(p, size));
     for (const b of field.ice.blocks) {
       const n = HUNG[b.mould.id]?.[0] ?? 0,
         from = under.get(b.mould)!;
@@ -65,15 +79,7 @@ export class Icefall {
       for (let i = 0; i < n * b.size; i++) {
         const p = b.world(V().copy(from[(q() * from.length) | 0])),
           big = (q() * q() * 1.3 + 0.35) * b.size;
-        for (let j = 0, m = 1 + q() * 3; j < m; j++) {
-          // in tufts, the longest in the middle
-          const long = (2.4 + 4.6 * big) * (j ? 0.3 + q() * 0.4 : 1);
-          o.position.set(p.x + (j ? (q() - 0.5) * 2.4 : 0), p.y + 0.9, p.z + (j ? (q() - 0.5) * 2.4 : 0));
-          o.rotation.set((q() - 0.5) * 0.12, q() * TAU, (q() - 0.5) * 0.12);
-          o.scale.set(0.28 + long * 0.075, long, 0.28 + long * 0.075);
-          o.updateMatrix();
-          this.all.push({ m: o.matrix.clone(), at: o.position.clone(), long, fell: -1e3, lands: 0, slot: -1 });
-        }
+        tuft(p, big);
       }
     }
     yield;

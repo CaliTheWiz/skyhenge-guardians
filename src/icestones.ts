@@ -24,7 +24,7 @@ const TURTLES: readonly (readonly [s: number, a: number, yaw: number, size: numb
   [1690, -92, -0.7, 1, 3.4, -0.2],
   [2660, 96, 2.2, 1.1, 2, 0.16],
   [4345, -84, -0.5, 1.35, 3, 0.12],
-  [5010, 78, 0.6, 1.2, 1.5, -0.1],
+  [5010, -92, -0.6, 1.2, 1.5, -0.1],
 ];
 /** And the markers: along, to the right, how tall, and how far it leans, along and across. */
 const ROAD: readonly (readonly [s: number, a: number, tall: number, x: number, z: number])[] = [
@@ -39,7 +39,7 @@ const ROAD: readonly (readonly [s: number, a: number, tall: number, x: number, z
   [4270, 44, 36, -0.14, 0.1],
   [4590, 26, 30, 0.1, -0.26],
   [4900, -74, 38, 0.05, 0.1],
-  [5130, 42, 38, -0.05, -0.1],
+  [5150, -42, 38, -0.05, -0.1],
 ];
 /** Something round: near enough to it that one can brush past. */
 class Egg implements Hard {
@@ -137,6 +137,15 @@ function turtle(b: GeoBatch, gold: GeoBatch, at: THREE.Matrix4, tone: number) {
 }
 
 export class IceStones {
+  private readonly sets: THREE.Mesh[] = [];
+  /** Only what is near enough to be seen through the snow is drawn, and nothing from under the ice. */
+  update(z: number, below: boolean) {
+    for (const m of this.sets) {
+      const b = m.geometry.boundingSphere!,
+        off = z - b.center.z;
+      m.visible = !below && off > -b.radius - 60 && off < b.radius + 620;
+    }
+  }
   *raise(field: Icefield): Making<void> {
     const { root, air, ice } = field,
       q = seeded(24),
@@ -170,6 +179,10 @@ export class IceStones {
       yield;
       root.add(new THREE.Mesh(carveGeometry(gold.build(), 0.1), metal));
       root.add(new THREE.Mesh(cut.build(), light));
+      for (const m of root.children.slice(-3) as THREE.Mesh[]) {
+        m.geometry.computeBoundingSphere();
+        this.sets.push(m);
+      }
       yield;
     }
   }

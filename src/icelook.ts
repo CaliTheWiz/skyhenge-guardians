@@ -25,40 +25,54 @@ const GL_TILE = /* glsl */ `
     for (int k = 0; k < 9; k++) { vec2 g = vec2(float(k % 3) - 1., float(k / 3) - 1.), c = i + g, r = g + vec2(hT(c, n), hT(c + 17.3, n)) - f; float q = dot(r, r); if (q < d) { d = q; near = r; } }
     d = 9.; for (int k = 0; k < 25; k++) { vec2 g = vec2(float(k % 5) - 2., float(k / 5) - 2.), c = i + g, r = g + vec2(hT(c, n), hT(c + 17.3, n)) - f; if (dot(r - near, r - near) > 1e-5) d = min(d, dot(.5 * (r + near), normalize(r - near))); } return d; }
 `;
-/** What the sky is, painted into a round picture with the top of it in the middle. */
-const GL_INK = /* glsl */ `
+/** What the sky is, painted into a round picture with the top of it in the middle: one ceiling of storm cloud, white where it is thin, with the day somewhere behind it. */
+const GL_STORM = /* glsl */ `
   float hI(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float nI(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hI(i), hI(i + vec3(1, 0, 0)), f.x), mix(hI(i + vec3(0, 1, 0)), hI(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hI(i + vec3(0, 0, 1)), hI(i + vec3(1, 0, 1)), f.x), mix(hI(i + vec3(0, 1, 1)), hI(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
   float fI(vec3 p, int o){ float s = 0., a = .5, t = 0.; for (int i = 0; i < 6; i++) { if (i >= o) break; s += a * nI(p); t += a; p = p * 2.03 + 5.1; a *= .52; } return s / t; }
   const vec3 TO = ${sun};
-  vec3 cold(vec3 d){
-    float h = max(d.y, 0.), s = dot(normalize(d.xz + 1e-5), normalize(TO.xz)) * .5 + .5;
-    vec3 c = mix(vec3(.27, .40, .50), vec3(.56, .60, .62), s * s);
-    return mix(c, vec3(.10, .10, .26), smoothstep(.0, .22, h)) + vec3(.55, .30, .14) * pow(max(dot(d, TO), 0.), 9.) * .45;
-  }
-  vec3 inked(vec3 d){
-    vec3 c = cold(d); float h = max(d.y, 0.), a = max(dot(d, TO), 0.);
-    vec2 p = d.xz / (h + .17); // a ceiling, that comes down toward the far edge of the sea
-    vec3 q = vec3(p * .62, 1.7);
+  vec3 stormy(vec3 d){
+    float h = max(d.y, 0.), a = max(dot(d, TO), 0.); vec2 p = d.xz / (h + .20); // a ceiling, that comes down toward the far edge
+    vec3 q = vec3(p * vec2(.50, .72), 1.7);
     vec2 w = vec2(fI(q + 3.1, 4), fI(q + 11.7, 4)) - .5; w += (vec2(fI(q * 2.1 + vec3(w * 3., 4.), 3), fI(q * 2.1 + vec3(w * 3., 9.), 3)) - .5) * .5;
-    float n = fI(vec3(p * 1.15 + w * 1.5, 5.), 6), m = fI(vec3(p * 1.15 + w * 1.5 + normalize(TO.xz) * .30, 5.), 5);
-    float thick = smoothstep(.16, .52, n + smoothstep(.02, .30, h) * .34 - .14), lit = clamp((n - m) * 3.2 + .34, 0., 1.);
-    vec3 ink = mix(vec3(.010, .005, .026), vec3(.115, .046, .185), lit * lit); ink += (vec3(.34, .075, .05) * pow(a, 7.) * .30 + vec3(.95, .30, .08) * pow(a, 60.) * .55) * (.15 + lit * 1.2);
-    ink += vec3(.50, .05, .34) * smoothstep(.030, .0, abs(n - .52)) * smoothstep(.35, .6, fI(vec3(p * .5, 20.), 3)) * .16; // the void's own light, in its folds
-    return mix(c, ink, thick * smoothstep(.015, .11, h));
+    float n = fI(vec3(p * vec2(.85, 1.25) + w * 1.5, 5.), 6), m = fI(vec3(p * vec2(.85, 1.25) + w * 1.5 + normalize(TO.xz) * .26, 5.), 5), lit = clamp((n - m) * 3. + .5, 0., 1.);
+    vec3 c = mix(vec3(.20, .235, .29), vec3(.62, .675, .74), clamp(smoothstep(.62, .34, n) * .75 + lit * .42 - .10, 0., 1.)); c *= mix(1., .80, smoothstep(.25, .95, h));
+    c = mix(vec3(.56, .615, .675), c, smoothstep(.02, .36, h + (n - .5) * .16));
+    return c + vec3(.24, .22, .18) * pow(a, 6.) * (.25 + .75 * smoothstep(.6, .36, n));
   }
 `;
-/** Where in the picture of the sky a direction is, and the haze. `skyAt(d, lod)` reads it softer the higher `lod`. */
+/** Down in the water, which is nearly black: what there is of a thing by the ship's lamp and under a hole, and the ink before it, `b` being how thick that is there.
+    `uHoles` are the two nearest cracks: where, how wide, and how far open (half is as broken as it gets before it goes), `uLure` whether a crystal is down there. */
+const GL_DROWN = /* glsl */ `
+  uniform vec4 uDeep, uHoles[2]; uniform vec3 uLamp, uLampAt;
+  vec3 drowned(vec3 c, vec3 p, float b){
+    vec3 v = p - cameraPosition, d = p - uLampAt; float l = length(v), m = length(d), cone = smoothstep(.66, .965, dot(uLamp, d / max(m, .01))); v /= max(l, .01);
+    float lamp = (cone * 2.1 + .5 * smoothstep(40., 4., m)) * exp(-m * .0125) + .045, hole = 0.; for (int i = 0; i < 2; i++) hole += smoothstep(.55, 1., uHoles[i].w) * exp(-length(p.xz - uHoles[i].xy) / 27.) * exp(-max(${SEA.toFixed(1)} - p.y, 0.) / 38.);
+    vec3 own = max(c - 1.15, 0.); c = min(c, vec3(1.15)) * (vec3(.66, .90, 1.) * lamp + vec3(.42, .78, .86) * hole) + own;
+    vec3 ink = (vec3(.0030, .0105, .0155) + vec3(.011, .034, .040) * max(v.y, 0.) * max(v.y, 0.) + vec3(.020, .034, .037) * pow(max(dot(uLamp, v), 0.), 9.)) * (1.45 - 1.1 * b); c = mix(c, ink, 1. - exp(-l * (.0040 + .0165 * b)));
+    // daylight that comes down through a hole: how near to the middle of it one looks past
+    for (int i = 0; i < 2; i++) { if (uHoles[i].w < .56) continue; vec2 h = uHoles[i].xy - cameraPosition.xz; float t = clamp(dot(h, v.xz) / max(dot(v.xz, v.xz), .0004), 0., l), d = length(h - v.xz * t), y = ${SEA.toFixed(1)} - cameraPosition.y - v.y * t; c += vec3(.050, .125, .140) * smoothstep(.55, 1., uHoles[i].w) * exp(-d * d / 190.) * exp(-max(y, 0.) / 26.) * exp(-t * .0085) * (1.1 - .7 * b); }
+    return c;
+  }
+  // ice that is cracked through already: spokes that wander, and rings between them
+  float crazed(vec2 q, float R, sampler2D page){ float r = length(q); if (r > R * 1.5) return 0.; float n = texture2D(page, q * .021).r - .5, a = (atan(q.y, q.x) / 6.28318 + .5) * 15. + n * 3.4, c = fract(sin(floor(mod(a, 15.)) * 91.7) * 4375.5); float d = abs(fract(a) - .5) * r * 6.28318 / 15., k = smoothstep(.55, .05, d) * smoothstep(R * (.75 + .7 * c), R * (.55 + .7 * c), r), g = abs(fract((r + n * 9.) / 5.2) - .5) * 5.2; return clamp(k + smoothstep(.42, .05, g) * smoothstep(R * 1.02, R * .5, r) * step(.34, fract(c * 7.)) * .8, 0., 1.); }
+`;
+/** Where in the picture of the sky a direction is, and the haze. `skyAt(d, lod)` reads it softer the higher `lod`. The haze is snow on the wind: it comes in sheets, one thicker than
+    the other, that cross whatever is behind them. `uWind` is how far they have been blown, how hard it blows, and how much ink there is overhead. */
 export const GL_AIRY = /* glsl */ `
-  uniform sampler2D uSky; uniform float uHaze;
-  vec3 skyAt(vec3 d, float lod){ d.y = max(abs(d.y), .0); return textureLod(uSky, d.xz / (1. + d.y) * .5 + .5, lod).rgb; }
-  vec3 hazed(vec3 c, vec3 p){ vec3 v = p - cameraPosition; float l = length(v); v /= l; float k = l * uHaze; k = 1. - exp(-k * k * sqrt(k)); v.y = max(v.y, .012); return mix(c, skyAt(normalize(v), 3.5), k); }
+  uniform sampler2D uSky, uDrift; uniform float uHaze; uniform vec4 uWind; ${GL_DROWN}
+  vec3 skyAt(vec3 d, float lod){ d.y = max(abs(d.y), .0); vec3 c = textureLod(uSky, d.xz / (1. + d.y) * .5 + .5, lod).rgb; return mix(c, c * vec3(.24, .17, .34), uWind.w * (.55 + .45 * smoothstep(.0, .5, d.y))); }
+  float sheets(vec3 p){ vec2 q = vec2(p.x + p.y * .5, p.z * .6 + p.y * .8); return textureLod(uDrift, (q - uWind.xy) * .0037, 2.).r * .62 + textureLod(uDrift, (q - uWind.xy * 1.45) * vec2(.0101, .0083) + .4, 2.).r * .38; }
+  vec3 hazed(vec3 c, vec3 p){
+    if (uDeep.x > .5) return drowned(c, p, smoothstep(.36, .64, textureLod(uDrift, p.xz * .0052 + vec2(p.y * .0071, uDeep.y), 1.).r));
+    vec3 v = p - cameraPosition; float l = length(v); v /= l; float g = smoothstep(.34, .66, sheets(p) * .5 + sheets(cameraPosition + v * min(l * .5, 90.)) * .5), k = l * uHaze * mix(.66, 1.42, g * uWind.z + .4 * (1. - uWind.z)); k = 1. - exp(-k * k * sqrt(k)); v.y = max(v.y, .03);
+    return mix(c, skyAt(normalize(v), 4.) * (.92 + .16 * g), k); }
 `;
 /** Puts the air of this place before something lit, and snow and frost on it if it has stood there for long. */
 export const aired =
   (air: Air, frost = 0): ShaderPatch =>
   sh => {
-    Object.assign(sh.uniforms, { uSky: air.u.uSky, uHaze: air.u.uHaze, uPage: air.u.uPage });
+    Object.assign(sh.uniforms, { uSky: air.u.uSky, uDrift: air.u.uDrift, uWind: air.u.uWind, uDeep: air.u.uDeep, uHoles: air.u.uHoles, uLamp: air.u.uLamp, uLampAt: air.u.uLampAt, uHaze: air.u.uHaze, uPage: air.u.uPage });
     sh.fragmentShader = `${GL_AIRY}\nuniform sampler2D uPage;\n${sh.fragmentShader.replace(
       '#include <fog_fragment>',
       `${
@@ -77,11 +91,12 @@ export const aired =
   };
 /** What is under the ice, seen from above it: `sunk` gives a thing there its light, what there is of it, and the colour of the water before it. `woken` is how near a low ship is. */
 export const GL_BELOW = /* glsl */ `
-  uniform sampler2D uPage; uniform float uTime; uniform vec4 uShip;
+  uniform sampler2D uPage; uniform float uTime; uniform vec4 uShip; ${GL_DROWN}
   const vec3 DEEP = vec3(.006, .070, .105);
   float dimmed(vec3 o){ vec3 v = o - cameraPosition; float d = max(${SEA.toFixed(1)} - o.y, 0.); return exp(-d / clamp(-normalize(v).y, .30, 1.) * .017); }
   float woken(vec3 o){ return smoothstep(44., 6., length(o.xz - uShip.xz)) * smoothstep(46., 6., uShip.y - ${SEA.toFixed(1)}) * uShip.w; }
   vec3 sunk(vec3 c, vec3 o, vec3 n, vec3 glow){
+    if (uDeep.x > .5) { float f = texture2D(uPage, o.xz * .09 + o.y * .05).r; c = mix(mix(vec3(dot(c, vec3(.33))), c, .5) * .8, vec3(.62, .76, .82), smoothstep(.25, .85, n.y + (f - .5) * 1.2) * .72); return drowned(c * (.55 + .6 * max(dot(n, normalize(uLampAt - o)), 0.)), o, smoothstep(.36, .64, textureLod(uPage, o.xz * .0052 + vec2(o.y * .0071, uDeep.y), 1.).r)); }
     float a = texture2D(uPage, o.xz * .016 + uTime * .006).r - texture2D(uPage, o.xz * .016 * 1.3 - uTime * .005).r, net = smoothstep(.10, .0, abs(a)) * max(n.y, 0.);
     vec3 l = mix(vec3(.10, .22, .30), vec3(.95, 1.25, 1.25), n.y * .5 + .5) + vec3(.35, .60, .60) * net;
     return mix(DEEP, c * l + glow * 1.5, dimmed(o));
@@ -102,6 +117,15 @@ export class Air {
     uPage: { value: THREE.Texture };
     uTilt: { value: THREE.Texture };
     uHaze: { value: number };
+    /** The page again, for the sheets of snow. */
+    uDrift: { value: THREE.Texture };
+    uWind: { value: THREE.Vector4 };
+    /** Whether the lens is under the ice, and how far the ink there has drifted. */
+    uDeep: { value: THREE.Vector4 };
+    uHoles: { value: [THREE.Vector4, THREE.Vector4] };
+    uLure: { value: THREE.Vector2 };
+    uLamp: { value: THREE.Vector3 };
+    uLampAt: { value: THREE.Vector3 };
     uUnder: { value: THREE.Texture };
     /** The middle of that picture in the world, and how much of a shadow there is. */
     uUnderAt: { value: THREE.Vector3 };
@@ -123,7 +147,14 @@ export class Air {
       uSky: { value: this.sky.texture },
       uPage: { value: this.page.texture },
       uTilt: { value: this.tilt.texture },
-      uHaze: { value: 0.00072 },
+      uHaze: { value: 0.0027 },
+      uDrift: { value: this.page.texture },
+      uWind: { value: new THREE.Vector4(0, 0, 1, 0) },
+      uDeep: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uHoles: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
+      uLure: { value: new THREE.Vector2(0, 0) },
+      uLamp: { value: new THREE.Vector3(0, 0, -1) },
+      uLampAt: { value: new THREE.Vector3(0, -1e4, 0) },
       uUnder: { value: this.under.texture },
       uUnderAt: { value: new THREE.Vector3(0, 0, 0) },
       uShip: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -157,7 +188,7 @@ export class Air {
       rt.scissorTest = false;
       mat.dispose();
     };
-    yield* job(this.sky, `varying vec2 vUv; ${GL_INK} void main(){ vec2 q = vUv * 2. - 1.; float r = dot(q, q); r = min(r, 1.); vec3 d = vec3(2. * q, 1. - r) / (1. + r); gl_FragColor = vec4(inked(normalize(d.xzy)), 1.); }`);
+    yield* job(this.sky, `varying vec2 vUv; ${GL_STORM} void main(){ vec2 q = vUv * 2. - 1.; float r = dot(q, q); r = min(r, 1.); vec3 d = vec3(2. * q, 1. - r) / (1. + r); gl_FragColor = vec4(stormy(normalize(d.xzy)), 1.); }`);
     // red: lumps. green: cracks. blue: frost, as fine as grains. alpha: long veins
     yield* job(
       this.page,
@@ -188,38 +219,41 @@ export class Air {
   }
 }
 
-/** The sky. The ink in it creeps, and a dull sun hangs behind. */
+/** The sky. Its cloud drives over, and once the octopus is out its ink spreads through it from there (`uWind.w`). */
 export const domeMaterial = (air: Air, sea = true) =>
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { ...air.u, uSun: { value: 1 } },
+    uniforms: air.u,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */ `
-      varying vec3 vD; uniform float uTime, uSun; uniform sampler2D uPage; ${GL_AIRY}
+      varying vec3 vD; uniform float uTime; uniform sampler2D uPage; ${GL_AIRY}
       void main(){
-        vec3 d = normalize(vD); if (d.y < 0.) { d.y = 0.; d = normalize(d); }
-        vec2 q = d.xz / (1. + d.y) * .5 + .5, fl = (texture2D(uPage, q * 1.7).rg - vec2(.5, .1)) * .05; float a = fract(uTime * .012), b = fract(a + .5), h = smoothstep(.02, .2, d.y);
+        vec3 d = normalize(vD); if (uDeep.x > .5) { gl_FragColor = vec4(drowned(vec3(0.), cameraPosition + d * 900., .6), 1.); return; } if (d.y < 0.) { d.y = 0.; d = normalize(d); }
+        vec2 q = d.xz / (1. + d.y) * .5 + .5, fl = (texture2D(uPage, q * 1.7).rg - vec2(.5, .1)) * .05 + vec2(-.05, .10); float a = fract(uTime * .05), b = fract(a + .5), h = smoothstep(.0, .25, d.y);
         vec3 c = mix(textureLod(uSky, q + fl * (a - .5) * h, 0.).rgb, textureLod(uSky, q + fl * (b - .5) * h, 0.).rgb, abs(a * 2. - 1.));
-        // curtains of cold light, out past the edge of the ink and wherever it is thin
-        float thin = smoothstep(.20, .05, dot(c, vec3(.3, .4, .3))) * .55 + smoothstep(.30, .06, d.y) * .8, az = atan(d.x, -d.z); vec3 au = vec3(0.);
-        for (int i = 0; i < 2; i++) { float e = float(i), bend = (texture2D(uPage, vec2(az * .16 + e * .37, uTime * .0035 + e * .5)).r - .5) * .55, y0 = .10 + e * .10 + bend * .5, up = d.y - y0, ray = texture2D(uPage, vec2(az * 1.27 + bend * 2. + e * .2, uTime * .006 + e)).r; float k = smoothstep(.0, .022, up) * exp(-up * (9. - 3. * e)) * smoothstep(.34, .66, ray) * smoothstep(.36, .60, texture2D(uPage, vec2(az * .32 - uTime * .004, e * .41 + .2)).r);
-          au += mix(vec3(.10, .95, .62), vec3(.62, .18, .95), smoothstep(.02, .22, up)) * k; }
-        c += au * thin * 1.05;
-        float s = acos(clamp(dot(d, ${sun}), -1., 1.)) / .062, e = fwidth(s), v = texture2D(uPage, q * 5. + uTime * .0015).r; // dull enough to look at
-        vec3 disc = mix(vec3(1.25, .50, .13), vec3(.62, .17, .07), smoothstep(.2, 1., s)) * (.72 + .6 * v); float k = smoothstep(1. + e, 1. - e, s) * uSun;
-        c = mix(c, disc, k * smoothstep(.75, .36, v) * .95 + k * .05) + vec3(.55, .17, .05) * exp(-max(s - 1., 0.) * 1.5) * .30 * uSun;
-        gl_FragColor = vec4(${sea ? 'c' : 'vD.y < 0. ? vec3(.05, .12, .16) : c'}, 1.);
+        // rags of it, lower down and faster
+        vec2 p = d.xz / (d.y + .16); float r = texture2D(uPage, p * .085 - uWind.xy * .00035).r * .6 + texture2D(uPage, p * .23 - uWind.xy * .0009).r * .4; c = mix(c, vec3(.60, .655, .71), smoothstep(.50, .74, r) * .55 * smoothstep(.02, .2, d.y));
+        // ink, in the folds of it, with the void's own light along its edges
+        float i = uWind.w; if (i > 0.) { float n = texture2D(uPage, p * .062 + uTime * .0016).r * .7 + texture2D(uPage, p * .19 - uTime * .002).r * .3, on = smoothstep(.16, .0, n - i * .78) * smoothstep(.0, .14, d.y); c = mix(c * (1. - .55 * i), vec3(.016, .008, .034) + vec3(.07, .03, .12) * n, on); c += vec3(1.1, .10, .62) * smoothstep(.05, .0, abs(n - i * .78 - .05)) * .35 * i * smoothstep(.02, .2, d.y); }
+        gl_FragColor = vec4(${sea ? 'c' : 'vD.y < 0. ? vec3(.10, .15, .18) : c'}, 1.);
       }`,
   });
 
 /* ---- ice ---- */
-const GL_ICE = /* glsl */ `
+export const GL_ICE = /* glsl */ `
   uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip;
   // the page laid on from three sides
   vec4 laid(vec3 p, vec3 w, float s){ return texture2D(uPage, p.zy * s) * w.x + texture2D(uPage, p.xz * s + .37) * w.y + texture2D(uPage, p.xy * s + .71) * w.z; }
+  // what was alive there, under its glaze: brain coral in folds, polyps close together, sponge. Each block has two colours of its own
+  const vec3 LEE = vec3(-.62, .05, -.78);
+  vec3 tone(float h){ h = fract(h) * 5.; return h < 1. ? vec3(.50, .15, .19) : h < 2. ? vec3(.50, .29, .09) : h < 3. ? vec3(.27, .13, .36) : h < 4. ? vec3(.07, .32, .30) : vec3(.48, .42, .30); }
+  vec3 reefed(vec3 p, vec3 w, float by, out float fold){
+    float n = laid(p, w, .0115).r, m = laid(p + 40., w, .017).r, f = laid(p, w, .047).b; float line = abs(fract(n * 17. + m * 5.) - .5) * 2., pit = smoothstep(.30, .66, laid(p + 9., w, .13).r);
+    float kind = smoothstep(.40, .52, laid(p + 77., w, .0047).r); fold = mix(smoothstep(.10, .80, line), pit, kind); vec3 c = mix(tone(by), tone(by * 3.7 + .31), smoothstep(.42, .60, m)); return c * (.36 + .90 * fold) * (.8 + .4 * f);
+  }
   // n faces out, p is the spot in the ice's own space and o in the world, open how much sky it sees, thin how little ice is behind it, clear how clean it is
-  vec3 iced(vec3 p, vec3 n, vec3 ln, vec3 lv, mat3 turned, vec3 o, float open, float thin, float clear, float glow){
+  vec3 iced(vec3 p, vec3 n, vec3 ln, vec3 lv, mat3 turned, vec3 o, float open, float thin, float clear, float glow, float own){
     vec3 w = pow(abs(ln), vec3(4.)); w /= w.x + w.y + w.z;
     vec3 V = normalize(cameraPosition - o); float near = smoothstep(420., 60., length(cameraPosition - o));
     vec4 a = laid(p, w, .0125), b = laid(p, w, .052);
@@ -229,23 +263,23 @@ const GL_ICE = /* glsl */ `
     float nv = clamp(dot(N, V), 0., 1.), F = pow(1. - nv, 4.);
     // what is inside it, seen past its skin: cracks at two depths, which slide as one goes by
     vec3 r = lv / max(.35, abs(dot(lv, ln))); float in1 = laid(p + r * 3., w, .021).g, in2 = laid(p + r * 8.5 + 30., w, .0135).a;
-    float top = smoothstep(.30, .62, N.y + (a.r - .5) * .8 + (b.r - .5) * .35 + .08), rime = smoothstep(.50, .74, a.r * .55 + b.r * .5 + thin * .10 - clear * .16);
-    float facet = dot(n, normalize(vec3(-.55, .45, .35))) * .5 + .5; vec3 deep = mix(vec3(.004, .034, .085), vec3(.055, .31, .41), clamp(smoothstep(.25, .8, a.r) * .22 + thin * .40 + facet * facet * .62 - .08, 0., 1.));
+    float top = smoothstep(.30, .62, N.y + (a.r - .5) * .8 + (b.r - .5) * .35 + .08), blown = smoothstep(.30, .95, dot(N, LEE) + (a.r - .5) * 1.3 + (b.r - .5) * .7) * smoothstep(2., 1., clear), rime = clamp(smoothstep(.52, .76, a.r * .55 + b.r * .5 + thin * .10 - clear * .16) * .8 + blown, 0., 1.);
+    float facet = dot(n, normalize(vec3(-.55, .45, .35))) * .5 + .5; vec3 deep = mix(vec3(.014, .045, .066), vec3(.090, .255, .305), clamp(smoothstep(.25, .8, a.r) * .22 + thin * .40 + facet * facet * .62 - .08, 0., 1.));
+    float fold; vec3 coral = reefed(p + r * 1.6, w, own, fold); float bare = smoothstep(.36, .52, a.r * .55 + b.r * .25 + .10 - thin * .10 - clear * .10); deep = mix(deep, coral, bare * .88);
     vec3 c = deep * (.38 + .62 * open) + vec3(.20, .42, .50) * (in1 * .42 * smoothstep(.34, .62, a.r + .06) + in2 * .30) * (.3 + .7 * open) * (1. - rime * .7);
-    // the light from behind: the sun's, dull as it is, and the pale edge of the sky
-    float back = pow(max(dot(-V, ${sun}), 0.), 3.); c += thin * (vec3(.10, .34, .40) * .55 + vec3(.95, .42, .20) * back * .55) * (.35 + .65 * open);
-    vec3 amb = mix(vec3(.10, .22, .30), mix(vec3(.30, .35, .52), vec3(.44, .52, .62), clamp(1. - abs(N.y), 0., 1.)), clamp(N.y * .5 + .62, 0., 1.)) * (.18 + .82 * open);
-    float s = max(dot(N, ${sun}), 0.); vec3 light = amb + vec3(.95, .50, .30) * s * .42 * open;
-    vec3 snow = vec3(.80, .88, 1.) * light * (.86 + .3 * b.b);
-    c = mix(c, snow * vec3(.72, .86, .95), rime * .62);
+    // the light from behind: day, from no one place
+    float back = pow(max(dot(-V, ${sun}), 0.), 3.); c += thin * (vec3(.10, .30, .34) * .5 + vec3(.30, .36, .36) * back * .5) * (.35 + .65 * open) * (1. - bare * .6);
+    vec3 amb = mix(vec3(.20, .26, .31), vec3(.70, .76, .82), smoothstep(-.75, .95, N.y)) * (.14 + .86 * open);
+    float s = max(dot(N, ${sun}), 0.); vec3 light = amb + vec3(.34, .33, .30) * s * open;
+    vec3 snow = vec3(.90, .94, 1.) * light * (.86 + .3 * b.b);
+    c = mix(c, snow * vec3(.86, .94, 1.), rime * .78);
     c = mix(c, snow * 1.14, top);
     float crack = b.g * (1. - top) * (.25 + .75 * near) * smoothstep(.40, .58, a.b); c = mix(c, vec3(.62, .84, .92) * light * 1.25, crack * .55);
     vec3 R = reflect(-V, N); R.y = abs(R.y); float gloss = (1. - top) * (1. - rime * .75);
     c += skyAt(R, 2.5) * (.05 + .95 * F) * gloss * .85 * (.3 + .7 * open);
-    { vec3 R2 = reflect(-V, normalize(mix(n, N, .35))); c += vec3(1.5, .62, .28) * (pow(max(dot(R2, ${sun}), 0.), 60.) * .55 + pow(max(dot(R2, ${sun}), 0.), 9.) * .10) * gloss * open; }
     c += vec3(.16, .62, .78) * glow * (.35 + .65 * in1 + F);
     // the ship's own light on it
-    float sh = length(uShip.xyz - o); c += vec3(.95, .80, .55) * (.5 + .5 * dot(N, normalize(uShip.xyz - o))) * uShip.w * smoothstep(26., 2., sh) * .16;
+    float sh = length(uShip.xyz - o); c += vec3(.95, .80, .55) * (.5 + .5 * dot(N, normalize(uShip.xyz - o))) * uShip.w * smoothstep(26., 2., sh) * .20;
     return c;
   }
 `;
@@ -263,8 +297,8 @@ export const iceMaterial = (air: Air) => {
       void main(){
         float sea = smoothstep(${(SEA - 1).toFixed(1)}, ${(SEA + 16).toFixed(1)}, vO.y);
         vec3 fn = normalize(cross(dFdx(vO), dFdy(vO))); fn *= sign(dot(fn, cameraPosition - vO)); vec3 sn = normalize(vN); fn = normalize(mix(sn, fn, .8 * smoothstep(-.2, .5, dot(fn, sn))));
-        vec3 c = iced(vP, fn, normalize(vL), normalize(vV), vT, vO, clamp(vI.x, 0., 1.) * mix(.55, 1., sea), clamp(vI.y, 0., 1.), vH.x, vH.y);
-        if (vO.y < ${SEA.toFixed(1)}) c = mix(vec3(.006, .070, .105), c * .8 + vec3(.0, .05, .06), exp((vO.y - ${SEA.toFixed(1)}) / clamp(normalize(cameraPosition - vO).y, .22, 1.) * .05));
+        vec3 c = iced(vP, fn, normalize(vL), normalize(vV), vT, vO, clamp(vI.x, 0., 1.) * mix(.55, 1., sea), clamp(vI.y, 0., 1.), vH.x, vH.y, vH.z);
+        if (vO.y < ${SEA.toFixed(1)} && uDeep.x < .5) c = mix(vec3(.006, .070, .105), c * .8 + vec3(.0, .05, .06), exp((vO.y - ${SEA.toFixed(1)}) / clamp(normalize(cameraPosition - vO).y, .22, 1.) * .05));
         gl_FragColor = vec4(hazed(c, vO), 1.);
       }`,
   });
@@ -275,28 +309,23 @@ export const iceMaterial = (air: Air) => {
 /* ---- the sea ---- */
 /** How far the middle of the way is from x = 0 at some z. The same sum as `middle` in icefield.ts. */
 export const GL_WAY = (from: string, sum: string) => `float wayX(float z){ float s = ${from} - z; return ${sum}; }`;
-/** Where the sea is open: the middle of each lead, half its length and half its width. Something large comes up for air there, and the reef shows through the water. */
-export const LEADS = 5;
-export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3, leads: THREE.Vector4[]) =>
+export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3) =>
   new THREE.ShaderMaterial({
     // it lets the reef through where the ice is clear, and is drawn before anything else one can see through
     transparent: true,
-    uniforms: { ...air.u, ...TRACK, uArena: { value: arena }, uGone: { value: 0 }, uLead: { value: leads } },
+    uniforms: { ...air.u, ...TRACK, uArena: { value: arena }, uGone: { value: 0 } },
     vertexShader: 'varying vec3 vO; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */ `
-      varying vec3 vO; uniform sampler2D uUnder; uniform vec3 uUnderAt, uArena; uniform float uGone; uniform vec4 uLead[${LEADS}]; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip; ${way}
+      varying vec3 vO; uniform sampler2D uUnder; uniform vec2 uLure; uniform vec3 uUnderAt, uArena; uniform float uGone; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip; ${way}
       float hB(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
       void main(){
         vec2 p = vO.xz; vec3 v = vO - cameraPosition; float far = length(v); v /= far; float cosV = max(-v.y, .001), near = smoothstep(700., 80., far);
-        // open water where the octopus has come up, and in the leads
-        float rag = (texture2D(uPage, p * .013).r - .5) * 34., hole = uGone > 0. ? smoothstep(uGone, uGone - 5., length(p - uArena.xz) + rag) : 0., lead = 0.;
-        float edge = 1e3; for (int i = 0; i < ${LEADS}; i++) { vec2 q = p - uLead[i].xy; q.y -= clamp(q.y, -uLead[i].z, uLead[i].z); edge = min(edge, length(q) - uLead[i].w); }
-        if (edge < 24.) lead = smoothstep(0., -2.2, edge + rag * .9 + (texture2D(uPage, p * .061).r - .5) * 9.);
-        float wet = max(hole, lead); vec2 track = trackAt(p);
+        // where the octopus has come up it is broken to pieces, which have jammed
+        float rag = (texture2D(uPage, p * .013).r - .5) * 34., hole = uGone > 0. ? smoothstep(uGone, uGone - 5., length(p - uArena.xz) + rag) : 0.; vec2 track = trackAt(p);
         vec4 a = texture2D(uPage, p * .0017), b = texture2D(uPage, p * .0071 + .3), d = texture2D(uPage, p * .031);
         // swept clean along the way and all over the ring, and under drifts to both sides
         float off = abs(p.x - wayX(p.y)) / 120., open = max(1. - smoothstep(.45, 1.9, off), smoothstep(430., 250., length(p - uArena.xz)));
-        float drift = a.r * .62 + b.r * .38, snow = smoothstep(.50, .64, drift + .02 + (1. - open) * .13 - open * .085) * (1. - wet);
+        float drift = a.r * .62 + b.r * .38, snow = smoothstep(.405, .47, drift + (d.r - .5) * .16 + (1. - open) * .16 - open * .02) * (1. - hole);
         // through the ice: each layer of cracks deeper than the last
         vec2 r = v.xz / max(cosV, .22); float fine = mix(.4, 1., near);
         float k0 = texture2D(uPage, p * .019).g, k1 = texture2D(uPage, (p + r * 2.2) * .0113 + .2).g, k2 = texture2D(uPage, (p + r * 6.) * .0067 + .6).g, k3 = texture2D(uPage, (p + r * 11.) * .0127 + .8).a;
@@ -305,39 +334,43 @@ export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3, leads: 
         if (some > .01) for (int i = 0; i < 3; i++) { float e = float(i); vec2 q = (p + r * (.5 + e * 1.3)) * .21, c = floor(q); float h = hB(c); vec2 m = q - c - .5 - (vec2(h, fract(h * 17.3)) - .5) * .34; float R = (.10 + .26 * fract(h * 7.7)) * (1. - e * .13) * step(.42, fract(h * 31.)), l = length(m); bub = max(bub, (smoothstep(R, R - .05, l) * .5 + smoothstep(.05, .0, abs(l - R + .03)) * .5) * step(.05, R) * (1. - e * .2)); }
         bub *= some;
         float swell = texture2D(uPage, (p + r * 30.) * .0016 + uTime * .0011).r, lit = smoothstep(.30, .74, swell);
-        vec3 deep = mix(vec3(.010, .095, .125), vec3(.035, .30, .33), lit);
+        vec3 deep = mix(vec3(.012, .060, .080), vec3(.040, .19, .215), lit);
         // and the one that swims down there
         vec2 q = (p + r * 15. - uUnderAt.xy) / ${SHADE.toFixed(1)}; vec4 un = max(abs(q.x), abs(q.y)) < .5 ? textureLod(uUnder, q + .5, 1.2) * smoothstep(.5, .42, max(abs(q.x), abs(q.y))) : vec4(0.);
         float dark = clamp(un.r * uUnderAt.z, 0., 1.); deep = mix(deep, vec3(.004, .006, .020), dark * .96);
-        // what has been stirred shines for a moment: a low ship leaves a trail of light in the sea under it
-        float stir = track.y * (.35 + .65 * texture2D(uPage, (p + r * 3.) * .045 - uTime * .01).r) * (1. - lead); deep += vec3(.05, .95, 1.05) * stir * 1.1;
-        vec3 ice = deep + vec3(.13, .33, .37) * (k2 * .34 + k3 * .20) * (1. - dark * .75) * (1. + stir * 5.) + vec3(.34, .60, .66) * k1 * .34 * (1. - dark * .5) * (1. + stir * 3.) + vec3(.5, .7, .75) * bub * .5;
+        vec3 ice = deep + vec3(.13, .33, .37) * (k2 * .34 + k3 * .20) * (1. - dark * .75) + vec3(.34, .60, .66) * k1 * .34 * (1. - dark * .5) + vec3(.5, .7, .75) * bub * .5;
         ice += vec3(2.0, .16, 1.05) * un.g * uUnderAt.z;
+        { float w1 = texture2D(uPage, p * .043).g, w2 = texture2D(uPage, p * .101 + .4).g; ice += vec3(.62, .80, .86) * (w1 + w2 * .6) * smoothstep(.08, .5, track.y) * .8; }
         ice = mix(ice, vec3(.52, .72, .80) * .62, k0 * .5 * fine);
+        { float w3 = texture2D(uPage, p * .0061 + .11).g, w4 = texture2D(uPage, p * .037 + .6).g; ice = mix(ice, vec3(.66, .77, .82), clamp(w3 * .9 + w4 * .55, 0., .85)); }
         vec4 tl = texture2D(uTilt, p * .019) - .5; vec3 N = normalize(vec3(tl.x * .09 + tl.z * .03, 1., tl.y * .09 + tl.w * .03)); vec3 R = reflect(v, N); R.y = abs(R.y);
-        float F = .03 + .97 * pow(1. - cosV, 5.); ice = mix(ice, skyAt(R, 1.5), clamp(F, 0., .82)) + vec3(1.3, .52, .22) * pow(max(dot(R, ${sun}), 0.), 160.) * .8;
+        float F = .03 + .97 * pow(1. - cosV, 5.); ice = mix(ice, skyAt(R, 1.5), clamp(F, 0., .82));
+        // frost has dulled it, in flowers and blooms: nowhere is it a mirror, and nowhere water
+        float fro = clamp(smoothstep(.36, .62, texture2D(uPage, p * .0131 + .2).r) * .55 + smoothstep(.45, .7, d.b) * .22 + .10, 0., .8); ice = mix(ice, vec3(.46, .54, .59) * (.72 + .5 * d.b), fro * (1. - dark * .5));
         // how much of the reef comes through: where the ice is black and clear, near enough to look down into it
-        float see = (.66 + .32 * smoothstep(.36, .56, texture2D(uPage, p * .0049 + .17).r)) * smoothstep(400., 230., far) * (1. - clamp(F * 1.5, 0., 1.)) * (1. - dark * .97) * (1. - k0 * .6) * (1. - k1 * .4) * (1. - bub * .7) * (1. - stir * .35);
+        float see = (.66 + .32 * smoothstep(.36, .56, texture2D(uPage, p * .0049 + .17).r)) * smoothstep(400., 230., far) * (1. - clamp(F * 1.5, 0., 1.)) * (1. - dark * .97) * (1. - k0 * .6) * (1. - k1 * .4) * (1. - bub * .7) * (1. - fro * .85);
         // drifts: lit from the sky, with their edges blown sharp on one side, and ploughed up where a ship went through
-        float n2 = texture2D(uPage, p * .0071 + .3 + vec2(.0035, .0055)).r, rip = texture2D(uPage, p * vec2(.011, .034)).r, cut = trackAt(p + vec2(.9, .7)).x - track.x, slope = clamp(.5 + (b.r - n2) * 3.2 - cut * .9, 0., 1.);
-        vec3 white = mix(vec3(.25, .30, .47), vec3(.50, .58, .70), slope * .75 + (rip - .5) * .5) * (.9 + .2 * d.b) * (1. - dark * .42) * (1. + clamp(track.x, -1., .5) * .35); white += vec3(.35, .15, .07) * pow(max(dot(v, ${sun}), 0.), 4.) * .5;
-        // grains that catch the light, each for as long as one looks at it from just there
-        if (far < 90. && snow > .1) { vec2 g = floor(p * 5.); float h = hB(g); white += vec3(1.2, 1.3, 1.5) * step(.985, h) * smoothstep(.93, 1., sin(h * 900. + dot(v, vec3(61., 40., 53.)) + uTime * .4)) * smoothstep(90., 15., far); }
+        float n2 = texture2D(uPage, p * .0071 + .3 + vec2(.0035, .0055)).r, rip = texture2D(uPage, p * vec2(.011, .034)).r, cut = trackAt(p + vec2(.9, .7)).x - track.x, slope = clamp(.5 + (b.r - n2) * 3.2 - cut * .9 + (texture2D(uPage, vec2(p.x * .79 + p.y * .61, (p.y * .79 - p.x * .61) * .22) * .05).r - texture2D(uPage, vec2(p.x * .79 + p.y * .61 + .9, (p.y * .79 - p.x * .61) * .22) * .05).r) * 5. * near, 0., 1.);
+        vec3 white = mix(vec3(.34, .395, .465), vec3(.74, .79, .84), slope * .75 + (rip - .5) * .5) * (.9 + .2 * d.b) * (1. - dark * .42) * (1. + clamp(track.x, -1., .5) * .35);
         vec3 c = mix(ice, white, snow);
         // snow on the move, in long low snakes that the wind drives over all of it
-        { vec2 w = vec2(p.x * .9 - p.y * .32, p.y * .95 + p.x * .3), m = vec2((texture2D(uPage, w * .0021 + uTime * .004).r - .5) * 70., 0.); float s1 = texture2D(uPage, (w + m) * vec2(.0135, .0017) - vec2(0., uTime * .060)).r, s2 = texture2D(uPage, (w + m * 1.4) * vec2(.039, .0052) - vec2(.3, uTime * .135)).r;
-          float run = smoothstep(.52, .74, s1 * .62 + s2 * .42) * (.35 + .65 * smoothstep(.40, .62, a.r)) * (1. - wet); c = mix(c, vec3(.50, .58, .70) * (.9 + .25 * s2), run * .62); see *= 1. - run * .8; }
+        { vec2 w = vec2(p.x * .9 - p.y * .32, p.y * .95 + p.x * .3), m = vec2((texture2D(uPage, w * .0021 + uTime * .004).r - .5) * 70., 0.); float s1 = texture2D(uPage, (w + m) * vec2(.0135, .0017) - vec2(0., uTime * .16)).r, s2 = texture2D(uPage, (w + m * 1.4) * vec2(.039, .0052) - vec2(.3, uTime * .34)).r;
+          float run = smoothstep(.44, .68, s1 * .62 + s2 * .42) * (.55 + .45 * smoothstep(.40, .62, a.r)); c = mix(c, vec3(.68, .735, .79) * (.9 + .25 * s2), run * .62); see *= 1. - run * .8; }
         see *= 1. - snow;
-        // black water, moving
-        if (wet > 0.) {
-          float t = uTime * .05; vec4 w1 = texture2D(uTilt, p * .017 + vec2(t, t * .7)) - .5, w2 = texture2D(uTilt, p * vec2(.043, .031) - vec2(t * .8, t * 1.3)) - .5; vec3 W = normalize(vec3((w1.xy * .9 + w2.xy * .6 + w2.zw * .25) * (.10 + .90 * near * near), 1.).xzy), Q = reflect(v, W); Q.y = abs(Q.y);
-          float Fw = .06 + .9 * pow(1. - max(dot(-v, W), 0.), 5.); c = mix(c, mix(vec3(.004, .016, .028), vec3(.003, .035, .055), lead) * (1. - dark * .9) + skyAt(Q, 1.) * Fw * 1.25 + vec3(1.5, .55, .2) * pow(max(dot(Q, ${sun}), 0.), 90.) * .9 + vec3(2., .16, 1.05) * un.g * uUnderAt.z * lead, wet);
-          c += vec3(.35, .6, .66) * smoothstep(.0, .5, wet) * smoothstep(1., .5, wet) * .6;
-          // brash ice, that rides up and down in it
-          if (lead > 0.) { vec2 o = p * .135 + vec2(sin(t * 3. + p.y * .05), cos(t * 2.6 + p.x * .05)) * .12, e = floor(o); float h = hB(e + 3.), k = hB(e + 9.), R = .16 + .22 * k; vec2 m = o - e - .5 - (vec2(h, k) - .5) * .2; float side = 1.2566 - .2 * step(.5, k), an = mod(atan(m.y, m.x * (1. + .5 * h)) + h * 9., side) - side * .5, l = length(m * vec2(1. + .5 * h, 1.)) * cos(an); float on = step(.55, h) * smoothstep(.30, .52, texture2D(uPage, p * .0091 + .4).r) * lead; c = mix(c, vec3(.34, .44, .56) * (.75 + .5 * d.b + .7 * smoothstep(R - .07, R, l)), on * smoothstep(R, R - .03, l)); wet *= 1. - on * smoothstep(R, R - .03, l); }
-          float foam = smoothstep(.25, .75, track.y * (.5 + texture2D(uPage, p * .09 + uTime * .02).r)) * lead; c = mix(c, vec3(.66, .80, .86), foam * .8);
-          see = mix(see, .78 * lead * smoothstep(400., 230., far) * (1. - clamp(Fw * 1.3, 0., 1.)) * (1. - dark * .97) * (1. - foam * .8), wet);
+        // slabs on slabs, tilted every way, with the dark between them
+        if (hole > 0.) {
+          vec2 g = p * .052; vec2 o = floor(g); float d1 = 9., d2 = 9.; vec2 who = vec2(0.); for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 e = o + vec2(float(i), float(j)), m = e + vec2(hB(e), hB(e + 41.)) * .9 - g; float l = dot(m, m); if (l < d1) { d2 = d1; d1 = l; who = e; } else if (l < d2) d2 = l; }
+          float gap = sqrt(d2) - sqrt(d1), h = hB(who + 7.), h2 = hB(who + 19.); vec3 W = normalize(vec3((vec2(h, h2) - .5) * .7 + (tl.xy) * .4, 1.).xzy); float l = clamp(dot(W, normalize(vec3(-.4, .8, .45))), 0., 1.);
+          vec3 slab = mix(vec3(.10, .25, .30), vec3(.60, .68, .74), smoothstep(.25, .8, d.r * .5 + h * .6)) * (.35 + .8 * l) * (.8 + .4 * d.b) + vec3(.3, .5, .55) * d.g * .5; slab = mix(slab * .22, slab, smoothstep(.02, .13, gap)); c = mix(c, slab, hole); see *= 1. - hole;
         }
+        // where it is cracked through: swept clean, dark below, and white along the cracks. And once it is open, water, with a broken edge
+        for (int i = 0; i < 2; i++) { vec4 h = uHoles[i]; vec2 q = p - h.xy; float r = length(q); if (h.z <= 0. || r > h.z * 1.7) continue;
+          float w = (texture2D(uPage, p * .045).r - .5) * 7., on = smoothstep(.55, 1., h.w), in1 = smoothstep(h.z, h.z - 1.6, r + w), web = crazed(q, h.z, uPage), hurt = min(h.w * 2., 1.), thin = smoothstep(h.z * 1.5, h.z * .8, r + w);
+          vec3 pink = i == 0 ? vec3(uLure.x) : vec3(uLure.y); pink *= vec3(1.5, .12, .85) * (.55 + .45 * sin(uTime * 2.2)) * smoothstep(h.z * 1.1, 0., r);
+          vec3 shut = mix(vec3(.010, .050, .064) + pink * .34, vec3(.80, .90, .94), clamp(web * (.62 + .5 * hurt) + .05 * hurt, 0., 1.)) + vec3(.14, .18, .19) * smoothstep(.55, .72, texture2D(uPage, p * .061).r);
+          float t = uTime * .05; vec4 w1 = texture2D(uTilt, p * .023 + vec2(t, t * .7)) - .5, w2 = texture2D(uTilt, p * vec2(.057, .041) - vec2(t * .8, t * 1.3)) - .5; vec3 W = normalize(vec3(w1.xy * .9 + w2.xy * .7, 1.).xzy), Q = reflect(v, W); Q.y = abs(Q.y); float Fw = .05 + .9 * pow(1. - max(dot(-v, W), 0.), 5.), rim = in1 * smoothstep(h.z - 1.5, h.z + 1.5, r + w + 3.);
+          vec3 wat = vec3(.004, .022, .030) + pink * .30 + skyAt(Q, 1.) * Fw + vec3(.55, .66, .70) * smoothstep(.2, .9, rim) + vec3(.45, .55, .58) * smoothstep(.62, .74, texture2D(uPage, p * .05 + vec2(uTime * .012, 0.)).r);
+          c = mix(c, shut, thin * (1. - on)); c = mix(c, mix(vec3(.52, .62, .67) * (.6 + .6 * d.b), wat, in1), on * smoothstep(h.z * 1.25, h.z * 1.05, r + w)); see = mix(see, .55 * in1 * (1. - Fw) * (1. - rim), max(thin * (1. - on), on * in1)); }
         // the ship: its shade, and its light
         float s = length(p - uShip.xz), hi = uShip.y - vO.y; c *= 1. - .5 * smoothstep(7. + hi * .22, 1., s) * smoothstep(60., 4., hi) * uShip.w; c += vec3(.9, .75, .5) * smoothstep(34., 0., s) * smoothstep(34., 2., hi) * .05 * uShip.w;
         gl_FragColor = vec4(hazed(c, vO), 1. - clamp(see, 0., .95));
@@ -399,11 +432,13 @@ export const starMaterial = (air: Air, by: number) =>
       }`,
   });
 
-/** Snow, in a box that goes with the lens. It is drawn out along the way it goes by. */
+/** The wind: metres a second, from ahead and to the left. */
+export const BLOW = new THREE.Vector3(34, -7, 46);
+/** Snow, in a box that goes with the lens. It is drawn out along the way it goes by, which is mostly the wind's. `uVel` is how it moves against the lens. */
 export function flakes(air: Air, n: number) {
   const g = new THREE.InstancedBufferGeometry(),
     at = new Float32Array(n * 4),
-    u = { ...air.u, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uBlown: { value: new THREE.Vector3() }, uMuch: { value: 1 } };
+    u = { ...air.u, uSpeck: { value: 0 }, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uBlown: { value: new THREE.Vector3() }, uMuch: { value: 1 } };
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
   let s = 7;
@@ -417,13 +452,13 @@ export function flakes(air: Air, n: number) {
       depthWrite: false,
       uniforms: u,
       vertexShader: /* glsl */ `
-        attribute vec4 aAt; uniform vec3 uCam, uVel, uBlown; uniform float uTime, uMuch; varying vec2 v; varying float vK;
+        attribute vec4 aAt; uniform vec3 uCam, uVel, uBlown; uniform float uTime, uMuch, uSpeck; varying vec2 v; varying float vK;
         void main(){
-          vec3 box = vec3(150., 90., 150.), p = aAt.xyz * box + uBlown; p.x += sin(uTime * (.7 + aAt.w) + aAt.y * 40.) * 1.6; p = mod(p - uCam + box * .5, box) - box * .5; vec3 w = p + uCam;
-          vec4 a = viewMatrix * vec4(w, 1.), b = viewMatrix * vec4(w - uVel * .016, 1.); vec2 d = b.xy / max(-b.z, .1) - a.xy / max(-a.z, .1); float l = length(d) * -a.z; d = l > 1e-4 ? normalize(d) : vec2(0., 1.);
-          float s = .07 + .09 * aAt.w * aAt.w; vec2 q = d * position.y * (s + min(l, 5.) * .5) + vec2(-d.y, d.x) * position.x * s; a.xy += q; v = position.xy; float far = -a.z; vK = step(aAt.w, uMuch) * smoothstep(3., 9., far) * smoothstep(75., 40., far) * s / (s + min(l, 5.) * .35) * 1.5; gl_Position = projectionMatrix * a;
+          vec3 box = vec3(150., 90., 150.), p = aAt.xyz * box + uBlown; p += vec3(sin(uTime * (1.7 + aAt.w) + aAt.y * 40.), sin(uTime * 1.3 + aAt.x * 50.) * .6, 0.) * 1.9; p = mod(p - uCam + box * .5, box) - box * .5; vec3 w = p + uCam;
+          vec4 a = viewMatrix * vec4(w, 1.), b = viewMatrix * vec4(w - uVel * .022, 1.); vec2 d = b.xy / max(-b.z, .1) - a.xy / max(-a.z, .1); float l = length(d) * -a.z; d = l > 1e-4 ? normalize(d) : vec2(0., 1.);
+          bool cloud = aAt.z > .982 && uSpeck < .5; float s = cloud ? 5. + 6. * aAt.w : .06 + .15 * aAt.w * aAt.w * aAt.w; if (cloud) l = min(l * 2., 9.); vec2 q = d * position.y * (s + min(l, 5.) * .5) + vec2(-d.y, d.x) * position.x * s; a.xy += q; v = position.xy; float far = -a.z; vK = step(aAt.w, uMuch) * smoothstep(3., 9., far) * smoothstep(75., 30., far) * (.35 + .5 * aAt.w); if (cloud) vK = .13 * smoothstep(8., 26., far) * smoothstep(75., 45., far); gl_Position = projectionMatrix * a;
         }`,
-      fragmentShader: 'varying vec2 v; varying float vK; void main(){ float r = dot(v, v); if (r > 1.) discard; gl_FragColor = vec4(vec3(.62, .72, .84), min(vK, .85) * (1. - r)); }',
+      fragmentShader: 'varying vec2 v; varying float vK; uniform float uSpeck; void main(){ float r = dot(v, v); if (r > 1.) discard; gl_FragColor = vec4(mix(vec3(.86, .90, .94), vec3(.10, .17, .19), uSpeck), vK * (1. - r)); }',
     }),
   );
   m.frustumCulled = false;

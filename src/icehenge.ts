@@ -7,14 +7,17 @@ import { CFG, TAU, clamp, rand, smooth } from './config';
 import { Crowned } from './crowned';
 import { Furrows } from './furrows';
 import { GATES, Icefield, RING, along, spot } from './icefield';
-import { IceFolk } from './icefolk';
 import { Icefall } from './icefall';
+import { IceCoral } from './icecoral';
+import { DEEP, DIVES, IceDeep, SUNK } from './icedeep';
 import { IceReef } from './icereef';
+import { IceWave } from './icewave';
 import { IceStones } from './icestones';
 import { SEA, aired } from './icelook';
 import { HOLLOW } from './icework';
 import { Kraken } from './kraken';
 import { NAUTILUS, Nautili } from './nautili';
+import { Stalker } from './stalker';
 import { FOOT } from './altar';
 import { gemMaterial } from './titan';
 import { PAY } from './upgrades';
@@ -34,10 +37,10 @@ const HP = 12,
   /** Where whoever loses the hull goes on from: the last of these that was passed. Just past each gate, and about halfway between. */
   STOPS = [0, 710, 1604, 2150, 2924, 3520, 4249, 4760] as const,
   BED = { soil: 0xdfe8f2, ground: () => SEA };
-/** One of the crystals in the gates. */
+/** One of the crystals that hold the gates: in a pane, or, with no place in one, down under the ice. */
 interface Gem {
   readonly gate: number;
-  readonly nth: number;
+  readonly nth: number | null;
   readonly mark: SandMark;
 }
 
@@ -49,9 +52,13 @@ export class Icehenge implements Land {
   kraken!: Kraken;
   finale!: Breakout;
   nautili!: Nautili;
+  stalker!: Stalker;
   reef!: IceReef;
-  folk!: IceFolk;
   loose!: Icefall;
+  coral!: IceCoral;
+  wave!: IceWave;
+  deep!: IceDeep;
+  private readonly stones = new IceStones();
   /** What a low ship does to the snow, to the water, and to what glows in the sea under the ice. */
   private readonly furrows = new Furrows(['.40, .48, .62', '.86, .93, 1.02']);
   readonly gems: Gem[] = [];
@@ -61,11 +68,9 @@ export class Icehenge implements Land {
   private kept: Pick<GameManager['world'], 'colliders' | 'trees' | 'rings' | 'hoops'> | null = null;
   /** Seconds since the hull went, or below 0. */
   private outT = -1;
-  /** Where it is going to come up next, and for how long it stays there. */
-  private readonly haunt = V();
-  private hauntT = 0;
-  /** Seconds to the next time it is heard, and for how long ice has been throwing the ship about. */
-  private hum = 2;
+  /** How much gold has been found in a row. */
+  private gold = 0;
+  /** For how long ice has been throwing the ship about. */
   private thrown = 0;
   private stuck = 0;
   /** The furthest it has been. */
@@ -93,13 +98,22 @@ export class Icehenge implements Land {
     this.reef = new IceReef(air);
     yield* this.reef.raise();
     field.root.add(this.reef.root, this.furrows.wave);
-    yield* new IceStones().raise(field);
-    this.loose = new Icefall(field, fx, audio);
+    yield* this.stones.raise(field);
+    this.wave = new IceWave(air);
+    yield* this.wave.raise();
+    field.root.add(this.wave.root);
+    field.ice.more.push(this.wave);
+    this.loose = new Icefall(field, fx, audio, this.wave);
     yield* this.loose.raise();
-    field.onChip = (x, y, z) => this.loose.chip(x, y, z);
-    this.folk = new IceFolk(field, fx, audio);
-    yield* this.folk.raise();
-    field.root.add(this.folk.root);
+    this.coral = new IceCoral(field, fx, audio, (x, z) => this.reef.ground(x, z), DIVES);
+    yield* this.coral.raise();
+    field.root.add(this.coral.root);
+    field.brittle = this.coral;
+    this.deep = new IceDeep(field, this.reef, fx, audio);
+    yield* this.deep.raise();
+    field.root.add(this.deep.root);
+    field.water = this.deep;
+    field.onChip = (x, y, z) => this.deep.chip(x, y, z) || this.coral.chip(x, y, z) || this.loose.chip(x, y, z);
     this.kraken = new Kraken(air);
     yield* this.kraken.raise();
     field.root.add(this.kraken.root);
@@ -113,11 +127,13 @@ export class Icehenge implements Land {
         this.gems.push({ gate, nth, mark: { kind: 'sand', role: 'boss', pos, vel: V(), r2: 13 ** 2, alive: false, sh: 0, hp: 0, hit: 0, far: 420 } });
       }),
     );
+    for (const g of SUNK) this.gems.push({ gate: g.gate, nth: null, mark: { kind: 'sand', role: 'boss', pos: spot(g.s, g.a, g.y), vel: V(), r2: 10 ** 2, alive: false, sh: 0, hp: 0, hit: 0, far: 130 } });
+    this.deep.found = c => !this.gems.some(g => g.nth === null && g.mark.hp > 0 && Math.abs(along(g.mark.pos.z) - c.s) < 200);
     this.crowned = new Crowned(field.root, this.gems.length, 3, aired(air), '-iced', gemMaterial());
     yield;
     this.nautili = new Nautili(
       air,
-      this.gems.map(({ gate, nth, mark }) => ({ at: mark.pos, n: KEEP[gate][nth], whole: () => mark.hp > 0 })),
+      this.gems.filter(g => g.nth !== null).map(({ gate, nth, mark }) => ({ at: mark.pos, n: KEEP[gate][nth!], whole: () => mark.hp > 0 })),
       {
         spot,
         along,
@@ -134,11 +150,11 @@ export class Icehenge implements Land {
     field.root.add(this.nautili.root);
     yield;
     /* ---- what is heard and seen of all that ---- */
-    field.onTell = (p, secs) => {
-      audio.iceSplit(p.x, p.z, secs);
-      this.haunt.copy(p);
-      this.hauntT = secs + 0.5;
+    this.stalker = new Stalker(field, this.kraken, this.wave, audio);
+    this.stalker.onSlam = p => {
+      if (this.stalker.t < 2) field.onBlow(p, 0.9, 'slab');
     };
+    field.onTell = (p, secs) => audio.iceSplit(p.x, p.z, secs);
     field.onBlow = (p, size) => {
       audio.iceBlow(p.x, p.z, 0.7 + size * 0.3);
       this.spray(p, 22, 16 * size, 62);
@@ -163,6 +179,30 @@ export class Icehenge implements Land {
       this.spray(p, 10, 7, 24);
     };
     field.onStruck = n => this.hit(n, 11, 0);
+    field.onThrough = down => this.through(down);
+    const u = this.deep;
+    u.onDark = on => {
+      for (const o of [this.wave.root, this.loose.mesh]) o.visible = !on;
+    };
+    u.onHit = (p, k) => {
+      audio.iceWeb(p.x, p.z, k);
+      this.spray(p, 4, 9, 14);
+    };
+    u.onOpen = p => {
+      audio.iceBlow(p.x, p.z, 1.1);
+      audio.geyser(0.9);
+      this.spray(p, 30, DEEP.hole - 2, 52);
+      game.wave(p, 0.6);
+      game.rig.shake(0.25 * smooth(200, 40, p.distanceTo(game.skiff.pos)));
+      game.addFlow(0.5);
+    };
+    u.onGold = p => {
+      audio.goldFound(this.gold++);
+      fx.flash(p.x, p.y, p.z, 9, 0.25, 2.6, 1.7, 0.6);
+      for (let i = 0; i < 16; i++) fx.spark(p.x, p.y, p.z, rand(-16, 16), rand(-12, 18), rand(-16, 16), rand(0.4, 0.9), rand(0.1, 0.2), 2.6, 1.7, 0.6);
+      game.pay(DEEP.pay, p);
+      game.earn(150);
+    };
     const n = this.nautili;
     n.onSwell = p => audio.inkSwell(p.x, p.z, NAUTILUS.swell);
     n.onThrow = p => audio.inkOut(p.x, p.z);
@@ -195,7 +235,10 @@ export class Icehenge implements Land {
 
   /* ---------- what it is to the game ---------- */
   get marks(): readonly Target[] {
-    return [...this.gems.map(g => g.mark), ...this.nautili.marks];
+    return [...this.gems.map(g => g.mark), ...this.deep.cracks.map(c => c.mark), ...this.nautili.marks];
+  }
+  get cold() {
+    return this.deep.cold;
   }
   get fallen() {
     return this.field.ring;
@@ -230,10 +273,10 @@ export class Icehenge implements Land {
     w.hoops = [];
     w.realm = field;
     field.on = field.root.visible = true;
-    for (const g of this.gems) Object.assign(g.mark, { hp: HP, hit: 0, alive: true });
+    for (const g of this.gems) Object.assign(g.mark, { hp: HP, hit: 0, alive: g.nth !== null });
+    this.deep.whole();
     this.finale.reset();
     this.kraken.up = 0;
-    this.light();
     this.most = 0;
     this.set(0);
     game.bay.pickups.strew(CHARGES.map(([s, a, y]) => spot(s, a, y)));
@@ -246,41 +289,48 @@ export class Icehenge implements Land {
       { skiff } = game,
       p = spot(s, 0, 30);
     field.reset(s);
-    for (const g of this.gems) if (g.mark.hp <= 0) field.gates[g.gate].holds[g.nth].z = 0;
+    for (const g of this.gems) if (g.mark.hp <= 0 && g.nth !== null) field.gates[g.gate].holds[g.nth].z = 0;
+    this.deep.surface();
+    game.audio.under(false);
+    this.light();
     this.nautili.begin(s);
     this.reef.reset();
-    this.folk.reset(s);
     this.loose.reset();
+    this.coral.reset();
     this.furrows.clear();
     skiff.reset(p.x, p.z, 0);
     skiff.pos.y = skiff.mark.y = p.y;
     if (!this.finale.out) {
       this.finale.reset();
-      kraken.float(spot(s - 190, -60, 0), 0);
-      kraken.shown = 0;
+      kraken.float(spot(s - 400, -60, 0), 0);
+      this.stalker.reset(s);
     }
-    this.hauntT = 0;
-    this.hum = 1;
     this.outT = -1;
   }
+  /** White from everywhere in the blizzard, and next to none under the ice. */
   private light() {
-    const w = this.game.world;
+    const w = this.game.world,
+      wet = this.field.below;
     w.setEclipse(0);
-    w.sun.color.set(0xff9a62);
-    w.sun.intensity = 1.5;
-    w.hemi.color.set(0xa9bce0);
-    w.hemi.groundColor.set(0x3f7f92);
-    w.hemi.intensity = 1.5;
-    w.rim.color.set(0xa8d8ff);
-    w.rim.intensity = 1.6;
-    w.haze = 0;
+    w.sun.color.set(0xf4f1ea);
+    w.sun.intensity = wet ? 0.12 : 0.9;
+    w.hemi.color.set(wet ? 0x8fc4cc : 0xd6dee6);
+    w.hemi.groundColor.set(wet ? 0x173038 : 0x6f8288);
+    w.hemi.intensity = wet ? 0.75 : 2;
+    w.rim.color.set(0xdcecf6);
+    w.rim.intensity = wet ? 0.5 : 1.2;
+    // whatever there is from home, the altar first, goes into the same white (see fog_fragment in textures.ts)
+    w.haze = 0.0036;
+    w.chill = -2;
     w.scene.environment = this.field.air.reflect(this.game.renderer);
-    w.scene.environmentIntensity = 1.1;
+    w.scene.environmentIntensity = wet ? 0.22 : 1.1;
   }
   end() {
     const { game, field } = this,
       { camera, world: w } = game;
     field.on = field.root.visible = false;
+    this.deep.surface();
+    game.audio.under(false);
     this.furrows.clear();
     w.realm = null;
     if (this.kept) Object.assign(w, this.kept);
@@ -289,21 +339,30 @@ export class Icehenge implements Land {
     this.away = [];
     Object.assign(camera, this.shut);
     camera.updateProjectionMatrix();
+    w.chill = 0;
     w.setEclipse(0);
   }
   update(dt: number, them: number, playing: boolean) {
     const { game, field, kraken, finale } = this,
       { skiff: s } = game,
-      going = playing && !s.dead;
-    field.update(dt, s, game.camera.position, going);
+      going = playing && !s.dead,
+      { below } = field,
+      over = going && !below;
+    field.update(dt, s, game.camera.position, over);
+    this.deep.aspect(game.camera.aspect);
+    this.deep.update(dt, s, game.camera.position, going);
     if (this.outT >= 0 && (this.outT += dt) > 1.5) this.back();
     this.gems.forEach((g, i) => {
       const m = g.mark;
       m.hit = Math.max(0, m.hit - dt * 5);
-      if (m.hp > 0) this.crowned.show(i, dt, m.pos, LEAN, SIZE, m.hp / HP, m.hit);
+      // (one that is under the ice is aimed at there only, and is seen there only)
+      if (g.nth === null) m.alive = m.hp > 0 && below;
+      if (m.hp > 0 && (g.nth !== null) !== below) this.crowned.show(i, dt, m.pos, LEAN, SIZE, m.hp / HP, m.hit);
       else this.crowned.hide(i);
     });
-    this.nautili.update(them, s, going);
+    this.nautili.update(them, s, over);
+    this.nautili.root.visible = !below;
+    this.stones.update(s.pos.z, below);
     this.stalk(dt, going);
     finale.update(dt);
     this.wake(dt, s);
@@ -319,54 +378,54 @@ export class Icehenge implements Land {
   }
   /** What the ship does to whatever it goes over. */
   private wake(dt: number, s: GameManager['skiff']) {
-    const { furrows, field } = this,
-      wet = field.wet(s.pos.x, s.pos.z);
-    furrows.update(dt, s, SEA, wet);
-    // over ice, both: a furrow where there is snow on it, and light where there is none
+    const { furrows } = this;
+    furrows.update(dt, s, SEA, false);
+    this.coral.update(dt, s);
+    if (this.field.below) return void this.reef.update(dt, s.pos, 0, this.kraken.at);
+    // both: a furrow where there is snow on it, and cracks where there is none
     const low = s.dead ? 0 : smooth(30, 4, s.pos.y - SEA) * smooth(16, 50, s.speed);
-    if (!wet) furrows.plough('light', s.pos, low, 3.4 + 3 * low, true);
+    furrows.plough('light', s.pos, low, 3.4 + 3 * low, true);
     this.reef.update(dt, s.pos, low, this.kraken.at);
-    this.folk.update(dt, s, furrows);
     this.loose.update(dt, s);
   }
-  /** Where it swims. */
+  /** It hunts, until the ring. There it is quiet, and then it is under one. */
   private stalk(dt: number, going: boolean) {
-    const { game, field, kraken, finale } = this,
-      { skiff: s, audio } = game,
-      t = field.air.u.uTime.value,
-      here = field.s;
+    const { game, field, kraken, finale, stalker } = this,
+      { skiff: s } = game;
     if (finale.t >= 0) {
       kraken.goal.copy(field.ring);
-      kraken.pace = 170;
+      kraken.pace = 20;
+      kraken.shown = finale.out ? 0 : smooth(0.1, 2, finale.t);
+      kraken.lids = smooth(0.7, 1.2, finale.t);
       return;
     }
-    kraken.shown = Math.min(1, kraken.shown + dt * 0.5);
-    this.hauntT -= dt;
-    const mine = along(kraken.at.z),
-      v = s.vel.length();
-    if (here > RING.s - 900) {
-      // it goes on ahead, and waits
-      kraken.goal.copy(field.ring).add(_a.set(Math.cos(t * 0.5) * 50, 0, Math.sin(t * 0.5) * 50));
-      kraken.pace = 200;
+    if (field.below) return stalker.below(dt, s, going);
+    if (field.s > RING.s - 520) {
+      if (stalker.now) stalker.stop();
       const gone = field.ring.distanceTo(s.pos);
-      if (going && (gone < 320 || (gone - 290) / Math.max(v, 30) < WHEN.burst)) finale.begin();
-    } else {
-      if (this.hauntT > 0) kraken.goal.copy(this.haunt);
-      else if (here > 4290) {
-        // round and round below, where there is nothing left to hide behind
-        const a = t * 0.55;
-        spot(here + 130 + Math.sin(a) * 120, Math.cos(a) * 110, 0, kraken.goal);
-      } else spot(here + 175 + 55 * Math.sin(t * 0.23), 62 * Math.sin(t * 0.37 + 1), 0, kraken.goal);
-      // it takes its time to begin with: the ship has to have set out
-      kraken.pace = here < 120 && mine < here ? 0 : Math.max(70, v + (mine < here + 60 ? 75 : 40));
+      if (going && (gone < 320 || (gone - 290) / Math.max(s.vel.length(), 30) < WHEN.burst)) {
+        kraken.float(field.ring, 0);
+        kraken.shown = 0;
+        finale.begin();
+      }
     }
-    // heard when it goes by below
-    this.hum -= dt;
-    const off = Math.hypot(kraken.at.x - s.pos.x, kraken.at.z - s.pos.z);
-    if (this.hum < 0 && off < 90 && kraken.shown > 0.5) {
-      this.hum = rand(9, 14);
-      audio.underIce(1 - off / 180, audio.panOf(kraken.at.x, kraken.at.z));
-    }
+    stalker.update(dt, s, going && field.s < RING.s - 520);
+  }
+  /** Down through the ice, or up out of it. */
+  private through(down: boolean) {
+    const { game } = this,
+      { skiff: s, audio, fx } = game,
+      p = s.pos;
+    audio.icePlunge(down);
+    audio.under(down);
+    this.light();
+    this.gold = 0;
+    this.spray(_a.copy(p), down ? 18 : 24, 8, down ? 26 : 46);
+    if (down) for (let i = 0; i < 46; i++) fx.spark(p.x + rand(-5, 5), SEA - rand(2, 9), p.z + rand(-5, 5), rand(-9, 9), rand(-16, 6), rand(-9, 9) + s.vel.z * 0.4, rand(0.6, 1.6), rand(0.1, 0.34), 0.5, 0.85, 0.95);
+    else this.furrows.clear();
+    // it is another place from one picture to the next, and the lens comes along at once
+    game.rig.snap = true;
+    game.dazzle(down ? 0.16 : 0.75, down ? 0.3 : 0.85, down ? 0.34 : 0.9);
   }
   /** The hollow of a frozen wave is a pipe of wind: it fills up what boosting takes. */
   private ride(dt: number) {
@@ -407,7 +466,9 @@ export class Icehenge implements Land {
       this.felled(c);
       return true;
     }
-    const g = this.gems.find(k => k.mark === c);
+    const k = this.deep.cracks.find(q => q.mark === c);
+    if (k) return this.deep.hurt(k, n);
+    const g = this.gems.find(q => q.mark === c);
     if (!g || g.mark.hp <= 0) return false;
     g.mark.hp -= n;
     g.mark.hit = 1;
@@ -417,7 +478,9 @@ export class Icehenge implements Land {
   }
   blown(at: THREE.Vector3, R: number) {
     this.nautili.blown(at, R);
+    this.deep.blown(at, R);
     this.loose.blown(at, R);
+    this.coral.blown(at, R);
   }
   /** One of the crystals goes, and with the last of a gate the gate. */
   private shatter(g: Gem) {
@@ -427,8 +490,10 @@ export class Icehenge implements Land {
       gate = field.gates[g.gate];
     g.mark.hp = 0;
     g.mark.alive = false;
-    gate.holds[g.nth].z = 0;
-    gate.pane.material.uniforms.uHit.value.set(...GATES[g.gate].holds[g.nth], 0, 1);
+    if (g.nth !== null) {
+      gate.holds[g.nth].z = 0;
+      gate.pane.material.uniforms.uHit.value.set(...GATES[g.gate].holds[g.nth], 0, 1);
+    }
     fx.flash(x, y, z, 34, 0.4, 2.6, 0.9, 2.4);
     fx.shock(x, y, z, 42, 0.6, 2.2, 0.7, 2.4, false);
     for (let i = 0; i < 70; i++) {
@@ -543,7 +608,10 @@ export class Icehenge implements Land {
     return {};
   }
   sign() {
-    return this.stuck > 14 ? 'Break the crystals in the gate' : '';
+    if (this.stuck < 9) return '';
+    const shut = this.field.gates.findIndex(g => g.broke < 0),
+      left = this.gems.filter(g => g.gate === shut && g.mark.hp > 0);
+    return left.length && left.every(g => g.nth === null) ? 'Its last crystal is under the ice' : 'Break the crystals in the gate';
   }
   warning() {
     return 'If you leave, you start over next time.';

@@ -96,7 +96,24 @@ export class Kraken implements Hard {
   readonly mid = V();
   readonly reach = 300;
   get on() {
-    return this.up > 0.15;
+    return this.up > 0.15 || (this.as === 'strike' && this.rise > 0.4);
+  }
+  /** Shows some of it: where (its foot, on the sea or on the bed), which way it looks, how large. `rise` then brings it up. */
+  hold(as: 'whole' | 'arms' | 'strike', at: THREE.Vector3, face: number, size = 1) {
+    this.as = as;
+    this.stand.copy(at);
+    this.face = face;
+    this.size = size;
+    this.rise = this.swing = this.shown = 0;
+    for (const p of this.parts) p.visible = as === 'whole';
+    for (const e of this.eyes) e.visible = as === 'whole';
+  }
+  hide() {
+    this.as = 'shadow';
+    this.rise = this.shown = 0;
+    this.vel.set(0, 0, 0);
+    this.root.visible = false;
+    for (const p of [...this.parts, ...this.eyes]) p.visible = true;
   }
   private body!: Mould;
   readonly goal = V();
@@ -110,7 +127,16 @@ export class Kraken implements Hard {
   lids = 1;
   fury = 0;
   /** How much of a shadow there is. */
-  shown = 1;
+  shown = 0;
+  /** What of it shows over the ice, or down in the water, while it is not out yet: nothing, its head far off in the snow, only arms, or one arm that comes down across the
+      way (`swing`: 0 is straight up, 1 flat on the ice). `hold` says where. */
+  as: 'shadow' | 'whole' | 'arms' | 'strike' = 'shadow';
+  readonly stand = V();
+  face = 0;
+  size = 1;
+  rise = 0;
+  swing = 0;
+  private parts: THREE.Object3D[] = [];
   /** Which way it faces once it is out, and how far it leans that way. */
   yaw = 0;
   private stroke = 0;
@@ -143,7 +169,8 @@ export class Kraken implements Hard {
           void main(){ vec3 w = pow(abs(vL), vec3(4.)); w /= w.x + w.y + w.z; vec4 a = laid(w, .0105), b = laid(w, .031); vec2 t = (texture2D(uTilt, vP.zy * .031) * w.x + texture2D(uTilt, vP.xy * .031 + .71) * (w.y + w.z)).xy - .5;
             vec3 V = normalize(cameraPosition - vO), N = normalize(vN); N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.)), vO), 1.); }`,
       });
-    root.add(new THREE.Mesh(body.shapes[0], bodyM));
+    this.parts.push(new THREE.Mesh(body.shapes[0], bodyM));
+    root.add(this.parts[0]);
     yield;
     // one arm, drawn eight times
     const tube = (rings: number, sides: number) => {
@@ -260,8 +287,8 @@ export class Kraken implements Hard {
     this.vel.set(-Math.sin(yaw) * 40, 0, -Math.cos(yaw) * 40);
     this.trail.forEach((p, i) => p.copy(this.at).add(_a.set(Math.sin(yaw) * i * 4, 0, Math.cos(yaw) * i * 4)));
     this.up = this.spread = this.fury = 0;
-    this.shown = this.lids = 1;
-    this.root.visible = false;
+    this.hide();
+    this.lids = 1;
   }
   /** On its way to `goal`, in strokes: its arms open, and then sweep together and drive it on. */
   private swim(dt: number) {
@@ -330,8 +357,7 @@ export class Kraken implements Hard {
     this.gleam.forEach(g => (g.material.uniforms.uK.value = this.lids));
   }
   /** Standing out of the sea. In its own space. */
-  private risen(t: number) {
-    const k = this.up;
+  private risen(t: number, k = this.up) {
     for (let a = 0; a < ARMS; a++) {
       const ang = ((a + 0.5) / ARMS) * TAU + Math.PI / 2, // none right in front
         front = Math.cos(ang - Math.PI / 2), // 1 toward the one it looks at
@@ -362,11 +388,58 @@ export class Kraken implements Hard {
       }
     }
   }
+  /** One arm stands up out of the sea, and comes down along +z of its own space. The others stay below. */
+  private struck(t: number) {
+    const long = LONG / (BONES - 1);
+    for (let a = 0; a < ARMS; a++) {
+      _p.set(0, a ? -160 : -34, 0);
+      for (let i = 0; i < BONES; i++) {
+        const u = i / (BONES - 1),
+          // its end hangs back as it swings, and rolls in while it waits
+          k = clamp(this.swing * 1.25 - u * 0.25 * (1 - this.swing), 0, 1),
+          lean = lerp(-0.16 - 0.25 * u + 2.5 * smooth(0.5, 1, u) + 0.12 * Math.sin(t * 2.1 - u * 5), Math.PI / 2 + 0.05 - 0.2 * smooth(0.06, 0, u), k * k * (3 - 2 * k)),
+          side = 0.1 * Math.sin(t * 1.4 - u * 4) * (1 - k);
+        _d.set(side, Math.cos(lean), Math.sin(lean)).normalize();
+        _b.set(0, -Math.sin(lean), Math.cos(lean));
+        this.put(a, i, _p, _b);
+        if (!a) _p.addScaledVector(_d, long);
+      }
+    }
+  }
+  /** Some of it, where `hold` has put it. */
+  private held(t: number, see: THREE.Vector3) {
+    const { root, stand, size, as } = this,
+      k = smooth(0, 1, this.rise),
+      deep = as === 'whole' ? 205 : as === 'arms' ? 215 : 190;
+    root.visible = this.rise > 0;
+    this.at.copy(stand);
+    this.mid.copy(stand).setY(stand.y + 60);
+    root.position.set(stand.x, stand.y - (as === 'arms' ? 92 * size : 0) - deep * size * (1 - k), stand.z);
+    root.rotation.set(0.05 * Math.sin(t * 0.53), this.face, 0.045 * Math.sin(t * 0.41 + 1), 'YXZ');
+    root.scale.setScalar(size);
+    if (as === 'strike') {
+      root.rotation.set(0, this.face, 0);
+      this.struck(t);
+    } else this.risen(t, as === 'arms' ? 1 : 0.8 + 0.2 * k);
+    root.updateMatrixWorld();
+    this.stare(see, 1);
+  }
+  private stare(see: THREE.Vector3, k: number) {
+    this.eyes.forEach(e => {
+      _a.copy(see);
+      e.worldToLocal(_a).normalize();
+      _a.z = Math.max(_a.z, 0.55);
+      this.look.lerp(_a.normalize(), k).normalize();
+      e.material.uniforms.uLook.value.copy(this.look);
+      e.material.uniforms.uLids.value = this.lids;
+    });
+  }
   update(dt: number, see: THREE.Vector3) {
     const t = TIME.value,
       up = this.up > 0;
     this.mid.copy(this.at).setY(SEA + 40);
-    if (up) {
+    if (!up && this.as !== 'shadow') this.held(t, see);
+    else if (up) {
       this.root.visible = true;
       const k = smooth(0, 1, this.up),
         to = Math.atan2(see.x - this.at.x, see.z - this.at.z);
@@ -378,26 +451,19 @@ export class Kraken implements Hard {
       this.root.scale.set(b, 1 + 0.012 * Math.sin(t * 1.25 + 2), b);
       this.risen(t);
       this.root.updateMatrixWorld();
-      this.eyes.forEach(e => {
-        _a.copy(see);
-        e.worldToLocal(_a).normalize();
-        _a.z = Math.max(_a.z, 0.55);
-        this.look.lerp(_a.normalize(), 1 - Math.exp(-3 * dt)).normalize();
-        e.material.uniforms.uLook.value.copy(this.look);
-        e.material.uniforms.uLids.value = this.lids;
-      });
+      this.stare(see, 1 - Math.exp(-3 * dt));
     } else {
       this.swim(dt);
       this.under(t);
     }
     this.u.uFury.value = this.fury;
     this.bones.needsUpdate = true;
-    this.air.u.uUnderAt.value.set(this.at.x, this.at.z, up ? 0 : this.shown);
+    this.air.u.uUnderAt.value.set(this.at.x, this.at.z, up || this.as !== 'shadow' ? 0 : this.shown);
   }
   /** How far off its skin is. Leaves the nearest spot in the middle of whatever that belongs to in `_near`, in its own space. */
   private nearest(p: THREE.Vector3) {
     this.root.worldToLocal(_in.copy(p));
-    let d = this.body.far(_in.x, _in.y, _in.z);
+    let d = this.as === 'strike' && !this.up ? 1e3 : this.body.far(_in.x, _in.y, _in.z);
     this.arm = -1;
     const { data } = this;
     for (let a = 0; a < ARMS; a++)
@@ -418,7 +484,7 @@ export class Kraken implements Hard {
   }
   private arm = -1;
   far(p: THREE.Vector3) {
-    return this.nearest(p);
+    return this.nearest(p) * (this.up > 0 ? 1 : this.size);
   }
   out(p: THREE.Vector3, to: THREE.Vector3) {
     this.nearest(p);
@@ -428,7 +494,7 @@ export class Kraken implements Hard {
   }
   /** Draws its shadow. */
   draw(gl: THREE.WebGLRenderer) {
-    if (this.up > 0) return;
+    if (this.up > 0 || this.shown < 0.01) return;
     const was = gl.getRenderTarget(),
       { over } = this;
     over.position.set(this.at.x, SEA + 300, this.at.z);

@@ -49,6 +49,8 @@ export interface Land {
   readonly bar: readonly [health: number, parts: number, open: boolean, of?: number];
   /** Crystals to break where there is no boss's bar to count them: how many stand, and of how many. */
   readonly shards?: readonly [left: number, of: number];
+  /** How far the ship has frozen through, 0 to 1, in a world where it can. */
+  readonly cold?: number;
   /** How much further guns reach here and find something to aim at, where a ship is several times as fast. */
   readonly sight?: number;
   /** Which tune plays, and how lively it is at the least. */

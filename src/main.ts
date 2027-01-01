@@ -5770,6 +5770,12 @@ export class GameManager {
         el.hull.style.setProperty('--v', String(v / 100));
         for (const e of [el.hull, getEl('hullName')]) e.classList.toggle('low', v < 30);
       },
+      cd: (v: number) => {
+        const e = getEl('cold');
+        e.style.setProperty('--v', String(v / 50));
+        e.classList.toggle('on', v > 0);
+        e.classList.toggle('full', v >= 40);
+      },
       bh: (v: number) => (getEl('bossBar').style.transform = `scaleX(${v / 200})`),
       bn: (v: number) => {
         lights(v);
@@ -6079,6 +6085,7 @@ export class GameManager {
         set('b', Math.round((s.boost / s.st.cell) * 200));
         set('hot', s.burst > 0 || s.charge > 0.95);
         set('h', Math.round((s.hull / s.st.hull) * 100));
+        set('cd', Math.ceil((self.land?.cold ?? 0) * 50));
         const w = self.warden,
           keeper = self.keeper;
         const at = TITAN_STEPS.indexOf(w.phase);

@@ -1845,6 +1845,61 @@ export class AudioEngine {
     for (let i = 0; i < 9; i++) this.hiss('bandpass', rand(1800, 5200), rand(900, 2000), 0.04, rand(0.08, 0.2) * vol, 4, wet, pan, (i / 9) ** 0.7 * D + rand(0, 0.04));
     this.tone('sine', 52, 88, D, 0.34 * vol, { attack: D * 0.8, wet: 0.3, pan });
   }
+  /** Something knocks against the ice from below, once: dull, near, and with the whole sheet ringing after it. */
+  iceKnock(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 92, 41, 0.3, 0.85 * vol * k, { attack: 0.002, wet, pan });
+    this.hiss('lowpass', 900, 140, 0.1, 0.6 * vol * k, 1, wet, pan);
+    this.hiss('bandpass', rand(2600, 3600), 1500, 0.05, 0.22 * vol * k, 5, wet + 0.2, pan);
+    this.tone('triangle', rand(380, 460), 300, 0.9, 0.05 * vol * k, { at: 0.02, attack: 0.002, wet: 0.9, pan });
+  }
+  /** A shot goes into ice that is cracked through already: `k` is how near it is to going. */
+  iceWeb(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', 2600, 5200, 0.07, 0.3 * vol, 0.7, wet, pan);
+    this.tone('triangle', 900 - 420 * k, 300, 0.18, 0.22 * vol, { attack: 0.001, wet: wet + 0.2, pan });
+    this.tone('sine', 150 - 60 * k, 52, 0.22, 0.45 * vol, { attack: 0.002, wet, pan });
+  }
+  /** Through the ice, down into the water or up out of it. */
+  icePlunge(down: boolean) {
+    if (!this.ctx) return;
+    this.hiss('lowpass', down ? 3600 : 700, down ? 180 : 4200, down ? 0.9 : 0.6, 0.55, 0.7, 0.3, 0);
+    this.tone('sine', down ? 130 : 60, down ? 36 : 120, 0.7, 0.6, { attack: 0.004, wet: 0.3 });
+    for (let i = 0; i < (down ? 11 : 4); i++) this.tone('sine', rand(260, 620), rand(700, 1300), 0.09, 0.07, { at: rand(0.15, 1.3), attack: 0.01, wet: 0.5, pan: rand(-0.6, 0.6) });
+  }
+  /** Everything as one hears it with one's head under water. */
+  under(on: boolean) {
+    if (this.ctx) this.muffle.frequency.setTargetAtTime(on ? 1150 : 20000, this.now, on ? 0.05 : 0.12);
+  }
+  /** The hull draws together in the cold, the more so the colder it is. */
+  frostTick(k: number) {
+    if (!this.ctx) return;
+    const pan = rand(-0.7, 0.7);
+    this.tone('square', rand(150, 210) * (1 + k * 0.5), 88, 0.16 + 0.2 * k, 0.05 + 0.09 * k, { attack: 0.004, wet: 0.4, pan });
+    this.tone('sine', rand(760, 1050), rand(1100, 1500), 0.3 + 0.3 * k, 0.05 + 0.1 * k, { attack: 0.03, wet: 0.6, pan });
+    if (k > 0.72) this.tone('sine', 66, 48, 0.2, 0.5 * k, { attack: 0.005, wet: 0.1 });
+  }
+  /** Gold, off the bed of the sea. `n` is how many that makes in a row. */
+  goldFound(n: number) {
+    if (!this.ctx) return;
+    const f = 523.25 * 2 ** ([0, 3, 5, 7, 10][n % 5] / 12);
+    for (const [k, v] of [[1, 0.2], [2.76, 0.08], [5.4, 0.035]]) this.tone('sine', f * k, f * k, 1.3 / k ** 0.5, v, { attack: 0.002, wet: 0.6 });
+  }
+  /** It is there, in the dark beside one: two low breaths, and clicks. */
+  krakenNear(pan: number) {
+    if (!this.ctx) return;
+    for (const at of [0, 1.5]) this.tone('sawtooth', 52, 38, 1.6, 0.3, { at, attack: 0.5, wet: 0.6, pan });
+    for (let i = 0; i < 9; i++) this.tone('sine', rand(300, 420), 180, 0.05, 0.2, { at: 0.9 + i * 0.11, attack: 0.002, wet: 0.5, pan });
+  }
+  /** An arm as long as a street comes down out of the snow: a rush that falls. */
+  armSwing(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.swell('bandpass', 900, 160, 1.0, 0.8 * vol, { q: 1.1, wet, pan, peak: 0.75 });
+    this.tone('sawtooth', 70, 34, 1.0, 0.2 * vol, { attack: 0.6, wet, pan });
+  }
   /** And something comes through. */
   iceBlow(x: number, z: number, k: number) {
     if (!this.ctx) return;
@@ -1871,36 +1926,19 @@ export class AudioEngine {
       this.tone('triangle', f * 2.42, f * 2.4, 0.07, 0.014 * vol, { attack: 0.001, at: i * 0.055, wet, pan });
     }
   }
+  /** Coral that froze through, and snaps: dry, hollow, and bits of it after. `k` is how large. */
+  coralSnap(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', rand(1500, 2300), 700, 0.07, 0.42 * vol, 3, wet, pan);
+    this.tone('triangle', rand(520, 700) * (1.2 - 0.6 * k), 170, 0.11 + 0.1 * k, 0.26 * vol, { attack: 0.001, wet, pan });
+    for (let i = 0; i < 4 + k * 4; i++) this.tone('triangle', rand(900, 2600) * (1.1 - 0.4 * k), rand(600, 900), 0.045, 0.08 * vol, { at: 0.03 + i * rand(0.03, 0.06), attack: 0.001, wet: wet + 0.1, pan });
+  }
   /** Snow that slides off something high: soft, and gone at once. */
   snowSlide(x: number, z: number, k: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
     this.hiss('lowpass', 1400, 260, 0.55, 0.13 * vol * k, 0.5, wet, pan);
-  }
-  /** Penguins that have been startled, `n` of them: short brays, all over one another. */
-  bray(x: number, z: number, n: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    for (let i = 0; i < Math.min(6, n); i++) {
-      const f = rand(420, 620),
-        at = i * 0.09 + rand(0, 0.06);
-      this.tone('sawtooth', f, f * 0.72, 0.11, 0.035 * vol, { attack: 0.02, at, wet, pan });
-      this.tone('triangle', f * 0.8, f * 1.1, 0.07, 0.06 * vol, { attack: 0.01, at: at + 0.12, wet, pan });
-    }
-  }
-  /** A seal, once. */
-  bark(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    for (const at of [0, 0.19]) this.tone('sawtooth', 210, 128, 0.14, 0.06 * vol, { attack: 0.02, at, wet, pan });
-  }
-  /** One of the narwhals breathes out as it comes up, and sings a little. */
-  spoutBreath(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.hiss('bandpass', 1800, 700, 0.5, 0.2 * vol, 0.6, wet, pan);
-    this.tone('sine', 880, 1480, 0.42, 0.045 * vol, { attack: 0.1, at: 0.1, wet: 0.7, pan });
-    this.tone('sine', 1480, 1180, 0.5, 0.035 * vol, { attack: 0.08, at: 0.5, wet: 0.8, pan });
   }
   /** One of the nautiluses takes in air, or whatever it is that it breathes. */
   inkSwell(x: number, z: number, D: number) {

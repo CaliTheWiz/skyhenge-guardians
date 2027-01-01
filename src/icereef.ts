@@ -13,7 +13,7 @@ import type { Random } from './types';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far down the rock stands, and how far off any of it is drawn: behind the lens, and before it. */
-const BED = -33,
+const BED = -84,
   BACK = 90,
   AHEAD = 350;
 
@@ -56,18 +56,18 @@ class Coral {
   }
 }
 /** Antlers. */
-function staghorn(q: Random) {
+export function staghorn(q: Random, n = 5, fat = 1) {
   const c = new Coral();
   const grow = (from: THREE.Vector3, way: THREE.Vector3, r: number, long: number, deep: number) => {
     const to = from.clone().addScaledVector(way, long);
-    c.limb(from, to, r, r * 0.72, 1 - (deep + 1) / 4, 1 - deep / 4, 5, deep === 0);
+    c.limb(from, to, r, r * 0.72, 1 - (deep + 1) / 4, 1 - deep / 4, n, deep === 0);
     if (!deep) return;
     for (let i = 0; i < (deep === 3 ? 3 : 2); i++) {
       const a = q() * TAU;
       grow(to, way.clone().add(V(Math.cos(a) * 0.75, 0.25, Math.sin(a) * 0.75)).normalize(), r * 0.72, long * (0.7 + q() * 0.25), deep - 1);
     }
   };
-  for (let i = 0; i < 3; i++) grow(V(Math.cos(i * 2.1) * 0.5, -0.4, Math.sin(i * 2.1) * 0.5), V(Math.cos(i * 2.1) * 0.6, 1, Math.sin(i * 2.1) * 0.6).normalize(), 0.3, 1.7, 3);
+  for (let i = 0; i < 3; i++) grow(V(Math.cos(i * 2.1) * 0.5, -0.4, Math.sin(i * 2.1) * 0.5), V(Math.cos(i * 2.1) * 0.6, 1, Math.sin(i * 2.1) * 0.6).normalize(), 0.3 * fat, 1.7, 3);
   return c.build();
 }
 /** A table: a stem, and plates with a frayed edge. */
@@ -91,12 +91,12 @@ function table(q: Random) {
   return c.build();
 }
 /** A fan of fine branches, all in one plane. */
-function fan(q: Random) {
+export function fan(q: Random, n = 3, fat = 1) {
   const c = new Coral();
   const grow = (x: number, y: number, a: number, long: number, deep: number) => {
     const u = x + Math.sin(a) * long,
       v = y + Math.cos(a) * long;
-    c.limb(V(x, y, 0), V(u, v, 0), 0.05 + deep * 0.045, 0.04 + deep * 0.035, 1 - (deep + 1) / 5, 1 - deep / 5, 3, deep === 0);
+    c.limb(V(x, y, 0), V(u, v, 0), (0.05 + deep * 0.045) * fat, (0.04 + deep * 0.035) * fat, 1 - (deep + 1) / 5, 1 - deep / 5, n, deep === 0);
     if (deep) for (const k of [-1, 1]) grow(u, v, a + k * (0.3 + q() * 0.28), long * (0.74 + q() * 0.18), deep - 1);
   };
   for (const a of [-0.5, 0, 0.5]) grow(0, -0.3, a, 1.5, 4);
@@ -134,7 +134,7 @@ function brain() {
 }
 /** How high the rock is, `u` being how far from its middle as a share of the whole, in shares of its own height. */
 const rise = (x: number, z: number, u: number) => Math.max(0, 1 - u * u) ** 0.7 * (0.62 + 0.62 * noise(x * 3.1 + 9, 2.2, z * 3.1)) - 0.06;
-function head() {
+export function head() {
   const c = new Coral(),
     A = 30,
     R = 10,
@@ -218,6 +218,10 @@ export class IceReef {
   private readonly shoals: Shoal[] = Array.from({ length: SHOALS }, () => ({ at: V(0, -1e4), way: V(0, 0, -1), to: V(), wait: 0, scare: 0 }));
   private readonly u = { uAt: { value: Array.from({ length: SHOALS }, () => new THREE.Vector4()) }, uGo: { value: Array.from({ length: SHOALS }, () => new THREE.Vector4()) } };
   private from = -1e9;
+  private bed!: THREE.Mesh;
+  private readonly life: THREE.Object3D[] = [];
+  /** The heads of rock: where each is, how wide and how high, and how it is turned. */
+  private readonly heads: { s: number; x: number; z: number; r: number; h: number; c: number; n: number }[] = [];
   private readonly q = seeded(5150);
 
   constructor(private readonly air: Air) {}
@@ -239,8 +243,8 @@ export class IceReef {
     for (let s = -40, k = 1; s < RING.s - 190; s += 46 + q() * 34, k = -k) {
       // where the ice is swept clean: to both sides of the middle in turn, and now and then right under it
       const a = k * (18 + q() * 72),
-        r = 15 + q() * 19,
-        h = 15 + q() * 9,
+        r = 17 + q() * 21,
+        h = 34 + q() * 32,
         turn = q() * TAU,
         p = spot(s, a, BED);
       o.position.copy(p);
@@ -248,6 +252,7 @@ export class IceReef {
       o.scale.set(r, h, r);
       o.updateMatrix();
       this.kinds[0].all.push({ s, m: o.matrix.clone(), c: new THREE.Color(0xaab4a4), by: q() });
+      this.heads.push({ s, x: p.x, z: p.z, r, h, c: Math.cos(turn), n: Math.sin(turn) });
       const main = (q() * TONES.length) | 0;
       for (let i = 0, n = 7 + q() * 7; i < n; i++) {
         const b = q() * TAU,
@@ -266,9 +271,9 @@ export class IceReef {
       }
     }
     yield;
-    this.root.add(this.swarm(), this.bloom(q));
+    this.root.add((this.life[0] = this.swarm()), (this.life[1] = this.bloom(q)));
     yield;
-    this.root.add(this.floor());
+    this.root.add((this.bed = this.floor()));
   }
   /** What the light down there does to a thing is the same for all of them: see `sunk`. */
   private skin(rock: boolean) {
@@ -294,11 +299,7 @@ export class IceReef {
       }),
     );
     m.frustumCulled = false;
-    m.onBeforeRender = (_g, _s, cam) => {
-      m.position.set(cam.position.x, SEA + BED - 1, cam.position.z);
-      m.updateMatrixWorld();
-      m.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, m.matrixWorld);
-    };
+    m.position.y = SEA + BED - 1;
     return m;
   }
   /** Shoals. Where each is goes in from here, and every fish finds its own place in it. */
@@ -376,6 +377,23 @@ export class IceReef {
     return m;
   }
 
+  /** What swims here has gone into hiding once somebody is down there with the octopus. */
+  hush(on: boolean) {
+    for (const o of this.life) o.visible = !on;
+  }
+  /** How high the bed is somewhere. */
+  ground(x: number, z: number) {
+    const s = along(z);
+    let y = BED;
+    for (const h of this.heads) {
+      if (Math.abs(h.s - s) > 40) continue;
+      const dx = (x - h.x) / h.r,
+        dz = (z - h.z) / h.r,
+        u = Math.hypot(dx, dz);
+      if (u < 1) y = Math.max(y, BED + h.h * rise(dx * h.c - dz * h.n, dx * h.n + dz * h.c, u));
+    }
+    return SEA + y;
+  }
   reset() {
     this.from = -1e9;
     for (const h of this.shoals) h.at.set(0, -1e4, 0);
@@ -383,6 +401,8 @@ export class IceReef {
   /** `ship` is what goes over it, and `dark` what swims between it and the ice: both scare what lives there. */
   update(dt: number, ship: THREE.Vector3, low: number, dark: THREE.Vector3) {
     const s = along(ship.z);
+    this.bed.position.x = ship.x;
+    this.bed.position.z = ship.z;
     if (Math.abs(s - this.from) > 24) {
       this.from = s;
       for (const k of this.kinds) {

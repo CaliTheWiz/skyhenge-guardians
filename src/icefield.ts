@@ -5,7 +5,7 @@
    Along the course a place is `s` metres on, `a` to the right of the middle, and some way over the sea. It runs toward -z. */
 import * as THREE from 'three';
 import { clamp, damp, lerp, seeded, smooth } from './config';
-import { Air, SEA, flakes, GL_WAY, domeMaterial, iceMaterial, paneMaterial, seaMaterial, starMaterial } from './icelook';
+import { Air, BLOW, SEA, flakes, GL_WAY, domeMaterial, iceMaterial, paneMaterial, seaMaterial, starMaterial } from './icelook';
 import { Ice, Mould, WINDOW } from './icework';
 import type { Block, Hard, MouldId } from './icework';
 import type { PlayerSkiff } from './entities';
@@ -27,7 +27,8 @@ export const spot = (s: number, a: number, y: number, to = V()) => to.set(middle
 
 /** The ice never comes up further than this over the sea, and past the ship's own ceiling there is ink. */
 export const LID = 158;
-const SIDE = 250, // how far to the side of the middle a ship may go before the wind turns it back
+const SIGHT = 760, // past that there is only snow in the air
+  SIDE = 250, // how far to the side of the middle a ship may go before the wind turns it back
   HULL = 2.5,
   /** Seconds from the first crack to what comes through. */
   TELL = 1.25;
@@ -74,22 +75,10 @@ const STANDS: readonly Stand[] = [
   ['stack', 3895, -34, 2, 0.8],
   ['stack', 3930, 46, 3, 0.8],
   ['arch', 4095, 10, 0.08, 1.1, 0.8],
-  // thin ice, and not much left standing
+  // thin ice, and the great wave over it (icewave.ts)
+  ['stack', 4690, -128, 1, 1],
   ['berg', 4420, -150, 0.5, 0.9],
-  ['spire', 4560, 70, 1, 1],
-  ['hulk', 4700, 170, 2, 1],
-  ['stack', 4790, -56, 1, 1],
-  ['rubble', 4900, 40, 0.5, 1.2],
   ['tower', 4965, -140, 0.5, 1],
-  ['tower', 5050, 150, 2.5, 1.05],
-];
-/** Open water: how far along its middle is, how far to the right, half its length and half its width. */
-export const OPEN: readonly (readonly [s: number, a: number, long: number, wide: number])[] = [
-  [470, 40, 62, 27],
-  [1120, 12, 70, 24],
-  [1800, 2, 60, 25],
-  [2385, 62, 74, 28],
-  [4480, -40, 84, 30],
 ];
 /** Gates, and where in each pane its crystals sit. */
 export const GATES: readonly { readonly s: number; readonly holds: readonly (readonly [x: number, y: number])[] }[] = [
@@ -97,6 +86,8 @@ export const GATES: readonly { readonly s: number; readonly holds: readonly (rea
   { s: 2890, holds: [[-19, 32], [19, 52]] },
   { s: 4215, holds: [[-21, 55], [21, 55], [0, 25]] },
 ];
+/** What hangs and stands down in the water (icedeep.ts), and how many of each at the most. */
+export const BELOW: readonly (readonly [MouldId, number])[] = [['fang', 190], ['spire', 34], ['ridge', 9]];
 /** Blades that break out of the sea, or a floe that is thrown up on edge. Without a side they come up where the ship is headed. */
 type Heave = readonly [s: number, a: number | null, kind: 'blades' | 'slab', size: number];
 const HEAVES: readonly Heave[] = [
@@ -109,15 +100,14 @@ const HEAVES: readonly Heave[] = [
   [2262, -34, 'blades', 0.9],
   [2400, null, 'slab', 1.2],
   [2500, 10, 'blades', 1.1],
-  [2640, null, 'blades', 1],
   [2745, -14, 'slab', 1.15],
   [3250, 0, 'blades', 0.8],
   [4330, null, 'blades', 1],
-  [4405, 46, 'slab', 1.2],
+  [4405, -46, 'slab', 1.2],
   [4430, -30, 'blades', 1.2],
   [4520, null, 'blades', 1.1],
-  [4610, 0, 'slab', 1.4],
-  [4650, -60, 'blades', 1.1],
+  [4580, 20, 'slab', 1.4],
+  [4700, -60, 'blades', 1.1],
   [4740, null, 'blades', 1.2],
   [4845, 20, 'blades', 1.3],
   [4850, -36, 'slab', 1.2],
@@ -149,6 +139,9 @@ const JAWS: readonly (readonly [s: number, secs: number, at: number])[] = [
   [3680, 4.8, 0.7],
   [4010, 4.6, 0.4],
 ];
+
+/** Where the great wave stands, which takes up all of the right side. */
+const waved = (s: number) => s > 4240 && s < 5190;
 
 /** A star of cracks. */
 class Star {
@@ -242,11 +235,20 @@ export class Icefield implements Realm {
   onStruck: (n: THREE.Vector3, hard: number) => void = () => {};
   /** A shot of the ship's has ended on ice. */
   onChip: (x: number, y: number, z: number) => void = () => {};
+  /** The ship is under the ice. And what is known of the water there (icedeep.ts). */
+  below = false;
+  water: { hole(x: number, z: number, more?: number): boolean; bed(x: number, z: number): number; readonly side: number } | null = null;
+  /** It has gone through a hole. */
+  onThrough: (down: boolean) => void = () => {};
+  /** What stops a shot and breaks, and nothing else. */
+  brittle: { solid(x: number, y: number, z: number): boolean } | null = null;
   /** How near the closest ice is to the ship, for the wind in one's ears. */
   near = 99;
   /** Where the ship is along it, and how fast it is getting on. */
   s = 0;
   private pace = 0;
+  /** How hard it blows just now, 0 to 1. */
+  gust = 0.5;
 
   *raise(gl: THREE.WebGLRenderer): Making<void> {
     this.root.visible = false;
@@ -268,6 +270,7 @@ export class Icefield implements Realm {
     more('pillar', TOPPLES.length);
     more('hulk', JAWS.length * 2);
     more('gate', GATES.length);
+    for (const [id, n] of BELOW) more(id, n);
     yield* this.ice.room(need);
     for (const [id, s, a, yaw, size, clear = 0.45] of stands) {
       const p = spot(s, a, 0, _p);
@@ -284,14 +287,14 @@ export class Icefield implements Realm {
     yield;
     yield* this.hangPanes();
     // the sea goes on past where anything can be seen of it
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.ring, OPEN.map(([s, a, long, wide]) => new THREE.Vector4(middle(s) + a, START - s, long, wide))));
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.ring));
     this.sea.position.y = SEA;
     this.sea.frustumCulled = false;
     this.sea.renderOrder = -5; // before anything else one can see through
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), domeMaterial(this.air));
     this.dome.frustumCulled = false;
     this.dome.renderOrder = 20;
-    this.snow = flakes(this.air, 900);
+    this.snow = flakes(this.air, 2200);
     this.root.add(this.sea, this.dome, this.snow.mesh);
   }
   star(by: number) {
@@ -312,13 +315,13 @@ export class Icefield implements Realm {
         k = q() < 0.5 ? -1 : 1,
         from = walled ? 350 : 285,
         a = k * (from + q() * q() * 640);
-      if (GATES.some(g => Math.abs(g.s - s) < 70) || Math.hypot(s - RING.s, a) < RING.r + 130) continue;
+      if (GATES.some(g => Math.abs(g.s - s) < 70) || Math.hypot(s - RING.s, a) < RING.r + 130 || (k > 0 && waved(s))) continue;
       out.push([big[(q() * big.length) | 0], s, a, q() * 6.28, 0.9 + q() * 0.9 + Math.abs(a) * 0.0007, 0.25 + q() * 0.4]);
     }
     // small stuff along the way, flat enough to fly over
     for (let s = 130; s < 5000; s += 74) {
       const a = (q() - 0.5) * 260;
-      if (GATES.some(g => Math.abs(g.s - s) < 60) || Math.abs(a) < 26) continue;
+      if (GATES.some(g => Math.abs(g.s - s) < 60) || Math.abs(a) < 26 || (a > 0 && waved(s))) continue;
       out.push(['rubble', s, a, q() * 6.28, 0.5 + q() * 0.7, 0.8]);
     }
     // behind where one comes in, and all round the ring
@@ -476,10 +479,20 @@ export class Icefield implements Realm {
     this.sea.position.z = eye.z;
     const f = this.snow.u;
     f.uCam.value.copy(eye);
-    f.uVel.value.copy(ship.vel);
-    f.uBlown.value.x += dt * 5;
-    f.uBlown.value.y -= dt * 4.5;
-    f.uBlown.value.z += dt * 9;
+    // it comes in gusts
+    const t = u.uTime.value,
+      gust = (this.gust = 0.5 + 0.3 * Math.sin(t * 0.31) + 0.2 * Math.sin(t * 0.83 + 2)),
+      w = u.uWind.value;
+    _p.copy(BLOW).multiplyScalar(0.72 + 0.56 * gust);
+    u.uDeep.value.set(+(eye.y < SEA - 0.6), t * 0.0021, 0, 0);
+    f.uSpeck.value = u.uDeep.value.x;
+    // down in the water nothing blows
+    if (u.uDeep.value.x) _p.multiplyScalar(0.022);
+    f.uVel.value.copy(ship.vel).sub(_p);
+    f.uBlown.value.addScaledVector(_p, dt);
+    w.x += _p.x * dt;
+    w.y += _p.z * dt;
+    w.z = 0.55 + 0.45 * gust;
     for (const r of this.rises) this.rise(r, dt, ship, going);
     for (const d of this.drops) this.fall(d, dt, going);
     for (const t of this.topples) this.topple(t, dt, going);
@@ -488,14 +501,14 @@ export class Icefield implements Realm {
       const q = g.pane.material.uniforms;
       if (q.uHit.value.w > 0) q.uHit.value.z = Math.min(90, q.uHit.value.z + dt * 130);
       if (g.broke < 0 || g.broke > 5) {
-        g.pane.visible = g.broke < 0;
+        g.pane.visible = g.broke < 0 && g.s - this.s < SIGHT && g.s - this.s > -200 && !this.below;
         continue;
       }
       g.broke += dt;
       q.uBreak.value = g.broke;
       q.uWay.value = -0.35; // on and away from whoever broke it, but slowly enough to be flown through
     }
-    this.ice.update(eye, 2600);
+    this.ice.update(eye, u.uDeep.value.x ? 210 : SIGHT, +this.below);
   }
   private rise(r: Rise, dt: number, ship: PlayerSkiff, going: boolean) {
     const [s, a, kind, size] = r.of,
@@ -603,23 +616,20 @@ export class Icefield implements Realm {
     });
   }
 
-  /** Whether there is open water under somebody. */
-  wet(x: number, z: number) {
-    const s = along(z);
-    return OPEN.some(([at, a, long, wide]) => Math.hypot(x - middle(at) - a, Math.max(0, Math.abs(s - at) - long)) < wide - 4);
-  }
-
   /* ---------- what is solid (Realm) ---------- */
-  floor() {
-    return SEA;
+  floor(x: number, z: number) {
+    return this.below && this.water ? this.water.bed(x, z) : SEA;
   }
   chip(x: number, y: number, z: number) {
     this.onChip(x, y, z);
   }
   solid(x: number, y: number, z: number) {
-    if (y < SEA) return true;
+    if (this.below && this.water) {
+      if (y > SEA - 2.2 && !this.water.hole(x, z)) return true;
+      if (y < this.water.bed(x, z)) return true;
+    } else if (y < SEA && !this.water?.hole(x, z)) return true;
     _s.set(x, y, z);
-    return this.shut(_s, 0) || this.ice.gap(_s, 0.01) < 0;
+    return this.shut(_s, 0) || this.ice.gap(_s, 0.01) < 0 || !!this.brittle?.solid(x, y, z);
   }
   /** Whether a pane that is whole is there. */
   private shut(p: THREE.Vector3, r: number) {
@@ -627,6 +637,10 @@ export class Icefield implements Realm {
   }
   /** Keeps the lens out of the ice. */
   lens(p: THREE.Vector3, ship: THREE.Vector3) {
+    // on the ship's own side of the ice
+    const bed = this.below && this.water ? this.water : null,
+      lo = bed ? bed.bed(p.x, p.z) + 1.6 : SEA + 1.4,
+      hi = bed ? SEA - 3 : Infinity;
     for (let i = 0; i < 4; i++) {
       let d = 1.6,
         hit: Hard | null = null;
@@ -638,9 +652,9 @@ export class Icefield implements Realm {
       if (i === 3 && hit) for (let k = 0; k < 9 && this.ice.gap(p, 1) < 0.8; k++) p.lerp(ship, 0.2);
       if (!hit || i === 3) break;
       p.addScaledVector((hit as Hard).out(p, _n), 1.6 - d);
-      p.y = Math.max(p.y, SEA + 1.4);
+      p.y = clamp(p.y, lo, hi);
     }
-    p.y = Math.max(p.y, SEA + 1.4);
+    p.y = clamp(p.y, lo, hi);
   }
   hold(k: PlayerSkiff, dt: number) {
     const p = k.pos,
@@ -648,11 +662,14 @@ export class Icefield implements Realm {
       pace = v.length();
     // the wind over the ice is behind everybody, and a slow ship gets more of it
     k.ease = (36 + 0.3 * k.st.cruise) / k.st.cruise;
-    // the sea: a cushion, as over any ground
+    if (this.water && !k.dead) this.pass(k);
+    if (this.below) return this.dive(k, dt);
+    // the sea: a cushion, as over any ground. Over a hole there is none
+    const free = !!this.water?.hole(p.x, p.z);
     const low = SEA + 2.4 + Math.sin(this.air.u.uTime.value * 2.1) * 0.12,
       gap = p.y - low - v.y * 0.12;
-    if (gap < 0) v.y = damp(v.y, Math.max(v.y, Math.min(-gap * 7, 40)), 15, dt);
-    if (p.y < SEA + 1.1) {
+    if (gap < 0 && !free) v.y = damp(v.y, Math.max(v.y, Math.min(-gap * 7, 40)), 15, dt);
+    if (p.y < SEA + 1.1 && !free) {
       p.y = SEA + 1.1;
       if (v.y < 0) v.y = 0;
     }
@@ -674,6 +691,64 @@ export class Icefield implements Realm {
     if (s < -140) v.z -= Math.min(90, (-140 - s) * 2.2) * dt * 3;
     if (s > RING.s + RING.r + 95) v.z += Math.min(90, (s - RING.s - RING.r - 95) * 2.2) * dt * 3;
     if (k.phased) return SEA;
+    this.barred(k);
+    this.bump(k, dt, pace);
+    return SEA;
+  }
+  /** Down through a hole, or up. */
+  private pass(k: PlayerSkiff) {
+    const { y } = k.pos,
+      down = !this.below && y < SEA - 0.5;
+    if (!down && !(this.below && y > SEA + 0.4)) return;
+    this.below = down;
+    // it takes some of its way with it, whatever it does to the spray
+    k.vel.y = down ? Math.min(k.vel.y, -16) : Math.max(k.vel.y, 20);
+    this.onThrough(down);
+  }
+  /** In the water: heavier, slower, and shut in between the ice and the reef. */
+  private dive(k: PlayerSkiff, dt: number) {
+    const p = k.pos,
+      v = k.vel,
+      water = this.water!,
+      pace = v.length();
+    k.ease = (30 + 0.18 * k.st.cruise) / k.st.cruise;
+    v.multiplyScalar(Math.exp(-0.22 * dt));
+    const top = SEA - 4.2,
+      over = p.y - top + v.y * 0.1;
+    if (!water.hole(p.x, p.z)) {
+      if (over > 0) v.y = damp(v.y, Math.min(v.y, -over * 7), 14, dt);
+      if (p.y > SEA - 3) {
+        p.y = SEA - 3;
+        if (v.y > 0) v.y = 0;
+      }
+    }
+    const bed = water.bed(p.x, p.z),
+      on = Math.max(bed, water.bed(p.x + v.x * 0.2, p.z + v.z * 0.2), water.bed(p.x + v.x * 0.4, p.z + v.z * 0.4) - 2) + 4,
+      low = p.y - on;
+    if (low < 0) v.y = damp(v.y, Math.max(v.y, Math.min(-low * 6, 46)), 12, dt);
+    if (p.y < bed + 2) {
+      p.y = bed + 2;
+      if (v.y < 0) v.y = 0;
+    }
+    const s = along(p.z),
+      off = p.x - middle(s),
+      push = (Math.abs(off) - water.side) * 2.4;
+    if (push > 0) v.x -= Math.sign(off) * Math.min(push, 90) * dt * 3;
+    if (s < 60) v.z -= Math.min(90, (60 - s) * 2) * dt * 3;
+    if (!k.phased) this.bump(k, dt, pace);
+    // the sea is shut under every gate, broken or not
+    for (const g of this.gates) {
+      const d = p.z - g.at.z;
+      if (Math.abs(d) > 16) continue;
+      const e = Math.sign(d) || 1;
+      p.z = g.at.z + e * 16;
+      k.repel(0, 0, e, 0.3);
+    }
+    return bed;
+  }
+  /** A pane that is whole lets nobody through. */
+  private barred(k: PlayerSkiff) {
+    const p = k.pos;
     for (const g of this.gates) {
       const d = p.z - g.at.z;
       if (g.broke >= 0 || Math.abs(d) > 7.5 || Math.abs(p.x - g.at.x) > WINDOW.wide + 2 || p.y > SEA + WINDOW.low + WINDOW.tall + 2) continue;
@@ -681,6 +756,11 @@ export class Icefield implements Realm {
       p.z = g.at.z + e * 7.5;
       k.repel(0, 0, e, 0.3);
     }
+  }
+  /** Out of whatever it has run into. */
+  private bump(k: PlayerSkiff, dt: number, pace: number) {
+    const p = k.pos,
+      v = k.vel;
     let close = 99;
     this.ice.about(p, 30, b => {
       let d = b.far(p);
@@ -708,10 +788,9 @@ export class Icefield implements Realm {
       k.repel(_n.x, _n.y, _n.z, 0.3);
       d = b.far(p);
       if (d < HULL) p.addScaledVector(_n, HULL - d);
-      if (p.y < SEA + 1.1) p.y = SEA + 1.1;
+      if (!this.below && p.y < SEA + 1.1 && !this.water?.hole(p.x, p.z)) p.y = SEA + 1.1;
     });
     this.near = close;
-    return SEA;
   }
 }
 const _p = V(),

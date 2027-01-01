@@ -584,12 +584,12 @@ export class Ice {
       }
     return b;
   }
-  /** Shows what is near enough, in as much detail as that takes. */
-  update(eye: THREE.Vector3, sight: number) {
+  /** Shows what is near enough, in as much detail as that takes. In the dark, `dim`, less will do. */
+  update(eye: THREE.Vector3, sight: number, dim = 0) {
     for (const b of this.blocks) {
       const d = b.mid.distanceTo(eye) - b.reach,
         k = d * (60 / Math.max(30, b.reach)),
-        level = !b.on || d > sight ? -1 : k > LEVELS[2] ? 2 : k > LEVELS[1] ? 1 : 0;
+        level = !b.on || d > sight ? -1 : k > LEVELS[2] ? 2 : k > LEVELS[1] - 135 * dim ? 1 : 0;
       b.props.forEach((p, i) => {
         p.visible = i === level;
         if (i !== level) return;

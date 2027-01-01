@@ -604,6 +604,31 @@ body.touch #hud::after {
 #hullName:not(.low) span {
   display: none;
 }
+/* how far the ship has frozen through, over the hull, and only while it has */
+#cold {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: 37%;
+  display: none;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  color: rgb(214 240 250);
+}
+#cold.on {
+  display: grid;
+}
+#cold .bar {
+  height: 5px;
+}
+#cold i {
+  background: rgb(190 236 255);
+  transform: scaleX(var(--v, 0));
+}
+#cold.full {
+  animation: warn 0.7s steps(1) infinite;
+}
 @keyframes warn {
   65% {
     opacity: 0.55;
@@ -663,6 +688,13 @@ body.touch #dash {
 }
 body.touch #hull {
   height: 9px;
+}
+/* under it, where a thumb doesn't cover it either */
+body.touch #cold {
+  top: calc(100% + 5px);
+  bottom: auto;
+  width: 100%;
+  gap: inherit;
 }
 @media (min-height: 521px) and (orientation: landscape), (min-width: 769px) and (orientation: portrait) {
   body.touch :is(#toast, #won) {
@@ -4129,7 +4161,8 @@ body.ready #fail.on {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #hullName.low {
+  #hullName.low,
+  #cold.full {
     animation: none;
   }
 }

@@ -3,7 +3,9 @@
    node tests/frost.mjs                      every place, sideways on a phone, into shots/frost/
    FROST=gate1,ring node tests/frost.mjs     only some. A number is that far along, from the ship's own lens
    FROST=470:40:9:0.4:-0.1:3                 s:a:y:yaw:pitch, after the ship has hung about a little before there for so many seconds
+   FROST=2640:0:-30:0:-0.1:0:1               the same from the ship's own lens, here under the ice. FROST_PRE='L.deep…' is done before it goes there
    FROST_SIZE=390x844 FROST_SCALE=2          another size, or sharper
+   FROST_JS='L.coral.root.visible = false'   something to change first, to see what it does. Several, with || between, are several pictures
    FROST_KEEP=1                              of the build that is already there */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,8 +40,9 @@ const pose = v => {
     x = sm(k) * sm(e) * (86 * Math.sin(v.s / 610) + 38 * Math.sin(v.s / 263 + 1)) + (v.a ?? 0),
     { yaw = 0, pitch = -0.04 } = v;
   s.damage = () => false;
+  if (v.pre) new Function('game', 'L', 'F', v.pre)(game, game.lands.icehenge, F);
   for (let i = 0; i < (v.wait ?? 0) * 60; i++) {
-    s.pos.set(x, 240 + 40, -2400 - v.s + 110);
+    s.pos.set(x, 240 + Math.max(v.y, 40 * (v.y > 0)), -2400 - v.s + 110);
     s.vel.set(0, 0, 0);
     game.tick(1 / 60);
   }
@@ -51,15 +54,23 @@ const pose = v => {
   game.tick(1 / 60);
   s.pos.set(x, 240 + v.y, -2400 - v.s);
   game.rig.snap = true;
+  game.lands.icehenge.furrows.clear(); // (it has not flown here)
   game.tick(1 / 600);
+  // (the lamp and the lens come to rest)
+  for (let i = 0; i < (v.own ? 40 : 0); i++) {
+    s.pos.set(x, 240 + v.y, -2400 - v.s);
+    s.vel.set(0, 0, 0);
+    game.tick(1 / 60);
+  }
   if (!v.own) {
     c.position.set(x, 240 + v.y, -2400 - v.s);
     c.rotation.set(pitch, yaw, 0, 'YXZ');
     c.updateMatrixWorld();
     s.root.visible = false;
-    F.ice.update(c.position, 2600);
+    F.ice.update(c.position, 760);
     F.sea.position.x = x;
   }
+  if (v.js) new Function('game', 'L', 'F', v.js)(game, game.lands.icehenge, F);
   game.haze = 0;
   game.grade.uniforms.uVeil.value = 0;
   game.grade.uniforms.uFast.value = 0;
@@ -103,11 +114,13 @@ await page.evaluate(() => {
 });
 await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
 for (const n of names) {
-  const [s, a, y, yaw, pitch, wait] = n.split(':').map(Number),
-    v = PLACES[n] ?? (n.includes(':') ? { s, a, y, yaw, pitch, wait } : { s, a: 0, y: 24, own: 1 });
-  const said = await page.evaluate(pose, v);
-  await page.screenshot({ path: path.join(out, n.replaceAll(':', '_') + '.jpg'), type: 'jpeg', quality: 90 });
-  console.log(`  ${n.padEnd(8)} ${said}`);
+  const [s, a, y, yaw, pitch, wait, own] = n.split(':').map(Number),
+    v = PLACES[n] ?? (n.includes(':') ? { s, a, y, yaw, pitch, wait, own } : { s, a: 0, y: 24, own: 1 });
+  for (const [i, js] of (process.env.FROST_JS ?? '').split('||').entries()) {
+    const said = await page.evaluate(pose, { ...v, js, pre: process.env.FROST_PRE });
+    await page.screenshot({ path: path.join(out, n.replaceAll(':', '_') + (i ? '-' + i : '') + '.jpg'), type: 'jpeg', quality: 90 });
+    console.log(`  ${n.padEnd(8)} ${said}`);
+  }
 }
 const broken = await page.evaluate(() => window.broken ?? []);
 if (broken.length) console.log('  shaders: ' + [...new Set(broken)].join('\n'));
