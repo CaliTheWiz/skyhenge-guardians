@@ -14,6 +14,16 @@ const N = 112, // cells to a side
   HALF = (N * GLOBE.cell) / 2;
 /** Places along the side of a face of the map of its heights. */
 export const FACE = 128;
+/** Reads what soil.ts has laid down for every direction: how high the ground is, and what lies on it. */
+export const GL_CHART = /* glsl */ `
+  uniform highp sampler2DArray uChart;
+  vec4 charted(vec3 p){
+    vec3 a = abs(p); vec2 q; float f;
+    if (a.x >= a.y && a.x >= a.z) { q = p.yz / a.x; f = p.x > 0. ? 0. : 1.; } else if (a.y >= a.z) { q = p.xz / a.y; f = p.y > 0. ? 2. : 3.; } else { q = p.xy / a.z; f = p.z > 0. ? 4. : 5.; }
+    q = (q + 1.) * ${(FACE / 2).toFixed(1)}; vec2 i = floor(q), t = q - i; q = i + t * t * (3. - 2. * t); // round between one place and the next, or the squares show in the water
+    return textureLod(uChart, vec3((q + .5) / ${(FACE + 1).toFixed(1)}, f), 0.);
+  }
+`;
 
 /* ---------- lumps in space, the same every time ---------- */
 const slope = (h: number, x: number, y: number, z: number) => {

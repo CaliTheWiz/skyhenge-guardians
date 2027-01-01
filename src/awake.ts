@@ -4,9 +4,10 @@
    stands on it. */
 import * as THREE from 'three';
 import { AIR } from './air';
-import { TAU, clamp, seeded } from './config';
+import { TAU, clamp, seeded, smooth } from './config';
 import { Garden } from './garden';
 import { Blight, blightLight } from './blight';
+import { EDDIES, Eddies } from './eddies';
 import { GLOBE, Globe } from './globe';
 import { WAKER, raise, stand } from './henges';
 import { lodes } from './lodes';
@@ -40,7 +41,9 @@ export class Awake {
   readonly blight: Blight;
   private chart!: Chart;
   private lodes: readonly Scatter[] = [];
-  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null }, uChart: { value: null as THREE.Texture | null }, uRockG: { value: null as THREE.Texture | null }, uTurfG: { value: null as THREE.Texture | null }, uSandG: { value: null as THREE.Texture | null }, uSwash: { value: null as THREE.Texture | null }, ...blightLight() };
+  private readonly light = { uSun: AIR.uSun, uWaker: WAKER.uWaker, uHome: { value: V() }, uTime: TIME, uWake: { value: 1 }, uSong: { value: new THREE.Vector4(0, 0, 0, -1) }, uFolds: { value: folds() }, uHeaps: { value: null as THREE.Texture | null }, uChart: { value: null as THREE.Texture | null }, uRockG: { value: null as THREE.Texture | null }, uTurfG: { value: null as THREE.Texture | null }, uSandG: { value: null as THREE.Texture | null }, uSwash: { value: null as THREE.Texture | null }, uNightS: { value: null as THREE.Texture | null }, ...EDDIES, ...blightLight() };
+  /** What a ship does to its water and to what grows there. */
+  readonly eddies = new Eddies();
 
   constructor(
     at: THREE.Vector3,
@@ -52,7 +55,7 @@ export class Awake {
     this.globe = new Globe(e1, e2, pole, AIR.uSun.value);
     this.garden = new Garden(this.globe, this.light);
     this.blight = new Blight(this.globe, this.light);
-    this.root.add(this.garden.root, this.blight.root);
+    this.root.add(this.garden.root, this.blight.root, this.eddies.bow.mesh);
     this.root.position.copy(at);
     this.light.uHome.value.copy(at);
     this.light.uHeaps.value = heaps;
@@ -267,9 +270,21 @@ export class Awake {
     this.inner.visible = this.light.uWaker.value.distanceToSquared(this.root.position) < (GLOBE.R + 450) ** 2;
     for (const { group, axis, rate } of this.rings) group.quaternion.setFromAxisAngle(axis, 1 + TIME.value * rate);
   }
-  /** Just before it is drawn, by whatever lens: works out what of all that stands there can be seen. */
-  look(lens: THREE.Camera) {
+  /** What a ship at `p` going at `vel` does there in this moment: says how deep it is in the leaves of a tree, 0 to 1. */
+  feel(dt: number, p: THREE.Vector3, vel: THREE.Vector3, gone: boolean) {
+    const at = _s.subVectors(p, this.root.position);
+    this.eddies.feel(dt, at, vel, this.globe.height(at) < GLOBE.sea, gone);
+    this.eddies.bow.lit.value = 0.25 + 0.75 * smooth(-0.2, 0.25, at.normalize().dot(AIR.uSun.value));
+    return gone ? 0 : this.garden.brush(dt, at.subVectors(p, this.root.position), vel);
+  }
+  /** Something goes off there, and is felt `r` metres round. */
+  burst(p: THREE.Vector3, r: number) {
+    if (this.root.visible && this.chart) this.eddies.burst(_s.subVectors(p, this.root.position), r);
+  }
+  /** Just before it is drawn, by whatever lens: works out what of all that stands there can be seen, and where the water and the leaves have got to. */
+  look(lens: THREE.Camera, gl: THREE.WebGLRenderer) {
     if (!this.root.visible) return;
+    if (this.light.uChart.value) this.eddies.paint(gl, _o.subVectors(this.light.uWaker.value, this.root.position), this.light.uChart.value);
     const e = lens.projectionMatrix.elements,
       eye = _o.setFromMatrixPosition(lens.matrixWorld).sub(this.root.position);
     if (eye.length() > GLOBE.R * 4.2) return;
@@ -297,12 +312,17 @@ export class Awake {
   wet(p: THREE.Vector3) {
     return this.globe.height(_o.subVectors(p, this.root.position)) < GLOBE.sea;
   }
+  /** The sky that lies in its water. */
+  under(night: THREE.Texture) {
+    this.light.uNightS.value = night;
+  }
   /** Listens to that song. */
   hear(song: { value: THREE.Vector4 }) {
     this.light.uSong.value = song.value;
   }
   /** Seen or not, and how far it has come awake, 0 to 1. */
   show(k: number) {
+    if (this.root.visible && k <= 0) this.eddies.clear();
     this.root.visible = k > 0;
     this.light.uWake.value = clamp(k, 0, 1);
   }

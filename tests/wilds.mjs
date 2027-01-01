@@ -186,7 +186,7 @@ const pose = v => {
   game.fx?.clear?.();
   game.grade.uniforms.uVeil.value = 0;
   game.grade.uniforms.uFast.value = 0;
-  for (let i = 0; i < 6; i++) awake.look?.(c); // grass is worked out a little at a time
+  for (let i = 0; i < 6; i++) awake.look?.(c, game.renderer); // grass is worked out a little at a time
   game.draw();
   game.draw();
   const gl = game.renderer.getContext(),

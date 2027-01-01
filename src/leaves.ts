@@ -113,12 +113,15 @@ export class Leaves {
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
   private readonly uv: number[] = [];
+  /** Where each card and each core starts, counted in corners. */
+  readonly starts: number[] = [];
 
   get empty() {
     return !this.pos.length;
   }
   /** A card standing on `foot`, `up` and `side` being its height and half its width, lit as if it faced `n`. */
   card(kind: Spray, foot: THREE.Vector3, up: THREE.Vector3, side: THREE.Vector3, n: THREE.Vector3, c: THREE.Color, dark = 0.7) {
+    this.starts.push(this.pos.length / 3);
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) {
       _a.copy(foot).addScaledVector(up, v).addScaledVector(side, u * 2 - 1);
       this.pos.push(_a.x, _a.y, _a.z);
@@ -132,6 +135,7 @@ export class Leaves {
   core(g: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color) {
     const q = (g.index ? g.toNonIndexed() : g).applyMatrix4(m),
       { position: p, normal: n } = q.attributes;
+    this.starts.push(this.pos.length / 3);
     for (let i = 0; i < p.count; i++) {
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
       this.nor.push(n.getX(i), n.getY(i), n.getZ(i));

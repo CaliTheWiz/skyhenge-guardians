@@ -3,10 +3,11 @@
    it and forgotten once they have gone. They are the colour of the turf they stand in, and grow out of it as the lens comes on, so there is no edge to them. */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, seeded } from './config';
-import { GLOBE } from './globe';
+import { GL_EDDIES } from './eddies';
+import { GLOBE, GL_CHART } from './globe';
 import { Leaves } from './leaves';
 import { footing } from './scatter';
-import { GL_CHART, GL_LAY, GL_LIGHT, GL_TURF, lie } from './soil';
+import { GL_LAY, GL_LIGHT, GL_TURF, lie } from './soil';
 import { TOUCH_DEVICE } from './touch';
 import type { Blight } from './blight';
 import type { Globe } from './globe';
@@ -182,16 +183,16 @@ const blades = (light: Record<string, THREE.IUniform>) =>
     uniforms: light,
     side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
-      attribute vec3 color; attribute vec4 at, off; varying vec3 vP, vN, vW, vC; varying vec2 vUv; varying vec4 vK; uniform vec3 uWaker, uHome; uniform float uTime; ${GL_TURF} ${GL_CHART} ${GL_LAY}
+      attribute vec3 color; attribute vec4 at, off; varying vec3 vP, vN, vW, vC; varying vec2 vUv; varying vec4 vK; uniform vec3 uHome; uniform float uTime; ${GL_TURF} ${GL_CHART} ${GL_LAY} ${GL_EDDIES}
       void main(){
         vec3 up = normalize(at.xyz), y = normalize(off.xyz), foot = at.xyz + uHome; float far = length(foot - cameraPosition), bud = step(.3, color.g), kind = off.w;
         // turned any way round on the ground as it leans there
         vec3 x = normalize(cross(abs(y.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.), y)), z = cross(x, y); float a = kind * 371., c = cos(a), s = sin(a); vec3 p = position;
         p.xz = mat2(c, s, -s, c) * p.xz; p *= at.w * smoothstep(${FAR.toFixed(1)}, ${(FAR * 0.62).toFixed(1)}, far); p *= mix(1., step(.80, fract(kind * 17.)), bud);
-        float tall = max(position.y, 0.), by = length(foot - uWaker), push = smoothstep(55., 12., by);
+        float tall = max(position.y, 0.), stir; vec3 bent = gusted(at.xyz, stir);
         p.xz += vec2(sin(uTime * 1.3 + at.x * .07 + at.z * .05), cos(uTime * 1.1 + at.y * .06)) * .045 * tall * tall;
         vP = at.xyz + x * p.x + normalize(mix(y, up, .5)) * p.y + z * p.z;
-        vec3 off1 = vP + uHome - uWaker; vP += (off1 - up * dot(off1, up)) / max(by, 1.) * push * tall * (.35 + .12 * sin(uTime * 13. + kind * 40.)); // blown flat under a ship
+        vP += (bent * (.95 + .22 * stir * sin(uTime * 13. + kind * 40. + position.x)) - up * dot(bent, bent) * .38) * tall * at.w; // laid flat by a ship, and it takes a while to stand up again
         vN = normalize(x * (c * normal.x - s * normal.z) * .6 + y + z * (s * normal.x + c * normal.z) * .6); vUv = uv;
         vec3 b = sides(y); vec4 big = folded(at.xyz * .0011, b), mid = folded(at.xyz * .011, b), map = charted(up); float high = map.r - ${GLOBE.sea.toFixed(1)}, slow = dot(mid.gba, vec3(.4, .35, .25));
         vec2 k = growth(big.g, mid.r, high, .55); vC = mix(turfed(k, slow), vec3(.30, .30, .12), smoothstep(9., 5., high) * .7) * (.85 + .4 * fract(kind * 7.));
