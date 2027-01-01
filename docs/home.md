@@ -155,7 +155,7 @@
 `src/planet.ts`, with where each land lies in `LAND` (`src/layout.ts`).
 
 - **Home is the top of the tallest volcano of one planet, and the worlds are places on that planet.** It ties the portals together without a word: each land lies about where its portal
-  is, seen from the middle, so what you see out there is what you fly into. Starhenge is the space above, so it has no land. The last world isn't on it either.
+  is, seen from the middle, so what you see out there is what you fly into. Starhenge is the space above, so it has no land: it hangs in the sky instead (see below). The last world isn't on it either.
 - **The void lies on each land it still holds, and lets go when that world is freed.** When you come home from winning one, it waits a moment, so that the view is there, and then shrinks
   away over some seconds (`hold`). It is progress to look at, with no list and no text.
 - **It has to stay calm.** Nothing on it moves or blinks, there is nothing to fly to, and from where you arrive the islands hide most of it. It opens out as you climb.
@@ -168,6 +168,21 @@
 - **The horizon drops faster with height than it really would**, or it would not look round from as low as a ship flies. The land itself doesn't move, or it would seem to slide.
 - The haze is thinner at home, or the far islands fade into a grey that the planet doesn't have.
 - To put a new world on it, give it a line in `LAND` in the direction of its portal, and its ground a colour in `src/planet.ts`.
+
+## The worlds in each other's sky
+
+`src/afar.ts`, with the place in the sky in `AFAR` (`src/layout.ts`). Starhenge's world hangs over Skyhenge, at home and in a run, and home's planet hangs over Starhenge, so that the two read as one place under one sun.
+
+- **They lie straight across from one another.** What is one way from here is the other way from there, and the sun is the same way from both (`SUN`). Move one and the other moves with it.
+- **Starhenge's world is in the gap between the islands that is open from where you come home to**, upright and sideways. That is near the sun, so it would only be a thin sickle. Its light is brought round to the side, just far enough that a good third of it is night. Further round it looks like a flat disc.
+- **It is the world that one flies to:** the same lands and seas, from the same numbers (`PERM`, `rise`), and the same ring in gold and blue. It has its storm until the whale is free, and loses it while you watch, like the void its lands. Change `rise` in `src/globe.ts` and change it there.
+- **Its ring is tipped for depth.** As it is there, it would lie open round the ball from here without ever crossing it. In the sky it is nearly edge on and comes closer in, so that it goes behind the ball and before it, with the
+  ball's shadow on the ring and the ring's on the ball (`TIP`, `RING`). The storm's belts lie along it.
+- **In a run it is there too, as a dark thing in the eclipse**, often with the Titan in front of it. It hides under the clouds like all of the sky, and the desert and the wood don't have it.
+- **Home's planet is the ground of `src/planet.ts` laid round a ball**, seven times as large as it is from home, or the lands would be dots. The volcano is in the middle, with its clouds. Past the edge of that picture the ground goes on turned inside out, where nobody can tell.
+- **While the whale has the stars little more than its edge shows**, so that it comes back with them.
+- **The sun has one face and one glow for both** (`GL_SUN`). From space it is smaller and sharper, as there is no air before it.
+- **Both are painted once and are one look each after that.** Worked out in every picture they would cost a phone dearly. Home's planet is only painted again when one more land has been let go of. What paints them counts its noise in loops (`four` in `src/afar.ts`): written out, that one shader took nearly as long to build as the rest of the game together.
 
 ## The passage
 

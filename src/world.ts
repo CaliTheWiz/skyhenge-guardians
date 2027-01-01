@@ -40,6 +40,7 @@ import { Volcano, torn } from './volcano';
 import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { BANKS } from './planet';
+import type { Afar } from './afar';
 import type { Planet } from './planet';
 import { Cave } from './cave';
 import { Warren } from './warren';
@@ -619,6 +620,8 @@ export class WorldBuilder {
   readonly draftTip = { value: 1 };
   /** What home is the top of, seen past the edge of the clouds. */
   planet!: Planet;
+  /** Starhenge's world in the sky. */
+  afar!: Afar;
   /** The part of the cloud sea that is all beyond that edge. */
   private readonly outer: THREE.Mesh[] = [];
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
@@ -1534,7 +1537,7 @@ export class WorldBuilder {
   }
   /** Skips the dressing that the clouds shut off. The rest of what is out of sight sorts itself out (see sight.ts). */
   hide() {
-    if (this.dunes?.on) return; // none of it is there
+    if (this.dunes?.on || this.deep?.on || this.wood?.on) return; // none of it is there, and it must not come back: a piece of the clouds did, far off among the stars
     for (const m of this.lawns) {
       const { center: c, radius: r } = m.boundingSphere!;
       m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
@@ -3041,6 +3044,7 @@ export class WorldBuilder {
   update(dt: number) {
     RISE.value += dt * 4.5;
     this.planet.update(dt);
+    this.afar.update(dt);
     if (this.open !== this.opening) this.part(Math.min(1, this.open + dt / 2.6));
     const hole = this.wells[this.wells.length - 1];
     hole.z = this.tear ? damp(hole.z, 46, 2.2, dt) : -60;

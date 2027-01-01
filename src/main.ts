@@ -9,6 +9,7 @@ import { Finish, Glow, SunShafts } from './post';
 import { SIGHT, lookFrom } from './sight';
 import { paintAhead } from './hulls';
 import { DEEP, HEAT, SUN, VEIL } from './textures';
+import { Afar } from './afar';
 import { Planet } from './planet';
 import {
   CAMERA,
@@ -784,6 +785,7 @@ export class GameManager {
     this.world.sun.shadow.mapSize.setScalar(this.look.shadow);
     this.world.environment(r);
     this.world.planet = new Planet(GL_NOISE, SUN, ROUGH ? 256 : 2048);
+    this.world.afar = new Afar(GL_NOISE, SUN, ROUGH ? 128 : 768);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
     this.mist = new Mist(this.scene);
@@ -1066,8 +1068,9 @@ export class GameManager {
     r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
     this.others();
-    const { planet } = this.world;
+    const { planet, afar } = this.world;
     planet.compile(r);
+    afar.compile(r);
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
     for (;;) {
       const done = list.filter(p => p.isReady?.() ?? true).length;
@@ -1076,6 +1079,7 @@ export class GameManager {
       await pause(40);
     }
     await pause(0);
+    while (afar.paint(r)) await pause(0);
     // a save with no home yet has its planet painted while its first run is flown (`furnish`)
     if (new Progress(furthest()).home) while (planet.paint(r)) await pause(0);
     this.warm();
