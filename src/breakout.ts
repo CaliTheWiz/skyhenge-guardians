@@ -9,6 +9,7 @@ import { TEETH } from './icefield';
 import { GL_AIRY, SEA, aired } from './icelook';
 import { noise } from './icework';
 import { REGAL, patinaMaterial } from './patina';
+import { GL_TURN, plates } from './icebreak';
 import { inscribe } from './runes';
 import { GeoBatch, M } from './world';
 import type { Icefield } from './icefield';
@@ -86,7 +87,7 @@ const plateMaterial = (u: object) =>
     uniforms: { ...u, uT: { value: 0 }, uLift: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec3 aMid; attribute float aBy; uniform float uT, uLift; varying vec3 vP, vO, vN;
-      mat3 turn(vec3 a, float t){ float c = cos(t), s = sin(t), o = 1. - c; return mat3(o*a.x*a.x+c, o*a.x*a.y-a.z*s, o*a.z*a.x+a.y*s, o*a.x*a.y+a.z*s, o*a.y*a.y+c, o*a.y*a.z-a.x*s, o*a.z*a.x-a.y*s, o*a.y*a.z+a.x*s, o*a.z*a.z+c); }
+      ${GL_TURN}
       void main(){
         vec3 p = position - aMid, n = normal; float r = length(aMid.xz) / ${HOLE.toFixed(1)}, t = max(uT - r * .22, 0.), h = fract(aBy * 7.31), l = uLift * (1. - r * r); vec2 o = normalize(aMid.xz + 1e-3);
         mat3 m = turn(normalize(vec3(o.y, 0., -o.x) + (vec3(h, fract(aBy * 3.7), fract(aBy * 11.3)) - .5) * .9), -l * (.10 + .22 * r) - t * (1.1 + 3.4 * fract(aBy * 5.9))); p = m * p; n = m * n;
@@ -99,50 +100,6 @@ const plateMaterial = (u: object) =>
         vec3 c = mix(vec3(.03, .17, .22), vec3(.10, .40, .47), a.r) + vec3(.34, .60, .66) * a.g * .5; c = mix(c, vec3(.52, .60, .72), smoothstep(.50, .62, b.r) * up); c = mix(vec3(.20, .58, .66) + vec3(.3, .5, .5) * a.g, c, up); c = c * (.55 + .6 * max(N.y, 0.)) + vec3(.5, .24, .12) * max(dot(N, vec3(-.52, .27, -.81)), 0.); vec3 R = reflect(-V, N); R.y = abs(R.y); c = mix(c, skyAt(R, 2.), .08 + .6 * F);
         gl_FragColor = vec4(hazed(c, vO), 1.); }`,
   });
-function plates() {
-  const q = seeded(91),
-    RADII = [0, 0.14, 0.27, 0.42, 0.58, 0.77, 1.04],
-    N = 17,
-    at = RADII.map((r, i) => Array.from({ length: N }, (_, j) => {
-      const a = ((j + (i % 2) * 0.35 + (q() - 0.5) * 0.5) / N) * TAU,
-        k = (r + (i && i < RADII.length - 1 ? (q() - 0.5) * 0.08 : 0)) * HOLE;
-      return [Math.cos(a) * k, Math.sin(a) * k] as const;
-    })),
-    pos: number[] = [],
-    nor: number[] = [],
-    mid: number[] = [],
-    by: number[] = [];
-  for (let i = 0; i < RADII.length - 1; i++)
-    for (let j = 0; j < N; j++) {
-      const n = (j + 1) % N,
-        poly = i ? [at[i][j], at[i + 1][j], at[i + 1][n], at[i][n]] : [at[0][0], at[1][j], at[1][n]],
-        mx = poly.reduce((s, p) => s + p[0], 0) / poly.length,
-        mz = poly.reduce((s, p) => s + p[1], 0) / poly.length,
-        r = q(),
-        deep = 3 + q() * 4,
-        put = (p: readonly [number, number], y: number, nx: number, ny: number, nz: number) => {
-          pos.push(p[0], y, p[1]);
-          nor.push(nx, ny, nz);
-          mid.push(mx, 0, mz);
-          by.push(r);
-        };
-      for (let k = 1; k < poly.length - 1; k++) for (const [y, e] of [[0.1, 1], [-deep, -1]] as const) for (const p of [poly[0], poly[k], poly[k + 1]]) put(p, y, 0, e, 0);
-      poly.forEach((p, k) => {
-        const o = poly[(k + 1) % poly.length],
-          l = Math.hypot(o[0] - p[0], o[1] - p[1]) || 1,
-          nx = (o[1] - p[1]) / l,
-          nz = (p[0] - o[0]) / l;
-        for (const [c, y] of [[p, 0.1], [p, -deep], [o, 0.1], [o, 0.1], [p, -deep], [o, -deep]] as const) put(c, y, nx, 0, nz);
-      });
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('aMid', new THREE.Float32BufferAttribute(mid, 3));
-  g.setAttribute('aBy', new THREE.Float32BufferAttribute(by, 1));
-  return g;
-}
-
 export class Breakout {
   /** Seconds since it began, or below 0. */
   t = -1;
@@ -218,7 +175,7 @@ export class Breakout {
     root.add(new THREE.Mesh(cut.build(), new THREE.ShaderMaterial({ uniforms: air.u, vertexShader: 'varying vec3 vO; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `varying vec3 vO; ${GL_AIRY} uniform float uTime; void main(){ gl_FragColor = vec4(hazed(vec3(.45, 1.35, 1.75) * (.8 + .2 * sin(uTime * 1.3 + vO.x * .05 + vO.z * .03)), vO), 1.); }` })));
     yield;
     this.star = field.star(99);
-    this.ice = new THREE.Mesh(plates(), plateMaterial(air.u));
+    this.ice = new THREE.Mesh(plates(91, HOLE, [0, 0.14, 0.27, 0.42, 0.58, 0.77, 1.04], 17, [3, 4]), plateMaterial(air.u));
     this.ice.position.copy(ring);
     this.ice.frustumCulled = false;
     root.add(this.ice);

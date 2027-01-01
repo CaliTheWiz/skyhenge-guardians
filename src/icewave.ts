@@ -1,11 +1,11 @@
 /* SKYHENGE GUARDIANS / icewave.ts
    The great wave. It was breaking when the sea froze, and has hung over the last of the way ever since: one rises from the right, throws its lip over, and a ship flies for
-   half a kilometre through the hollow of it. What the sea carried is still in there, and now and then something behind the wall moves (`lurk`).
+   half a kilometre through the hollow of it. What the sea carried is still in there.
    One formula gives all of it, in rings along the way: how far its skin is from the middle of the hollow, inside (`R`) and outside (`back`), for each angle. The triangles
    and what a ship runs into both come from that. */
 import * as THREE from 'three';
 import { clamp, lerp, seeded, smooth } from './config';
-import { GL_AIRY, GL_ICE, SEA, SHADE } from './icelook';
+import { GL_AIRY, GL_ICE, SEA } from './icelook';
 import { along, middle, spot } from './icefield';
 import { noise } from './icework';
 import type { Air } from './icelook';
@@ -61,8 +61,6 @@ export class IceWave implements Hard {
   readonly mid = spot((FROM + TO) / 2, 60, 90);
   readonly reach = 560;
   readonly root = new THREE.Group();
-  /** What is behind the wall: how far along, how far up it, how large, and how dark. */
-  readonly lurk = new THREE.Vector4(0, 0, 1, 0);
   private mat!: THREE.ShaderMaterial;
 
   constructor(private readonly air: Air) {}
@@ -137,10 +135,10 @@ export class IceWave implements Hard {
   private skin() {
     return new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { ...this.air.u, uLurk: { value: this.lurk } },
+      uniforms: this.air.u,
       vertexShader: 'attribute vec2 aIce; attribute vec3 aWall; varying vec3 vO, vN, vW; varying vec2 vI; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; vN = normal; vW = aWall; vI = aIce; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: /* glsl */ `
-        varying vec3 vO, vN, vW; varying vec2 vI; ${GL_AIRY} ${GL_ICE} uniform sampler2D uUnder; uniform vec4 uLurk;
+        varying vec3 vO, vN, vW; varying vec2 vI; ${GL_AIRY} ${GL_ICE}
         float h21(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
         // how much of a fish there is at q, which looks along x and is 1 long
         float fished(vec2 q){ float b = length(q * vec2(1., 2.7 + 1.2 * step(0., -q.x))) - .36, t = max(abs(q.y) - (-q.x - .30) * .75, max(-q.x - .58, q.x + .30)); return smoothstep(.03, -.03, min(b, t)); }
@@ -156,8 +154,6 @@ export class IceWave implements Hard {
             // what swam in it: a shoal that all goes one way, and further in something larger
             for (int i = 0; i < 2; i++) { float e = float(i); vec2 m = (w + r * (3.5 + 5. * e)) / (7.5 + 2. * e) + e * 17.3, o = floor(m), q = fract(m) - .5; float h = h21(o), on = step(.42, h) * smoothstep(.50, .60, texture2D(uPage, o * .021 + .3).r); q -= (vec2(fract(h * 7.1), fract(h * 13.3)) - .5) * .4; float a = -.25 + .5 * fract(h * 3.3); q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q; float fi = fished(q * (1.5 + fract(h * 31.))) * on * near; c = mix(c, mix(mix(vec3(.62, .30, .10), vec3(.55, .50, .32), step(.5, fract(h * 5.7))) * (.45 + .8 * smoothstep(-.2, .2, q.y)), vec3(.06, .26, .30), .28 + .3 * e), fi * .85); }
             { vec2 m = (w + r * 15.) / 74. + 4.6, o = floor(m), q = fract(m) - .5; float h = h21(o + 11.); q.y += (fract(h * 9.) - .5) * .3; c = mix(c, c * .32, fished(q * (1.35 + .5 * h)) * step(.66, h) * near * .9); }
-            // and what is still alive
-            if (uLurk.w > .01) { vec2 q = (w + r * 12. - uLurk.xy) / (${SHADE.toFixed(1)} * uLurk.z); q = vec2(-q.y, -q.x); if (max(abs(q.x), abs(q.y)) < .5) { vec4 un = textureLod(uUnder, q + .5, 1.6); c = mix(c, c * .10 + vec3(.004, .006, .018), un.r * uLurk.w * .93); c += vec3(2.2, .18, 1.1) * un.g * uLurk.w; } }
           }
           if (vO.y < ${(SEA + 9).toFixed(1)}) c = mix(vec3(.66, .72, .77) * (.55 + .45 * vI.x), c, smoothstep(${(SEA - 0.5).toFixed(1)}, ${(SEA + 9).toFixed(1)}, vO.y + texture2D(uPage, vO.xz * .03).r * 6. - 3.));
           gl_FragColor = vec4(hazed(c, vO), 1.);

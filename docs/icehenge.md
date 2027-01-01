@@ -33,13 +33,20 @@ sky, sea and ice as they are drawn.
 - Nothing from above is drawn or moves while somebody is down there, and nothing from below while nobody is. What hangs there is only put in place for the four stretches there are (`DIVES`).
 
 ## The hunt
-`src/stalker.ts`. It was a shadow that swam along under the ship at first, and after a minute nobody feared it. Now it is there for two or three seconds at a time and then gone: `BEATS` says what comes where, and the side is
-never the same. A knock that walks along beside the ship, two eyes that open under the ice, something tall in the snow that sinks when one turns to it, arms, one arm that comes down, a shape in the wall of the
-wave. Twice it comes out of a corner under the ice. The `icehenge` test wants it in sight less than four tenths of the way, and in at least five ways.
+**Nobody sees the whole octopus before the fight.** What comes for a ship on the way is its arms, out of the ice in all sorts of places, so that it is as big as one thinks it is. The body is only drawn once it breaks out
+at the ring, and the `icehenge` test checks that.
 
-`src/kraken.ts` is the body for all of that, and the same one that breaks out. `hold` puts some of it somewhere.
+`src/stalker.ts` says what comes where (`BEATS`), and looks for an open place for it that whoever flies there can see. Now and then it is only a knock that walks along beside the ship, and twice arms come feeling out of the dark under the ice.
+They shrink back from the lamp, so they never quite have the ship and never lie across the lens.
 
-`src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
+`src/tentacles.ts` moves them. Seven ways (`Act`), which are told apart by where they come from and how they move: one stands up and bends down to look, one falls across the way, one whips low over the ice, a pair closes over it,
+a row shoots up out of the way itself, one reaches out of a wall, and one gropes about below. **An arm is pushed out of its hole, end first** (`out`), and pulled back in: it never rises as a whole, which looked like something on a lift. Each of its
+parts is a spring that follows a little after the one before it. It can be flown into, and it lets go after seven shots.
+
+`src/icebreak.ts` is the ice it comes through, and there is no arm without it. It swells and cracks for about a second first, which is the warning. Then the pieces that fitted together come apart: the middle flies and lands flat, the
+rim stays leaning round the arm as a crown, and the hole freezes over when it has gone. Five of these are enough for everything that is out at once.
+
+`src/kraken.ts` is the body, and lends its arms (`lend`). `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
 
 ## What keeps the crystals
 `src/nautili.ts`: void nautiluses that swim backwards by jets. They swell before they throw a ball of ink, which hangs in the air as a stain to fly round. Rolled through, it is torn up and a ball is thrown
@@ -60,3 +67,4 @@ thing like that too. The near shape of a coral has ten thousand, so it is only u
 
 ## To look at it
 `node tests/frost.mjs` photographs it from fixed places (`FROST=walls,ring`, or `s:a:y:yaw:pitch:seconds` for any place, and `:1` after that for the ship's own lens, which one wants under the ice), and `node tests/frostfly.mjs` while the test's pilot flies it, or films that.
+`node tests/arms.mjs` photographs the octopus's arms as they come through the ice, each way by itself (`ARMS=lash,wall`), and `ARMS_FROM=ship` from where the ship is.

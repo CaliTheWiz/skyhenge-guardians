@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / kraken.ts
    The octopus of Icehenge, taken by the void. Under the ice it is a shadow: it swims hind end first, in strokes, with its arms drawn out behind it and its eyes turned up.
-   Out of the ice it shows only some of itself (`hold`): a head in the snow, a few arms, or one that comes down. Once it has broken through it is there whole. Its arms are bent in the shader along a few points each (`bones`), which are all that is worked out here, so the shadow and the
-   beast are the same shape.
+   Before it breaks through nobody sees more of it than its arms, one or a few at a time, which tentacles.ts moves (`lend`). Once it has broken through it is there whole. Its arms are bent in the
+   shader along a few points each (`bones`), which are all that is worked out here, so the shadow and the beast are the same shape.
    Its own space is upright: the mantle up along y, the eyes toward z. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, smooth, wrapAngle } from './config';
@@ -13,7 +13,7 @@ import type { Fn, Hard } from './icework';
 import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const ARMS = 8,
+export const ARMS = 8,
   BONES = 20,
   /** How long an arm is, and how thick where it begins. */
   LONG = 270,
@@ -96,25 +96,23 @@ export class Kraken implements Hard {
   readonly mid = V();
   readonly reach = 300;
   get on() {
-    return this.up > 0.15 || (this.as === 'strike' && this.rise > 0.4);
+    return this.up > 0.15;
   }
-  /** Shows some of it: where (its foot, on the sea or on the bed), which way it looks, how large. `rise` then brings it up. */
-  hold(as: 'whole' | 'arms' | 'strike', at: THREE.Vector3, face: number, size = 1) {
-    this.as = as;
-    this.stand.copy(at);
-    this.face = face;
-    this.size = size;
-    this.rise = this.swing = this.shown = 0;
-    for (const p of this.parts) p.visible = as === 'whole';
-    for (const e of this.eyes) e.visible = as === 'whole';
+  /** Shows `n` of its arms and nothing else of it. Where they are is for whoever asked to say, with `put`, in the space of `root`. */
+  lend(n: number) {
+    this.lent = n;
+    this.root.visible = n > 0;
+    for (const p of [this.parts[0], ...this.eyes]) p.visible = !n;
+    this.count(n || ARMS);
   }
-  hide() {
-    this.as = 'shadow';
-    this.rise = this.shown = 0;
-    this.vel.set(0, 0, 0);
-    this.root.visible = false;
-    for (const p of [...this.parts, ...this.eyes]) p.visible = true;
+  private count(n: number) {
+    this.arms.instanceCount = n;
+    this.cups.instanceCount = (this.cupsAll / ARMS) * n;
   }
+  private lent = 0;
+  private arms!: THREE.InstancedBufferGeometry;
+  private cups!: THREE.InstancedBufferGeometry;
+  private cupsAll = 0;
   private body!: Mould;
   readonly goal = V();
   /** How fast it may go. */
@@ -128,14 +126,6 @@ export class Kraken implements Hard {
   fury = 0;
   /** How much of a shadow there is. */
   shown = 0;
-  /** What of it shows over the ice, or down in the water, while it is not out yet: nothing, its head far off in the snow, only arms, or one arm that comes down across the
-      way (`swing`: 0 is straight up, 1 flat on the ice). `hold` says where. */
-  as: 'shadow' | 'whole' | 'arms' | 'strike' = 'shadow';
-  readonly stand = V();
-  face = 0;
-  size = 1;
-  rise = 0;
-  swing = 0;
   private parts: THREE.Object3D[] = [];
   /** Which way it faces once it is out, and how far it leans that way. */
   yaw = 0;
@@ -192,6 +182,7 @@ export class Kraken implements Hard {
       },
       armed = /* glsl */ `attribute float aArm; ${GL_ARM} vec3 skin(out vec3 n, out float und){ float a = position.y * ${TAU.toFixed(6)}, c = cos(a), q = sin(a), r = fat(position.x); vec3 p, T, U, B; framed(position.x, aArm, p, T, U, B); n = normalize(U * c * (c > 0. ? 1.15 : 1.) + B * q); und = c; return p + (U * c * (c > 0. ? .84 : 1.) + B * q * 1.04) * r; }`,
       fine = tube(84, 16);
+    this.arms = fine;
     const arms = new THREE.Mesh(
       fine,
       new THREE.ShaderMaterial({
@@ -222,7 +213,8 @@ export class Kraken implements Hard {
         }
       }
     cup.setAttribute('aOn', new THREE.InstancedBufferAttribute(new Float32Array(on), 3));
-    cup.instanceCount = on.length / 3;
+    this.cups = cup;
+    this.cupsAll = cup.instanceCount = on.length / 3;
     const cups = new THREE.Mesh(
       cup,
       new THREE.ShaderMaterial({
@@ -286,8 +278,8 @@ export class Kraken implements Hard {
     this.heading = yaw;
     this.vel.set(-Math.sin(yaw) * 40, 0, -Math.cos(yaw) * 40);
     this.trail.forEach((p, i) => p.copy(this.at).add(_a.set(Math.sin(yaw) * i * 4, 0, Math.cos(yaw) * i * 4)));
-    this.up = this.spread = this.fury = 0;
-    this.hide();
+    this.up = this.spread = this.fury = this.shown = 0;
+    this.lend(0);
     this.lids = 1;
   }
   /** On its way to `goal`, in strokes: its arms open, and then sweep together and drive it on. */
@@ -311,7 +303,7 @@ export class Kraken implements Hard {
       this.trail.unshift(p);
     }
   }
-  private put(arm: number, i: number, p: THREE.Vector3, up: THREE.Vector3) {
+  put(arm: number, i: number, p: THREE.Vector3, up: THREE.Vector3) {
     const o = (arm * BONES + i) * 4,
       q = ((ARMS + arm) * BONES + i) * 4;
     p.toArray(this.data, o);
@@ -388,42 +380,6 @@ export class Kraken implements Hard {
       }
     }
   }
-  /** One arm stands up out of the sea, and comes down along +z of its own space. The others stay below. */
-  private struck(t: number) {
-    const long = LONG / (BONES - 1);
-    for (let a = 0; a < ARMS; a++) {
-      _p.set(0, a ? -160 : -34, 0);
-      for (let i = 0; i < BONES; i++) {
-        const u = i / (BONES - 1),
-          // its end hangs back as it swings, and rolls in while it waits
-          k = clamp(this.swing * 1.25 - u * 0.25 * (1 - this.swing), 0, 1),
-          lean = lerp(-0.16 - 0.25 * u + 2.5 * smooth(0.5, 1, u) + 0.12 * Math.sin(t * 2.1 - u * 5), Math.PI / 2 + 0.05 - 0.2 * smooth(0.06, 0, u), k * k * (3 - 2 * k)),
-          side = 0.1 * Math.sin(t * 1.4 - u * 4) * (1 - k);
-        _d.set(side, Math.cos(lean), Math.sin(lean)).normalize();
-        _b.set(0, -Math.sin(lean), Math.cos(lean));
-        this.put(a, i, _p, _b);
-        if (!a) _p.addScaledVector(_d, long);
-      }
-    }
-  }
-  /** Some of it, where `hold` has put it. */
-  private held(t: number, see: THREE.Vector3) {
-    const { root, stand, size, as } = this,
-      k = smooth(0, 1, this.rise),
-      deep = as === 'whole' ? 205 : as === 'arms' ? 215 : 190;
-    root.visible = this.rise > 0;
-    this.at.copy(stand);
-    this.mid.copy(stand).setY(stand.y + 60);
-    root.position.set(stand.x, stand.y - (as === 'arms' ? 92 * size : 0) - deep * size * (1 - k), stand.z);
-    root.rotation.set(0.05 * Math.sin(t * 0.53), this.face, 0.045 * Math.sin(t * 0.41 + 1), 'YXZ');
-    root.scale.setScalar(size);
-    if (as === 'strike') {
-      root.rotation.set(0, this.face, 0);
-      this.struck(t);
-    } else this.risen(t, as === 'arms' ? 1 : 0.8 + 0.2 * k);
-    root.updateMatrixWorld();
-    this.stare(see, 1);
-  }
   private stare(see: THREE.Vector3, k: number) {
     this.eyes.forEach(e => {
       _a.copy(see);
@@ -438,8 +394,8 @@ export class Kraken implements Hard {
     const t = TIME.value,
       up = this.up > 0;
     this.mid.copy(this.at).setY(SEA + 40);
-    if (!up && this.as !== 'shadow') this.held(t, see);
-    else if (up) {
+    if (up) {
+      if (this.lent) this.lend(0);
       this.root.visible = true;
       const k = smooth(0, 1, this.up),
         to = Math.atan2(see.x - this.at.x, see.z - this.at.z);
@@ -452,18 +408,18 @@ export class Kraken implements Hard {
       this.risen(t);
       this.root.updateMatrixWorld();
       this.stare(see, 1 - Math.exp(-3 * dt));
-    } else {
+    } else if (!this.lent) {
       this.swim(dt);
       this.under(t);
     }
     this.u.uFury.value = this.fury;
     this.bones.needsUpdate = true;
-    this.air.u.uUnderAt.value.set(this.at.x, this.at.z, up || this.as !== 'shadow' ? 0 : this.shown);
+    this.air.u.uUnderAt.value.set(this.at.x, this.at.z, up || this.lent ? 0 : this.shown);
   }
   /** How far off its skin is. Leaves the nearest spot in the middle of whatever that belongs to in `_near`, in its own space. */
   private nearest(p: THREE.Vector3) {
     this.root.worldToLocal(_in.copy(p));
-    let d = this.as === 'strike' && !this.up ? 1e3 : this.body.far(_in.x, _in.y, _in.z);
+    let d = this.body.far(_in.x, _in.y, _in.z);
     this.arm = -1;
     const { data } = this;
     for (let a = 0; a < ARMS; a++)
@@ -484,7 +440,7 @@ export class Kraken implements Hard {
   }
   private arm = -1;
   far(p: THREE.Vector3) {
-    return this.nearest(p) * (this.up > 0 ? 1 : this.size);
+    return this.nearest(p);
   }
   out(p: THREE.Vector3, to: THREE.Vector3) {
     this.nearest(p);
@@ -494,7 +450,7 @@ export class Kraken implements Hard {
   }
   /** Draws its shadow. */
   draw(gl: THREE.WebGLRenderer) {
-    if (this.up > 0 || this.shown < 0.01) return;
+    if (this.up > 0 || this.lent || this.shown < 0.01) return;
     const was = gl.getRenderTarget(),
       { over } = this;
     over.position.set(this.at.x, SEA + 300, this.at.z);

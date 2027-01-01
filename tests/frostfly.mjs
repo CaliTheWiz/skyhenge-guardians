@@ -41,7 +41,7 @@ await page.evaluate(
   },
   [at, process.env.FLY_SHIP ?? ''],
 );
-await page.addStyleTag({ content: process.env.FLY_BARE ? 'body > *:not(#view){display:none !important}' : 'x{}' });
+await page.addStyleTag({ content: '.screen{display:none!important}' });
 if (from) await page.evaluate(s => void pilot(s), from);
 const began = Date.now();
 let t = from;

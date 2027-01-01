@@ -161,7 +161,9 @@ const through = async (to, ships) => {
         if (L.field.s > 350 && L.finale.t < 0 && i % 30 === 0) {
           const { kraken: k, stalker: t } = L;
           o.all++;
-          if (k.as === 'shadow' ? k.shown > 0.3 : k.rise > 0.3) o.seen++;
+          if (L.limbs.arms.some(a => a.t !== null && a.out > 4 && a.at.z < s.pos.z)) o.seen++;
+          // its arms are all anybody gets to see of it before the fight
+          if (k.root.visible && [k.parts[0], ...k.eyes].some(p => p.visible)) o.whole = true;
           if (t.now && !o.kinds.includes(t.now)) o.kinds.push(t.now);
         }
         L.field.gates.forEach((g, k) => g.broke >= 0 && !o.gates[k] && (o.gates[k] = Math.round(i / 60)));
@@ -178,7 +180,8 @@ const through = async (to, ships) => {
     if (r.secs < 0) await shot(page, `icehenge-stuck-${ship}`);
     check(r.secs > 40 && r.secs < 290, `the ${ship} gets from the first ice to the octopus ${say(r)}`);
     check(r.deaths < 4 && r.hits > 0, `and it is neither deadly nor tame`);
-    check(r.seen / r.all > 0.04 && r.seen / r.all < 0.4 && r.kinds.length > 4, `the octopus is seen in glimpses, ${r.seen} of ${r.all} half seconds, and in many ways`);
+    check(r.seen / r.all > 0.08 && r.seen / r.all < 0.4 && r.kinds.length > 4, `the octopus is seen in glimpses, ${r.seen} of ${r.all} half seconds, and in many ways`);
+    check(!r.whole, 'and only its arms, never the whole of it');
     check(r.dives >= 2 && r.cold > 0.1, `it has been under the ice, ${r.dives} times`);
   }
   if (ships.includes('interceptor')) await shot(page, 'icehenge-octopus');
@@ -258,6 +261,21 @@ const rules = async to => {
       if (room > 0) ((o.long += 10), (o.wave = Math.min(o.wave, room)));
     }
     o.near = L.loose.mesh.count;
+    // an arm: the ice gives as it comes and not before, it lets go when it is shot, and the ice closes behind it
+    L.set(3000);
+    L.stalker.reset(1e9);
+    const V = s.pos.constructor,
+      arm = L.limbs.send('rear', new V(mid(3200), 240, -5600), new V(0, 1, 0), new V(1, 0, 0), 1),
+      ice = arm.ice,
+      step = () => (s.pos.set(mid(3000), 300, -5400), game.tick(1 / 60));
+    o.arm = { early: false, blows: 0 };
+    for (let i = 0; i < 240 && arm.out < 40; i++) (step(), (o.arm.early ||= arm.out > 2 && ice.t < 0));
+    o.arm.broke = ice.on && ice.t >= 0;
+    const until = arm.until,
+      tip = arm.p[arm.p.length - 4];
+    while (o.arm.blows < 30 && arm.until === until && L.limbs.chip(tip.x, tip.y, tip.z)) o.arm.blows++;
+    for (let i = 0; i < 180 && arm.t !== null; i++) step();
+    o.arm.gone = arm.t === null && ice.shutT >= 0;
     return o;
   });
   Object.assign(r, await page.evaluate(() => {
@@ -342,6 +360,7 @@ const rules = async to => {
   check(r.open > 20, `and lets through once the last is gone: ${r.open} m`);
   check(!r.back.dead && r.back.hull && r.back.broke && r.back.lost >= 0 && r.back.lost < 700, `whoever loses the hull goes on from a place not far back ${say(r.back)}`);
   check(!r.coral[0] && !r.coral[1] && r.coral[2], `coral breaks for a ship and for a shot, and does no harm ${say(r.coral)}`);
+  check(!r.arm.early && r.arm.broke && r.arm.blows >= 5 && r.arm.blows < 10 && r.arm.gone, `an arm breaks the ice as it comes through, lets go after ${r.arm.blows} shots, and the ice closes behind it ${say(r.arm)}`);
   check(r.wave > 12 && r.long > 400, `the frozen wave can be flown through from end to end: ${r.long} m, with ${r.wave.toFixed(1)} m of room`);
   check(r.near < 600, `no more icicles than there is room for (${r.near})`);
   check(r.held && r.cracked && r.down, `cracked ice holds until it is shot open, and then lets one down ${say([r.held, r.cracked, r.down])}`);
