@@ -508,7 +508,7 @@ export class Icehenge implements Land {
     return this.finale.over ? [this.first, this.last] : [this.first];
   }
   lens(at: THREE.Vector3) {
-    this.field.lens(at);
+    this.field.lens(at, this.game.skiff.view);
   }
   draw(gl: THREE.WebGLRenderer) {
     this.kraken.draw(gl);

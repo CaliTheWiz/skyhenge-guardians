@@ -507,14 +507,17 @@ export class Icefield implements Realm {
       up = u < 0.2 ? smooth(-0.2, 0.2, u) * 2 - 1 : 1,
       over = 1 + 0.14 * Math.sin(Math.min(u * 9, Math.PI)) * Math.exp(-u * 3),
       was = b.at.y;
-    if (!b.on) {
+    if (!b.on && u < 1) {
       b.on = true;
       b.size = size;
       b.glow = 1;
       b.q.setFromEuler(_e.set(0, r.to.x, 0));
       this.onBlow(r.to, size, kind);
     }
-    const y = lerp(-DEEP[kind], kind === 'slab' ? 13 : 0, clamp(up, 0, 1)) * size + (over - 1) * 40;
+    // a floe on its edge does not stand for long, so that it never shuts the way for good
+    const gone = kind === 'slab' ? smooth(4.5, 8.5, u) : 0,
+      y = lerp(-DEEP[kind], kind === 'slab' ? 13 : 0, clamp(up, 0, 1)) * size + (over - 1) * 40 - gone * 95 * size;
+    if (gone >= 1) return void (b.on = r.star.mesh.visible = false);
     b.at.set(r.to.x, SEA + y, r.to.z);
     if (kind === 'slab') b.q.setFromEuler(_e.set(-0.96 * clamp(up, 0, 1) + 0.12 * (over - 1) * 8, (r.to.x * 0.07) % 0.9, 0.12, 'YXZ'));
     b.vel.set(0, u < 0.34 && dt > 0 ? Math.max(0, (b.at.y - was) / dt) : 0, 0);
@@ -604,16 +607,19 @@ export class Icefield implements Realm {
     return this.gates.some(g => g.broke < 0 && Math.abs(p.z - g.at.z) < 3.4 + r && Math.abs(p.x - g.at.x) < WINDOW.wide + 4 && p.y < SEA + WINDOW.low + WINDOW.tall + 4);
   }
   /** Keeps the lens out of the ice. */
-  lens(p: THREE.Vector3) {
-    for (let i = 0; i < 3; i++) {
+  lens(p: THREE.Vector3, ship: THREE.Vector3) {
+    for (let i = 0; i < 4; i++) {
       let d = 1.6,
         hit: Hard | null = null;
       this.ice.about(p, 2, b => {
         const e = b.far(p);
         if (e < d) [d, hit] = [e, b];
       });
-      if (!hit) break;
+      // in a corner there is no way out but closer to the ship, which is never in the ice itself
+      if (i === 3 && hit) for (let k = 0; k < 9 && this.ice.gap(p, 1) < 0.8; k++) p.lerp(ship, 0.2);
+      if (!hit || i === 3) break;
       p.addScaledVector((hit as Hard).out(p, _n), 1.6 - d);
+      p.y = Math.max(p.y, SEA + 1.4);
     }
     p.y = Math.max(p.y, SEA + 1.4);
   }

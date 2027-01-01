@@ -45,6 +45,10 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['spout', "Out of the whale's blowhole"],
     ['wreck', 'Starhenge set free, at the islands in the debris'],
     ['comet', 'Starhenge set free, as a comet comes'],
+    ['ice', 'Icehenge, from the first ice'],
+    ['ice2', 'Icehenge, past its first gate'],
+    ['ice3', 'Icehenge, past its second gate'],
+    ['ring', 'Icehenge, where the octopus breaks out'],
   ],
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
@@ -255,6 +259,15 @@ const after = () => {
           const { home } = deep.feast;
           go(home.clone().set(home.x + 620, home.y + 60, home.z + 560), home);
         }
+      }
+      else if (['ice', 'ice2', 'ice3', 'ring'].includes(at)) {
+        await g.fetch('icehenge');
+        g.go('icehenge');
+        const L = g.lands.icehenge,
+          from = { ice2: 1, ice3: 2, ring: 3 }[at];
+        if (!from) return;
+        for (const q of L.gems) if (q.gate < from) Object.assign(q.mark, { hp: 0, alive: false });
+        L.set(at === 'ring' ? 4700 : L.field.gates[from - 1].s + 40);
       }
       else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
