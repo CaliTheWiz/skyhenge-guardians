@@ -37,7 +37,7 @@ function plan([act, from, to, top]) {
     mid = s => { const q = L.stalker.p; return (F.spotX ??= {})[s] ?? (F.spotX[s] = (() => { const c = (x => Math.min(1, Math.max(0, x))), sm = (a, b, x) => ((x = c((x - a) / (b - a))), x * x * (3 - 2 * x)); return sm(200, 900, s) * sm(5300, 4500, s) * (86 * Math.sin(s / 610) + 38 * Math.sin(s / 263 + 1)); })()); },
     at = (s, a, y) => new V3(mid(s) + a, 240 + y, -2400 - s),
     FRAIL = new Set(['spire', 'stack', 'pillar', 'blades', 'slab', 'rubble', 'fang']),
-    LEAD = { rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], spike: [1.55, 34], reach: [1.9, 46] }[act],
+    LEAD = L.stalker.lead[{ spike: 'row', reach: 'wall' }[act] ?? act],
     none = { through() {}, slam() {}, back() {} },
     fat = i => 0.86 * (15 * (1 - i / 19) ** 0.78 + 0.7),
     jaws = F.jaws.map(j => -2400 - j.of[0]),

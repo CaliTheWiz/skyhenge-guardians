@@ -39,11 +39,11 @@ const BEATS: readonly (readonly Turn[])[] = [
   [['sweep', [4346, -40, -1, 0.5]], ['sweep', [4418, 40, 1, 0.62]]],
   [['wall', [4534, 70, 1, 1]], ['wall', [4558, 70, 1, 1]]],
   [['row', [4706, 22, 1, 1], [4730, -14, -1, 1, 0.34]]],
-  [['wall', [4894, 70, 1, 1]], ['wall', [4918, 54, 1, 1]]],
+  [['wall', [4894, 70, 1, 1]]],
 ];
 const ACTS = { rear: 'rear', lash: 'lash', sweep: 'sweep', arch: 'arch', row: 'spike', wall: 'reach' } as const,
   /** When the ship is so many seconds, and metres, from the first of them it starts: what it does is then done just before the ship is there. */
-  LEAD: Readonly<Record<keyof typeof ACTS | 'knock', readonly [secs: number, more: number]>> = { knock: [0, 0], rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 46] },
+  LEAD: Readonly<Record<keyof typeof ACTS | 'knock', readonly [secs: number, more: number]>> = { knock: [0, 0], rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 72] },
   KNOCKS = 1.9;
 
 export class Stalker {
@@ -66,6 +66,7 @@ export class Stalker {
   private readonly visits = new Set<number>();
   /** All there is to come, for the tests. */
   readonly beats = BEATS;
+  readonly lead = LEAD;
   /** What comes next. */
   turn: Turn | null = null;
 

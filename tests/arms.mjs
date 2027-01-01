@@ -46,7 +46,7 @@ for (const turn of turns) {
         wet = i === undefined,
         S = L.stalker,
         ship = game.skiff;
-      const LEAD = { rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 46] }[kind];
+      const LEAD = L.stalker.lead[kind];
       const from = wet ? s : s - PACE * LEAD[0] - LEAD[1];
       window.PACE = wet ? 50 : 60;
       L.set(from - 20);

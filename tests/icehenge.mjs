@@ -217,13 +217,12 @@ const places = async to => {
     const L = game.lands.icehenge,
       { field: F, limbs, stalker: S } = L,
       s = game.skiff,
-      LEAD = { rear: [2.3, 46], lash: [2.25, 22], sweep: [2.1, 34], arch: [2.5, 60], row: [1.55, 34], wall: [1.9, 46] },
       o = { turns: 0, none: [], in: [], breaks: 0, broke: {}, stood: 0 };
     S.beats.forEach((turns, i) =>
       turns.forEach((turn, k) => {
         const [kind, ...at] = turn;
         if (kind === 'knock') return;
-        const from = at[0][0] - 62 * LEAD[kind][0] - LEAD[kind][1],
+        const from = at[0][0] - 62 * S.lead[kind][0] - S.lead[kind][1],
           name = `${kind} ${at[0][0]}`,
           lane = (k % 3) * 20 - 20;
         o.turns++;
