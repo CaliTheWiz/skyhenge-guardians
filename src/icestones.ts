@@ -120,34 +120,39 @@ function turtle(b: GeoBatch, gold: GeoBatch, at: THREE.Matrix4, tone: number) {
 export class IceStones {
   *raise(field: Icefield): Making<void> {
     const { root, air, ice } = field,
-      b = new GeoBatch(seeded(21), 0.3),
-      gold = new GeoBatch(seeded(22)),
-      cut = new GeoBatch(seeded(23)),
-      q = seeded(24);
-    b.patina = gold.patina = true;
-    cut.lit = false;
-    for (const [s, a, yaw, size, deep, roll] of TURTLES) {
+      q = seeded(24),
+      stone = patinaMaterial('stone', { envMapIntensity: 1.3 }, { wear: 0.9, dirt: 0.3 }, aired(air, 0.28), 'iced-stone-thin'),
+      metal = patinaMaterial('obsidian', { metalness: 0.3, envMapIntensity: 1.6 }, REGAL, aired(air), 'prop-iced'),
+      light = runes(field);
+    // a turtle and the markers nearest to it go together, so that what is out of sight is not drawn
+    for (const [n, [s, a, yaw, size, deep, roll]] of TURTLES.entries()) {
+      const b = new GeoBatch(seeded(21 + n), 0.3),
+        gold = new GeoBatch(seeded(31 + n)),
+        cut = new GeoBatch(seeded(41 + n));
+      b.patina = gold.patina = true;
+      cut.lit = false;
       const p = spot(s, a, -deep * size),
         m = M(p.x, p.y, p.z, (q() - 0.5) * 0.14, yaw, roll).scale(V(size, size, size));
       turtle(b, gold, m, STONE[(q() * 4) | 0]);
       const t = new THREE.Quaternion().setFromRotationMatrix(M(0, 0, 0, 0, yaw, roll));
       ice.more.push(new Egg(p, t, V(15, 10, 18.5).multiplyScalar(size)), new Egg(V(0, 7.6, -24).applyMatrix4(m), t, V(4, 5, 7).multiplyScalar(size)));
       yield;
+      ROAD.forEach(([s, a, tall, lx, lz], i) => {
+        if (TURTLES.some(([o], k) => k !== n && Math.abs(o - s) < Math.abs(TURTLES[n][0] - s))) return;
+        const p = spot(s, a, tall * 0.5 - 7),
+          m = M(p.x, p.y, p.z, lx, (q() - 0.5) * 0.5, lz);
+        b.add(dressed(9.5, tall + 8, 7, 80 + i * 2.7, 0.3), m, STONE[i % 4], { jitter: 0.05 });
+        ice.more.push(new Slab(m, V(4.3, tall / 2 + 3, 3.1)));
+        for (const y of [tall * 0.36, -tall * 0.3]) gold.add(new THREE.BoxGeometry(9.6 - (y / tall) * 2.6, 0.9, 7.1 - (y / tall) * 2), m.clone().multiply(M(0, y, 0)), 0xffffff, { gold: 1, rough: 0.2 });
+        // it says something to both sides, as one comes and as one goes
+        for (const f of [0, Math.PI]) inscribe(cut, ICE_ROAD[(i * 2 + +(f > 0)) % ICE_ROAD.length], m.clone().multiply(M(0, 0, 0, 0, f)).multiply(M(0, tall * 0.03, 3.62, -0.03)), { size: 1.5, room: tall * 0.6, down: true, deep: 0.7 });
+      });
+      root.add(new THREE.Mesh(carveGeometry(b.build(), 0.3, 24), stone));
+      yield;
+      root.add(new THREE.Mesh(carveGeometry(gold.build(), 0.1), metal));
+      root.add(new THREE.Mesh(cut.build(), light));
+      yield;
     }
-    ROAD.forEach(([s, a, tall, lx, lz], i) => {
-      const p = spot(s, a, tall * 0.5 - 7),
-        m = M(p.x, p.y, p.z, lx, (q() - 0.5) * 0.5, lz);
-      b.add(dressed(9.5, tall + 8, 7, 80 + i * 2.7, 0.3), m, STONE[i % 4], { jitter: 0.05 });
-      ice.more.push(new Slab(m, V(4.3, tall / 2 + 3, 3.1)));
-      for (const y of [tall * 0.36, -tall * 0.3]) gold.add(new THREE.BoxGeometry(9.6 - (y / tall) * 2.6, 0.9, 7.1 - (y / tall) * 2), m.clone().multiply(M(0, y, 0)), 0xffffff, { gold: 1, rough: 0.2 });
-      // it stands to both sides, as one comes and as one goes
-      for (const f of [0, Math.PI]) inscribe(cut, ICE_ROAD[(i * 2 + +(f > 0)) % ICE_ROAD.length], m.clone().multiply(M(0, 0, 0, 0, f)).multiply(M(0, tall * 0.03, 3.62, -0.03)), { size: 1.5, room: tall * 0.6, down: true, deep: 0.7 });
-    });
-    yield;
-    root.add(new THREE.Mesh(carveGeometry(b.build(), 0.3, 24), patinaMaterial('stone', { envMapIntensity: 1.3 }, { wear: 0.9, dirt: 0.5 }, aired(air, 0.28), 'iced-stone-thin')));
-    yield;
-    root.add(new THREE.Mesh(carveGeometry(gold.build(), 0.1), patinaMaterial('obsidian', { metalness: 0.3, envMapIntensity: 1.6 }, REGAL, aired(air), 'prop-iced')));
-    root.add(new THREE.Mesh(cut.build(), runes(field)));
   }
 }
 /** Runes that wake as a ship comes near. */

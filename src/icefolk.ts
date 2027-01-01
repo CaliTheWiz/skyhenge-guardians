@@ -169,8 +169,8 @@ export class IceFolk {
       this.audio.bray(k.pos.x + k.vel.x * 0.4, k.pos.z + k.vel.z * 0.4, up);
     }
     for (const w of this.slugs) this.walk(w, dt, k, furrows, SHY.seal, 13, 2.2);
-    this.show(this.birds, this.penguins, 1.25);
-    this.show(this.slugs, this.seals, 1.5);
+    this.show(this.birds, this.penguins, 1.25, k.pos.z);
+    this.show(this.slugs, this.seals, 1.5, k.pos.z);
     this.fly(dt, k);
     this.breathe(dt, k, furrows);
   }
@@ -263,8 +263,12 @@ export class IceFolk {
     }
     return woken;
   }
-  private show(all: Walker[], { mesh, how }: Herd, size: number) {
+  private show(all: Walker[], { mesh, how }: Herd, size: number, z0: number) {
+    // those that are too far off to be made out are left out
+    let n = 0;
     for (const [i, w] of all.entries()) {
+      const off = w.pos.z - z0;
+      if (w.at === 'under' || off > 110 || off < -480) continue;
       let y = SEA,
         x = w.pos.x,
         z = w.pos.z,
@@ -276,9 +280,10 @@ export class IceFolk {
         y += Math.sin(Math.min(1, t * 1.02) * Math.PI) * 5.5 - 2.2 * (1 - t);
         tip = 0.7 * Math.cos(t * Math.PI);
       }
-      mesh.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(tip, w.yaw, 0)), _s.setScalar(w.at === 'under' ? 0.0001 : size * (0.86 + 0.28 * ((i * 0.618) % 1)))));
-      how.setXYZW(i, w.gait % TAU, clamp(w.v / 1.5, 0, 1), (i * 0.37) % 1, w.flat);
+      mesh.setMatrixAt(n, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(tip, w.yaw, 0)), _s.setScalar(size * (0.86 + 0.28 * ((i * 0.618) % 1)))));
+      how.setXYZW(n++, w.gait % TAU, clamp(w.v / 1.5, 0, 1), (i * 0.37) % 1, w.flat);
     }
+    mesh.count = n;
     mesh.instanceMatrix.needsUpdate = how.needsUpdate = true;
   }
 

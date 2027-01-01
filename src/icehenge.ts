@@ -31,6 +31,8 @@ const HP = 12,
   KEEP = [[2], [2, 2], [1, 1, 2]],
   /** Bombs along the way. */
   CHARGES = [[1365, 12, 30], [2560, -34, 32], [4095, 10, 30]] as const,
+  /** Where whoever loses the hull goes on from: the last of these that was passed. Just past each gate, and about halfway between. */
+  STOPS = [0, 710, 1604, 2150, 2924, 3520, 4249, 4760] as const,
   BED = { soil: 0xdfe8f2, ground: () => SEA };
 /** One of the crystals in the gates. */
 interface Gem {
@@ -66,6 +68,8 @@ export class Icehenge implements Land {
   private hum = 2;
   private thrown = 0;
   private stuck = 0;
+  /** The furthest it has been. */
+  private most = 0;
   private readonly first: Exit;
   private readonly last: Exit;
 
@@ -230,6 +234,7 @@ export class Icehenge implements Land {
     this.finale.reset();
     this.kraken.up = 0;
     this.light();
+    this.most = 0;
     this.set(0);
     game.bay.pickups.strew(CHARGES.map(([s, a, y]) => spot(s, a, y)));
     game.haze = 1;
@@ -304,7 +309,10 @@ export class Icehenge implements Land {
     this.wake(dt, s);
     kraken.update(dt, s.pos);
     this.thrown = Math.max(0, this.thrown - dt);
-    if (going) this.ride(dt);
+    if (going) {
+      this.ride(dt);
+      this.most = Math.max(this.most, field.s);
+    }
     // whoever has hung about before a gate is told what it takes
     const shut = field.gates.find(g => g.broke < 0);
     this.stuck = going && shut && field.s > shut.s - 130 ? this.stuck + dt : 0;
@@ -441,6 +449,7 @@ export class Icehenge implements Land {
     if (!s.dead) s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.25);
     if (this.gems.some(k => k.gate === g.gate && k.mark.hp > 0)) return;
     field.open(g.gate);
+    this.most = Math.max(this.most, gate.s + 34);
     audio.iceGate();
     audio.underIce(1, 0);
     game.rig.shake(0.4);
@@ -516,12 +525,11 @@ export class Icehenge implements Land {
     game.audio.boom();
     game.rig.shake(0.8);
   }
-  /** On from the last gate that was opened, with what is broken still broken. */
+  /** On from the last stop, with what is broken still broken. */
   private back() {
-    const { game, field } = this,
-      { rig, inp, skiff: s } = game,
-      open = field.gates.filter(g => g.broke >= 0).pop();
-    this.set(this.finale.out ? RING.s - 420 : open ? open.s + 34 : 0);
+    const { rig, inp, skiff: s } = this.game,
+      { game } = this;
+    this.set(this.finale.out ? RING.s - 420 : [...STOPS].reverse().find(k => k <= this.most)!);
     s.vel.set(0, 0, -45);
     s.safe = 2.5;
     rig.yaw = inp.yaw = 0;

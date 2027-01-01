@@ -15,7 +15,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far down the rock stands, and how far off any of it is drawn: behind the lens, and before it. */
 const BED = -33,
   BACK = 90,
-  AHEAD = 430;
+  AHEAD = 350;
 
 /** Solids of few sides, with how near the tip each corner is (`aTip`), which is what glows. */
 class Coral {

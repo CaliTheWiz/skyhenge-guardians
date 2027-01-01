@@ -16,12 +16,15 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How many hang under one of each shape, and how high over its foot they begin. */
 const HUNG: Partial<Record<string, readonly [n: number, from: number]>> = { arch: [34, 24], wave: [26, 26], gate: [16, 50], stack: [7, 18], tower: [5, 20], hulk: [5, 20] };
 const PULL = 46,
+  MOST = 620, // drawn at once
   GROWS = 24; // seconds until one is there again
 
 export class Icefall {
   private mesh!: THREE.InstancedMesh;
   private drop!: THREE.InstancedBufferAttribute;
-  private readonly all: { at: THREE.Vector3; long: number; fell: number; lands: number }[] = [];
+  /** All of them, along the way. `slot` is which of those that are drawn it is, or -1: only the ones that are near go to the graphics card. */
+  private readonly all: { readonly m: THREE.Matrix4; readonly at: THREE.Vector3; readonly long: number; fell: number; lands: number; slot: number }[] = [];
+  private from = 1e9;
   /** Where snow lies on each shape, in its own measure. */
   private readonly tops = new Map<Mould, THREE.Vector3[]>();
   private shedT = 0;
@@ -36,7 +39,6 @@ export class Icefall {
     const q = seeded(606),
       { field } = this,
       o = new THREE.Object3D(),
-      at: THREE.Matrix4[] = [],
       under = new Map<Mould, THREE.Vector3[]>();
     for (const b of field.ice.blocks) {
       if (this.tops.has(b.mould)) continue;
@@ -70,8 +72,7 @@ export class Icefall {
           o.rotation.set((q() - 0.5) * 0.12, q() * TAU, (q() - 0.5) * 0.12);
           o.scale.set(0.28 + long * 0.075, long, 0.28 + long * 0.075);
           o.updateMatrix();
-          at.push(o.matrix.clone());
-          this.all.push({ at: o.position.clone(), long, fell: -1e3, lands: 0 });
+          this.all.push({ m: o.matrix.clone(), at: o.position.clone(), long, fell: -1e3, lands: 0, slot: -1 });
         }
       }
     }
@@ -86,7 +87,8 @@ export class Icefall {
       p.setZ(i, p.getZ(i) * k);
     }
     g.computeVertexNormals();
-    this.drop = new THREE.InstancedBufferAttribute(new Float32Array(this.all.length).fill(-1e3), 1);
+    this.all.sort((a, b) => b.at.z - a.at.z);
+    this.drop = new THREE.InstancedBufferAttribute(new Float32Array(MOST).fill(-1e3), 1);
     this.drop.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aFell', this.drop);
     this.mesh = new THREE.InstancedMesh(
@@ -105,21 +107,33 @@ export class Icefall {
             vec3 c = mix(vec3(.46, .58, .70), vec3(.07, .25, .34), smoothstep(.0, .35, vY)) * (.55 + .35 * N.y + .25) + skyAt(R, 1.5) * (.12 + .8 * F) + vec3(.30, .52, .58) * F * .8; c += vec3(.95, .8, .55) * smoothstep(40., 4., length(uShip.xyz - vO)) * uShip.w * (.1 + .5 * F);
             gl_FragColor = vec4(hazed(c, vO), 1.); }`,
       }),
-      this.all.length,
+      MOST,
     );
-    at.forEach((m, i) => this.mesh.setMatrixAt(i, m));
     this.mesh.frustumCulled = false;
     field.root.add(this.mesh);
   }
   reset() {
     for (const i of this.all) i.fell = -1e3;
-    (this.drop.array as Float32Array).fill(-1e3);
-    this.drop.needsUpdate = true;
+    this.from = 1e9;
+  }
+  /** Hands over those round `z`. */
+  private deal(z: number) {
+    this.from = z;
+    let n = 0;
+    for (const i of this.all) {
+      i.slot = i.at.z > z + 110 || i.at.z < z - 540 || n >= MOST ? -1 : n++;
+      if (i.slot < 0) continue;
+      this.mesh.setMatrixAt(i.slot, i.m);
+      this.drop.setX(i.slot, i.fell);
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = this.drop.needsUpdate = true;
   }
   update(dt: number, k: PlayerSkiff) {
     const now = this.field.air.u.uTime.value;
     this.shedT -= dt;
     this.rang -= dt;
+    if (Math.abs(k.pos.z - this.from) > 40) this.deal(k.pos.z);
     if (!k.dead && k.speed > 24) {
       this.loose(k.pos, 11 + k.speed * 0.07, 0.35);
       if (this.field.near < 15 && this.shedT < 0) {
@@ -140,11 +154,11 @@ export class Icefall {
   private loose(p: THREE.Vector3, r: number, spread: number) {
     const now = this.field.air.u.uTime.value;
     let n = 0;
-    for (const [i, c] of this.all.entries()) {
+    for (const c of this.all) {
       if (Math.abs(c.at.z - p.z) > r || now - c.fell < GROWS || c.at.distanceToSquared(p) > r * r) continue;
       c.fell = now + rand(0, spread);
       c.lands = c.fell + Math.sqrt((2 * (c.at.y - c.long - SEA)) / PULL);
-      this.drop.setX(i, c.fell);
+      if (c.slot >= 0) this.drop.setX(c.slot, c.fell);
       n++;
     }
     if (!n) return;
