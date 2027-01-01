@@ -1272,7 +1272,7 @@ export class PlayerSkiff {
     }
     p.x += v.x * dt;
     p.z += v.z * dt;
-    const own = under ?? (w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null);
+    const own = under ?? (w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : w.realm?.on ? w.realm : null);
     if (own) {
       p.y += v.y * dt;
       this.g = own.hold(this, dt);

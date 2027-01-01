@@ -6333,7 +6333,7 @@ export class GameManager {
   draw() {
     this.camera.updateMatrixWorld();
     this.turned();
-    this.shafts.aim(this.camera, SUN, this.world.deep?.on ? 0 : (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value) * (this.prelude?.on ? 0.3 : 1)); // low over water the sun is in every wave
+    this.shafts.aim(this.camera, SUN, this.world.deep?.on || this.world.realm?.on ? 0 : (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value) * (this.prelude?.on ? 0.3 : 1)); // low over water the sun is in every wave
     lookFrom(this.camera, this.world.sun, this.world.wells);
     this.world.hide();
     this.keeper.body.hide();

@@ -1,0 +1,524 @@
+/* SKYHENGE GUARDIANS / icehenge.ts
+   Icehenge, from end to end. So far: the way over the frozen sea, through three gates that the void's crystals hold shut, to the ring of stones where the octopus breaks out.
+   It is under the ice from the first. It passes below the ship, swims ahead, and whatever comes up through the sea comes from it. */
+import * as THREE from 'three';
+import { Breakout, HOLE, WHEN } from './breakout';
+import { CFG, TAU, clamp, rand, smooth } from './config';
+import { Crowned } from './crowned';
+import { GATES, Icefield, RING, along, spot } from './icefield';
+import { SEA, aired } from './icelook';
+import { HOLLOW } from './icework';
+import { Kraken } from './kraken';
+import { NAUTILUS, Nautili } from './nautili';
+import { FOOT } from './altar';
+import { gemMaterial } from './titan';
+import { PAY } from './upgrades';
+import type { Exit } from './homeward';
+import type { Account, Blow, Entry, Land } from './lands';
+import type { GameManager } from './main';
+import type { Making } from './making';
+import type { SandMark, Target } from './types';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const HP = 12,
+  SIZE = 3,
+  /** How many keep each crystal. */
+  KEEP = [[2], [2, 2], [1, 1, 2]],
+  /** Bombs along the way. */
+  CHARGES = [[1365, 12, 30], [2560, -34, 32], [4095, 10, 30]] as const,
+  BED = { soil: 0xdfe8f2, ground: () => SEA };
+/** One of the crystals in the gates. */
+interface Gem {
+  readonly gate: number;
+  readonly nth: number;
+  readonly mark: SandMark;
+}
+
+export class Icehenge implements Land {
+  readonly id = 'icehenge';
+  readonly far = true;
+  readonly clock = null;
+  readonly field = new Icefield();
+  kraken!: Kraken;
+  finale!: Breakout;
+  nautili!: Nautili;
+  readonly gems: Gem[] = [];
+  private crowned!: Crowned;
+  private shut: { near: number; far: number } | null = null;
+  private away: THREE.Object3D[] = [];
+  private kept: Pick<GameManager['world'], 'colliders' | 'trees' | 'rings' | 'hoops'> | null = null;
+  /** Seconds since the hull went, or below 0. */
+  private outT = -1;
+  /** Where it is going to come up next, and for how long it stays there. */
+  private readonly haunt = V();
+  private hauntT = 0;
+  /** Seconds to the next time it is heard, and for how long ice has been throwing the ship about. */
+  private hum = 2;
+  private thrown = 0;
+  private stuck = 0;
+  private readonly first: Exit;
+  private readonly last: Exit;
+
+  private constructor(private readonly game: GameManager) {
+    game.world.scene.add(this.field.root);
+    const a = spot(120, -92, FOOT),
+      b = this.field.ring;
+    this.first = { x: a.x, y: a.y, z: a.z, yaw: -0.5, bed: BED };
+    this.last = { x: b.x + 178, y: SEA + FOOT, z: b.z + 268, yaw: 0.6, bed: BED };
+  }
+  static *make(game: GameManager): Making<Icehenge> {
+    const land = new Icehenge(game);
+    yield* land.raise();
+    return land;
+  }
+  private *raise(): Making<void> {
+    const { game, field } = this,
+      { fx, audio } = game;
+    yield* field.raise(game.renderer);
+    const { air } = field;
+    this.kraken = new Kraken(air);
+    yield* this.kraken.raise();
+    field.root.add(this.kraken.root);
+    field.ice.more.push(this.kraken);
+    this.finale = new Breakout(field, this.kraken);
+    yield* this.finale.raise();
+    // the crystals, each in its place in a pane
+    field.gates.forEach((g, gate) =>
+      GATES[gate].holds.forEach(([x, y], nth) => {
+        const pos = V(g.at.x + x, g.at.y + y, g.at.z + 9);
+        this.gems.push({ gate, nth, mark: { kind: 'sand', role: 'boss', pos, vel: V(), r2: 13 ** 2, alive: false, sh: 0, hp: 0, hit: 0, far: 420 } });
+      }),
+    );
+    this.crowned = new Crowned(field.root, this.gems.length, 3, aired(air), '-iced', gemMaterial());
+    yield;
+    this.nautili = new Nautili(
+      air,
+      this.gems.map(({ gate, nth, mark }) => ({ at: mark.pos, n: KEEP[gate][nth], whole: () => mark.hp > 0 })),
+      {
+        spot,
+        along,
+        until: s => field.gates.find(g => g.broke < 0 && g.s > s)?.s ?? RING.s - 420,
+        clear: (p, r) => {
+          p.y = Math.max(p.y, SEA + r);
+          field.ice.about(p, r, b => {
+            const d = b.far(p);
+            if (d < r) p.addScaledVector(b.out(p, _n), r - d);
+          });
+        },
+      },
+    );
+    field.root.add(this.nautili.root);
+    yield;
+    /* ---- what is heard and seen of all that ---- */
+    field.onTell = (p, secs) => {
+      audio.iceSplit(p.x, p.z, secs);
+      this.haunt.copy(p);
+      this.hauntT = secs + 0.5;
+    };
+    field.onBlow = (p, size) => {
+      audio.iceBlow(p.x, p.z, 0.7 + size * 0.3);
+      this.spray(p, 22, 16 * size, 62);
+      game.wave(p, 0.5);
+      const d = p.distanceTo(game.skiff.pos);
+      if (d < 130) game.rig.shake(0.35 * (1 - d / 130));
+    };
+    field.onLoose = p => audio.iceCreak(p.x, p.z, 0.55);
+    field.onGroan = p => audio.iceCreak(p.x, p.z, 1.3);
+    field.onLand = (p, size) => {
+      audio.iceBlow(p.x, p.z, 0.6 * size);
+      this.spray(p, 18, 9 * size, 34);
+    };
+    field.onCrash = (p, size) => {
+      audio.iceBlow(p.x, p.z, 1);
+      for (let i = -2; i <= 2; i++) this.spray(_a.copy(p).add(_b.set(i * 20 * size, 0, 0)), 9, 9, 30);
+      game.rig.shake(0.35 * smooth(220, 60, p.distanceTo(game.skiff.pos)));
+    };
+    field.onClap = p => {
+      if (p.distanceTo(game.skiff.pos) > 420) return;
+      audio.iceBlow(p.x, p.z, 0.5);
+      this.spray(p, 10, 7, 24);
+    };
+    field.onStruck = n => this.hit(n, 11, 0);
+    const n = this.nautili;
+    n.onSwell = p => audio.inkSwell(p.x, p.z, NAUTILUS.swell);
+    n.onThrow = p => audio.inkOut(p.x, p.z);
+    n.onBurst = p => {
+      audio.inkBloom(p.x, p.z);
+      for (let i = 0; i < 14; i++) fx.spark(p.x, p.y, p.z, rand(-30, 30), rand(-20, 30), rand(-30, 30), rand(0.3, 0.7), rand(0.1, 0.2), 2.2, 0.3, 1.3);
+    };
+    n.onTorn = p => {
+      audio.inkTorn(p.x, p.z);
+      game.addFlow(0.4);
+    };
+    n.onHurt = (way, much) => this.hit(way, much, 24);
+    n.onFelled = m => this.felled(m);
+    n.onGone = m => this.scatter(m.pos);
+    const e = this.finale;
+    e.onCrack = () => {
+      audio.iceSplit(field.ring.x, field.ring.z, 2.6);
+      audio.quake(0.5);
+      audio.geyser(2.7);
+    };
+    e.onBurst = () => this.burst();
+    e.onRoar = () => {
+      audio.krakenRoar();
+      audio.leviathan(0.8, 0);
+      game.wave(field.ring, 1.4);
+      fx.shock(field.ring.x, SEA + 62, field.ring.z, 340, 1.5, 2.2, 0.4, 1.6, false);
+      game.rig.shake(0.45);
+    };
+  }
+
+  /* ---------- what it is to the game ---------- */
+  get marks(): readonly Target[] {
+    return [...this.gems.map(g => g.mark), ...this.nautili.marks];
+  }
+  get fallen() {
+    return this.field.ring;
+  }
+  get bar() {
+    return [1, 0, false] as const;
+  }
+  get left() {
+    return this.gems.filter(g => g.mark.hp > 0).length;
+  }
+  get shards(): readonly [number, number] | undefined {
+    return this.left ? [this.left, this.gems.length] : undefined;
+  }
+  get tune(): Land['tune'] {
+    return ['icehenge', this.finale.t >= 0 ? 0.9 : 0];
+  }
+  enter(_how: Entry) {
+    const { game, field } = this,
+      { camera, world: w } = game;
+    game.bay.pickups.clear(() => true);
+    game.eclipse = game.eclipseTo = 0;
+    game.boss(null);
+    this.shut = { near: camera.near, far: camera.far };
+    camera.far = 5000;
+    camera.updateProjectionMatrix();
+    this.away = w.outside.filter(o => o.visible);
+    for (const o of this.away) o.visible = false;
+    this.kept = { colliders: w.colliders, trees: w.trees, rings: w.rings, hoops: w.hoops };
+    w.colliders = [];
+    w.trees = [];
+    w.rings = [];
+    w.hoops = [];
+    w.realm = field;
+    field.on = field.root.visible = true;
+    for (const g of this.gems) Object.assign(g.mark, { hp: HP, hit: 0, alive: true });
+    this.finale.reset();
+    this.kraken.up = 0;
+    this.light();
+    this.set(0);
+    game.bay.pickups.strew(CHARGES.map(([s, a, y]) => spot(s, a, y)));
+    game.haze = 1;
+    return -0.06;
+  }
+  /** Everything as it is for somebody who sets out from `s`. */
+  private set(s: number) {
+    const { game, field, kraken } = this,
+      { skiff } = game,
+      p = spot(s, 0, 30);
+    field.reset(s);
+    for (const g of this.gems) if (g.mark.hp <= 0) field.gates[g.gate].holds[g.nth].z = 0;
+    this.nautili.begin(s);
+    skiff.reset(p.x, p.z, 0);
+    skiff.pos.y = skiff.mark.y = p.y;
+    if (!this.finale.out) {
+      this.finale.reset();
+      kraken.float(spot(s - 190, -60, 0), 0);
+      kraken.shown = 0;
+    }
+    this.hauntT = 0;
+    this.hum = 1;
+    this.outT = -1;
+  }
+  private light() {
+    const w = this.game.world;
+    w.setEclipse(0);
+    w.sun.color.set(0xff9a62);
+    w.sun.intensity = 1.5;
+    w.hemi.color.set(0xa9bce0);
+    w.hemi.groundColor.set(0x3f7f92);
+    w.hemi.intensity = 1.5;
+    w.rim.color.set(0xa8d8ff);
+    w.rim.intensity = 1.6;
+    w.haze = 0;
+    w.scene.environment = this.field.air.reflect(this.game.renderer);
+    w.scene.environmentIntensity = 1.1;
+  }
+  end() {
+    const { game, field } = this,
+      { camera, world: w } = game;
+    field.on = field.root.visible = false;
+    w.realm = null;
+    if (this.kept) Object.assign(w, this.kept);
+    this.kept = null;
+    for (const o of this.away) o.visible = true;
+    this.away = [];
+    Object.assign(camera, this.shut);
+    camera.updateProjectionMatrix();
+    w.setEclipse(0);
+  }
+  update(dt: number, them: number, playing: boolean) {
+    const { game, field, kraken, finale } = this,
+      { skiff: s } = game,
+      going = playing && !s.dead;
+    field.update(dt, s, game.camera.position, going);
+    if (this.outT >= 0 && (this.outT += dt) > 1.5) this.back();
+    this.gems.forEach((g, i) => {
+      const m = g.mark;
+      m.hit = Math.max(0, m.hit - dt * 5);
+      if (m.hp > 0) this.crowned.show(i, dt, m.pos, LEAN, SIZE, m.hp / HP, m.hit);
+      else this.crowned.hide(i);
+    });
+    this.nautili.update(them, s, going);
+    this.stalk(dt, going);
+    finale.update(dt);
+    kraken.update(dt, s.pos);
+    this.thrown = Math.max(0, this.thrown - dt);
+    if (going) this.ride(dt);
+    // whoever has hung about before a gate is told what it takes
+    const shut = field.gates.find(g => g.broke < 0);
+    this.stuck = going && shut && field.s > shut.s - 130 ? this.stuck + dt : 0;
+  }
+  /** Where it swims. */
+  private stalk(dt: number, going: boolean) {
+    const { game, field, kraken, finale } = this,
+      { skiff: s, audio } = game,
+      t = field.air.u.uTime.value,
+      here = field.s;
+    if (finale.t >= 0) {
+      kraken.goal.copy(field.ring);
+      kraken.pace = 170;
+      return;
+    }
+    kraken.shown = Math.min(1, kraken.shown + dt * 0.5);
+    this.hauntT -= dt;
+    const mine = along(kraken.at.z),
+      v = s.vel.length();
+    if (here > RING.s - 900) {
+      // it goes on ahead, and waits
+      kraken.goal.copy(field.ring).add(_a.set(Math.cos(t * 0.5) * 50, 0, Math.sin(t * 0.5) * 50));
+      kraken.pace = 200;
+      const gone = field.ring.distanceTo(s.pos);
+      if (going && (gone < 320 || (gone - 290) / Math.max(v, 30) < WHEN.burst)) finale.begin();
+    } else {
+      if (this.hauntT > 0) kraken.goal.copy(this.haunt);
+      else if (here > 4290) {
+        // round and round below, where there is nothing left to hide behind
+        const a = t * 0.55;
+        spot(here + 130 + Math.sin(a) * 120, Math.cos(a) * 110, 0, kraken.goal);
+      } else spot(here + 175 + 55 * Math.sin(t * 0.23), 62 * Math.sin(t * 0.37 + 1), 0, kraken.goal);
+      // it takes its time to begin with: the ship has to have set out
+      kraken.pace = here < 120 && mine < here ? 0 : Math.max(70, v + (mine < here + 60 ? 75 : 40));
+    }
+    // heard when it goes by below
+    this.hum -= dt;
+    const off = Math.hypot(kraken.at.x - s.pos.x, kraken.at.z - s.pos.z);
+    if (this.hum < 0 && off < 90 && kraken.shown > 0.5) {
+      this.hum = rand(9, 14);
+      audio.underIce(1 - off / 180, audio.panOf(kraken.at.x, kraken.at.z));
+    }
+  }
+  /** The hollow of a frozen wave is a pipe of wind: it fills up what boosting takes. */
+  private ride(dt: number) {
+    const { game, field } = this,
+      { skiff: s, fx } = game;
+    for (const b of field.ice.waves) {
+      if (b.mid.distanceToSquared(s.pos) > (b.reach + 10) ** 2) continue;
+      b.inside(s.pos, _a);
+      const d = Math.hypot(_a.x - HOLLOW.x, _a.y - HOLLOW.y);
+      if (d > HOLLOW.r || Math.abs(_a.z) > 62) continue;
+      s.boost = Math.min(s.st.cell, s.boost + s.st.cell * 0.55 * dt);
+      for (let i = 0; i < 2; i++) {
+        const a = rand(TAU);
+        _b.set(HOLLOW.x + Math.cos(a) * HOLLOW.r * 0.8, HOLLOW.y + Math.sin(a) * HOLLOW.r * 0.8, _a.z + rand(-30, 30));
+        b.world(_b);
+        fx.spark(_b.x, _b.y, _b.z, s.vel.x * 0.4, s.vel.y * 0.4, s.vel.z * 1.5, rand(0.25, 0.5), rand(0.08, 0.16), 0.7, 1.9, 2.3, 0, 0.2);
+      }
+      return;
+    }
+  }
+
+  /* ---------- hits, both ways ---------- */
+  /** Something that moves has met the ship. */
+  private hit(way: THREE.Vector3, much: number, push: number) {
+    const { game } = this,
+      s = game.skiff;
+    if (s.phased || s.safe > 0 || this.thrown > 0 || game.plated(way) || !s.damage(much, way.x, way.z)) return;
+    this.thrown = 0.4;
+    s.vel.addScaledVector(way, push);
+    game.audio.thud(0.8);
+    game.rig.shake(0.4);
+  }
+  struck(c: Target, dmg: number, by: Blow) {
+    if (c.kind !== 'sand') return false;
+    const n = by === 'bomb' ? dmg * 14 : dmg;
+    if (this.nautili.marks.includes(c)) {
+      if (!this.nautili.hurt(c, n)) return false;
+      this.felled(c);
+      return true;
+    }
+    const g = this.gems.find(k => k.mark === c);
+    if (!g || g.mark.hp <= 0) return false;
+    g.mark.hp -= n;
+    g.mark.hit = 1;
+    if (g.mark.hp > 0) return false;
+    this.shatter(g);
+    return true;
+  }
+  blown(at: THREE.Vector3, R: number) {
+    this.nautili.blown(at, R);
+  }
+  /** One of the crystals goes, and with the last of a gate the gate. */
+  private shatter(g: Gem) {
+    const { game, field } = this,
+      { fx, audio } = game,
+      { x, y, z } = g.mark.pos,
+      gate = field.gates[g.gate];
+    g.mark.hp = 0;
+    g.mark.alive = false;
+    gate.holds[g.nth].z = 0;
+    gate.pane.material.uniforms.uHit.value.set(...GATES[g.gate].holds[g.nth], 0, 1);
+    fx.flash(x, y, z, 34, 0.4, 2.6, 0.9, 2.4);
+    fx.shock(x, y, z, 42, 0.6, 2.2, 0.7, 2.4, false);
+    for (let i = 0; i < 70; i++) {
+      const a = rand(TAU),
+        e = rand(-1, 1),
+        r = Math.sqrt(1 - e * e) * rand(20, 75);
+      const gold = i % 3 === 0;
+      fx.spark(x, y, z, Math.cos(a) * r, e * 60, Math.sin(a) * r + 14, rand(0.5, 1.2), rand(0.14, 0.34), 2.6, gold ? 1.7 : 0.8, gold ? 0.6 : 2);
+    }
+    audio.splinter(x, z);
+    game.wave(g.mark.pos, 0.8);
+    game.hitstop = CFG.hitstop;
+    game.addFlow(1);
+    game.earn(500);
+    game.fuel();
+    game.pay(PAY.crystal, g.mark.pos);
+    const s = game.skiff;
+    if (!s.dead) s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.25);
+    if (this.gems.some(k => k.gate === g.gate && k.mark.hp > 0)) return;
+    field.open(g.gate);
+    audio.iceGate();
+    audio.underIce(1, 0);
+    game.rig.shake(0.4);
+    for (let i = 0; i < 40; i++) fx.puff(gate.at.x + rand(-34, 34), gate.at.y + rand(12, 70), gate.at.z, rand(-10, 10), rand(-6, 12), rand(-26, 20), rand(1, 2.2), rand(4, 9), 0.62, 0.78, 0.88);
+  }
+  private felled(c: SandMark) {
+    const { game } = this,
+      { x, y, z } = c.pos;
+    game.fx.blast(x, y, z, c.vel.x * 0.3, c.vel.z * 0.3);
+    game.fx.shock(x, y, z, 16, 0.45, 2.6, 0.6, 1.5, false);
+    this.scatter(c.pos);
+    game.wave(c.pos, 0.5);
+    game.hitstop = CFG.hitstop;
+    game.addFlow(1);
+    game.earn(200);
+    game.fuel();
+    game.pay(PAY.flanker, c.pos);
+  }
+  /** What one of them leaves: gold, and ink that runs out of the air. */
+  private scatter({ x, y, z }: THREE.Vector3) {
+    const { fx, audio } = this.game;
+    fx.flash(x, y, z, 13, 0.2, 2.6, 0.9, 1.8);
+    for (let i = 0; i < 22; i++) fx.spark(x, y, z, rand(-32, 32), rand(-24, 34), rand(-32, 32), rand(0.4, 0.9), rand(0.1, 0.22), 2.6, i % 2 ? 1.7 : 0.5, i % 2 ? 0.6 : 1.6);
+    for (let i = 0; i < 9; i++) fx.puff(x, y, z, rand(-14, 14), rand(-14, 8), rand(-14, 14), rand(0.7, 1.3), rand(2.5, 4.5), 0.07, 0.03, 0.12);
+    audio.boom(x, z);
+  }
+  /** Ice, snow and water thrown up out of the sea. */
+  private spray(p: THREE.Vector3, n: number, wide: number, up: number) {
+    const { fx } = this.game;
+    for (let i = 0; i < n; i++) {
+      const a = rand(TAU),
+        r = rand(0.2, 1) * wide;
+      fx.puff(p.x + Math.cos(a) * r, SEA + 1, p.z + Math.sin(a) * r, Math.cos(a) * r * 1.1, rand(0.25, 1) * up * 0.6, Math.sin(a) * r * 1.1, rand(0.8, 1.7), rand(2.5, 6), 0.66, 0.8, 0.9);
+      fx.spark(p.x + Math.cos(a) * r, SEA + 1, p.z + Math.sin(a) * r, Math.cos(a) * r * 1.6, rand(0.4, 1.1) * up, Math.sin(a) * r * 1.6, rand(0.8, 1.6), rand(0.14, 0.32), 0.9, 1.7, 2, 42, 0.4);
+    }
+  }
+  /** It comes up. */
+  private burst() {
+    const { game, field } = this,
+      { fx, audio, skiff: s } = game,
+      { x, z } = field.ring;
+    audio.burstOut();
+    audio.breach(1, audio.panOf(x, z));
+    audio.iceGate();
+    game.wave(field.ring, 2);
+    game.rig.shake(0.9);
+    fx.flash(x, SEA + 20, z, 190, 0.5, 1.2, 1.9, 2.2);
+    fx.shock(x, SEA + 3, z, 420, 1.7, 0.9, 1.7, 2);
+    for (let i = 0; i < 130; i++) {
+      const a = rand(TAU),
+        r = Math.sqrt(Math.random()) * HOLE,
+        up = rand(40, 150) * (1.15 - r / HOLE);
+      fx.puff(x + Math.cos(a) * r, SEA + rand(0, 20), z + Math.sin(a) * r, Math.cos(a) * 26, up, Math.sin(a) * 26, rand(1.4, 3.2), rand(9, 22), 0.62, 0.78, 0.88);
+      fx.spark(x + Math.cos(a) * r, SEA + 4, z + Math.sin(a) * r, Math.cos(a) * 50, up * 1.3, Math.sin(a) * 50, rand(1.4, 2.8), rand(0.3, 0.8), 1, 1.8, 2.2, 46, 0.3);
+    }
+    // and whoever is right over it goes with it
+    _a.subVectors(s.pos, field.ring);
+    const d = Math.hypot(_a.x, _a.z),
+      k = smooth(HOLE + 130, HOLE * 0.5, d);
+    if (k > 0 && !s.dead) s.vel.addScaledVector(_a.setY(0).normalize(), 90 * k).add(_b.set(0, 30 * k, 0));
+  }
+
+  /* ---------- the hull goes ---------- */
+  down() {
+    if (this.outT >= 0) return;
+    const { game } = this,
+      { skiff: s } = game,
+      p = s.pos;
+    this.outT = 0;
+    s.dead = true;
+    s.reveal(false);
+    game.fx.shatter(p.x, p.y, p.z, s.vel.x, s.vel.z);
+    game.audio.boom();
+    game.rig.shake(0.8);
+  }
+  /** On from the last gate that was opened, with what is broken still broken. */
+  private back() {
+    const { game, field } = this,
+      { rig, inp, skiff: s } = game,
+      open = field.gates.filter(g => g.broke >= 0).pop();
+    this.set(this.finale.out ? RING.s - 420 : open ? open.s + 34 : 0);
+    s.vel.set(0, 0, -45);
+    s.safe = 2.5;
+    rig.yaw = inp.yaw = 0;
+    rig.pitch = inp.pitch = -0.06;
+    rig.snap = true;
+    game.dazzle(0.8, 0.9, 1);
+    game.audio.whoosh(0.8);
+  }
+
+  restart() {
+    return {};
+  }
+  sign() {
+    return this.stuck > 14 ? 'Break the crystals in the gate' : '';
+  }
+  warning() {
+    return 'If you leave, you start over next time.';
+  }
+  account(): Account {
+    return { head: 'Skiff lost', say: '', rows: [] };
+  }
+  exits(): readonly Exit[] | null {
+    return this.finale.over ? [this.first, this.last] : [this.first];
+  }
+  lens(at: THREE.Vector3) {
+    this.field.lens(at);
+  }
+  draw(gl: THREE.WebGLRenderer) {
+    this.kraken.draw(gl);
+  }
+  wind() {
+    return clamp(0.25 + 0.5 * smooth(14, 2, this.field.near), 0, 1);
+  }
+}
+const _a = V(),
+  _b = V(),
+  _n = V(),
+  /** They lean out of the pane, toward whoever comes. */
+  LEAN = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(0, 0.5, 1).normalize());

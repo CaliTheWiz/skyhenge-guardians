@@ -305,6 +305,29 @@ export const TRACKS = {
       { by: 'gong', vol: 0.59, wet: 0.7, say: { S: 'D3:80' } },
     ],
   }),
+  /** Icehenge: seven steps to a bar, so that its glass never quite comes to rest, over a drone as deep as what swims below. Once there is something to dodge the drums come in, and
+      the horns have a tune that only goes up by the steps of the ice: small, and then one that is too wide. */
+  icehenge: track({
+    bpm: 148, beat: 2, bar: 7, vol: 0.8, echo: 5, form: 'SABAC',
+    chords: { S: 'F#m:2 D/F#:2 F#m:2 G/F#:2', A: 'F#m:2 D:2 Bm:2 C#m D', B: 'D:2 E:2 F#m:2 G:2', C: 'Bm:2 G:2 F#m:2 E C#m' },
+    parts: [
+      { by: 'drone', vol: 0.26, low: 'F#1', wide: true, wet: 0.45, say: { '*': 'b:14' } },
+      { by: 'glass', vol: 0.15, low: 'C#5', wet: 0.7, echo: 0.34, pan: 0.3, say: { '*': '0 r 2 r 1 r 3 | r 2 r 1 r 0 r', B: '0 1 2 r 3 2 r | 1 r 2 3 r 1 0' } },
+      { by: 'bell', vol: 0.2, wet: 0.85, echo: 0.3, pan: -0.3, say: {
+        S: 'C#6:7 | r:7 | A5:4 F#5:3 | r:7 | G#5:7 | r:7 | B5:4 G5:3 | r:7', B: 'F#5:4 A5:3 | r:7 | G#5:4 B5:3 | r:7 | C#6:7 | A5:7 | D6:4 B5:3 | r:7' } },
+      { by: 'synth', vol: 0.12, low: 'C#3', wide: true, wet: 0.5, say: { '*': '*:14' } },
+      { by: 'horn', vol: 0.4, wet: 0.5, pan: 0.1, at: 0.45, say: {
+        A: 'F#3:4 G#3:3 | A3:7 | F#3:4 A3:3 | D4:7 | C#4:4 B3:3 | F#3:7 | G#3:4 E3:3 | F#3:7',
+        C: 'F#4:4 E4:3 | D4:7 | B3:4 D4:3 | G4:7 | F#4:4 C#4:3 | A3:7 | G#3:4 B3:3 | C#4:7' } },
+      { by: 'bows', vol: 0.18, low: 'C#3', wet: 0.25, pan: -0.28, at: 0.45, say: { '*': 'b! b o b f! b b', S: 'r:7' } },
+      { by: 'bass', vol: 0.25, low: 'F#1', wet: 0.06, short: 0.9, at: 0.4, say: { '*': 'b:4 b:3 | b:4 f:3' } },
+      { by: 'taiko', vol: 0.68, wet: 0.35, pump: 0.25, at: 0.45, say: { '*': 'X..xX.. | X..xX.x', S: 'X...... | .......' } },
+      { by: 'tom', vol: 0.58, wet: 0.3, pan: 0.3, at: 0.6, say: { '*': '..x...x', S: '.......' } },
+      { by: 'shaker', vol: 0.18, wet: 0.15, pan: 0.35, at: 0.42, say: { '*': 'x.xox.o' } },
+      { by: 'snare', vol: 0.25, wet: 0.35, at: 0.7, say: { '*': '....X.. | ....X.x', S: '.......' } },
+      { by: 'choir', vol: 0.08, low: 'C#4', wide: true, wet: 0.7, at: 0.62, say: { B: '*:14', C: '*:14' } },
+    ],
+  }),
   /** Inside the whale: a church made of ribs, with its heart for a drum. Three beats to a bar, and the heart is on none of the others. */
   belly: track({
     bpm: 112, beat: 4, bar: 12, vol: 0.96, echo: 3, sharp: true, form: 'IABAC',
