@@ -327,7 +327,6 @@ export const INSTRUMENTS = {
   reed: { make: solo((n, hz) => [0.7, 1, 0.5, 0.34, 0.16, 0.08][n - 1] / (1 + (hz / 2400) ** 2) || 0, 0.009, 0.1), loop: HELD, swell: 0.07, fade: 0.11 },
   viol: { make: solo((n, hz) => (1 / n) * (1 + Math.exp(-(((hz - 900) / 400) ** 2))) / (1 + (hz / 2400) ** 2), 0.007, 0.012), loop: HELD, swell: 0.08, fade: 0.1 },
   horn: { make: solo((n, hz) => (1 / n ** 0.6) / (1 + (hz / 1000) ** 3), 0.002, 0.01), loop: HELD, swell: 0.06, fade: 0.12 },
-  lead: { make: solo((n, hz) => (n % 2 ? 1 : 0.7) / n ** 0.5 / (1 + (hz / 2300) ** 3), 0.008, 0.01), loop: HELD, swell: 0.02, fade: 0.1 },
   /* a whale: every note is reached from far below, and it sways slowly */
   whale: { make: solo((n, hz) => [1, 0.62, 0.36, 0.2, 0.1, 0.05][n - 1] / (1 + (hz / 1500) ** 2) || 0, 0.011, 0.02, 4, [0.17, 0.14, 1.6], 2.5), loop: SUNG, swell: 0.3, fade: 0.5 },
   /* beaten */
