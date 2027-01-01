@@ -22,6 +22,9 @@ which one belongs where you are.
   | `belly` | Inside the whale | 3 | D minor, leaning on E flat | Organ, and a heart for a drum |
   | `collapse` | The race from the black hole | 4, the fastest | From B minor upward, a step in every bar | Horn, and the whale under it |
   | `deep` | Starhenge with the whale free | 12, slow | D with a raised fourth | The whale, and another that answers |
+  | `icehenge` | Icehenge's course, under the ice too | 4, in threes against the beat | F# with the half step over it | Low strings that never stop, struck iron, horns that call in half steps |
+  | `kraken` | From when the octopus breaks out | 4, fast | C with the half step over it | Stone and a few low steps, then horns; another part with every step of heat |
+  | `reef` | For the sea once it is thawed. Not played anywhere yet | 4, slow | F major | Steel pan, a strummed string on the off beat, bars of wood |
   | `wood` | The fox's wood | 5, slow | E, five notes and a few more | Plucked strings and silence |
   | `fox` | The Ninetail | 4, fast | The same | The wood's tune at a run, and a flute |
 
@@ -41,6 +44,8 @@ which one belongs where you are.
 - **Notes are recordings the game makes itself**: a string is a burst of noise going round a loop, a choir is a smear round each overtone turned into sound at once. Playing one back
   costs next to nothing, so a phone can have a dozen instruments. They are made one in each frame while the tune before goes on, and dropped when a tune no longer needs them.
 - **Drums are heard on a phone by their slap and upper notes.** Its speaker can't play the lowest at all; mixed by headphones, all drums vanish there.
+- **Icehenge's three tunes are one story**: no warm note in the first and no rest in it either, since something is after you; the fight starts small so that it has somewhere to go; and the reef
+  is in no hurry at all. The course's tune presses harder while the octopus is near (`dread` in `src/stalker.ts`) and as the ship freezes.
 - **Loudness is weighed for a phone's speaker**, tune against tune and part against part: the lead on top, chords 6 to 8 dB under it. The menus, home and the wood are the quietest.
   Nothing plays high notes for long.
 - `music` in the list of tests leaves a recording of each. They were checked by measuring, not by ear.

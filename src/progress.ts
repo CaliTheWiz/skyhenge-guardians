@@ -12,6 +12,7 @@ export const LEVELS: readonly { id: LevelId; wins: ChassisId | null; aside?: tru
   { id: 'skyhenge', wins: null },
   { id: 'sandhenge', wins: 'dragonfly' },
   { id: 'starhenge', wins: 'phantom' },
+  { id: 'icehenge', wins: 'vanguard' },
   { id: 'foxwood', wins: 'shard', aside: true },
 ];
 /** The worlds, each of which opens the portal to the next. */

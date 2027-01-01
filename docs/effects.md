@@ -95,6 +95,15 @@
   | Spindle, alone | Whorl | A wheel of six gold hooks on a thread | Wound up in a coil of light, thrown out, stands there spinning, and is pulled back | `windUp`, and again with 0 as it goes |
   | Void Whale's heart | Thorns | Black spikes, alight at the root | Knuckles in the crust first, then straight out, and back in | `spitThorn` |
   | Void Whale's heart | Beat | A band of red light, two bright edges with a crooked line between them, and a wake on the inside | The heart swells with a thin ring round it, and that runs out to the walls | `heartSwell`, then `pulse` |
+  | Nautilus of Icehenge | Ball of ink | A wet black ball with a hot violet rim | Its thrower swells first. Where it ends it blooms into a stain that hangs there and wears through from the thin places; a roll tears it up | `inkSwell`, `inkOut`, then `inkBloom`; `inkTorn` |
+  | The octopus under the ice | Bergs | Cracks that run out white from one point over the sea | 1.25 s later a berg stands there, in a ring of spray | `iceSplit`, then `iceBlow` |
+  | The octopus under the ice | An arm that looks | The ice swells, cracks white and comes apart round it; it stands up as high as a tower | Its end bends down after the ship, and it is pulled back in | `iceSplit`, `iceBlow` |
+  | The octopus under the ice | One that falls | The same, but far off to one side, and it stands straight up | It hangs back for a moment and comes down across the way, and throws up snow all along where it lies | `iceSplit`, `armSwing`, then `iceBlow` |
+  | The octopus under the ice | One that whips | Low over the ice from the first | It is swung round in a flat half circle, with its end trailing | `iceSplit`, `armSwing` |
+  | The octopus under the ice | A pair | Both sides of the way at once, one a little later | They meet over the way and close | `iceSplit`, `iceBlow` |
+  | The octopus under the ice | A row | Four small ones, left and right of the way in turn | Straight up as fast as a shot, and gone again | `iceSplit`, `iceBlow` |
+  | The octopus under the ice | Out of a wall | The pieces fall down the face of a wall, or of the great wave | It reaches out level, feeling about, with its end open | `iceSplit`, `iceBlow` |
+  | The octopus under the ice | Ice in its way | A spire or a stack goes all at once where an arm hits it, in large pieces, snow dust and splinters | The pieces fall, bounce once and lie there, then sink in; under the water they drift down | `iceBlow`, `icicles` |
 
   Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 

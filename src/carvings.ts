@@ -160,3 +160,10 @@ export const APPROACH = {
 } as const;
 /** The two sides of a guardian's throne, and the backs of those that are deep in the sand: five at the most. */
 export const THRONES = { sides: ['HOPE', 'REST'], backs: ['PEACE', 'DREAM', 'WATER', 'SHADE'] } as const;
+/** The marker stones along the old road over that sea, down both sides of each. */
+export const ICE_ROAD = ['FOLLOW THE TIDE', 'KEEP THE SEA', 'SLEEP LITTLE REEF', 'SHELLS REMEMBER', 'THE SUN IS NEAR', 'BREATHE SLOW', 'ALL WATERS MEET', 'SOFT STEPS', 'MIND THE ARMS', 'WARM DAYS COME BACK', 'THE RING IS OPEN'] as const;
+/** The ring of stones on the frozen sea: a word down each leg, both sides of each stone that lies across, 14 runes at the most there. */
+export const ICE_RING = {
+  legs: ['THE TIDE KNOWS THE WAY', 'SALT AND LIGHT AND HOME', 'DEEP WATER IS WARM', 'THE REEF ONLY SLEEPS', 'GENTLE ARMS KEEP US', 'WAIT FOR THE SUN'],
+  tops: ['THE SUN RISES', 'ICE IS WATER', 'SPRING COMES', 'WE HOLD THE SEA', 'THE REEF WAKES', 'LIGHT FINDS US', 'ALL ICE MELTS'],
+} as const;

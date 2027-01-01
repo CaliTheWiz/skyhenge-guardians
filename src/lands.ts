@@ -8,6 +8,7 @@ import type { TrackId } from './tracks';
 import type { Making } from './making';
 import type { Exit } from './homeward';
 import type { Ribbons } from './salvo';
+import type { PlayerSkiff } from './entities';
 import type { LandSave, LevelId, PlasmaOrb, Target } from './types';
 
 /** How a ship comes in. Which of these mean anything is up to the world. */
@@ -48,6 +49,8 @@ export interface Land {
   readonly bar: readonly [health: number, parts: number, open: boolean, of?: number];
   /** Crystals to break where there is no boss's bar to count them: how many stand, and of how many. */
   readonly shards?: readonly [left: number, of: number];
+  /** How far the ship has frozen through, 0 to 1, in a world where it can. */
+  readonly cold?: number;
   /** How much further guns reach here and find something to aim at, where a ship is several times as fast. */
   readonly sight?: number;
   /** Which tune plays, and how lively it is at the least. */
@@ -96,6 +99,18 @@ export interface Land {
   /** Just before each picture is drawn, for whatever has to be painted ahead of it. */
   draw?(gl: THREE.WebGLRenderer): void;
 }
+/** What is solid in a world that is not part of Skyhenge's own map. While `on`, WorldBuilder hands it every question about that (`world.realm`). */
+export interface Realm {
+  readonly on: boolean;
+  /** The highest one can fly there. */
+  readonly lid: number;
+  floor(x: number, z: number): number;
+  /** One of the ship's shots has ended on something solid. */
+  chip?(x: number, y: number, z: number): void;
+  solid(x: number, y: number, z: number): boolean;
+  /** Called once the ship has been moved by its speed: puts it out of whatever it has run into, and returns how high the ground is under it. */
+  hold(ship: PlayerSkiff, dt: number): number;
+}
 /** Builds a world. It is done on the way through the portal, with the tunnel moving round the ship, so nothing between one `yield` and the next may
     take long: see making.ts. */
 export type Maker = (game: GameManager) => Making<Land>;
@@ -106,4 +121,5 @@ export const READY: Partial<Record<LevelId, Maker>> = { foxwood: Foxwood.make };
 export const LOADS: Partial<Record<LevelId, { readonly name: string; readonly load: () => Promise<Maker> }>> = {
   sandhenge: { name: 'Sandhenge', load: () => import('./sand').then(m => m.Sandhenge.make) },
   starhenge: { name: 'Starhenge', load: () => import('./starhenge').then(m => m.Starhenge.make) },
+  icehenge: { name: 'Icehenge', load: () => import('./icehenge').then(m => m.Icehenge.make) },
 };

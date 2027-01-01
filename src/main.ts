@@ -5174,6 +5174,7 @@ export class GameManager {
       if (b.life <= 0) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z)) {
         b.life = 0;
+        if (this.world.realm?.on) this.world.realm.chip?.(b.p.x, b.p.y, b.p.z);
         if (!this.world.warren!.met(b.p.x, b.p.y, b.p.z, b.dmg, this)) this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
@@ -5769,6 +5770,12 @@ export class GameManager {
         el.hull.style.setProperty('--v', String(v / 100));
         for (const e of [el.hull, getEl('hullName')]) e.classList.toggle('low', v < 30);
       },
+      cd: (v: number) => {
+        const e = getEl('cold');
+        e.style.setProperty('--v', String(v / 50));
+        e.classList.toggle('on', v > 0);
+        e.classList.toggle('full', v >= 40);
+      },
       bh: (v: number) => (getEl('bossBar').style.transform = `scaleX(${v / 200})`),
       bn: (v: number) => {
         lights(v);
@@ -6078,6 +6085,7 @@ export class GameManager {
         set('b', Math.round((s.boost / s.st.cell) * 200));
         set('hot', s.burst > 0 || s.charge > 0.95);
         set('h', Math.round((s.hull / s.st.hull) * 100));
+        set('cd', Math.ceil((self.land?.cold ?? 0) * 50));
         const w = self.warden,
           keeper = self.keeper;
         const at = TITAN_STEPS.indexOf(w.phase);
@@ -6333,7 +6341,7 @@ export class GameManager {
   draw() {
     this.camera.updateMatrixWorld();
     this.turned();
-    this.shafts.aim(this.camera, SUN, this.world.deep?.on ? 0 : (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value) * (this.prelude?.on ? 0.3 : 1)); // low over water the sun is in every wave
+    this.shafts.aim(this.camera, SUN, this.world.deep?.on || this.world.realm?.on ? 0 : (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value) * (this.prelude?.on ? 0.3 : 1)); // low over water the sun is in every wave
     lookFrom(this.camera, this.world.sun, this.world.wells);
     this.world.hide();
     this.keeper.body.hide();

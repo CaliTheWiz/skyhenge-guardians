@@ -315,6 +315,90 @@ export const TRACKS = {
       { by: 'gong', vol: 0.59, wet: 0.7, say: { S: 'D3:80' } },
     ],
   }),
+  /** Icehenge's course. Something is after you in a blizzard: low strings that never stop, leaning on the half step over their own note, iron struck in the dark, and drums that push in
+      threes against the beat. None of it rests, and there is not one warm note in it. It gets louder as the octopus comes near. */
+  icehenge: track({
+    bpm: 144, beat: 4, bar: 16, vol: 0.8, echo: 3, form: 'IABAC',
+    chords: { I: 'F#5:4', A: 'F#5:3 G F#5:2 D C#', B: 'Bm:2 G:2 F#m:2 D C#', C: 'G:2 F#5:2 C:2 C#:2' },
+    parts: [
+      { by: 'drone', vol: 0.2, low: 'F#1', wide: true, wet: 0.4, say: { '*': 'b:16' } },
+      { by: 'bows', vol: 0.4, low: 'F#2', wet: 0.16, pan: -0.2, say: {
+        I: 'F#3! F#3 F#3 G3! F#3 F#3 F#3! F#3 F#3 G3! F#3 F#3 A3! F#3 G3! F#3',
+        A: 'F#3! F#3 F#3 G3! F#3 F#3 A3! F#3 F#3 G3! F#3 F#3 C4! B3 G3! F#3 | F#3! F#3 F#3 G3! F#3 F#3 A3! F#3 F#3 C4! F#3 F#3 B3! A3 G3! F#3 | F#3! F#3 F#3 G3! F#3 F#3 A3! F#3 F#3 G3! F#3 F#3 C4! B3 G3! F#3 | G3! G3 G3 A3! G3 G3 B3! G3 G3 D4! G3 G3 C4! B3 A3! G3 | F#3! F#3 F#3 G3! F#3 F#3 A3! F#3 F#3 G3! F#3 F#3 C4! B3 G3! F#3 | F#3! F#3 F#3 G3! F#3 F#3 A3! F#3 F#3 C4! F#3 F#3 D4! C#4 A3! F#3 | D3! D3 D3 F#3! D3 D3 A3! D3 D3 F#3! D3 D3 A3! G3 F#3! D3 | C#3! C#3 C#3 D3! C#3 C#3 F3! C#3 C#3 G#3! C#3 C#3 B3! G#3 F3! D3',
+        B: 'b! b b f! b b o! b b f! b b o! f b! f', C: 'b! b b o! b b f! b b o! b b f! b o! b' } },
+      { by: 'bass', vol: 0.28, low: 'F#1', wet: 0.05, short: 0.85, say: { '*': 'b:3 b:3 b:3 b:3 b:2 b:2' } },
+      { by: 'anvil', vol: 0.34, wet: 0.55, echo: 0.3, pan: 0.35, say: {
+        I: 'r:12 C#5:4! | r:16', A: 'r:6 G4:6! r:4 | r:16 | r:12 C#5:4! | r:6 D5:3! C#5:7', B: 'r:12 F#4:4! | r:6 C#5:10', C: 'G4:3! r:9 C#5:4! | r:16' } },
+      { by: 'glass', vol: 0.11, low: 'C#5', wet: 0.7, echo: 0.3, pan: -0.4, say: { I: 'C#6:3 D6:13 | r:16', A: 'r:16 | C#6:3 G5:3 D6:10', B: '2 r 1 3 r 2 r 1 r 3 r 2 1 r 0 r', C: 'r:16 | G6:3 F#6:3 C#6:10' } },
+      { by: 'horn', vol: 0.46, wet: 0.4, pan: 0.1, at: 0.45, say: {
+        A: 'F#3:3! G3:13 | r:16 | F#3:3! G3:3 C#4:10 | D4:12 B3:4 | C#4:3! D4:13 | r:16 | A3:3! D4:3 F#4:10 | F4:8 C#4:8',
+        B: 'F#4:3! D4:3 B3:10 | C#4:6 D4:10 | G4:3! D4:3 B3:10 | A3:6 B3:10 | C#4:3! A3:3 F#4:10 | G4:6 F#4:10 | A4:3! F#4:3 D4:10 | F4:6 G#4:10',
+        C: 'G4:12 F#4:4 | G4:16 | F#4:12 C#4:4 | F#4:16 | G4:12 E4:4 | C5:16 | B4:12 G#4:4 | C#5:16' } },
+      { by: 'iron', vol: 0.22, low: 'C#3', wet: 0.12, pan: 0.25, short: 0.55, at: 0.58, say: { '*': 'b:3! b:3 b:3! b:3 b:2! f:2' } },
+      { by: 'bows', vol: 0.06, wet: 0.5, pan: 0.45, at: 0.62, dull: 3000, say: { B: 'F#5 G5 F#5 G5 F#5 G5 F#5 G5 F#5 G5 F#5 G5 F#5 G5 F#5 G5', C: 'C#5 D5 C#5 D5 C#5 D5 C#5 D5 C#5 D5 C#5 D5 C#5 D5 C#5 D5' } },
+      { by: 'taiko', vol: 0.78, wet: 0.3, pump: 0.25, say: { '*': 'X..x..X..x..X.x. | X..x..X..x..X.xx', I: 'X..x..X..x..X.x. | X..x..X..x..XxXx' } },
+      { by: 'tom', vol: 0.5, wet: 0.3, pan: -0.35, at: 0.5, say: { '*': '..o..x..o..x...x', I: '................' } },
+      { by: 'snare', vol: 0.3, wet: 0.3, at: 0.55, say: { '*': '....X.......X... | ....X..o....X.xx' } },
+      { by: 'tek', vol: 0.14, wet: 0.15, pan: 0.3, at: 0.42, say: { '*': 'xoxxoxxoxxoxxoxo' } },
+      { by: 'kick', vol: 0.42, wet: 0.05, at: 0.72, say: { '*': 'X...X...X...X...' } },
+      { by: 'choir', vol: 0.085, low: 'C#4', wide: true, wet: 0.7, at: 0.78, say: { B: '*:16', C: '*:16' } },
+      { by: 'gong', vol: 0.5, wet: 0.6, say: { I: 'F#2:64' } },
+    ],
+  }),
+  /** The octopus. It begins as a few low steps and a drum, and there is always another arm of it: something comes in at every step of `heat` from 0.74 on, until all of it plays at once. */
+  kraken: track({
+    bpm: 158, beat: 4, bar: 16, vol: 0.75, echo: 3, sharp: true, form: 'IABAC',
+    chords: { I: 'C5:4', A: 'C5:2 Db:2 C5:2 Ab G', B: 'Fm:2 Db:2 Ab:2 G:2', C: 'Ab:2 Bb:2 Cm:2 Db G' },
+    parts: [
+      { by: 'drone', vol: 0.3, low: 'G1', wide: true, wet: 0.5, say: { '*': 'b:16' } },
+      { by: 'stone', vol: 0.5, wet: 0.55, echo: 0.3, pan: -0.25, say: {
+        I: 'C4:3 Db4:3 C4:2 r:4 B3:2 C4:2 | r:8 Gb4:3 F4:3 Db4:2', A: 'r:4 C4 Db4 Eb4 D4 Db4:2 C4:2 r:4 | r:10 Gb4:2 F4:2 C4:2', B: '0:2 1 r 2:2 r 3 r:2 2:2 1:2 0:2', C: '0:2 1 r 2:2 r 3 r:2 4:2 3:2 1:2' }, low: 'F3' },
+      { by: 'synth', vol: 0.15, low: 'G2', wide: true, wet: 0.5, say: { '*': '*:16' } },
+      { by: 'bows', vol: 0.36, low: 'G2', wet: 0.16, pan: -0.15, at: 0.79, say: {
+        I: 'C3:3! C3:3 Db3:2! C3:2 Eb3:2! D3:2 Db3:2',
+        A: 'C3:3! C3:3 Db3:2! C3:2 Eb3:2! D3:2 Db3:2 | C3:3! C3:3 Gb3:2! F3:2 Eb3:2! Db3:2 C3:2 | Db3:3! Db3:3 F3:2! Db3:2 Ab3:2! G3:2 F3:2 | Db3:3! Db3:3 F3:2! Ab3:2 G3:2! F3:2 Db3:2 | C3:3! C3:3 Db3:2! C3:2 Eb3:2! D3:2 Db3:2 | C3:3! C3:3 Gb3:2! F3:2 Eb3:2! Db3:2 C3:2 | Ab2:3! Ab2:3 C3:2! Eb3:2 Ab3:2! Eb3:2 C3:2 | G2:3! G2:3 B2:2! D3:2 G3:2! F3:2 D3:2',
+        B: 'b! b b f! b b o! b b! b f! b o! b f! b', C: 'b! b b f! b b o! b b! b f! b o! f o! f' } },
+      { by: 'bass', vol: 0.3, low: 'G1', wet: 0.05, short: 0.9, say: { '*': 'b:3 b:3 b:2 b:3 b:3 f:2' } },
+      { by: 'taiko', vol: 0.8, wet: 0.3, pump: 0.28, say: { '*': 'X.....x.X.....x. | X.....x.X..x..x.', I: 'X............... | X.......x....... | X.....x.X.....x. | X..x..X.X..x..XX' } },
+      { by: 'horn', vol: 0.44, wet: 0.4, pan: 0.1, say: {
+        A: 'C4:6 Db4:2 C4:8 | G3:16 | F4:6 Eb4:2 Db4:8 | Ab3:16 | C4:6 Db4:2 Eb4:8 | Gb4:10 F4:6 | Eb4:8 C4:8 | D4:8 B3:8',
+        B: 'F4:6 G4:2 Ab4:8 | C5:10 Ab4:6 | F4:6 Ab4:2 Db5:8 | C5:10 Ab4:6 | Eb5:6 C5:2 Ab4:8 | Bb4:10 C5:6 | B4:8 G4:8 | D5:16',
+        C: 'Eb5:10 C5:6 | Ab4:16 | D5:10 Bb4:6 | F4:16 | Eb5:10 D5:6 | C5:16 | Db5:8 F5:8 | D5:8 B4:8' } },
+      { by: 'tom', vol: 0.55, wet: 0.25, pan: 0.3, at: 0.78, say: { '*': '...x..x....x..x. | ...x..x..xx.x.x.', I: '................' } },
+      { by: 'anvil', vol: 0.28, wet: 0.5, echo: 0.25, pan: 0.4, at: 0.8, say: { '*': 'r:8 G4:3! C5:5 | r:16', C: 'r:4 G4:4! r:4 C5:4!' } },
+      { by: 'snare', vol: 0.32, wet: 0.25, at: 0.82, say: { '*': '....X.......X... | ....X.......X..x', I: '................' } },
+      { by: 'iron', vol: 0.25, low: 'G2', wet: 0.12, pan: 0.2, short: 0.6, at: 0.86, say: { '*': 'b:3! b:3 b:2! b:2 f:2! b:2 b:2' } },
+      { by: 'tek', vol: 0.17, wet: 0.15, pan: -0.35, at: 0.88, say: { '*': 'xoxoxoxoxoxoxoxo' } },
+      { by: 'choir', vol: 0.11, low: 'C4', wide: true, wet: 0.6, at: 0.9, say: { A: '*:6 *:2 *:8', B: '*:16', C: '*:16' } },
+      { by: 'kick', vol: 0.5, wet: 0.05, at: 0.93, say: { '*': 'X...X...X...X.X.' } },
+      { by: 'viol', vol: 0.26, wet: 0.4, pan: -0.3, at: 0.95, say: {
+        A: 'C5 Db5 C5 B4 C5:4 Eb5 D5 Db5 C5 G4:4 | r:16 | Db5 Eb5 Db5 C5 Db5:4 F5 Eb5 Db5 C5 Ab4:4 | r:16', B: 'F5:8 Ab5:8 | G5:4 F5:4 C5:8', C: 'Eb5 F5 Eb5 D5 C5:4 Ab4:8 | F5 G5 F5 Eb5 D5:4 Bb4:8' } },
+      { by: 'organ', vol: 0.1, low: 'G3', wet: 0.5, at: 0.97, say: { B: '*:16', C: '*:16' } },
+      { by: 'gong', vol: 0.6, wet: 0.5, say: { I: 'C3:64', C: 'Ab2:128' } },
+    ],
+  }),
+  /** The reef, once the sea is free and warm again. Nobody is in a hurry: a steel pan with a tune for the afternoon, something small and strummed on the off beat, wooden bars that
+      ripple under it, and a bass that comes in when it feels like it. */
+  reef: track({
+    bpm: 88, beat: 4, bar: 16, vol: 0.62, echo: 6, form: 'IABAC',
+    chords: { I: 'Fmaj7:2 Bbmaj7:2', A: 'Fmaj7 Dm7 Bbmaj7 C | Fmaj7 Am7 Bbmaj7 C', B: 'Dm7 Am7 Bbmaj7 F | Gm7 Am7 Bbmaj7 C', C: 'Bbmaj7:2 Fmaj7:2 | Gm7:2 C:2' },
+    parts: [
+      { by: 'uke', vol: 0.25, low: 'A3', wet: 0.16, pan: -0.3, short: 0.6, say: { '*': 'r:2 *:1 r r:2 *:1 * r:2 *:1 r r:2 *:1 r', I: 'r:2 *:1 r r:2 *:1 r r:2 *:1 r r:2 *:1 r' } },
+      { by: 'bass', vol: 0.42, low: 'F1', wet: 0.06, say: { '*': 'b:5 r f:2 o:3 r f:4 | b:3 r:3 b:2 r:2 f:3 r o:2', I: 'r:16 | r:16 | b:5 r f:2 b:6 r:2' } },
+      { by: 'pan', vol: 0.3, wet: 0.35, echo: 0.22, pan: 0.2, say: {
+        A: 'C5:3 D5 r F5:3 A5:4 r:4 | F5:2 D5:2 r C5:3 A4:4 r:4 | D5:3 F5 r G5:3 F5:2 D5:6 | C5:8 r:8 | C5:3 D5 r F5:3 A5:3 C6:5 | A5:2 G5:2 r E5:3 G5:8 | F5:3 D5 r Bb4:3 D5:4 F5:4 | G5:10 r:6',
+        C: 'D5:6 F5:10 | r:16 | C5:6 A4:10 | r:16 | Bb4:4 D5:4 G5:8 | r:16 | E5:6 G5:10 | r:16' } },
+      { by: 'flute', vol: 0.2, wet: 0.45, echo: 0.15, pan: -0.1, say: {
+        B: 'A4:6 C5:2 D5:8 | E5:6 D5:2 C5:8 | D5:4 F5:4 A5:8 | G5:4 F5:4 C5:8 | Bb4:6 D5:2 G5:8 | E5:6 C5:10 | D5:6 F5:2 A5:8 | G5:16' } },
+      { by: 'wood', vol: 0.26, low: 'C4', wet: 0.3, echo: 0.12, pan: 0.35, say: { I: '0 r 1 2 r 1 3 r 2 r 1 2 r 1 r 2', A: 'r:8 0 1 2 r 3 r 2 r | r:16', B: '0 r 1 2 r 1 3 r 2 r 1 2 r 1 r 2', C: '0 1 2 3 2 1 2 r 3 2 1 2 1 r 0 r' } },
+      { by: 'hum', vol: 0.09, low: 'C4', wide: true, wet: 0.6, say: { B: '*:16', C: '*:16' } },
+      { by: 'strings', vol: 0.07, low: 'F3', wide: true, wet: 0.5, dull: 1500, say: { '*': '*:16' } },
+      { by: 'shaker', vol: 0.15, wet: 0.15, pan: 0.3, say: { '*': 'o.xoo.xoo.xoo.xo' } },
+      { by: 'doum', vol: 0.5, wet: 0.2, say: { '*': 'X.......x..x.... | X.....o.x.......', I: '................' } },
+      { by: 'block', vol: 0.1, wet: 0.35, pan: -0.4, at: 0.25, say: { '*': '...x..x...x...x. | ................', I: '................' } },
+      { by: 'ka', vol: 0.16, wet: 0.3, pan: 0.1, at: 0.3, say: { '*': '....x.......x..o', I: '................' } },
+    ],
+  }),
   /** Inside the whale: a church made of ribs, with its heart for a drum. Three beats to a bar, and the heart is on none of the others. */
   belly: track({
     bpm: 112, beat: 4, bar: 12, vol: 0.96, echo: 3, sharp: true, form: 'IABAC',

@@ -1,0 +1,503 @@
+/* Icehenge's course: a pilot with a pair of thumbs gets from the first ice to the octopus in every ship, the gates hold until their crystals are gone, nothing that moves comes
+   without a word, the octopus is seen in glimpses, whoever loses the hull goes on from the last stop, and under the ice one freezes, but not before there was time to get out. */
+import { check, homeward, openGame, run, shot } from './lib.mjs';
+
+const say = o => JSON.stringify(o),
+  SHIPS = (process.env.ICE_SHIPS ?? 'interceptor,vanguard,phantom,orrery,dragonfly,needle,shard').split(',');
+
+/** The pilot. It sees what is there a tenth of a second late, turns no faster than a thumb, and shoots at what the game aims at. */
+export const teach = () => {
+  game.go('icehenge');
+  const { icehenge: L } = game.lands,
+    F = L.field,
+    merge = game.touch.merge.bind(game.touch);
+  window.hands = { fire: false, throttle: 0, boost: false, look: [0, 0], on: false };
+  game.touch.merge = (i, dt) => {
+    merge(i, dt);
+    if (!hands.on) return;
+    Object.assign(i, { fire: hands.fire, throttle: hands.throttle, boost: hands.boost });
+    game.rig.gaze(...hands.look);
+  };
+  const S = (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  window.mid = s => S(200, 900, s) * S(5300, 4500, s) * (86 * Math.sin(s / 610) + 38 * Math.sin(s / 263 + 1));
+  window.fresh = () => {
+    game.go('icehenge');
+    for (let i = 0; i < 60; i++) game.tick(1 / 60);
+  };
+  /** How much room the octopus's arms have to the ice about them, in metres, 9 at most. Below 0 one is in it. */
+  window.free = ({ field, limbs }) => {
+    let room = 9;
+    for (const a of limbs.arms) {
+      if (a.t === null || a.out < 16) continue;
+      const step = a.p.length - 1;
+      for (let j = 0; j < step; j++) {
+        // where it comes out of the ice it is in it
+        if (a.p[j].distanceTo(a.at) < 20) continue;
+        const r = 0.73 * (15 * (1 - j / step) ** 0.78 + 0.7);
+        field.ice.about(a.p[j], r + 9, b => {
+          if (b !== limbs && b !== a.host && b.on) room = Math.min(room, b.far(a.p[j]) - r);
+        });
+      }
+    }
+    return room;
+  };
+  window.want = null;
+  window.pilot = (secs, until) => {
+    const { skiff: s, rig } = game,
+      V = s.pos.constructor;
+    hands.on = true;
+    for (let i = 0; i < secs * 60; i++) {
+      if (until?.(i)) return ((hands.on = false), i / 60);
+      if (i % 6 === 0) {
+        const a = -2400 - s.pos.z,
+          g = F.gates.find(k => k.broke < 0),
+          sunk = L.gems.find(k => k.nth === null && F.gates[k.gate] === g && k.mark.hp > 0 && k.mark.pos.distanceTo(s.pos) < 420),
+          gem = g && g.s - a < 330 ? L.gems.filter(k => k.nth !== null && F.gates[k.gate] === g && k.mark.hp > 0).sort((p, q) => p.mark.pos.distanceTo(s.pos) - q.mark.pos.distanceTo(s.pos))[0] : null,
+          foe = L.nautili.marks.filter(m => m.alive && m.pos.z < s.pos.z - 30 && m.pos.distanceTo(s.pos) < 200)[0],
+          aim = gem?.mark.pos ?? null;
+        // under the ice, or on the way there
+        const dive = sunk && g.s - a < 400 && !(gem && g.s - a < 200);
+        if (F.below || dive) {
+          const open = L.deep.cracks.filter(c => c.open && Math.abs(c.s - a) < 420 && (!g || c.s < g.s)),
+            near = l => l.sort((p, q) => p.at.distanceTo(s.pos) - q.at.distanceTo(s.pos))[0],
+            all = L.deep.cracks.filter(c => Math.abs(c.s - a) < 420 && (!g || c.s < g.s) && (F.below || c.lure)),
+            // down there: up through whichever is nearest and not behind, shot open on the way
+            hole = (F.below && (near(all.filter(c => c.s > a + (c.open ? -12 : 20))) ?? near(all))) || (near(open) ?? near(all)),
+            to = F.below ? (sunk ? sunk.mark.pos.clone() : hole.at.clone().setY(242)) : hole.at.clone().setY(hole.open ? 232 : 240),
+            far = to.distanceTo(s.pos),
+            dir = to.clone().sub(s.pos).normalize(),
+            yaw = Math.atan2(-dir.x, -dir.z),
+            p = new V();
+          let top = -1e9;
+          for (const e of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 2, -2, 3.1])
+            for (const f of [0, 0.3, -0.3, 0.7]) {
+              const pitch = Math.max(-1.2, Math.min(1.2, Math.asin(dir.y) + f)),
+                d = new V(-Math.sin(yaw + e) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw + e) * Math.cos(pitch)),
+                most = Math.min(90, far - (F.below && sunk ? 24 : 4));
+              let free = 0;
+              for (; free < most; free += 5) {
+                p.copy(s.pos).addScaledVector(d, free + 2);
+                if (F.ice.gap(p, 6) < 4.5 || (F.below ? p.y < F.water.bed(p.x, p.z) + 5 || (p.y > 237 && !F.water.hole(p.x, p.z) && hole.at.distanceTo(p) > 17) : p.y < 243 && !F.water.hole(p.x, p.z, 4) && hole.at.distanceTo(p) > 24)) break;
+              }
+              const k = Math.min(1, free / Math.max(most, 1)) * 60 - Math.abs(e) * 16 - Math.abs(f) * 14;
+              if (k > top) ((top = k), (want = d));
+            }
+          // what is still shut is shot at straight, as soon as nothing stands before it
+          if (F.below && !sunk && !hole.open && far < 100 && F.ice.gap(p.copy(s.pos).addScaledVector(dir, far * 0.5), 6) > 4.5) want = dir;
+          const faces = -(Math.sin(rig.yaw) * want.x + Math.cos(rig.yaw) * want.z) > 0.5;
+          hands.throttle = !faces ? -0.6 : F.below && sunk ? (far > 75 ? 0.8 : far < 40 ? -1 : 0) : F.below && !hole.open ? (far > 62 ? 0.8 : far < 40 ? -1 : 0) : !F.below && !hole.open && far < 60 ? -0.5 : 1;
+          hands.fire = true;
+          const look = rig.angles(s.pos.clone().addScaledVector(want, 100)),
+            cap = q => Math.max(-0.045, Math.min(0.045, q * 0.1));
+          hands.look = [-cap(Math.atan2(Math.sin(look.yaw - rig.yaw), Math.cos(look.yaw - rig.yaw))), cap(look.pitch - rig.pitch)];
+          game.tick(1 / 60);
+          continue;
+        }
+        const room = g ? g.s - a : 999,
+          // with a berg in between, round that first
+          clear = () => {
+            const p = new V(),
+              to = aim.clone().sub(s.pos).normalize();
+            for (let d = 8; d < Math.min(70, aim.distanceTo(s.pos) - 20); d += 7) if (F.ice.gap(p.copy(s.pos).addScaledVector(to, d), 6) < 3) return false;
+            return true;
+          };
+        if (aim && room < 300 && clear()) {
+          want = aim.clone().sub(s.pos).normalize();
+          hands.throttle = room > 170 ? 0.7 : room < 110 ? -1 : 0;
+          hands.fire = true;
+        } else {
+          let top = -1e9;
+          for (const dx of [-70, -45, -22, 0, 22, 45, 70])
+            for (const y of [16, 30, 46, 66]) {
+              const to = new V(mid(a + 120) + dx, 240 + y, s.pos.z - 120).sub(s.pos).normalize(),
+                p = new V();
+              let free = 0;
+              for (; free < 190; free += 7) {
+                p.copy(s.pos).addScaledVector(to, free);
+                if (F.ice.gap(p, 9) < 7 || p.y < 246) break;
+                // cracks in the sea are a warning
+                if (F.rises.some(r => r.t >= 0 && !r.block.on && Math.hypot(p.x - r.to.x, p.z - r.to.z) < 24)) break;
+              }
+              const k = free - Math.abs(dx) * 0.35 - Math.abs(y - 34) * 0.3 + (foe ? to.dot(foe.pos.clone().sub(s.pos).normalize()) * 26 : 0);
+              if (k > top) ((top = k), (want = to));
+            }
+          if (top < 30) {
+            // a corner: out of it by whichever way is open, up if need be
+            for (let k = 0; k < 24; k++) {
+              const to = new V(Math.sin((k % 12) * 0.5236), k < 12 ? 0.15 : 0.7, Math.cos((k % 12) * 0.5236)).normalize(),
+                p = new V();
+              let free = 0;
+              for (; free < 90; free += 6) if (F.ice.gap(p.copy(s.pos).addScaledVector(to, free + 3), 5) < 4) break;
+              if (free - to.z * 12 > top) ((top = free - to.z * 12), (want = to));
+            }
+          }
+          hands.throttle = 1;
+          hands.fire = !!foe || !!g;
+        }
+      }
+      const to = rig.angles(s.pos.clone().addScaledVector(want, 100)),
+        cap = q => Math.max(-0.045, Math.min(0.045, q * 0.1));
+      hands.look = [-cap(Math.atan2(Math.sin(to.yaw - rig.yaw), Math.cos(to.yaw - rig.yaw))), cap(to.pitch - rig.pitch)];
+      game.tick(1 / 60);
+    }
+    hands.on = false;
+    return -1;
+  };
+};
+
+const open = async ({ browser, url }, seed) => {
+  const before = `localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","sandhenge","starhenge"]}')`,
+    { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed, before });
+  await page.evaluate(() => (window.were = (({ colliders, trees, rings, hoops, realm }) => [colliders, trees, rings, hoops, realm, game.camera.far])(game.world)));
+  await page.evaluate(() => game.fetch('icehenge'));
+  await page.evaluate(teach);
+  return { page, errors };
+};
+/** Right through, with some of the ships. */
+const through = async (to, ships) => {
+  const { page, errors } = await open(to, 5);
+  for (const ship of ships) {
+    const r = await page.evaluate(ship => {
+      game.pick(ship, true);
+      fresh();
+      const L = game.lands.icehenge,
+        s = game.skiff,
+        o = { deaths: 0, hits: 0, seen: 0, all: 0, dives: 0, cold: 0, kinds: [], gates: [], in: [0, 0] },
+        through = L.through.bind(L),
+        down = L.down.bind(L),
+        on = s.onDamage;
+      L.down = () => (L.outT < 0 && o.deaths++, down());
+      s.onDamage = (...a) => (o.hits++, on(...a));
+      L.through = down => (down && o.dives++, through(down));
+      o.secs = pilot(290, i => {
+        o.cold = Math.max(o.cold, +L.deep.cold.toFixed(2));
+        // whether an arm is in any ice, over it and under it
+        if (i % 10 === 0 && L.limbs.seen) o.in[+L.field.below] = Math.min(o.in[+L.field.below], +free(L).toFixed(1));
+        // how much of the way there is anything to be seen of it
+        if (L.field.s > 350 && L.finale.t < 0 && i % 30 === 0) {
+          const { kraken: k, stalker: t } = L;
+          o.all++;
+          if (L.limbs.arms.some(a => a.t !== null && a.out > 4 && a.at.z < s.pos.z)) o.seen++;
+          // its arms are all anybody gets to see of it before the fight
+          if (k.root.visible && [k.parts[0], ...k.eyes].some(p => p.visible)) o.whole = true;
+          if (t.now && !o.kinds.includes(t.now)) o.kinds.push(t.now);
+        }
+        L.field.gates.forEach((g, k) => g.broke >= 0 && !o.gates[k] && (o.gates[k] = Math.round(i / 60)));
+        return L.finale.over;
+      });
+      o.secs = Math.round(o.secs);
+      o.s = Math.round(L.field.s);
+      if (o.secs < 0) o.stuck = { x: Math.round(s.pos.x - mid(L.field.s)), y: Math.round(s.pos.y - 240), v: Math.round(s.vel.length()), yaw: +game.rig.yaw.toFixed(1), pitch: +game.rig.pitch.toFixed(1), gap: +L.field.ice.gap(s.pos, 30).toFixed(1), want: want?.toArray().map(q => +q.toFixed(1)) };
+      L.down = down;
+      L.through = through;
+      s.onDamage = on;
+      return o;
+    }, ship);
+    if (r.secs < 0) await shot(page, `icehenge-stuck-${ship}`);
+    check(r.secs > 40 && r.secs < 290, `the ${ship} gets from the first ice to the octopus ${say(r)}`);
+    check(r.deaths < 4 && r.hits > 0, `and it is neither deadly nor tame`);
+    check(r.seen / r.all > 0.08 && r.seen / r.all < 0.45 && r.kinds.length > 4, `the octopus is seen in glimpses, ${r.seen} of ${r.all} half seconds, and in many ways`);
+    check(Math.min(...r.in) > -1, `and its arms go through no ice, over it or under it ${say(r.in)}`);
+    check(!r.whole, 'and only its arms, never the whole of it');
+    check(r.dives >= 2 && r.cold > 0.1, `it has been under the ice, ${r.dives} times`);
+  }
+  if (ships.includes('interceptor')) await shot(page, 'icehenge-octopus');
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
+/** Every place where an arm may come through: none of them lies in ice or goes through any, but for what breaks. */
+const places = async to => {
+  const { page, errors } = await open(to, 4);
+  const r = await page.evaluate(() => {
+    fresh();
+    const L = game.lands.icehenge,
+      { field: F, limbs, stalker: S } = L,
+      s = game.skiff,
+      o = { turns: 0, none: [], in: [], breaks: 0, broke: {}, stood: 0 };
+    S.beats.forEach((turns, i) =>
+      turns.forEach((turn, k) => {
+        const [kind, ...at] = turn;
+        if (kind === 'knock') return;
+        const from = at[0][0] - 62 * S.lead[kind][0] - S.lead[kind][1],
+          name = `${kind} ${at[0][0]}`,
+          lane = (k % 3) * 20 - 20;
+        o.turns++;
+        L.set(from);
+        o.stood += F.ice.blocks.filter(b => b.broken).length;
+        S.next = 99;
+        S.turn = turn;
+        S.begin(kind, s, at[0][2]);
+        S.turn = null;
+        if (limbs.arms.filter(a => a.t !== null).length !== at.length) o.none.push(name);
+        let worst = 9;
+        for (let n = 0; n < 290; n++) {
+          s.safe = 9;
+          s.pos.set(mid(from + n * 1.03) + lane, 340, -2400 - from - n * 1.03);
+          s.vel.set(0, 0, -62);
+          game.tick(1 / 60);
+          if (n % 3) continue;
+          worst = Math.min(worst, free(L));
+        }
+        // what lies against it is pressed out of it, and has touched it
+        if (worst < -0.4) o.in.push(`${name} ${worst.toFixed(1)}`);
+        for (const b of F.ice.blocks) if (b.broken) ((o.breaks += 1), (o.broke[b.mould.id] = (o.broke[b.mould.id] ?? 0) + 1));
+      }),
+    );
+    L.set(0);
+    o.stood += F.ice.blocks.filter(b => b.broken).length;
+    return o;
+  });
+  check(r.turns > 18 && !r.none.length, `there are ${r.turns} turns for the arms to come, and each finds its place ${say(r.none)}`);
+  check(!r.in.length, `and none of them goes through ice ${say(r.in)}`);
+  check(r.breaks > 8 && !r.stood, `but for ${r.breaks} blocks that break, and stand again afterwards ${say(r.broke)}`);
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
+/** What holds, where one goes on from, what lives there, and that none of it stays behind. */
+const rules = async to => {
+  const { page, errors } = await open(to, 9);
+  const r = await page.evaluate(() => {
+    const o = {},
+      s = game.skiff,
+      run = n => {
+        for (let i = 0; i < n * 60; i++) game.tick(1 / 60);
+      };
+    fresh();
+    const L = game.lands.icehenge,
+      F = L.field,
+      gate = F.gates[0],
+      // head on into the gate, as fast as it goes
+      ram = last => {
+        L.set(gate.s - 90);
+        s.safe = 99;
+        if (last) L.struck(last, 1e4, 'shot');
+        s.pos.set(gate.at.x, 240 + 34, gate.at.z + 60);
+        for (let i = 0; i < 150; i++) {
+          s.vel.set(0, 0, -110);
+          game.tick(1 / 60);
+        }
+        return gate.at.z - s.pos.z;
+      };
+    // knocked down onto the ice, where there is no hole
+    L.set(700);
+    s.safe = 99;
+    o.sank = 0;
+    for (let i = 0; i < 40; i++) {
+      if (i % 10 === 0) s.pos.y = 237.5;
+      s.vel.y = -110;
+      game.tick(1 / 60);
+      if (F.below || s.pos.y < 239) o.sank++;
+    }
+    o.shut = Math.round(ram());
+    const mine = L.gems.filter(g => g.gate === 0);
+    for (const g of mine.slice(1)) L.struck(g.mark, 1e4, 'shot');
+    o.one = Math.round(ram());
+    o.open = Math.round(ram(mine[0].mark));
+    // the hull goes a little way on: the crystals stay broken, and it is not far back
+    L.set(gate.s + 260);
+    s.safe = 0;
+    run(0.2);
+    const s0 = F.s;
+    L.down();
+    run(2);
+    o.back = { lost: Math.round(s0 - F.s), dead: s.dead, hull: s.hull > 0, broke: mine.every(g => !g.mark.alive) };
+    // the reef that stands in the ice: a ship goes through it unharmed, and a shot breaks it
+    L.set(300);
+    run(0.1);
+    s.safe = 0;
+    const full = s.hull,
+      c = L.coral.near.find(k => k.whole && k.r > 2 && F.ice.gap(k.mid, 14) > 12),
+      d = L.coral.near.find(k => k.whole && k !== c && k.r > 2);
+    s.pos.copy(c.mid);
+    s.vel.set(0, 0, -60);
+    run(1 / 60);
+    F.chip(d.mid.x, d.mid.y, d.mid.z);
+    o.coral = [c.whole, d.whole, s.hull === full];
+    // right through the frozen wave, along the middle of its hollow
+    L.set(4320);
+    s.hurt = 0;
+    const at = new s.pos.constructor();
+    o.wave = 99;
+    o.long = 0;
+    for (let k = 4250; k < 5180; k += 10) {
+      let room = -1;
+      for (let a = -60; a < 180; a += 12) for (let y = 8; y < 120; y += 12) if (L.wave.hollow(at.set(mid(k) + a, 240 + y, -2400 - k))) room = Math.max(room, L.wave.far(at));
+      if (room > 0) ((o.long += 10), (o.wave = Math.min(o.wave, room)));
+    }
+    o.near = L.loose.mesh.count;
+    // an arm: the ice gives as it comes and not before, it lets go when it is shot, and the ice closes behind it
+    L.set(3000);
+    L.stalker.reset(1e9);
+    const V = s.pos.constructor,
+      arm = L.limbs.send('rear', new V(mid(3200), 240, -5600), new V(0, 1, 0), new V(1, 0, 0), 1),
+      ice = arm.ice,
+      step = () => (s.pos.set(mid(3000), 300, -5400), game.tick(1 / 60));
+    o.arm = { early: false, blows: 0 };
+    for (let i = 0; i < 240 && arm.out < 40; i++) (step(), (o.arm.early ||= arm.out > 2 && ice.t < 0));
+    o.arm.broke = ice.on && ice.t >= 0;
+    const until = arm.until,
+      tip = arm.p[arm.p.length - 4];
+    while (o.arm.blows < 30 && arm.until === until && L.limbs.chip(tip.x, tip.y, tip.z)) o.arm.blows++;
+    for (let i = 0; i < 180 && arm.t !== null; i++) step();
+    o.arm.gone = arm.t === null && ice.shutT >= 0;
+    return o;
+  });
+  Object.assign(r, await page.evaluate(() => {
+    const o = {},
+      s = game.skiff,
+      L = game.lands.icehenge,
+      F = L.field,
+      crack = L.deep.cracks[2],
+      hold = (n, f) => {
+        for (let i = 0; i < n * 60; i++) (f(i), game.tick(1 / 60));
+      },
+      run = n => hold(n, () => 0),
+      at = (x, y, z) => (s.pos.set(x, 240 + y, z), s.vel.set(0, 0, 0)),
+      { x, z } = crack.at;
+    fresh();
+    for (const g of L.gems) if (g.gate < 1 || (g.gate === 1 && g.nth !== null)) L.struck(g.mark, 1e4, 'shot');
+    L.set(2500);
+    s.safe = 99;
+    // shut, it holds
+    at(x, 12, z);
+    hold(1.5, () => (s.vel.y = -50));
+    o.held = s.pos.y > 240 && !F.below;
+    for (let i = 0; i < 12 && !crack.open; i++) F.chip(x + 3, 240, z);
+    o.cracked = crack.open > 0;
+    at(x, 12, z);
+    hold(1, () => (s.vel.y = -40));
+    o.down = F.below;
+    // the ice is overhead, the bed below, and under the gate there is no way through
+    at(x, -20, z - 50);
+    hold(1.5, () => (s.vel.y = 50));
+    o.lid = F.below && s.pos.y < 240;
+    hold(3, () => (s.vel.y = -50));
+    o.bed = +(s.pos.y - L.reef.ground(s.pos.x, s.pos.z)).toFixed(1);
+    at(x, -20, -2400 - 2840);
+    hold(3, () => s.vel.set(0, 0, -90));
+    o.past = Math.round(F.s);
+    o.sunk = F.gates[1].broke < 0;
+    // it gets colder and colder, and only then the hull goes
+    L.deep.cold = 0;
+    s.safe = 0;
+    s.hull = s.st.hull;
+    at(x + 30, -40, z - 40);
+    let t = 0;
+    const were = s.hull;
+    while (s.hull >= were && t < 40) (hold(1 / 60, () => at(x + 30, -40, z - 40)), (t += 1 / 60));
+    o.froze = +t.toFixed(1);
+    hold(1.5, () => at(x + 30, -40, z - 40));
+    o.bitten = +((were - s.hull) / 1.5 / were).toFixed(2);
+    o.meter = getComputedStyle(document.getElementById('cold')).display;
+    // the crystal, and up again
+    s.safe = 99;
+    const sunk = L.gems.find(g => g.gate === 1 && g.nth === null);
+    L.struck(sunk.mark, 1e4, 'shot');
+    o.gate = F.gates[1].broke >= 0;
+    at(x, -14, z);
+    hold(0.8, () => (s.vel.y = 40));
+    o.up = !F.below && s.pos.y > 240;
+    at(x, 30, z);
+    hold(4.5, () => at(x, 30, z));
+    o.warm = L.deep.cold;
+    // and whoever freezes down there wakes up over the ice
+    at(x, -20, z);
+    hold(0.2, () => at(x, -20, z));
+    s.safe = 0;
+    L.down();
+    run(2.2);
+    o.woke = [s.dead, F.below, s.pos.y > 245, L.deep.cold];
+    L.set(0);
+    s.safe = 99;
+    run(0.2);
+    return o;
+  }));
+  r.home = await homeward(page);
+  r.left = await page.evaluate(() => (({ colliders, trees, rings, hoops, realm }) => [colliders, trees, rings, hoops, realm, game.camera.far])(game.world).map((k, i) => k === were[i]).concat(!game.lands.icehenge.field.root.visible));
+  r.again = await page.evaluate(() => {
+    fresh();
+    const { gems, field } = game.lands.icehenge;
+    return { whole: gems.every(g => g.mark.hp > 0), shut: field.gates.every(g => g.broke < 0), s: Math.round(field.s) };
+  });
+  check(!r.sank, `whoever is knocked onto the ice stays on top of it, ${r.sank} frames under`);
+  check(r.shut < 4 && r.one < 4, `a gate holds while one of its crystals does ${say([r.shut, r.one])}`);
+  check(r.open > 20, `and lets through once the last is gone: ${r.open} m`);
+  check(!r.back.dead && r.back.hull && r.back.broke && r.back.lost >= 0 && r.back.lost < 700, `whoever loses the hull goes on from a place not far back ${say(r.back)}`);
+  check(!r.coral[0] && !r.coral[1] && r.coral[2], `coral breaks for a ship and for a shot, and does no harm ${say(r.coral)}`);
+  check(!r.arm.early && r.arm.broke && r.arm.blows >= 5 && r.arm.blows < 10 && r.arm.gone, `an arm breaks the ice as it comes through, lets go after ${r.arm.blows} shots, and the ice closes behind it ${say(r.arm)}`);
+  check(r.wave > 12 && r.long > 400, `the frozen wave can be flown through from end to end: ${r.long} m, with ${r.wave.toFixed(1)} m of room`);
+  check(r.near < 600, `no more icicles than there is room for (${r.near})`);
+  check(r.held && r.cracked && r.down, `cracked ice holds until it is shot open, and then lets one down ${say([r.held, r.cracked, r.down])}`);
+  check(r.lid && r.bed > 1 && r.bed < 30 && r.past < 2890 && r.sunk, `down there one stays between the ice and the reef, and no way leads under a gate ${say([r.lid, r.bed, r.past])}`);
+  check(r.froze > 28 && r.froze < 32 && r.bitten > 0.04 && r.bitten < 0.3 && r.meter !== 'none', `one is frozen through after ${r.froze} s, and then the hull goes, ${r.bitten} of it a second`);
+  check(r.gate && r.up && r.warm === 0, `the crystal under the ice opens the gate, and up in the air one is warm again ${say([r.gate, r.up, r.warm])}`);
+  check(!r.woke[0] && !r.woke[1] && r.woke[2] && !r.woke[3], `whoever is lost down there goes on over the ice ${say(r.woke)}`);
+  check(r.home && r.left.every(k => k), `the portal behind leads home, which has everything back ${say([r.home, r.left])}`);
+  check(r.again.whole && r.again.shut && r.again.s < 120, `and it is whole again the next time ${say(r.again)}`);
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
+/** In through its portal at home and out again past the octopus, with a save that has come so far. Nothing is won there yet, so the save stays as it was. */
+const visit = async ({ browser, url }) => {
+  const won = (...beaten) => `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly', 'phantom'], beaten })}')`,
+    /** Flies at its portal from in front of it, and says where that led. */
+    knock = page =>
+      page.evaluate(async () => {
+        await game.fetch('icehenge');
+        game.goHome();
+        for (let i = 0; i < 60; i++) game.tick(1 / 60);
+        const d = game.home.doors.find(q => q.id === 'icehenge'),
+          s = game.skiff;
+        for (let i = 0; i < 90 && !game.passage.on; i++) {
+          if (!i) s.pos.set(d.x + d.nx * 40, d.at.y, d.z + d.nz * 40);
+          s.vel.set(-d.nx * 40, 0, -d.nz * 40);
+          game.tick(1 / 60);
+        }
+        return { open: d.sheet.open, in: game.passage.on };
+      }),
+    early = await openGame(browser, url, { w: 320, h: 180, seed: 5, before: won('skyhenge', 'sandhenge') }),
+    shut = await knock(early.page);
+  check(!shut.open && !shut.in, `its portal is shut until Starhenge is free ${say(shut)}`);
+  await early.context.close();
+  const { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, before: won('skyhenge', 'sandhenge', 'starhenge') }),
+    kept = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('skyhenge-levels')))),
+    before = await kept(),
+    open = await knock(page);
+  check(open.open && open.in, `and open from then on ${say(open)}`);
+  for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
+  check(await page.evaluate(() => game.stage === 'away' && game.level === 'icehenge' && game.state === 'PLAYING'), 'it leads to the frozen sea');
+  await page.evaluate(teach);
+  const r = await page.evaluate(() => {
+    const L = game.lands.icehenge,
+      o = { secs: Math.round(pilot(290, () => L.finale.over)) };
+    // whoever just flies on comes to it, and sees it ahead from the moment the octopus is out
+    const at = L.exits().at(-1),
+      s = game.skiff;
+    o.ahead = Math.round(s.pos.z - at.z);
+    o.room = Math.round(L.field.ice.gap(s.pos.clone().set(at.x, at.y, at.z), 60));
+    o.more = Math.round(pilot(60, () => game.passage.on));
+    o.through = game.passage.on;
+    return o;
+  });
+  check(r.secs > 40 && r.ahead > 200 && r.ahead < 700 && r.room > 34, `where the course ends there is a way home ahead, with room around it ${say(r)}`);
+  check(r.through && r.more < 40, `and whoever flies on gets into it, ${r.more} s later`);
+  for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
+  check(await page.evaluate(() => game.stage === 'home' && game.state === 'PLAYING'), 'it leads home');
+  const after = await kept();
+  check(after === before, `nothing is won there yet: the save is as it was ${before === after ? '' : before + ' / ' + after}`);
+  await page.reload();
+  await page.waitForFunction(() => window.game?.state === 'TITLE');
+  check((await kept()) === before && (await page.evaluate(() => !game.progress.done('icehenge') && !game.progress.has('vanguard') && !game.progress.fox && !game.progress.pieces.length)), 'and so it is when the game is opened again');
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
+export default async to => {
+  await Promise.all([...[0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i))), rules(to), places(to), visit(to)]);
+};

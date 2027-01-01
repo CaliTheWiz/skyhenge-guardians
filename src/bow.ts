@@ -19,7 +19,8 @@ export class Bow {
   readonly lit = { value: 1 };
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  constructor() {
+  /** `dry` is what it throws up where there is no water, in its dark and in its light. */
+  constructor(dry: readonly [dark: string, light: string] = ['.58, .36, .17', '1.02, .76, .46']) {
     const n = LONG * ROWS * 2,
       g = new THREE.BufferGeometry(),
       idx: number[] = [];
@@ -48,7 +49,7 @@ export class Bow {
             float n = vn(vec2(vH.x * .42, vH.y * 3.2)) * .5 + vn(vec2(vH.x * 1.3, vH.y * 8. - uTime * 2.)) * .32 + vn(vec2(vH.x * 3.6, vH.y * 19. - uTime * 3.)) * .18;
             float a = smoothstep(.30, .72, n + .42 * (1. - vH.y)) * smoothstep(1., .72, vH.y + (n - .5) * .5) * vH.z * smoothstep(3., 9., vFar) * mix(1., smoothstep(.0, .28, vH.y + (n - .5) * .3) * .72, vH.w); // (water has no edge where it starts)
             if (a < .01) discard;
-            vec3 sand = mix(vec3(.58, .36, .17), vec3(1.02, .76, .46), smoothstep(.25, .8, n + .3 * vH.y)), water = mix(vec3(.30, .62, .68), vec3(1.05, 1.06, 1.04), smoothstep(.3, .62, n));
+            vec3 sand = mix(vec3(${dry[0]}), vec3(${dry[1]}), smoothstep(.25, .8, n + .3 * vH.y)), water = mix(vec3(.30, .62, .68), vec3(1.05, 1.06, 1.04), smoothstep(.3, .62, n));
             gl_FragColor = vec4(mix(sand, water, vH.w) * uLit, a * mix(.82, .92, vH.w));
           }`,
       }),

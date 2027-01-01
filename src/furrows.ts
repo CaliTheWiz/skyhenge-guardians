@@ -84,14 +84,17 @@ export class Furrows {
   private readonly was = new Map<string, THREE.Vector3>();
   private past = 0;
   private quiet = 99;
-  private readonly bow = new Bow();
+  private readonly bow: Bow;
   /** The sheets that go up beside the ship. */
-  readonly wave = this.bow.mesh;
+  readonly wave: Bow['mesh'];
   private stepT = 0;
   /** How low and how fast the ship goes, 0 to 1. */
   low = 0;
 
-  constructor() {
+  /** `dry` is the colour of the ground, as in bow.ts. */
+  constructor(dry?: ConstructorParameters<typeof Bow>[0]) {
+    this.bow = new Bow(dry);
+    this.wave = this.bow.mesh;
     const tri = new THREE.BufferGeometry();
     tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.sheet = new THREE.Mesh(
