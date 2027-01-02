@@ -415,7 +415,8 @@ export function grit(scene: THREE.Object3D, form: Carried, seed = 0, n = CARRIES
           vS=gold;
           vC=mix(mix(uSkyC,uSunC,.6)*mix(vec3(.96,1.,.95),uLandC,.4*aQ.y),vec3(2.3,1.45,.5),gold);
           vA=uA*fade*min(1.,size/least+.25)*smoothstep(1.5,6.,far)*(once?1.-uK*uK:1.)*(.45+.55*aQ.z);
-          gl_Position=vA<.01||far<.3?vec4(2.,2.,2.,1.):projectionMatrix*vec4(v,1.);
+          // all four corners leave the picture together, or what is left of the line is drawn out across all of it
+          gl_Position=uA*fade<.01||min(-A.z,-B.z)<.3?vec4(2.,2.,2.,1.):projectionMatrix*vec4(v,1.);
         }`,
       fragmentShader: `
         varying float vA,vS;
