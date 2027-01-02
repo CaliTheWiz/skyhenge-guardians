@@ -60,6 +60,7 @@ export const TESTS = {
   vents: { s: 220, of: 'vents volcano peak uprush dragon dragonday keeper crags course' },
   cover: { s: 22, of: 'foes shots layout stones sight' },
   flock: { s: 60, of: 'flock home foes titan layout' },
+  flank: { s: 60, of: 'regard keeper warden scorpion follow' },
   freed: { s: 45, of: 'keeper uprush dragon dragonfire surge shackles crags course dragonskin' },
   placing: { s: 10, of: 'layout moorings pickups springs seep stones leaves peak volcano wood edges' },
   bombs: { s: 30, of: 'ordnance pickups salvo cuts' },

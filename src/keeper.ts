@@ -16,6 +16,7 @@ import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
 import { BED, ISLANDS, LAIRS, PORTALS, REACHES } from './layout';
 import { PEAK } from './peak';
+import { Regard } from './regard';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './dragonfire';
 import { HELD } from './shackles';
 import { Surge } from './surge';
@@ -84,16 +85,24 @@ export type DragonMove = 'spit' | 'breath' | 'lob' | 'lunge' | 'hunt' | 'storm' 
 
 /** For each move: how far off it likes to come up, how high over the lava it holds its chest, and how far the attack reaches. */
 const MOVES: Record<DragonMove, { want: number; high: number; reach: number }> = {
-  spit: { want: 70, high: 34, reach: 150 },
-  breath: { want: 58, high: 30, reach: 92 },
-  lob: { want: 88, high: 38, reach: 420 },
-  lunge: { want: 84, high: 32, reach: 135 },
+  spit: { want: 96, high: 34, reach: 150 },
+  breath: { want: 90, high: 30, reach: 92 },
+  lob: { want: 108, high: 38, reach: 420 },
+  lunge: { want: 104, high: 32, reach: 135 },
   hunt: { want: 0, high: 46, reach: 999 },
-  storm: { want: 100, high: 42, reach: 999 },
-  scythe: { want: 62, high: 31, reach: 105 },
+  storm: { want: 112, high: 42, reach: 999 },
+  scythe: { want: 92, high: 31, reach: 105 },
   leap: { want: 80, high: 16, reach: 999 },
-  wave: { want: 66, high: 40, reach: 130 },
+  wave: { want: 84, high: 40, reach: 130 },
 };
+/** How near it has to be for some of its attacks. It sweeps in to there on its wings, at `pace` and for `last` seconds at most, and strikes;
+    between attacks it keeps its distance, backing off at `back` from `far`, and from `full` at full speed. */
+const CLOSE: Partial<Record<DragonMove, number>> = { spit: 84, breath: 66, scythe: 72 },
+  ROOM = { far: 92, full: 62, back: 26, pace: 52, last: 1.5 } as const;
+/** How fast it comes round in the air, in radians a second: as a rule, when it means to strike, once it has had you behind it for `patience` seconds,
+    and out of breath. It strikes at nobody further round than `aim`, except with what comes down from above or goes out all round it. */
+const TURN = { slow: 0.45, keen: 0.75, whirl: 1.6, spent: 0.25, aim: 1.4, patience: 3 } as const,
+  ROUND: readonly DragonMove[] = ['storm', 'wave', 'lob'];
 /** Its breath swung across you: how far to either side of you it starts and ends, how long it draws breath, and how long each swing takes. */
 const SWEEP = { arc: 1, breath: 1.5, swing: 1.9, turn: 0.55, pace: 170 } as const;
 /** The wave it throws up by dropping on to the lava: how high it stands, how fast it rolls and how far. */
@@ -303,6 +312,14 @@ export class SkyDragon {
   private puffT = 0;
   private want = { gape: 0, heat: 0, pull: 0 };
   private heat = 0;
+  /** Where it thinks you are: what its body goes by, and its head, which is quicker to look. */
+  private readonly regard = new Regard([1, 2.8], 0.5);
+  private readonly peer = new Regard([0.5, 1.5], 0.3);
+  /** Which move it is sweeping in for, and for how long it has. */
+  private coming: DragonMove | null = null;
+  private comeT = 0;
+  /** It means to strike and has to come round first. */
+  private turns = false;
   /** Where its head is meant to be facing, how that is turning, and how fast it may. */
   private readonly gaze = V(0, 0, 1);
   /** The side it looks round to, while you are behind it. */
@@ -453,7 +470,8 @@ export class SkyDragon {
   }
   /** Drops whatever it was doing. */
   private calm() {
-    this.move = null;
+    this.move = this.coming = null;
+    this.turns = false;
     this.winded = 0;
     this.plan.length = 0;
     this.hunts = 0;
@@ -1023,7 +1041,7 @@ export class SkyDragon {
       for (const q of this.crags.pools) {
         let c = rate(q.p.x, q.p.z, 95);
         if (this.hold > 0 && q.reach !== this.lair) c += 160;
-        if (c < 260) out.push({ c, site: () => ({ kind, pool: q }) });
+        out.push({ c, site: () => ({ kind, pool: q }) });
       }
     else
       for (const top of this.crags.tops) {
@@ -1042,6 +1060,7 @@ export class SkyDragon {
       }
     return out
       .sort((a, b) => a.c - b.c)
+      .filter((o, i) => kind !== 'lava' || !i || o.c < 260) // the best there is, however poor, since it has to go somewhere
       .slice(0, kind === 'wall' ? 3 : 5)
       .map(o => o.site());
   }
@@ -1129,9 +1148,9 @@ export class SkyDragon {
         // some go round you, some past you, and some straight there
         if (tour && i % 4 < 2) {
           const from = Math.atan2(p.z - s.z, p.x - s.x),
-            R = rand(56, 84);
+            R = rand(74, 106);
           for (let j = 1; j <= 1 + i % 3; j++) by.push(V(s.x + Math.cos(from + j * turn) * R, level(s.y + rand(4, 18)), s.z + Math.sin(from + j * turn) * R));
-        } else if (tour && i % 4 === 2) across(s.x, s.z, 1, rand(34, 50) * turn);
+        } else if (tour && i % 4 === 2) across(s.x, s.z, 1, rand(52, 74) * turn);
         else {
           const far = rand(-0.4, 0.4) * w;
           for (const t of w > 150 ? [0.35, 0.65] : [0.5]) across(end.x, end.z, t, far);
@@ -1162,8 +1181,8 @@ export class SkyDragon {
   }
   /** Done here: off somewhere else. `cross`: with a flight past you on the way, or as short a one as there is. */
   private leave(skiff: PlayerSkiff, cross: boolean) {
-    this.move = null;
-    this.reeled = false;
+    this.move = this.coming = null;
+    this.turns = this.reeled = false;
     this.winded = 0;
     this.plan.length = 0;
     this.rest();
@@ -1392,7 +1411,7 @@ export class SkyDragon {
   private ambush(skiff: PlayerSkiff) {
     const s = skiff.mark,
       far = (q: Pool) => Math.hypot(q.p.x - s.x, q.p.z - s.z),
-      near = this.crags.pools.filter(q => far(q) > 58 && far(q) < 108 && Math.hypot(q.p.x - this.went.x, q.p.z - this.went.z) > 60);
+      near = this.crags.pools.filter(q => far(q) > 64 && far(q) < 116 && Math.hypot(q.p.x - this.went.x, q.p.z - this.went.z) > 60);
     for (let i = 0; i < 14 && near.length; i++) {
       const [q] = near.splice((Math.random() * near.length) | 0, 1);
       if (!this.world.sight(_a.copy(q.p).setY(CFG.lavaY + 12), s)) continue;
@@ -1481,18 +1500,27 @@ export class SkyDragon {
       const to = _b.subVectors(skiff.mark, k.at),
         off = Math.hypot(to.x, to.z);
       // crowded, it backs away on its wings, so that you can see the whole of it
-      const near = smooth(58, 36, to.length()) * 15 * dt;
-      if (near > 0 && this.stun <= 0 && off > 1) {
-        const x = this.perch.x - (to.x / off) * near,
-          z = this.perch.z - (to.z / off) * near;
-        if (this.crags.room(x - (to.x / off) * 12, this.perch.y, z - (to.z / off) * 12) > 22) {
+      // and comes in for what it can only do close by. Attacking and out of breath it gives way less, or there would be no getting at it
+      const calm = !this.move && this.winded <= 0,
+        near = this.coming ? -ROOM.pace * smooth(0, 0.35, this.comeT) : calm ? smooth(ROOM.far, ROOM.full, to.length()) * ROOM.back : smooth(58, 36, to.length()) * 15;
+      if (near && this.stun <= 0 && off > 1) {
+        const e = Math.sign(near) * 12,
+          x = this.perch.x - (to.x / off) * near * dt,
+          z = this.perch.z - (to.z / off) * near * dt,
+          wx = x - (to.x / off) * e,
+          wz = z - (to.z / off) * e;
+        if (this.crags.room(wx, this.perch.y, wz) > 22 && this.world.lavaDepth(wx, wz) > 4) {
           this.perch.x = x;
           this.perch.z = z;
-        }
+        } else this.comeT = ROOM.last;
       }
-      if (off > 12) a.yaw = bearing(to) + (this.move === 'scythe' ? 0.5 * apart(bearing(this.slash), bearing(to)) : 0);
+      if (off > 12) {
+        const you = bearing(to);
+        a.yaw = this.regard.look(dt, you, this.yaw.x, !!this.coming || this.turns) + (this.move === 'scythe' ? 0.5 * apart(bearing(this.slash), you) : 0);
+      }
     }
-    a.most = this.stun > 0 ? 0.2 : this.move === 'breath' ? 0.35 : this.winded > 0 ? 0.4 : hard ? 1.8 : 1.15;
+    if (!skiff) a.most = hard ? 1.8 : 1.15;
+    else a.most = this.stun > 0 ? 0.2 : this.move === 'breath' ? 0.35 : this.winded > 0 ? TURN.spent : this.regard.lost > TURN.patience ? TURN.whirl : this.move === 'scythe' ? 1.8 : this.move || this.coming || this.turns ? TURN.keen : TURN.slow;
     a.pitch = 0.62 - sink * 0.02;
     a.roll = clamp(apart(a.yaw, this.yaw.x) * 0.3, -0.25, 0.25);
   }
@@ -2126,7 +2154,9 @@ export class SkyDragon {
     this.course.at(this.course.long, this.perch);
     this.float.set(this.pos);
     this.float.v.copy(this.k.v);
-    this.move = null;
+    this.move = this.coming = null;
+    this.regard.set(this.yaw.x);
+    this.peer.set(this.yaw.x, 0);
     const { now } = this.day;
     this.hang = now === 'stoke' || now === 'light' || now === 'look' ? now : 'shake';
     this.to('hold');
@@ -2182,6 +2212,9 @@ export class SkyDragon {
     this.audio.roar();
     this.move = null;
     this.gap = 1.9;
+    this.coming = null;
+    this.regard.set(this.stance);
+    this.peer.set(this.stance, 0);
     this.walking = this.turning = false;
     this.plan.length = 0;
     if (this.phase === 'leaving') return;
@@ -2213,10 +2246,12 @@ export class SkyDragon {
     } else {
       this.speed = damp(this.speed, 0, 5, dt);
       this.mid.addScaledVector(flat(this.stance, _b), this.speed * dt);
-      const off = apart(bearing(_a.subVectors(skiff.mark, this.mid)), this.stance);
-      if (Math.abs(off) > 1.05) this.turning = true;
-      if (Math.abs(off) < 0.25) this.turning = false;
-      if (this.turning && T > 0.8 && this.stun <= 0 && this.move !== 'breath' && this.winded <= 0) this.stance += clamp(Math.abs(off) > BEHIND ? this.over || off : off, -0.62 * dt, 0.62 * dt);
+      const you = bearing(_a.subVectors(skiff.mark, this.mid)),
+        off = apart(this.regard.look(dt, you, this.stance, this.turns), this.stance);
+      if (Math.abs(off) > 0.9) this.turning = true;
+      if (Math.abs(off) < 0.12) this.turning = false;
+      const quick = this.turns ? 0.85 : 0.55;
+      if (this.turning && T > 0.8 && this.stun <= 0 && this.move !== 'breath' && this.winded <= 0) this.stance += clamp(Math.abs(off) > BEHIND ? this.over || off : off, -quick * dt, quick * dt);
     }
     this.plant(dt);
   }
@@ -2351,7 +2386,7 @@ export class SkyDragon {
     }
     if (this.stun > 0) {
       // staggered: whatever it was winding up is lost, and when it comes round it goes under
-      this.move = null;
+      this.move = this.coming = null;
       this.jet.stop();
       this.reeled = true;
       w.gape = 0.5;
@@ -2370,10 +2405,30 @@ export class SkyDragon {
       if (this.winded <= 0) this.leave(skiff, Math.random() < 0.85);
       return;
     }
+    this.turns = false;
     if (!this.move) {
       w.gape = w.heat = w.pull = 0;
       this.lookRate = 3;
+      if (this.coming) {
+        // it comes in with its jaws parting, and strikes from there
+        w.gape = 0.35;
+        w.pull = -0.3;
+        if ((this.comeT += dt) < ROOM.last && from.distanceTo(s) > CLOSE[this.coming]!) return;
+        const m = this.coming;
+        this.coming = null;
+        if (from.distanceTo(s) < MOVES[m].reach && this.world.sight(from, s)) return this.begin(m);
+        return this.begin('lob'); // you got away from it
+      }
       if ((this.gap -= dt) > 0) return;
+      const next = this.plan[0];
+      if (next && !ROUND.includes(next) && Math.abs(apart(Math.atan2(s.x - this.pos.x, s.z - this.pos.z), this.mode === 'stand' ? this.stance : this.yaw.x)) > TURN.aim) {
+        // you are behind it. It comes round, and if you stay there it gives you something that gets there too, or moves on
+        this.turns = true;
+        if (this.regard.lost < TURN.patience + 1.5) return;
+        if (this.mode !== 'hold' || this.last === 'wave') return this.leave(skiff, true);
+        this.regard.lost = 0;
+        this.plan.unshift((this.last = 'wave'));
+      }
       let m = this.plan.shift();
       if (!m) {
         this.winded = 3 - rage * 0.4;
@@ -2385,24 +2440,19 @@ export class SkyDragon {
       if (m === 'leap') m = 'spit';
       const d = from.distanceTo(s),
         blind = m !== 'storm' && !this.world.sight(from, s);
-      if (d > MOVES[m].reach || blind) {
+      if (d > MOVES[m].reach + (this.mode === 'hold' && CLOSE[m] ? ROOM.pace * 0.9 : 0) || blind) {
         // it can't reach you from here, so it comes over, unless you are far off across the canyon: then it lobs
         if (!blind && this.hold > 0 && m !== 'lob') this.plan.unshift('lob');
         else return this.leave(skiff, d < 260);
         return;
       }
-      this.move = m;
-      this.moveT = 0;
-      this.shots = 0;
-      if (m === 'breath') this.audio.inhale(1.7);
-      if (m === 'lunge') this.audio.shriek();
-      if (m === 'storm' || m === 'wave') this.audio.roar();
-      if (m === 'scythe') {
-        // it turns its head right away from you first, to the side it will come from
-        this.mark.side = Math.random() < 0.5 ? -1 : 1;
-        this.audio.inhale(SWEEP.breath);
+      if (this.mode === 'hold' && d > (CLOSE[m] ?? 999) + 6) {
+        this.coming = m;
+        this.comeT = 0;
+        this.audio.whoosh(1);
+        return;
       }
-      return;
+      return this.begin(m);
     }
     const T = (this.moveT += dt);
     if (this.move === 'spit') {
@@ -2525,6 +2575,19 @@ export class SkyDragon {
       if (this.mode === 'stand') for (const l of this.body.legs) this.crumble(l.foot, 6, 14);
       this.top = null;
       this.to('lunge');
+    }
+  }
+  private begin(m: DragonMove) {
+    this.move = m;
+    this.moveT = 0;
+    this.shots = 0;
+    if (m === 'breath') this.audio.inhale(1.7);
+    if (m === 'lunge') this.audio.shriek();
+    if (m === 'storm' || m === 'wave') this.audio.roar();
+    if (m === 'scythe') {
+      // it turns its head right away from you first, to the side it will come from
+      this.mark.side = Math.random() < 0.5 ? -1 : 1;
+      this.audio.inhale(SWEEP.breath);
     }
   }
   /** Its breath swung right across where you are, level, from one side to the other: over it or under it is safe. Angry, it swings it back
@@ -2873,6 +2936,12 @@ export class SkyDragon {
       rate = 1.8;
     } else if (here) {
       _a.copy(s).sub(this.mouth).normalize();
+      if (!this.settled && !this.move && !this.coming && !this.turns) {
+        // with nothing in mind it looks about for you, and then away to where it thinks you are
+        const wide = Math.hypot(_a.x, _a.z),
+          at = this.peer.look(dt, bearing(_a), bearing(this.gaze));
+        _a.set(Math.sin(at) * wide, _a.y, Math.cos(at) * wide);
+      }
       if (this.move === 'lob') _a.setY(_a.y + (m === 'stand' && !this.top?.broad ? 0.3 : 0.9)).normalize();
       else if (this.move === 'storm') _a.multiplyScalar(0.3).setY(1).normalize();
       else if (this.move === 'wave') _a.setY(_a.y + 0.6).normalize();

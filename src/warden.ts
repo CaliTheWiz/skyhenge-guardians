@@ -12,6 +12,7 @@ import { beamMaterial } from './embers';
 import { GL_NOISE, TIME, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
+import { Regard } from './regard';
 import { EnergyShield } from './entities';
 import { Exodus } from './exodus';
 import { Hurls } from './hurl';
@@ -57,6 +58,12 @@ const PIT: Spot = [-225, -86, -168];
 /** Core health, 0 to 1, at which the sky chase and the canyon fight end. */
 const SKY_ENDS = 0.74,
   DEEP_ENDS = 0.48;
+/** How fast it comes round, in radians a second: as a rule, and once it has had enough of you at its back. Each of its blows starts from in front
+    of it, no further round than `aim`. */
+const TURN = { slow: 0.4, whirl: 1.8, aim: 1.25 } as const,
+  PATIENCE = 3.6;
+/** In the sky it gives way to whoever comes nearer than this, by up to so much. */
+const BERTH = { from: 58, full: 30, by: 24 } as const;
 const FAN = [0, -0.9, 0.9, -0.35, 0.35]; // sideways spread of each orb in a volley
 /** How big its head is, in its own units, where the chest is about ten across. */
 const HEAD = 2.75;
@@ -193,6 +200,10 @@ export class VoidTitan {
   private lanceT = 0;
   /** Bearing on the sky circuit, and what is left of a flight between places. */
   private lap = 0;
+  /** Where it thinks you are, how fast it is turning now, and how far it has given way to you. */
+  private readonly regard = new Regard([1.2, 3.4], 0.5);
+  private spin = 0;
+  private readonly room = new THREE.Vector3();
   private route: THREE.Vector3[] = [];
   private readonly drift = new THREE.Vector3();
   private below = false;
@@ -625,7 +636,8 @@ export class VoidTitan {
     this.route = [];
     this.below = false;
     this.world.tear = 0;
-    this.yaw = this.gape = this.howl = this.flow = this.loom = 0;
+    this.yaw = this.gape = this.howl = this.flow = this.loom = this.spin = 0;
+    this.room.set(0, 0, 0);
     this.flung = 9;
     this.hurls.reset();
     this.gust.set(0, 0, 0);
@@ -902,7 +914,7 @@ export class VoidTitan {
     // sweeping beams, wherever it stands still
     const planted = this.phase === 'anchors' || last || (this.phase === 'deep' && !this.core.alive);
     if (planted && live && this.stagger <= 0) {
-      this.beamCd -= dt;
+      if (this.beamCd > dt || this.faces) this.beamCd -= dt;
       const p = skiff.pos,
         same = p.y < CFG.seaY === h.y < CFG.seaY;
       if (this.beamCd <= 0 && same && this.t > 2) {
@@ -925,8 +937,8 @@ export class VoidTitan {
     // plasma volleys
     this.charge = 0;
     if (this.core.alive && live && !skiff.dead && this.stagger <= 0 && (this.shotN > 0 || h.distanceTo(skiff.pos) < 190)) {
-      // it doesn't begin one at a ship it can't see
-      if (this.shotN || this.cue || this.volley - dt > 0.95 || this.world.spots(h, skiff.pos)) this.volley -= dt;
+      // it doesn't begin one at a ship it can't see, or that is behind it
+      if (this.shotN || this.cue || this.volley - dt > 0.95 || (this.faces && this.world.spots(h, skiff.pos))) this.volley -= dt;
       if (this.volley <= 0.95 && this.shotN === 0 && !this.cue) {
         this.cue = this.audio.charge(0.2, 0, 0.95, true);
       }
@@ -993,15 +1005,25 @@ export class VoidTitan {
     const left = game.crystals.left;
     this.next = lerp(THROWS[1], THROWS[0], clamp((left - 1) / 5, 0, 1)) + rand(-0.8, 0.8);
   }
-  /** Moves its body: everything here is look only. Aim, reach and damage are settled in `update` and never read any of it. */
+  /** Moves its body. Of what is worked out here only the way it faces matters to the fight: it strikes at nobody behind it (`faces`). */
   private act(dt: number, skiff: Pick<PlayerSkiff, 'pos'>, inn: number, over: boolean, last: boolean) {
     const h = this.home,
       T = TIME.value,
       dazed = this.stagger > 0;
-    // it turns to keep its face, and its heart, toward you
-    if (this.bearing === null) this.yaw = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z);
+    // far off it keeps its face to you. In the fight it looks now and then where you have got to, and comes round to there with all its weight
+    const fights = this.active && this.phase !== 'arrive';
+    if (this.bearing === null) this.regard.set((this.yaw = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z)));
     this.bearing = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z);
-    this.yaw += clamp(wrapAngle(this.bearing - this.yaw), -1.5 * dt, 1.5 * dt) * (dazed ? 0.25 : 1);
+    if (fights) {
+      const to = wrapAngle(this.regard.look(dt, this.bearing, this.yaw) - this.yaw),
+        most = dazed ? 0.12 : this.regard.lost > PATIENCE ? TURN.whirl : TURN.slow;
+      this.spin = damp(this.spin, clamp(to * 2.2, -most, most), dazed ? 6 : 3, dt);
+      this.yaw += this.spin * dt;
+    } else {
+      this.yaw += clamp(wrapAngle(this.bearing - this.yaw), -1.5 * dt, 1.5 * dt);
+      this.regard.set(this.yaw);
+      this.spin = 0;
+    }
     const away = Math.hypot(skiff.pos.x - h.x, skiff.pos.z - h.z),
       nod = clamp(Math.atan2(h.y - skiff.pos.y, away + 14), -0.5, 0.5);
     // how it is moving, in its own frame, for the lean of the body and the pull on the cloak
@@ -1012,7 +1034,7 @@ export class VoidTitan {
       s = Math.sin(this.yaw),
       vx = _w.x * c - _w.z * s,
       vz = _w.x * s + _w.z * c;
-    this.gust.x = damp(this.gust.x, clamp(-vx * 0.2, -11, 11), 1.8, dt);
+    this.gust.x = damp(this.gust.x, clamp(-vx * 0.2 + this.spin * 6, -11, 11), 1.8, dt);
     this.gust.y = damp(this.gust.y, clamp(-_w.y * 0.24, -9, 17), 1.8, dt);
     this.gust.z = damp(this.gust.z, clamp(-vz * 0.2, -11, 5) - 1.5, 1.8, dt);
     this.howl = Math.max(0, this.howl - dt * 0.8);
@@ -1153,6 +1175,10 @@ export class VoidTitan {
     }
   }
   private bearing: number | null = null;
+  /** You are in front of it, near enough for it to strike at. */
+  private get faces() {
+    return this.bearing === null || Math.abs(wrapAngle(this.bearing - this.yaw)) < TURN.aim;
+  }
   /** First orb of a volley is dead-on; the rest fan around it so running wide is punished and rolling is rewarded. */
   shoot(skiff: PlayerSkiff) {
     const h = this.home,
@@ -1203,7 +1229,10 @@ export class VoidTitan {
           CIRCUIT.y + Math.sin(this.t * 0.5) * 4,
           CIRCUIT.z + Math.sin(this.lap) * CIRCUIT.r,
         );
-        h.lerp(_v1, 1 - Math.exp(-2.5 * dt));
+        // it doesn't fly over whoever is in its way, or let anybody sit on its chest
+        _v2.copy(h).sub(skiff.pos).setLength(BERTH.by * smooth(BERTH.from, BERTH.full, away) * (this.stagger > 0 ? 0 : 1));
+        this.room.lerp(_v2, 1 - Math.exp(-1.4 * dt));
+        h.lerp(_v1.add(this.room), 1 - Math.exp(-2.5 * dt));
       }
     } else if (this.phase === 'dive' && !this.route.length) {
       const end = Math.atan2(PIT[2] - CIRCUIT.z, PIT[0]),

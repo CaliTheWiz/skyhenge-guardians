@@ -111,6 +111,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/shackles.ts`, `src/dragonfire.ts`, `src/torrent.ts`, `src/surge.ts` | Its shackles and chains, its fire, the same fire as a ship breathes it, and the lava it swims in, leaps out of and throws up in waves |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |
+| `src/regard.ts` | How a boss keeps an eye on you, now and then and not all the time |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
 | `src/caught.ts` | What a held bomb is going to hit, so that it can be marked |
 | `src/shots.ts` | What enemies throw: the shapes and the fire on them |

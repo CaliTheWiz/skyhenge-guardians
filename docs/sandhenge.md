@@ -123,6 +123,8 @@
   loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
   (`hang`). Then the sting, and with the heart all the rest (`freeing`). So how far the fight has come can be read off it, as on the Dragon. It lies
   still for a moment, and then other eyes open. The win is only counted once it lies still, and nothing takes the view off it, so that it is seen to live. What it does after that is in [free-desert.md](free-desert.md).
+- **It keeps 84 to 118 m off between two blows, and runs in for claws and tail** (`ROOM` in `src/scorpion.ts`): with its arms out it reaches 60 m ahead of itself, so nearer than that it filled the
+  picture all through the fight. It doesn't turn with whoever flies round it either: see [Bosses](bosses.md#bosses).
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
   side of the den. So circling it does nothing, and dodging is what wins. It is won back in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.
