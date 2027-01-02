@@ -480,7 +480,7 @@ export class FourArms {
         this.trail = 0;
         this.onUnder(l.at, smooth(200, 30, Math.hypot(l.at.x - p.x, l.at.z - p.z)));
       }
-      if (going && l.t > HUNT.under * this.calm && Math.hypot(l.at.x - p.x, l.at.z - p.z) < 40 && p.y < SEA + 145 && !this.field.melted(l.at.x, l.at.z, 20)) this.strike(l, p);
+      if (going && l.t > HUNT.under * this.calm && Math.hypot(l.at.x - p.x, l.at.z - p.z) < 40 && p.y < SEA + 145) this.strike(l, p);
       return;
     }
     const a = l.arm;
@@ -492,6 +492,13 @@ export class FourArms {
     else if (l.t > HUNT.up + TELL && a.until === Infinity) a.until = Math.max(0.3, a.gone);
   }
   private strike(l: Limb, p: THREE.Vector3) {
+    // it needs ice to come through: over open water it is at the edge of that
+    for (const h of this.field.air.u.uPools.value) {
+      const x = l.at.x - h.x,
+        z = l.at.z - h.y,
+        r = Math.hypot(x, z) || 1;
+      if (h.z > 0 && r < h.z + 24) l.at.set(h.x + (x / r) * (h.z + 24), SEA, h.y + (z / r) * (h.z + 24));
+    }
     // as high as the ship is, and some way past that
     if (this.send(l, l.at, p, clamp((p.y - SEA + 62) / 167, 0.62, ARM.long))) this.go(l, 'up');
   }

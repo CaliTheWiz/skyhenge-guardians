@@ -3,7 +3,7 @@
    sheet, which comes up out of the water here and there, and rock stands on that with corals all over it. One can fly over it and down into it anywhere. The corals themselves and
    the fish are those of icereef.ts. */
 import * as THREE from 'three';
-import { TAU, clamp, seeded, smooth } from './config';
+import { clamp, seeded, smooth } from './config';
 import { RING, START } from './icefield';
 import { GL_SHORE, SEA } from './icelook';
 import { bend } from './breaker';
@@ -27,6 +27,9 @@ const CAYS: readonly (readonly [x: number, s: number, r: number, high: number])[
   [-330, 7300, 90, 7],
   [360, 6900, 80, 6],
 ];
+/** The octopus goes round one of them, in water that is deep enough for it: where that is, and how far round. */
+export const ROUND = { x: 265, s: 8690, r: 228 } as const;
+const channel = (x: number, s: number) => smooth(100, 38, Math.abs(Math.hypot(x - ROUND.x, s - ROUND.s) - ROUND.r));
 /** How high the sand is. */
 export const sand = (x: number, z: number) => {
   const s = START - z,
@@ -37,7 +40,11 @@ export const sand = (x: number, z: number) => {
     const d = Math.hypot(x - cx, (s - cs) * 1.15) / r + (noise(x * 0.02, 17, s * 0.02) - 0.5) * 0.5;
     if (d < 2.1) y = Math.max(y, high * (1 - 1.05 * d * d) - 3.5 * smooth(0.7, 2, d) * d);
   }
-  return SEA + y;
+  // the ring of stones stands on a flat of its own, with the hole in the middle that the octopus came out of
+  const r = Math.hypot(x, s - RING.s) + (noise(x * 0.018, 2, s * 0.018) - 0.5) * 60,
+    flat = smooth(420, 325, r) * smooth(150, 190, r);
+  if (flat > 0) y += (-9.5 + 3 * (noise(x * 0.04, 6, s * 0.04) - 0.5) - y) * flat;
+  return SEA + y - 46 * channel(x, s);
 };
 
 export class Lagoon {
@@ -51,10 +58,10 @@ export class Lagoon {
   }
   *raise(): Making<void> {
     const W = 1900,
-      FROM = 5600,
+      FROM = 4700,
       TO = 9900,
       NX = 76,
-      NZ = 170,
+      NZ = 206,
       pos = new Float32Array((NX + 1) * (NZ + 1) * 3),
       nor = new Float32Array((NX + 1) * (NZ + 1) * 3),
       idx: number[] = [],
@@ -107,7 +114,7 @@ export class Lagoon {
         high = !way && q() < 0.3,
         r = high ? 26 + q() * 30 : 18 + q() * 26,
         floor = sand(x, START - s) - SEA;
-      if (floor > -7 || spots.some(([a, b, c]) => Math.hypot(a - x, b - (START - s)) < (c + r) * 1.15 + 26)) continue;
+      if (floor > -7 || channel(x, s) > 0.05 || spots.some(([a, b, c]) => Math.hypot(a - x, b - (START - s)) < (c + r) * 1.15 + 26)) continue;
       const h = high ? -floor + 18 + q() * 46 : Math.min(-floor * (0.5 + q() * 0.45), -floor - 4);
       spots.push([x, START - s, r, clamp(h / 0.9, 8, 130)]);
     }
@@ -117,6 +124,6 @@ export class Lagoon {
   show(on: boolean) {
     this.root.visible = on;
     this.reef.out = on;
+    this.reef.bare(on);
   }
 }
-void TAU;

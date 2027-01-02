@@ -418,10 +418,14 @@ export class IceReef {
   hush(on: boolean) {
     for (const o of this.life) o.visible = !on || this.out;
   }
+  /** Its own flat bed is not needed where there is sand (lagoon.ts). */
+  bare(on: boolean) {
+    this.bed.visible = !on;
+  }
   /** How high the bed is somewhere. */
   ground(x: number, z: number) {
     const s = along(z);
-    let y = this.sand && s > RING.s + 260 ? this.sand(x, z) - SEA : BED;
+    let y = this.sand && (this.out || s > RING.s + 260) ? this.sand(x, z) - SEA : BED;
     for (const h of this.heads) {
       if (Math.abs(h.s - s) > h.r) continue;
       const dx = (x - h.x) / h.r,

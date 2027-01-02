@@ -206,13 +206,21 @@ export class IceDeep {
         fragmentShader: /* glsl */ `
           varying vec3 vO; ${GL_AIRY} uniform sampler2D uPage, uTilt; uniform float uTime;
           void main(){
-            vec2 p = vO.xz; float l = length(vO - cameraPosition); vec4 a = texture2D(uPage, p * .0071 + .3), b = texture2D(uPage, p * .031), f = texture2D(uPage, p * .11); vec2 t = (texture2D(uTilt, p * .019).xy + texture2D(uTilt, p * .047 + .3).xy * .6) - .8;
+            vec2 p = vO.xz; float l = length(vO - cameraPosition);
+            if (uFree.x > .99) {
+              // open water from underneath: the whole sky in one round window overhead, and past the edge of that the sea looks at itself
+              vec3 v = (vO - cameraPosition) / l; float q = uTime * .03; vec2 n = (texture2D(uTilt, p * .0110 + vec2(q, q * .6)).xy - .5) * .9 + (texture2D(uTilt, p * .037 - vec2(q * 1.3, q * .7)).xy - .5) * .6; vec3 N = normalize(vec3(n.x, -1.9, n.y)); float s = length(cross(v, N)) * 1.33, w = texture2D(uPage, p * .027 + q).r - texture2D(uPage, p * .035 - q * .8).r, net = smoothstep(.13, .0, abs(w));
+              vec3 r = refract(v, N, 1.33), up = dot(r, r) > .1 ? sunny(normalize(r)) + vec3(3.2, 2.5, 1.5) * pow(max(dot(normalize(r), TOSUN), 0.), 30.) : vec3(0.), own = mix(vec3(.05, .42, .50), vec3(.24, .74, .72), .5 + 1.4 * n.x) + vec3(.35, .42, .30) * net;
+              gl_FragColor = vec4(clear(mix(up * vec3(.72, 1., 1.02) + vec3(.16) * net, own, smoothstep(.90, 1.02, s)), vO + vec3(0., 2., 0.)), 1.); return;
+            }
+            vec4 a = texture2D(uPage, p * .0071 + .3), b = texture2D(uPage, p * .031), f = texture2D(uPage, p * .11); vec2 t = (texture2D(uTilt, p * .019).xy + texture2D(uTilt, p * .047 + .3).xy * .6) - .8;
             vec3 N = normalize(vec3(t.x * 1.5, -1., t.y * 1.5)), L = normalize(uLampAt - vO); float s = .35 + 1.1 * max(dot(N, L), 0.);
             vec3 c = mix(vec3(.10, .24, .29), vec3(.50, .68, .74), a.r * .6 + b.r * .4) * s + vec3(.35, .5, .55) * (b.g * .5 + a.g) * .5 + vec3(.4, .5, .5) * f.b * .2;
             vec3 day = vec3(.020, .060, .070) * smoothstep(.60, .40, a.r) * (.5 + b.r) + vec3(.03, .09, .10) * a.g; c = hazed(c, vO) + day * exp(-l * .022);
             // daylight, where it is broken, and a web of it where it is about to
             for (int i = 0; i < 2; i++) { vec4 h = uHoles[i]; if (h.z <= 0.) continue; vec2 q = p - h.xy; float r = length(q), rag = (texture2D(uPage, p * .045).r - .5) * 7., in1 = smoothstep(h.z, h.z - 1.6, r + rag), web = crazed(q, h.z, uPage), on = smoothstep(.55, 1., h.w);
               float w = texture2D(uPage, p * .03 + uTime * .03).r; c = mix(c, (vec3(.52, .74, .80) + vec3(.5) * smoothstep(.45, .62, w)) * exp(-l * .0045), in1 * on); c += vec3(.30, .52, .56) * web * (.35 + .65 * h.w) * (1. - on) * exp(-l * .007) * 1.5 + vec3(.14, .24, .26) * smoothstep(h.z * 2.4, h.z, r) * (.25 + on) * exp(-l * .008); }
+            for (int i = 0; i < 4; i++) { vec4 h = uPools[i]; if (h.z <= 0.) continue; float r = length(p - h.xy) + (texture2D(uPage, p * .045).r - .5) * 9., w = texture2D(uPage, p * .03 + uTime * .03).r, on = smoothstep(h.z, h.z - 2.5, r); c = mix(c, (vec3(.62, .80, .78) + vec3(.9, .8, .5) * smoothstep(.45, .62, w)) * (.35 + .65 * h.w) * exp(-l * .0045), on); c += vec3(.26, .28, .20) * smoothstep(h.z * 1.9, h.z, r) * h.w * (1. - on) * exp(-l * .008); }
             gl_FragColor = vec4(c, 1.); }`,
       }),
     );

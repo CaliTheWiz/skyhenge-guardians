@@ -55,7 +55,7 @@ const GL_FREE = /* glsl */ `
 const GL_DROWN = /* glsl */ `
   uniform vec4 uDeep, uHoles[2]; uniform vec3 uLamp, uLampAt; ${GL_FREE}
   // and once it is free, it is as clear as the air
-  vec3 clear(vec3 c, vec3 p){ vec3 v = p - cameraPosition; float l = length(v); v /= max(l, .01); float deep = max(${SEA.toFixed(1)} - p.y, 0.); c = min(c, vec3(1.3)) * mix(vec3(.34, .70, .76), vec3(.98, 1.02, .96), exp(-deep * .018)); vec3 far = mix(vec3(.015, .20, .28), vec3(.10, .52, .58), clamp(v.y * .8 + .45, 0., 1.)) + vec3(.22, .24, .16) * pow(max(dot(v, TOSUN), 0.), 6.); return mix(c, far, 1. - exp(-l * .0062)); }
+  vec3 clear(vec3 c, vec3 p){ vec3 v = p - cameraPosition; float l = length(v); v /= max(l, .01); float deep = max(${SEA.toFixed(1)} - p.y, 0.); c = min(c, vec3(1.3)) * mix(vec3(.34, .70, .76), vec3(.98, 1.02, .96), exp(-deep * .012)); vec3 far = mix(vec3(.02, .27, .36), vec3(.12, .60, .64), clamp(v.y * .8 + .45, 0., 1.)) + vec3(.22, .24, .16) * pow(max(dot(v, TOSUN), 0.), 6.); return mix(c, far, 1. - exp(-l * .0048)); }
   vec3 drowned(vec3 c, vec3 p, float b){
     vec3 was = c, v = p - cameraPosition, d = p - uLampAt; float l = length(v), m = length(d), cone = smoothstep(.66, .965, dot(uLamp, d / max(m, .01))); v /= max(l, .01);
     float lamp = (cone * 2.1 + .5 * smoothstep(40., 4., m)) * exp(-m * .0125) + .045, hole = 0.; for (int i = 0; i < 2; i++) hole += smoothstep(.55, 1., uHoles[i].w) * exp(-length(p.xz - uHoles[i].xy) / 27.) * exp(-max(${SEA.toFixed(1)} - p.y, 0.) / 38.);

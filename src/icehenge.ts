@@ -777,6 +777,7 @@ export class Icehenge implements Land {
     return left.length && left.every(g => g.nth === null) ? 'Its last crystal is under the ice' : 'Break the crystals in the gate';
   }
   warning() {
+    if (this.octo.stage === 'free') return 'Restart takes you back to the ice, before the octopus was free.';
     return 'If you leave, you start over next time.';
   }
   account(): Account {
@@ -792,8 +793,12 @@ export class Icehenge implements Land {
     this.furrows.paint(gl, this.game.skiff.pos);
     this.kraken.draw(gl);
   }
+  storm() {
+    return this.octo.roar;
+  }
   wind() {
     if (this.field.below) return 0;
+    if (this.octo.free) return 0.14;
     return clamp(0.42 + 0.2 * this.field.gust + 0.4 * smooth(14, 2, this.field.near) + 0.25 * this.stalker.dread, 0, 1);
   }
 }

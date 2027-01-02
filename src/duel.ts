@@ -37,7 +37,10 @@ const TURNS: readonly { readonly wait: number; readonly blows: readonly Blow[] }
   { wait: 1.35, blows: ['sweep', 'slam', 'slam', 'sweep'] },
   { wait: 1.15, blows: ['grab', 'slam', 'sweep', 'slam'] },
 ];
-const REACH = 262;
+/** How far from the middle of the ring it goes, so that no arm of it is ever in the stones, and how far it can strike: from itself, and from there. */
+const ROOM = 112,
+  REACH = 262,
+  INNER = 226;
 /** Where on its head they sit: seen from in front, in toward the middle of it. */
 const SEATS: readonly (readonly [from: THREE.Vector3, to: THREE.Vector3])[] = [
   [V(0, 104, 90), V(0, 94, -20)],
@@ -177,19 +180,22 @@ export class Duel {
     this.shy = Math.max(0, this.shy - dt);
     // round whoever it is after, and not only up to them: so it is on the move all the time, and sooner or later there is sun in its way
     _a.copy(this.shy > 0 ? ring : p).setY(at.y);
-    if (!this.shy) _a.add(_b.set(Math.sin(this.t * 0.27), 0, Math.cos(this.t * 0.27)).multiplyScalar(64));
+    if (!this.shy) _a.add(_b.set(Math.sin(this.t * 0.27), 0, Math.cos(this.t * 0.27)).multiplyScalar(122));
     _a.sub(at);
+    // as large as it is, all of it is only to be seen from some way off
+    const close = Math.hypot(p.x - at.x, p.z - at.z);
+    if (!this.shy && close < 104) _a.set(at.x - p.x, 0, at.z - p.z).setLength(44 + 104 - close);
     const d = _a.length(),
       stand = 4,
       v = (this.shy > 0 ? 62 : this.hidden > 0 ? 42 : 34) * smooth(stand, stand + 40, d) * smooth(0, 3, this.t);
     if (d > 1) at.addScaledVector(_a.divideScalar(d), v * dt);
     _b.subVectors(at, ring).setY(0);
     const r = _b.length();
-    if (r > 168) at.copy(ring).addScaledVector(_b.divideScalar(r), 168).setY(at.y);
+    if (r > ROOM) at.copy(ring).addScaledVector(_b.divideScalar(r), ROOM).setY(at.y);
   }
   private burn(dt: number) {
     const { at } = this.kraken,
-      pool = this.shy > 0 || this.t < 4 ? null : this.pools.lit(at.x, at.z, 62 + Math.min(70, this.since));
+      pool = this.shy > 0 || this.t < 4 ? null : this.pools.lit(at.x, at.z, 84 + Math.min(60, this.since));
     this.since += dt * 1.1;
     if (!pool) return void (this.burning = Math.max(0, this.burning - dt * 1.5));
     this.burning += dt;
@@ -280,6 +286,12 @@ export class Duel {
       }
     }
     r.hard = (s.blow === 'slam' && t > 0.85 && t < 1.5) || (s.blow === 'sweep' && t > 0.9 && t < 2.1);
+    const { ring } = this.field,
+      out = Math.hypot(s.to.x - ring.x, s.to.z - ring.z);
+    if (out > INNER && !this.held) {
+      s.to.x = ring.x + ((s.to.x - ring.x) * INNER) / out;
+      s.to.z = ring.z + ((s.to.z - ring.z) * INNER) / out;
+    }
     r.to.copy(s.to);
   }
   private round = 0;

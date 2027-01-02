@@ -8,15 +8,14 @@
    What each of them does is in those files. Here is what comes after what, and what is seen, heard and won. */
 import * as THREE from 'three';
 import { HOLE } from './breakout';
-import { Breaker, RIDE, bend } from './breaker';
+import { Breaker, RIDE } from './breaker';
 import { BOSS, CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { Crowned } from './crowned';
 import { DUEL, Duel } from './duel';
 import { ARM, FourArms } from './fourarms';
-import { RING, START, along } from './icefield';
+import { START, along } from './icefield';
 import { SEA, aired } from './icelook';
-import { BONES } from './kraken';
-import { LAGOON, Lagoon, sand } from './lagoon';
+import { LAGOON, Lagoon, ROUND, sand } from './lagoon';
 import { turnBy } from './loop';
 import { SunPools } from './sunpools';
 import { gemMaterial } from './titan';
@@ -36,7 +35,7 @@ import type { SandMark } from './types';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export type Stage = 'none' | 'arms' | 'duel' | 'thaw' | 'ride' | 'free';
 /** Seconds after its last crystal: the sky comes open, the ice goes under, it goes under itself and swims, the wave lets go, and the view comes round from that to where it goes. */
-const THAW = { sky: [1, 7.5], ice: [2.4, 9.5], dive: 6.4, swim: 8.2, loose: 7.4, round: 10.2 } as const;
+const THAW = { sky: [1, 7.5], ice: [2.4, 9.5], dive: 6, swim: 7.8, loose: 6.8 } as const;
 /** What the rest of Icehenge lends to it. */
 export interface Lent {
   readonly field: Icefield;
@@ -110,6 +109,11 @@ export class OctoFight {
   get tune(): Land['tune'] | null {
     return this.stage === 'free' || (this.stage === 'ride' && this.at > 999) ? ['reef'] : null;
   }
+  /** How loud the great wave is. */
+  get roar() {
+    const { breaker: b, stage } = this;
+    return !b.on || this.to.field.below ? 0 : stage === 'free' ? b.tall : stage === 'ride' ? 0.75 + 0.25 * smooth(150, 30, b.gap) : 0.15 + 0.75 * smooth(1700, 200, b.gap);
+  }
   /** No way leads out of it until it is over. */
   get shut() {
     return this.stage !== 'none' && this.stage !== 'free';
@@ -118,7 +122,7 @@ export class OctoFight {
   /* ---------- what is heard and seen of it ---------- */
   private wire() {
     const { game, to, arms: a, duel: d, breaker: w } = this,
-      { field, kraken } = to,
+      { kraken } = to,
       { fx, audio, rig } = game,
       near = (p: THREE.Vector3, r: number) => smooth(r, r * 0.25, p.distanceTo(game.skiff.pos));
     a.onWind = l => audio.armWind(l.at.x, l.at.z, 0.9);
@@ -249,7 +253,6 @@ export class OctoFight {
       if (s.hull > s.st.hull * 0.3) s.damage(RIDE.crash, 0, 1);
     };
     w.onOut = () => this.land();
-    void field;
   }
   private mend(k: number) {
     const s = this.game.skiff;
@@ -400,9 +403,9 @@ export class OctoFight {
     kraken.mine.fill(1);
     kraken.up = 1;
     kraken.low = 0;
-    kraken.bulk = 0.5;
+    kraken.bulk = FREE;
     kraken.loose = true;
-    kraken.at.set(140, SEA - 20, START - 8500);
+    kraken.at.set(ROUND.x - ROUND.r, SEA - 30, START - ROUND.s);
   }
   /** Out of the wave, over the reef. */
   private land() {
@@ -497,7 +500,7 @@ export class OctoFight {
     kraken.skin.set(damp(kraken.skin.x, 0, 3, dt), damp(kraken.skin.y, 0, 4, dt), damp(kraken.skin.z, 0.5 + 0.5 * Math.sin(at * 5) * smooth(6, 2, at), 4, dt), damp(kraken.skin.w, 0, 2, dt));
     kraken.fury = damp(kraken.fury, 0, 1, dt);
     kraken.lids = damp(kraken.lids, at < 2 ? 0.15 : 1, 2.4, dt);
-    kraken.bulk = lerp(1, 0.5, smooth(2.5, THAW.swim, at));
+    kraken.bulk = lerp(1, FREE, smooth(2.5, THAW.swim, at));
     this.free = smooth(THAW.sky[0], THAW.sky[1], at);
     field.sink(smooth(THAW.ice[0], THAW.ice[1], at) * 1.3);
     if (passed(0.9)) this.game.audio.quake(0.7);
@@ -513,7 +516,7 @@ export class OctoFight {
       to.spray(_a.set(field.ring.x + Math.cos(a) * r, SEA, field.ring.z + Math.sin(a) * r), 10, 14, 44);
       if (Math.random() < 0.35) game.audio.iceBlow(_a.x, _a.z, 0.7);
     }
-    if (at > 1 && at < 9) game.rig.hold(0.16 * smooth(1, 4, at));
+    if (at > 1) game.rig.hold(Math.max(0.16 * smooth(1, 4, at) * smooth(9, 7, at), 0.3 * smooth(1500, 300, this.breaker.gap)));
     // it goes down, and comes along
     if (at > THAW.dive - 1.6) kraken.low = damp(kraken.low, 1.8, 1.6, dt);
     if (passed(THAW.swim)) {
@@ -531,7 +534,7 @@ export class OctoFight {
       // it stands where it always stood, and is water now
       to.wave.root.visible = to.wave.on = false;
       to.frozen(false);
-      this.breaker.begin(4560, 0);
+      this.breaker.begin(along(s.pos.z) - 1900, 0);
       game.audio.waveLoose();
       game.rig.shake(0.5);
       for (let k = 4500; k < 5100; k += 40) to.spray(_a.set(rand(-40, 150), SEA, START - k), 8, 20, 90);
@@ -541,7 +544,7 @@ export class OctoFight {
       field.riding = true;
       if (field.below) s.vel.y = Math.max(s.vel.y, 46);
     }
-    this.watch(dt, at < THAW.loose - 1.2 ? _a.copy(kraken.at).setY(SEA + 60) : at < THAW.round ? _a.set(40, SEA + 70, START - Math.max(4900, this.breaker.front + 200)) : _a.set(s.pos.x * 0.5, SEA + 45, s.pos.z - 200), at < THAW.round ? 1 : 2.2);
+    this.watch(dt, at < THAW.loose - 1.2 ? _a.copy(kraken.at).setY(SEA + 60) : this.breaker.gap > 470 ? _a.set(60, SEA + 75, s.pos.z + 700) : _a.set(s.pos.x * 0.5, SEA + 45, s.pos.z - 200), this.breaker.gap > 470 ? 1.3 : 2.4);
     if (this.breaker.riding) this.go('ride');
   }
   private ride(dt: number, going: boolean) {
@@ -617,17 +620,23 @@ export class OctoFight {
       this.game.cleared('icehenge');
     }
     this.free = 1;
-    const a = t * 0.045 + 2,
-      x = Math.sin(a) * 330,
-      z = START - LAGOON.mid - Math.cos(a) * 480;
-    _b.set(x, 0, z);
+    const a = Math.atan2(kraken.at.x - ROUND.x, START - ROUND.s - kraken.at.z) + 0.26,
+      // now and then it comes up, and has a look round
+      up = smooth(0.35, 0.95, Math.sin(t * 0.17 + 1)),
+      was = kraken.at.y;
+    _b.set(ROUND.x + Math.sin(a) * ROUND.r, 0, START - ROUND.s - Math.cos(a) * ROUND.r);
     _c.subVectors(_b, kraken.at).setY(0);
     const d = _c.length();
     _c.normalize();
-    const bed = Math.max(sand(kraken.at.x + _c.x * 60, kraken.at.z + _c.z * 60), sand(kraken.at.x, kraken.at.z));
-    _c.y = clamp((Math.max(bed + 26, SEA - 24 + 20 * Math.sin(t * 0.23)) - kraken.at.y) * 0.03, -0.5, 0.5);
-    kraken.way.lerp(_c, 1 - Math.exp(-0.9 * dt)).normalize();
-    kraken.at.addScaledVector(kraken.way, Math.min(34, 12 + d * 0.2) * dt);
+    const bed = Math.max(sand(kraken.at.x + _c.x * 40, kraken.at.z + _c.z * 40), sand(kraken.at.x, kraken.at.z)),
+      deep = Math.max(bed + 24, SEA - 42 + 34 * up);
+    _c.y = clamp((deep - kraken.at.y) * 0.03, was > SEA + 20 ? -1.6 : -0.5, 0.5);
+    kraken.way.lerp(_c, 1 - Math.exp(-(was > SEA + 20 ? 1.9 : 0.9) * dt)).normalize();
+    kraken.at.addScaledVector(kraken.way, (was > SEA + 20 ? 52 : Math.min(30, 13 + Math.max(0, d - 70) * 0.14)) * dt);
+    if (was > SEA && kraken.at.y <= SEA && t < 30) {
+      this.to.spray(kraken.at, 70, 46, 60);
+      this.game.audio.icePlunge(true);
+    }
     kraken.skin.z = 0.25 + 0.2 * Math.sin(t * 0.6);
     kraken.lids = 0.7;
   }
@@ -674,6 +683,8 @@ export class OctoFight {
     return '';
   }
 }
+/** How large the octopus is without the void, to what it was with it. */
+const FREE = 0.44;
 /** As wide as the sea. */
 const FLOOD = 9000;
 const UP = V(0, 1, 0),
@@ -683,6 +694,3 @@ const UP = V(0, 1, 0),
   _d = V(),
   _q = new THREE.Quaternion(),
   _e = new THREE.Euler();
-void bend;
-void BONES;
-void RING;

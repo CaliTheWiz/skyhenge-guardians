@@ -58,6 +58,7 @@ export class Breaker {
   t = 0;
   /** How far the ship is from where it has fallen in. */
   gap = 200;
+  private spent = false;
   private side = 0;
   private wet = 0;
   private readonly u: Record<'uFront' | 'uSide' | 'uTall', { value: number }> = { uFront: { value: 0 }, uSide: { value: 0 }, uTall: { value: 0 } };
@@ -125,15 +126,15 @@ export class Breaker {
   /** It lets go, somewhere behind whoever it is after. */
   begin(front: number, side: number) {
     this.on = this.root.visible = true;
-    this.riding = false;
+    this.riding = this.spent = false;
     this.front = front;
     this.side = side;
     this.t = this.surged = 0;
-    this.tall = 0.94;
-    this.gap = 999;
+    this.tall = 1.74;
+    this.gap = 9999;
   }
   reset() {
-    this.on = this.root.visible = this.riding = false;
+    this.on = this.root.visible = this.riding = this.spent = false;
   }
   /** The middle of the hollow at some place along the way, how large it is there, and how far round the lip has come. The same as `crossed`. */
   private cross(s: number) {
@@ -160,10 +161,18 @@ export class Breaker {
     const p = ship.pos,
       s = START - p.z;
     this.gap = s - this.front;
-    if (!this.riding) {
+    if (this.spent) {
+      // it runs out on the sand
+      this.front += 60 * dt;
+      this.tall = Math.max(0, this.tall - dt * 0.3);
+      if (!this.tall) return this.reset();
+    } else if (!this.riding) {
       // it comes up from behind, and round the ship
       this.side = damp(this.side, p.x, 2.2, dt);
-      this.front += Math.max(70, Math.min(260, (this.gap - 130) * 0.9)) * dt;
+      // (and faster than any ship, however that runs from it)
+      this.front += Math.max(70, -ship.vel.z + 90, Math.min(420, (this.gap - 130) * 0.6)) * dt;
+      // it comes from far off, and is higher out there than it is once it is over one
+      this.tall = 0.94 + 0.8 * smooth(260, 1100, this.gap);
       if (this.gap < 190) this.riding = true;
     } else {
       this.side = damp(this.side, 0, 0.35, dt);
@@ -178,11 +187,10 @@ export class Breaker {
       if (going) this.carry(dt, ship, s);
       if (s > RIDE.end - 130 || this.front > RIDE.end) {
         this.riding = false;
+        this.spent = true;
         this.onOut();
       }
     }
-    if (s > RIDE.end - 130) this.tall = Math.max(0, this.tall - dt * 0.22);
-    if (!this.tall) this.reset();
     this.u.uFront.value = this.front;
     this.u.uSide.value = this.side;
     this.u.uTall.value = this.tall;
