@@ -154,6 +154,34 @@ export default async ({ browser, url }) => {
   check(gale.far > gale.most * 0.9 && gale.shut === 0, `the boost runs a tunnel ${gale.far.toFixed(0)} m ahead and shuts it again`);
   check(gale.off[0] > 8 && gale.off[1] > 8 && gale.lost[0] > 0 && !gale.lost[2], `it flings aside who is in it and leaves who is not (${gale.off} m, ${gale.lost})`);
   check(!gale.shots, 'and no shot comes down it');
+
+  // looking from side to side while it flies ahead is no boost: the sail swings with it, and the speed stays what it was
+  const look = await go(() => {
+    fresh([]);
+    const g = game,
+      s = g.skiff,
+      was = s.onCrack,
+      log = [];
+    let cracks = 0,
+      jolt = 0;
+    g.keys.add('KeyW');
+    fly(150);
+    s.onCrack = (k, way) => (cracks++, was(k, way));
+    const v = s.vel.clone();
+    fly(320, i => {
+      g.rig.yaw += (Math.floor(i / 80) % 2 ? -1 : 1) * 0.032;
+      log.push(s.speed);
+      jolt = Math.max(jolt, v.distanceTo(s.vel));
+      v.copy(s.vel);
+    });
+    s.onCrack = was;
+    g.keys.clear();
+    return { cracks, jolt, from: log[0], most: Math.max(...log), least: Math.min(...log) };
+  });
+  check(
+    look.cracks > 1 && look.most < look.from + 2 && look.least > look.from * 0.7 && look.jolt < 4,
+    `turning the view swings the sail (${look.cracks} times) and never speeds it up (${look.from.toFixed(0)} m/s, then ${look.least.toFixed(0)} to ${look.most.toFixed(0)}, ${look.jolt.toFixed(1)} in a frame at most)`,
+  );
   await shot(page, 'winds-after');
   check(!errors.length, 'no errors ' + errors.join(' '));
   await context.close();

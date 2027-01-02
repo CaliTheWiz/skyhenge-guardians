@@ -261,30 +261,6 @@ export default async ({ browser, url }) => {
       /** The most its course changes in one frame, in metres a second. */
       const jolt = log => Math.max(...log.slice(1).map((q, i) => Math.hypot(...q.v.map((n, k) => n - log[i].v[k]))));
       check(jolt(left) < 12, `Halo: swinging over never throws it (${jolt(left).toFixed(1)} m/s in a frame at most)`);
-      // looking from side to side while it flies ahead is no boost: the sail swings with it, and the speed stays what it was
-      await let_go(0);
-      await page.evaluate(() => (game.skiff.pos.y += 90)); // well clear of the islands
-      await stick(0, 1, 0);
-      await watch(150);
-      const look = await page.evaluate(() => {
-        const log = [];
-        let cracks = 0;
-        const s = game.skiff,
-          was = s.onCrack;
-        s.onCrack = (k, way) => (cracks++, was(k, way));
-        for (let i = 0; i < 240; i++) {
-          game.rig.yaw += (Math.floor(i / 60) % 2 ? -1 : 1) * 0.032;
-          game.elapsed = 0;
-          game.tick(1 / 60);
-          log.push({ speed: s.speed, v: s.vel.toArray() });
-        }
-        s.onCrack = was;
-        return { log, cracks };
-      });
-      check(
-        look.cracks > 1 && Math.max(...look.log.map(q => q.speed)) < look.log[0].speed + 2 && jolt(look.log) < 4,
-        `Halo: turning the view swings the sail (${look.cracks} times) and never speeds it up (${look.log[0].speed.toFixed(0)} m/s, ${Math.max(...look.log.map(q => q.speed)).toFixed(0)} at most, ${jolt(look.log).toFixed(1)} in a frame)`,
-      );
       /** Ahead and from side to side, this many frames each way. */
       const weave = async (n, each) => {
         await run(page, 200);
