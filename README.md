@@ -217,6 +217,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/icework.ts`, `src/icelook.ts` | The shapes of its ice, and how its sky, sea and ice are drawn |
 | `src/kraken.ts`, `src/stalker.ts`, `src/breakout.ts` | The octopus, what it sends after a ship along the way, and how it breaks out between the stones |
 | `src/tentacles.ts`, `src/icebreak.ts`, `src/shatter.ts` | Its arms, which are all one sees of it until then, the ice that breaks as one comes through, and what becomes of ice that one hits |
+| `src/entrance.ts`, `src/icerings.ts` | What the octopus does as it bursts out of the ice, and the rings that mend and speed up a ship in the fight |
 | `src/octofight.ts`, `src/beast.ts` | The fight with it from when it has broken out to the free reef, and all that the octopus does in it |
 | `src/icespikes.ts`, `src/inkwork.ts`, `src/sunpools.ts` | The points of ice that it drives up, its ink in the air, in the water and on the glass, and the holes that the sun burns in the ice |
 | `src/breaker.ts` | The great wave once it lets go, which one rides out on |

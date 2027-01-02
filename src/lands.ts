@@ -83,6 +83,8 @@ export interface Land {
   roll?(): boolean;
   /** Something has the ship in its grip, and a roll gets it out. On a phone the button for that is shared, and rolls only when there is a need. */
   held?(): boolean;
+  /** What is about to hit the ship and can be rolled out of, or null: in how many seconds, and how many before that is the moment for it. It is marked as shots are. */
+  threat?(): { readonly tti: number; readonly win: number } | null;
   /** Keeps the lens out of walls that only this place has. */
   lens?(at: THREE.Vector3): void;
   /** A cut or a slash reaches as far as here. */

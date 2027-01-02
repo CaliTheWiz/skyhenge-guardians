@@ -38,6 +38,14 @@ const GL_ARM = /* glsl */ `
   float fat(float s){ return ${THICK.toFixed(1)} * pow(max(1. - s, 0.), .78) * (1. - .05 * sin(s * 40.)) + .7; }
   void framed(float s, float arm, out vec3 p, out vec3 T, out vec3 U, out vec3 B){ vec3 w, x; p = through(s, arm, 0., w); U = through(s, arm, 1., x); T = normalize(w + 1e-5); U = normalize(U - T * dot(U, T) + 1e-5); B = cross(T, U); }
 `;
+/** What it can look like once it is free, each dark, in between, pale, and its rings. The first is its own; the others are what it takes on from the reef. */
+export const TONES = {
+  own: [[0.34, 0.016, 0.05], [0.84, 0.085, 0.12], [1, 0.42, 0.36], [0.04, 0.62, 2.3]],
+  coral: [[0.16, 0.05, 0.34], [0.52, 0.2, 0.78], [1, 0.62, 0.86], [2.1, 1.5, 0.25]],
+  sand: [[0.3, 0.24, 0.16], [0.72, 0.64, 0.48], [0.98, 0.94, 0.8], [0.1, 0.5, 0.56]],
+  blue: [[0.01, 0.09, 0.2], [0.03, 0.4, 0.52], [0.5, 0.95, 0.86], [0.5, 1.9, 1.5]],
+} as const;
+export type Tone = keyof typeof TONES;
 /** Black, wet skin with the void's light in its cracks, and violet along every edge. Under that it is another animal: `free` is how much of that there is, and `q` runs over the skin
     in steps as wide as its blue rings. `uSkin`: how much ink covers it, how far it has taken on the look of the ice, how brightly its rings burn, and how hot the sun is on it. */
 const GL_SKIN = /* glsl */ `
@@ -45,10 +53,14 @@ const GL_SKIN = /* glsl */ `
   float hS(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
   // x is the ring, y what is dark about it
   vec2 ringed(vec2 q){ vec2 c = floor(q); float h = hS(c), R = .17 + .13 * fract(h * 7.1); q = fract(q) - .5 - (vec2(h, fract(h * 17.3)) - .5) * .30; float d = abs(length(q * vec2(1., 1. + .25 * h)) - R); return vec2(smoothstep(.060, .018, d), smoothstep(.20, .03, d)) * step(.12, h); }
-  vec3 alive(vec4 a, vec4 b, vec3 N, vec3 V, float F, vec2 ring, float under){
-    vec3 c = mix(vec3(.50, .19, .045), vec3(.95, .55, .17), smoothstep(.34, .62, a.r)); c = mix(c, vec3(1.0, .80, .46), smoothstep(.52, .78, b.r) * .55); c = mix(c, vec3(.17, .055, .025), ring.y * .8); c = mix(c, vec3(.98, .86, .68), under * .9);
-    vec3 l = mix(vec3(.30, .40, .46), vec3(.78, .86, .92), N.y * .5 + .5) + vec3(1.15, .88, .58) * max(dot(N, ${sun}), 0.); c *= l; c += vec3(.95, .60, .30) * pow(F, 3.) * .28;
-    return c + vec3(.04, .62, 2.3) * ring.x * (1. - under) * (.75 + .35 * sin(uTime * 1.7 + a.g * 9.) + uSkin.z);
+  // its colours go over from the first four of uTone to the others, from between its eyes outward and in blotches, as far as uShift.w
+  uniform vec3 uTone[8]; uniform vec4 uShift;
+  vec3 alive(vec4 a, vec4 b, vec3 N, vec3 V, vec3 o, float F, vec2 ring, float under){
+    float far = length(o - uShift.xyz) * ${(1 / 130).toFixed(5)} + (a.g - .4) * .5 + (b.r - .5) * .4, k = smoothstep(0., .22, uShift.w * 2.4 - .5 - far), edge = k * (1. - k) * 4.;
+    vec3 deep = mix(uTone[0], uTone[4], k), mid = mix(uTone[1], uTone[5], k), pale = mix(uTone[2], uTone[6], k);
+    vec3 c = mix(deep, mid, smoothstep(.30, .58, a.r)); c = mix(c, pale, smoothstep(.52, .78, b.r) * .5); c = mix(c, deep * .35, ring.y * .8); c = mix(c, mix(pale, vec3(1., .93, .86), .55), under * .9); c = mix(c, pale * 1.25, edge * .6);
+    vec3 l = mix(vec3(.30, .40, .46), vec3(.78, .86, .92), N.y * .5 + .5) + vec3(1.12, .94, .74) * max(dot(N, ${sun}), 0.); c *= l; c += pale * pow(F, 3.) * .26;
+    return c + mix(uTone[3], uTone[7], k) * ring.x * (1. - under) * (.75 + .35 * sin(uTime * 1.7 + a.g * 9.) + uSkin.z);
   }
   vec3 skinned(vec4 a, vec4 b, vec3 N, vec3 V, vec3 o, float under, float open, float free, vec2 q, float hot){
     float F = 1. - clamp(dot(N, V), 0., 1.), where = smoothstep(.44, .60, a.r); vec2 ring = ringed(q);
@@ -62,7 +74,7 @@ const GL_SKIN = /* glsl */ `
     c *= mix(.55, 1., smoothstep(${(SEA - 2).toFixed(1)}, ${(SEA + 22).toFixed(1)}, o.y));
     // an arm that is about to strike lights up from where it grows to its end
     c += (vec3(3.4, .42, 1.7) * (v * 1.6 + .10 * F) + vec3(.10, .9, 3.2) * ring.x * (1. - under)) * hot;
-    if (free > .001) c = mix(c, alive(a, b, N, V, F, ring, under), free);
+    if (free > .001) c = mix(c, alive(a, b, N, V, o, F, ring, under), free);
     // the ice behind it, near enough
     if (uSkin.y > .001) { float n = texture2D(uPage, vec2(o.x + o.z * .6, o.y) * .0125).r, g = texture2D(uPage, vec2(o.x - o.z * .4, o.y * 1.3) * .031).g; vec3 ice = mix(vec3(.13, .30, .36), vec3(.74, .80, .86), smoothstep(.30, .62, n + N.y * .34)) * (.72 + .34 * N.y) + vec3(.3, .42, .46) * g * .5; c = mix(c, ice + vec3(.03, .55, 2.5) * ring.x * uSkin.z * .6, uSkin.y * (1. - .30 * F * F)); }
     return c;
@@ -220,7 +232,7 @@ export class Kraken implements Hard {
   private readonly trail: THREE.Vector3[] = Array.from({ length: 100 }, () => V());
   private readonly data = new Float32Array(BONES * ARMS * 2 * 4);
   private readonly bones = new THREE.DataTexture(this.data, BONES, ARMS * 2, THREE.RGBAFormat, THREE.FloatType);
-  private readonly u = { uBones: { value: this.bones as THREE.Texture }, uFury: { value: 0 }, uSkin: { value: this.skin }, uFreed: { value: -20 }, uSoft: { value: this.soft } };
+  private readonly u = { uBones: { value: this.bones as THREE.Texture }, uFury: { value: 0 }, uSkin: { value: this.skin }, uFreed: { value: -20 }, uSoft: { value: this.soft }, uTone: { value: Array.from({ length: 8 }, () => V()) }, uShift: { value: new THREE.Vector4() } };
   /** Where its bones were a moment ago, in the world. */
   private readonly were = new Float32Array(BONES * ARMS * 3);
   private paced = 0;
@@ -323,7 +335,7 @@ export class Kraken implements Hard {
         fragmentShader: /* glsl */ `
           varying vec3 vN, vO; varying float vR, vF; ${GL_AIRY} uniform float uTime; uniform vec4 uSkin;
           void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO); if (dot(N, V) < 0.) N = -N; vec3 c = mix(vec3(.03, .012, .05), vec3(.26, .13, .36), smoothstep(.3, .8, vR)) * (.6 + .9 * max(N.y * .5 + .5, 0.)); c += vec3(1.4, .14, .9) * smoothstep(.6, .0, vR) * (.35 + .2 * sin(uTime * 2.3 + vO.y * .05)) + skyAt(reflect(-V, N), 3.) * .10; c *= 1. - .8 * uSkin.x;
-            c = mix(c, mix(vec3(.62, .34, .20), vec3(1., .88, .74), smoothstep(.3, .8, vR)) * (.5 + .6 * max(N.y * .5 + .5, 0.)), clamp(vF, 0., 1.)); c = mix(c, vec3(.62, .70, .76) * (.7 + .3 * N.y), uSkin.y * .9);
+            c = mix(c, mix(vec3(.66, .30, .28), vec3(1., .88, .80), smoothstep(.3, .8, vR)) * (.5 + .6 * max(N.y * .5 + .5, 0.)), clamp(vF, 0., 1.)); c = mix(c, vec3(.62, .70, .76) * (.7 + .3 * N.y), uSkin.y * .9);
             gl_FragColor = vec4(hazed(c, vO), 1.); }`,
       }),
     );
@@ -370,14 +382,14 @@ export class Kraken implements Hard {
       const e = new THREE.Mesh(
         new THREE.SphereGeometry(11.6, 28, 20),
         new THREE.ShaderMaterial({
-          uniforms: { ...air.u, uLook: { value: V(0, 0, 1) }, uLids: { value: 1 }, uSkin: u.uSkin, uFreed: u.uFreed },
+          uniforms: { ...air.u, uLook: { value: V(0, 0, 1) }, uLids: { value: 1 }, uSkin: u.uSkin, uFreed: u.uFreed, uTone: u.uTone, uShift: u.uShift },
           vertexShader: 'varying vec3 vP, vN, vO; void main(){ vP = normal; vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: /* glsl */ `
-            varying vec3 vP, vN, vO; uniform vec3 uLook; uniform float uLids, uTime, uFreed; uniform vec4 uSkin; uniform sampler2D uPage; ${GL_AIRY}
+            varying vec3 vP, vN, vO; uniform vec3 uLook; uniform float uLids, uTime, uFreed; uniform vec4 uSkin, uShift; uniform vec3 uTone[8]; uniform sampler2D uPage; ${GL_AIRY}
             void main(){ vec3 f = normalize(uLook), x = normalize(cross(vec3(0., 1., 0.), f)), y = cross(f, x), p = normalize(vP); vec2 q = vec2(dot(p, x), dot(p, y)); float a = acos(clamp(dot(p, f), -1., 1.)), th = atan(q.y, q.x);
               float pu = length(vec2(max(abs(q.x) - .44, 0.), q.y)) - .145, fib = texture2D(uPage, vec2(th / 6.28318 * 3., a * .35)).r; vec3 c = mix(vec3(1.5, .09, .72), vec3(3.9, 1.1, 2.7), smoothstep(.22, .0, pu)) * (.2 + 1.3 * fib * fib * 1.6);
               c = mix(c, mix(vec3(.62, .30, .06), vec3(1.7, 1.15, .42), smoothstep(.30, .0, pu)) * (.35 + 1.2 * fib), smoothstep(20., 50., uFreed)); c = mix(c, vec3(.5, .6, .66), uSkin.y * .85);
-              c *= smoothstep(.0, .035, pu) * (1. - smoothstep(.84, .93, a)); float lid = abs(p.y * 1.02) - 1.02 * uLids; if (lid > 0.) c = mix(vec3(.03, .016, .06), vec3(.55, .25, .08), smoothstep(20., 50., uFreed)) + vec3(.5, .05, .3) * smoothstep(.05, .0, lid) * .6;
+              c *= smoothstep(.0, .035, pu) * (1. - smoothstep(.84, .93, a)); float lid = abs(p.y * 1.02) - 1.02 * uLids; if (lid > 0.) c = mix(vec3(.03, .016, .06), mix(uTone[1], uTone[5], smoothstep(.3, .6, uShift.w)) * .7, smoothstep(20., 50., uFreed)) + vec3(.5, .05, .3) * smoothstep(.05, .0, lid) * .6;
               vec3 N = normalize(vN), V = normalize(cameraPosition - vO), R = reflect(-V, N); R.y = abs(R.y); c += skyAt(R, 1.) * (.04 + .5 * pow(1. - max(dot(N, V), 0.), 4.)) + vec3(1.6, .8, .5) * pow(max(dot(R, ${sun}), 0.), 120.); gl_FragColor = vec4(hazed(c, vO), 1.); }`,
         }),
       );
@@ -438,8 +450,28 @@ export class Kraken implements Hard {
       this.trail.unshift(p);
     }
   }
+  /** What it looks like, free, and how far it has got with that. */
+  private tone: Tone = 'own';
+  private shift = 1;
+  /** Takes on other colours, or goes back to its own, in a few moments, unless it is still busy with the last. */
+  blush(tone: Tone) {
+    if (tone === this.tone || this.shift < 1) return;
+    const { value: all } = this.u.uTone;
+    for (let i = 0; i < 4; i++) {
+      all[i].fromArray(TONES[this.tone][i]);
+      all[i + 4].fromArray(TONES[tone][i]);
+    }
+    this.tone = tone;
+    this.shift = 0;
+  }
+  private plain() {
+    this.tone = 'own';
+    this.shift = 1;
+    this.u.uTone.value.forEach((v, i) => v.fromArray(TONES.own[i % 4]));
+  }
   /** As the void has it, doing nothing. */
   whole() {
+    this.plain();
     this.away = false;
     this.freed = -20;
     this.bulk = BULK;
@@ -873,6 +905,16 @@ export class Kraken implements Hard {
       }
     }
   }
+  /** One of its arms is knocked back from there on, and swings. */
+  knock(a: number, from: number, v: THREE.Vector3) {
+    for (let i = Math.max(2, from - 5); i < BONES; i++) {
+      const n = (a * BONES + i) * 3,
+        k = smooth(from - 6, from, i);
+      this.dx[n] += v.x * k;
+      this.dx[n + 1] += v.y * k;
+      this.dx[n + 2] += v.z * k;
+    }
+  }
   /** Where one of its bones is, in the world. */
   bone(a: number, i: number, to: THREE.Vector3) {
     const o = (a * BONES + i) * 4;
@@ -967,6 +1009,9 @@ export class Kraken implements Hard {
     }
     this.u.uFury.value = this.fury;
     this.u.uFreed.value = this.freed;
+    this.shift = Math.min(1, this.shift + dt / 2.6);
+    const eyes = _a.set(0, 92, 26).applyMatrix4(this.root.matrixWorld);
+    this.u.uShift.value.set(eyes.x, eyes.y, eyes.z, this.shift);
     this.bones.needsUpdate = true;
     this.air.u.uUnderAt.value.set(this.at.x, this.at.z, up || this.lent ? 0 : this.shown);
   }
@@ -1023,9 +1068,12 @@ export class Kraken implements Hard {
     else to.subVectors(_in, _near).normalize();
     return to.transformDirection(this.root.matrixWorld);
   }
+  private drawn = false;
   /** Draws its shadow. */
   draw(gl: THREE.WebGLRenderer) {
-    if (this.up > 0 || this.lent || this.shown < 0.01) return;
+    // (once in any case, far from there: the graphics chip then knows it by the time it is needed)
+    if (this.drawn && (this.up > 0 || this.lent || this.shown < 0.01)) return;
+    this.drawn = true;
     const was = gl.getRenderTarget(),
       { over } = this;
     over.position.set(this.at.x, SEA + 300, this.at.z);

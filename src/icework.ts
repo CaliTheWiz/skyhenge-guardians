@@ -579,6 +579,7 @@ export class Ice {
   }
   put(id: MouldId, x: number, y: number, z: number, { yaw = 0, pitch = 0, roll = 0, size = 1, clear = 0.5, loose = false } = {}) {
     const b = new Block(this.moulds.get(id)!, this.batches.get(id)!.map(q => q.add()), size);
+    for (const p of b.props) p.visible = false; // until it is known to be near enough
     b.at.set(x, y, z);
     b.q.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
     b.clear = clear;

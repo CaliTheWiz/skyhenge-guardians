@@ -87,7 +87,7 @@ export const GATES: readonly { readonly s: number; readonly holds: readonly (rea
   { s: 4215, holds: [[-21, 55], [21, 55], [0, 25]] },
 ];
 /** What hangs and stands down in the water (icedeep.ts), and how many of each at the most. */
-export const BELOW: readonly (readonly [MouldId, number])[] = [['fang', 250], ['spire', 46], ['ridge', 9]];
+export const BELOW: readonly (readonly [MouldId, number])[] = [['fang', 300], ['spire', 46], ['ridge', 9]];
 /** Blades that break out of the sea, or a floe that is thrown up on edge. Without a side they come up where the ship is headed. */
 type Heave = readonly [s: number, a: number | null, kind: 'blades' | 'slab', size: number];
 const HEAVES: readonly Heave[] = [

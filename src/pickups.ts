@@ -362,6 +362,7 @@ export class Pickups {
         p,
         deep: shell?.deep ?? false,
         dry: i >= wet,
+        big: i >= wet ? BIG : 1,
         shell,
         away: 0,
         open: 0,
@@ -429,18 +430,19 @@ export class Pickups {
       }
   }
   /** Sets out the desert's own charges, all of them ready. */
-  strew(at: readonly THREE.Vector3[]) {
-    this.charges
-      .filter(c => c.dry)
-      .forEach((c, i) => {
+  strew(at: readonly THREE.Vector3[], big = BIG) {
+    const dry = this.charges.filter(c => c.dry);
+    dry.forEach((c, i) => {
         if (i >= at.length) return;
         this.gone.delete(c);
         c.p.copy(at[i]);
         c.away = c.open = 0;
         c.since = 9;
-        c.root.scale.setScalar(BIG);
+        c.big = big;
+        c.root.scale.setScalar(big);
         c.root.visible = c.gem.visible = c.halo.visible = true;
       });
+    return dry.slice(0, at.length);
   }
   /** Takes away what stands somewhere, until the next reset: at home, whatever is in front of a portal. */
   clear(here: (p: THREE.Vector3) => boolean) {
@@ -624,12 +626,12 @@ export class Pickups {
     } else {
       gem.position.copy(p);
       gem.rotation.set(0, -t * 0.8 - c.p.x, sealed ? 0.3 : 0);
-      gem.scale.setScalar((sealed ? 1.25 : ready ? 1 + Math.sin(t * 3) * 0.02 : lerp(0.14, 0.92, smooth(0, 1, full))) * smooth(0.4, 0.7, c.since) * (c.dry ? BIG : 1));
+      gem.scale.setScalar((sealed ? 1.25 : ready ? 1 + Math.sin(t * 3) * 0.02 : lerp(0.14, 0.92, smooth(0, 1, full))) * smooth(0.4, 0.7, c.since) * c.big);
       gem.data.aEther.set([0, ready ? 1 : full * 0.6, ready && !sealed ? c.open * 0.18 : 0]);
     }
     // its light, which is what shows from far away
     c.halo.position.copy(p);
-    c.halo.scale.setScalar(sealed ? 2.5 : c.dry ? 7.5 : 3.4);
+    c.halo.scale.setScalar(sealed ? 2.5 : c.dry ? c.big * 4.3 : 3.4);
     c.halo.tint.setRGB(0.12, 0.42, 1.9);
     c.halo.data.aGlow[0] = sealed ? 0.9 : ready ? smooth(0.4, 0.9, c.since) * (0.85 + 0.15 * Math.sin(t * 3)) : 0;
     if (was > 0 && ready) {

@@ -235,6 +235,8 @@ export interface Charge {
   readonly deep: boolean;
   /** One of those along the desert race: larger, because it is met at full speed, and nowhere to be seen anywhere else. */
   readonly dry: boolean;
+  /** How much larger it is than one at home. */
+  big: number;
   /** Seconds until it is back; 0 while it can be collected. */
   away: number;
   /** The shell it is sealed in, if any. */

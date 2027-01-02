@@ -659,6 +659,168 @@ const grip = async to => {
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
 };
+/** What the octopus brings with it: how it comes out of the ice, the mark before each of its blows, rings and bombs over the ice and under it, and its colors once it is free. */
+const arena = async to => {
+  const { page, errors } = await open(to, 3);
+  const r = await page.evaluate(() => {
+    const L = game.lands.icehenge,
+      { octo: O, kraken: K, field: F } = L,
+      B = O.beast,
+      s = game.skiff,
+      ring = F.ring,
+      V = ring.constructor,
+      o = { marks: {}, late: {}, rings: [], bombs: [] },
+      fly = (n, f) => {
+        for (let i = 0; i < n * 60; i++) {
+          if (f?.(i / 60) === false) return i / 60;
+          game.tick(1 / 60);
+        }
+        return -1;
+      },
+      safe = () => void (s.safe = 9);
+    // what is only seen at the end has been to the graphics chip long before that
+    game.go('icehenge', {});
+    fly(1, () => (safe(), game.draw()));
+    o.unseen = L.unseen.length;
+    o.hidden = !K.root.visible && !O.rings.on;
+    // how it comes out: every arm is somewhere else from one moment to the next, and no two do the same
+    for (const g of F.gates) g.broke = 99;
+    L.most = 5000;
+    L.set(4760);
+    s.pos.set(ring.x, ring.y + 34, ring.z + 560);
+    const were = Array.from({ length: 8 }, () => new V()),
+      tip = new V(),
+      way = new V();
+    o.still = o.high = 0;
+    o.near = 1e9;
+    let seen = 0;
+    fly(30, () => {
+      safe();
+      const t = L.finale.t;
+      if (O.stage === 'fight') return false;
+      game.rig.yaw = game.inp.yaw = 0;
+      if (t < 0 || t > 5) s.vel.set(0, 0, -60);
+      if (t < 5.8 || t > 10) return;
+      seen++;
+      o.high = Math.max(o.high, K.high);
+      o.near = Math.min(o.near, Math.hypot(s.pos.x - K.at.x, s.pos.z - K.at.z));
+      let slow = 0;
+      were.forEach((w, a) => {
+        K.bone(a, 18, tip).sub(K.at);
+        if (way.copy(tip).sub(w).length() < 0.15) slow++;
+        w.copy(tip);
+      });
+      if (slow > 4) o.still++;
+    });
+    o.still = +(o.still / seen).toFixed(2);
+    o.stage = O.stage;
+    // the mark on the ship: before each blow in time, and a roll that waits for it gets away
+    const one = (name, args, [y, z], secs, roll) => {
+      let hit = -1,
+        mark = -1,
+        rolled = 0;
+      const on = s.damage;
+      B.cut();
+      B.shaken = false;
+      K.at.copy(ring);
+      K.rise('haul', 42);
+      fly(1.2, () => (s.pos.set(ring.x, ring.y + y, ring.z + z), s.vel.set(0, 0, 0), safe()));
+      s.safe = s.hurt = 0;
+      s.damage = (...a) => (hit < 0 && (hit = now), on.call(s, ...a));
+      let now = 0,
+        lands = 0;
+      B.script = B[name](...args);
+      fly(secs, t => {
+        now = t;
+        if (!rolled) {
+          s.pos.set(ring.x, ring.y + y, ring.z + z);
+          s.vel.set(0, 0, 0);
+          s.safe = 0;
+        }
+        s.hull = s.st.hull;
+        const d = game.danger();
+        if (d && hit < 0) lands = t + d.tti;
+        if (d && d.tti < d.win && mark < 0) {
+          mark = t;
+          if (roll) {
+            rolled = 1;
+            s.safe = s.hurt = s.rollCd = 0;
+            s.tricks = 3;
+            game.rollBuffer = 0.1;
+          }
+        }
+      });
+      s.damage = on;
+      return [mark, hit, lands].map(x => +x.toFixed(2));
+    };
+    for (const [name, args, at, secs] of [
+      ['slam', [], [36, 150], 2.2],
+      ['sweep', [], [30, 140], 3],
+      ['stabs', [1], [40, 150], 2],
+      ['clap', [], [36, 140], 2.6],
+      ['ring', [], [14, 120], 3.4],
+      ['leap', [false], [30, 150], 3],
+      ['grab', [], [50, 130], 4],
+    ]) {
+      o.marks[name] = one(name, args, at, secs, false);
+      if (name !== 'ring') o.late[name] = [0, 1, 2].map(() => one(name, args, at, secs, true)[1]);
+    }
+    // each ring, flown through from in front of it, and each bomb
+    B.cut();
+    B.script = (function* () {
+      while (true) yield;
+    })();
+    const on = (at, d, t) => s.pos.copy(at).addScaledVector(d, 30 - t * 84);
+    for (const g of O.rings.all) {
+      const d = new V(0, 0, 1).applyQuaternion(g.q);
+      K.at.set(ring.x - (g.at.x - ring.x) * 0.5, 240, ring.z - (g.at.z - ring.z) * 0.5);
+      s.hull = 1;
+      s.boost = 0;
+      s.safe = 9;
+      g.t = 99;
+      let least = 1e9;
+      fly(0.8, t => {
+        F.below = g.at.y < 240;
+        on(g.at, d, t);
+        s.vel.copy(d).multiplyScalar(-84);
+        L.deep.cold = 0;
+        least = Math.min(least, F.ice.gap(s.pos, 20));
+      });
+      o.rings.push([g.at.y < 240, +(s.hull / s.st.hull).toFixed(2), +s.boost.toFixed(1), g.t < 1, +least.toFixed(0)]);
+    }
+    for (const { c } of O.bombs) {
+      game.charges = 0;
+      F.below = c.p.y < 240;
+      fly(0.3, () => {
+        safe();
+        s.pos.copy(c.p);
+        s.vel.set(0, 0, 0);
+        F.below = c.p.y < 240;
+      });
+      o.bombs.push([c.p.y < 240, c.away > 0]);
+    }
+    F.below = false;
+    // free: nothing of all that is left, and its colors come and go
+    game.go('icehenge', { free: true });
+    fly(1, safe);
+    o.left = [O.rings.on, O.bombs.length];
+    const tones = new Set();
+    fly(80, () => (safe(), (s.hull = s.st.hull), tones.add(K.tone)));
+    o.tones = [...tones];
+    return o;
+  });
+  check(r.unseen === 0 && r.hidden, `what only the end shows is with the graphics chip long before ${say([r.unseen, r.hidden])}`);
+  check(r.stage === 'fight' && r.high > 90 && r.near > 60, `it bursts out of the ice ${Math.round(r.high)} m high and comes down in front of the ship, not on it ${say(r.near)}`);
+  check(r.still < 0.05, `and its arms are never still while it does ${say(r.still)}`);
+  check(Object.values(r.marks).every(([mark, hit, lands]) => mark >= 0 && hit - mark > 0.3 && hit - lands > -0.15 && hit - lands < 0.7), `the mark is on the ship before each blow lands, and knows when: seen, hit, foretold ${say(r.marks)}`);
+  check(Object.values(r.late).every(l => l.every(h => h < 0)), `and whoever rolls when they see it is hit by nothing ${say(r.late)}`);
+  check([true, false].every(under => r.rings.filter(g => g[0] === under).length >= 3) && r.rings.every(g => g[1] >= 0.15 && g[2] > 0 && g[3]), `rings over the ice and under it mend and push ${say(r.rings)}`);
+  check([true, false].every(under => r.bombs.filter(b => b[0] === under).length >= 2) && r.bombs.every(b => b[1]), `and there are bombs on both sides ${say(r.bombs)}`);
+  check(!r.left[0] && !r.left[1], 'none of which is left in the reef');
+  check(r.tones.includes('own') && r.tones.length >= 3, `where it takes on the colors of what it swims by and its own again ${say(r.tones)}`);
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
 /** The great wave: the octopus is whole in it, nobody looks back, and nothing slows it down. */
 const wave = async to => {
   const { page, errors } = await open(to, 3);
@@ -805,7 +967,7 @@ const reef = async to => {
 };
 
 /** `ICE_PARTS=grip,fight` runs only those. */
-const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, wave, reef, fight: to => fight(to, FIGHT) };
+const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, arena, wave, reef, fight: to => fight(to, FIGHT) };
 export default async to => {
   await Promise.all((process.env.ICE_PARTS?.split(',') ?? Object.keys(PARTS)).map(k => PARTS[k](to)));
 };

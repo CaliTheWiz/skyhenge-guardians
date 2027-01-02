@@ -57,13 +57,16 @@ pushes the arm out, so that it lies round it. Coral in the way breaks too. Going
 rim stays leaning round the arm as a crown, and the hole freezes over when it has gone. Five of these are enough for everything that is out at once.
 
 `src/kraken.ts` is the body, and lends its arms (`lend`). `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
+`src/entrance.ts` is what the octopus does by that clock (`WHEN`): it knocks three times, five arms come through in ways of their own and go back, and then it bursts out turning, flies over the hole, lands beyond it, sets its arms down one by one, shakes the sea off and
+roars. **No two arms have the same moment or speed in any of that**: with all of them in one pose it looked like a figure on a lift, however high it jumped. Nobody gets nearer than `HOLD` until it is out.
+**What is first seen there is drawn once at the far end of the course** (`unseen`, `rehearse` in `src/icehenge.ts`), one piece a frame and hidden by the snow. Otherwise a phone stands still for a quarter of a second just as it bursts out.
 
 ## The fight
 `src/octofight.ts` is what comes after what (`stage`: fight, thaw, ride, free) and what is seen, heard and won. `src/beast.ts` is the octopus: one script for what it does with all of itself (`script`), and one for each arm that
 is busy (`blows`), each a generator that is asked once a frame. That reads in the order in which it happens, and can be stopped anywhere (`cut`).
 
 It builds up to one moment: the octopus comes free and the frozen wave breaks. Three parts (`part`), each in another place:
-1. **Over the ice**, four of its arms carry a crystal (`CROWNED`). An arm that has come down beside the ship is stuck there for a moment (`stuck`), and its crystal breaks twice as fast. A free arm is orange with blue rings, strikes at nobody, and lets the
+1. **Over the ice**, four of its arms carry a crystal (`CROWNED`). An arm that has come down beside the ship is stuck there for a moment (`stuck`), and its crystal breaks twice as fast. A free arm is coral red with blue rings, strikes at nobody, and lets the
    sun burn a hole through ink and ice (`src/sunpools.ts`), which is a way down and up later on. It turns so that what is left of them is never all behind it (`aside`).
 2. **Under it.** With the fourth arm gone it comes up round the ship and takes it down (`drag`). Three crystals stand on the reef there, and it hunts in the dark between them. One freezes as anywhere under the ice, so it takes a breath or two up in the sun.
 3. **Over it again**, three crystals in its head, under ink (`head`). They lie open for some seconds after its largest moves, when it is out of breath (`tired`).
@@ -73,10 +76,14 @@ It builds up to one moment: the octopus comes free and the frozen wave breaks. T
 - **It is drawn at `BULK` of its size**, so that all of it is in the picture from where one fights it. At full size there was only skin to be seen.
 - **Every blow is announced**, by a shape, a sound and light in the arm that does it, for about a second, longer for the larger ones. Only an arm that strikes does harm (`hard`); one that just stands there pushes a ship aside.
 - **They all follow the ship, and a roll or a boost loses them** for a little more than half a second (`slip`). So flying on is not enough, and the dodge always is. Whoever does it late enough to be brushed by it is paid in Flow.
+- **The mark on the ship that says when to roll against a shot says it for the arms too** (`threat` in `src/beast.ts`, `danger` in `src/main.ts`), and BOOST lights up on a phone. A new blow has to say when it lands (`due`, or `comes` while it is on its way), and its script must
+  really miss whoever rolls as soon as the mark is there: what it had aimed at goes over, under or behind the ship. An arm that touches the ship in the middle of a roll is thrown back, and its crystal takes some of that.
+- **Rings and bombs** (`RINGS`, `BOMBS` in `src/octofight.ts`, `src/icerings.ts`) stand where its body hardly comes, five and three over the ice, three and two under it. A ring mends a little, fills half the boost and throws the ship on, and has its light back after 11 s. It is stones with nothing between
+  them, so an arm swung through one pushes them apart and they come together again. Bombs are larger than at home, or nobody sees them from across the ring.
 - **The night is never just dark**: the octopus shows in rings and eyes, and its rings flare twice before each blow.
 - **Whoever loses the hull keeps what is done**, and each loss makes the next blows a little weaker and rarer (`mercy`).
 - The ship is kept inside the stones while it lasts (`tight`), and the octopus never goes further than `ROOM` from the middle.
-- `tests/octopilot.js` flies it in three grades. They need about four, five and seven minutes, and lose the hull once, twice and five times; keep it near that.
+- `tests/octopilot.js` flies it in three grades. With the Arrow they need about five, six and nine minutes, and lose two, two or three, and four to seven hulls, without ever using a ring or a bomb. Keep it near that, and ask it again after changing any number there.
 
 **The thaw** (`thaw`): the void runs out of it from between its eyes, the sky tears open, the ice goes under, it sinks into the water, and then the great wave is seen from far off behind (`src/breaker.ts`). It always gains on a ship, however fast
 that is, or somebody in a hurry would never see it. The view turns to what matters by itself, slower than a thumb, and lets go as soon as one steers (`watch`). Nobody can lose the hull from there on.
@@ -84,6 +91,7 @@ that is, or somebody in a hurry would never see it. The view turns to what matte
 wave has its own speed, and what a ship does only says where in the hollow it is (`carry`); the view turns no further than `LOOKS`, as behind one there is nothing but the inside of the foam. When it has run out the octopus leaps, in front of whoever comes out (`LEAP`).
 
 **The reef**: a barrier reef, far more of it under the water than over it. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. Two portals on the islands lead home. Flying in again later leads straight there, and a restart freezes it all again.
+- **It is coral red with blue rings there** (`TONES` in `src/kraken.ts`): gold belongs to the scorpion. Now and then it takes on the colors of what it swims by, which spread over it from between its eyes, and then its own come back. A ship that comes close startles it, and its rings flash.
 - **The floor is one function** (`raise` in `src/lagoon.ts`), baked into a table, and everything asks that table (`sand`, `reefy`): the ship, the plants, the fish, the sea's own colour and surf. An outer wall that falls away into blue, a back reef with channels and sand between, a
   blue hole, a jelly basin, and flats and islands that stand out of the sea. Two ways through it stay open: the wave's, where a ship comes down out of the ride, and the octopus's own round (`ROUND`), as it is too large for a reef one can see the bottom of.
 - **Corals** (`src/corals.ts`) are planted in squares as a ship comes near, by what the place is: depth, slope, sand or reef. Each square stands in three degrees, and from afar only as lumps in the same colours. What is soft bends away from a ship, clams shut, eels draw in.
@@ -91,8 +99,6 @@ wave has its own speed, and what a ship does only says where in the hollow it is
   of four kilometres. No mantas and no sea turtles: they are ship guardians, who live nowhere in the worlds.
 - **Arches, tunnels, pillars and the drowned ring** (`src/caverns.ts`) are the only things down there that stop a ship, next to the floor.
 - **Nobody freezes or runs out of air in it.** The freeze meter belongs to the ice.
-
-`tests/octopilot.js` plays the fight badly, so so or well, and never cheats. With the Arrow that took 6, 4 and 3 minutes, and 3, 1 and 0 hulls. Ask it again after changing any number there.
 
 ## What keeps the crystals
 `src/nautili.ts`: void nautiluses that swim backwards by jets. They swell before they throw a ball of ink, which hangs in the air as a stain to fly round. Rolled through, it is torn up and a ball is thrown

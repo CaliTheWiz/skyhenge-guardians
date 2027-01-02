@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { ICE_RING } from './carvings';
-import { TAU, clamp, seeded, smooth } from './config';
+import { TAU, lerp, seeded, smooth } from './config';
 import { TEETH } from './icefield';
 import { GL_AIRY, SEA, aired } from './icelook';
 import { noise } from './icework';
@@ -20,7 +20,9 @@ import type { Making } from './making';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How wide the hole is, and when what happens, in seconds. */
 export const HOLE = 112,
-  WHEN = { crack: 0.5, burst: 3.3, roar: 5.2, over: 8 } as const;
+  WHEN = { crack: 0.5, burst: 5.6, roar: 9, over: 10.7 } as const;
+/** When it knocks at the ice from below, and how far that cracks each time. */
+const KNOCKS = [[0.5, 0.3], [1.25, 0.5], [1.95, 0.72]] as const;
 const STONE = [0xd6dbe6, 0xcbd1df, 0xe0e3ea, 0xbfc7d8],
   ROUND = 252, // how far from the middle the stones stand
   GATES = 9,
@@ -91,8 +93,8 @@ const plateMaterial = (u: object) =>
       void main(){
         vec3 p = position - aMid, n = normal; float r = length(aMid.xz) / ${HOLE.toFixed(1)}, t = max(uT - r * .22, 0.), h = fract(aBy * 7.31), l = uLift * (1. - r * r); vec2 o = normalize(aMid.xz + 1e-3);
         mat3 m = turn(normalize(vec3(o.y, 0., -o.x) + (vec3(h, fract(aBy * 3.7), fract(aBy * 11.3)) - .5) * .9), -l * (.10 + .22 * r) - t * (1.1 + 3.4 * fract(aBy * 5.9))); p = m * p; n = m * n;
-        vec3 v = vec3(o.x, 0., o.y) * (26. + 66. * fract(aBy * 2.3) + 40. * r); v.y = 128. * (1.15 - r * .75) * (.6 + .6 * h);
-        p += aMid + vec3(0., l * 13. * (.8 + .4 * h), 0.) + v * t; p.y -= 34. * t * t; if (t > 0. && p.y < -14.) p = vec3(0., -60., 0.);
+        vec3 v = vec3(o.x, 0., o.y) * (16. + 40. * fract(aBy * 2.3) + 24. * r); v.y = 128. * (1.15 - r * .75) * (.6 + .6 * h);
+        vec3 at = aMid + vec3(0., l * 13. * (.8 + .4 * h), 0.) + v * t; p = p * smoothstep(24., 120., distance((modelMatrix * vec4(at, 1.)).xyz, cameraPosition) + 120. * step(t, 0.)) + at; p.y -= 34. * t * t; if (t > 0. && p.y < -14.) p = vec3(0., -60., 0.);
         vec4 w = modelMatrix * vec4(p, 1.); vP = position; vO = w.xyz; vN = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
       varying vec3 vP, vO, vN; ${GL_AIRY} uniform sampler2D uPage; uniform float uT, uLift;
@@ -105,7 +107,9 @@ export class Breakout {
   t = -1;
   private readonly teeth: { b: Block; a: number; r: number; lag: number }[] = [];
   private star!: ReturnType<Icefield['star']>;
-  private ice!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  ice!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** It knocks, for the first, second or third time, and then the ice begins to go. */
+  onKnock: (n: number) => void = () => {};
   onCrack: () => void = () => {};
   onBurst: () => void = () => {};
   onRoar: () => void = () => {};
@@ -271,8 +275,6 @@ export class Breakout {
   /** It has been out for a while, for whoever comes straight to it. */
   skip() {
     this.t = 0;
-    this.kraken.spread = 1;
-    this.kraken.float(this.field.ring, 0);
     for (let i = 0; i < 200; i++) this.update(0.0401, true);
   }
   update(dt: number, still = false) {
@@ -283,18 +285,25 @@ export class Breakout {
       passed = (w: number) => was < w && t >= w,
       { kraken, star, ice, field } = this,
       { ring } = field;
-    kraken.spread = smooth(0, 1.3, t);
-    kraken.fury = smooth(1, WHEN.burst, t) * (1 - 0.7 * smooth(WHEN.roar + 1, WHEN.over, t));
-    if (passed(WHEN.crack) && !still) {
-      star.at(ring.x, ring.z, HOLE * 1.5);
-      this.onCrack();
-    }
-    const k = clamp((t - WHEN.crack) / (WHEN.burst - WHEN.crack), 0, 1);
     if (t < WHEN.burst) {
-      if (t > WHEN.crack) star.set(smooth(0, 0.85, k), k ** 3);
+      kraken.spread = smooth(0, 1.3, t);
+      kraken.fury = smooth(1, WHEN.burst, t);
+      if (passed(WHEN.crack)) star.at(ring.x, ring.z, HOLE * 1.5);
+      // a blow from below, and it is a little further open, and jumps
+      let open = 0,
+        jump = 0;
+      KNOCKS.forEach(([at, far], n) => {
+        if (passed(at) && !still) this.onKnock(n);
+        open = lerp(open, far, smooth(0, 0.16, t - at));
+        if (t > at) jump = Math.max(jump, (0.1 + 0.07 * n) * Math.sin(Math.min((t - at) * 11, Math.PI)));
+      });
+      const last = WHEN.burst - 1.3,
+        k = smooth(last, WHEN.burst, t);
+      if (passed(last) && !still) this.onCrack();
+      if (t > WHEN.crack) star.set(lerp(open, 1, k), 0.15 * open + 0.85 * k ** 2 + jump);
       const u = ice.material.uniforms;
-      ice.visible = k > 0.55;
-      u.uLift.value = smooth(0.62, 1, k) * (1 + 0.1 * Math.sin(t * 40));
+      ice.visible = jump > 0 || k > 0;
+      u.uLift.value = Math.max(jump, k ** 1.6 * (1 + 0.1 * Math.sin(t * 40)));
       u.uT.value = 0;
       return;
     }
@@ -306,7 +315,6 @@ export class Breakout {
     field.sea.material.uniforms.uGone.value = HOLE * (0.35 + 0.65 * smooth(0, 0.5, s));
     star.set(1, Math.exp(-s * 3), smooth(3.5, 1, s));
     star.mesh.visible = s < 3.5;
-    kraken.up = Math.max(kraken.up, 1 - (1 - clamp(s / 3, 0, 1)) ** 2.4, 0.001);
     for (const { b, a, r, lag } of this.teeth) {
       const u = s - 0.12 - lag;
       if (u < 0) continue;

@@ -35,6 +35,8 @@ export const BEAST = {
   bare: 8.5,
   /** What each blow costs. */
   hurt: { slam: 17, sweep: 15, stab: 14, clap: 17, ring: 13, rift: 12, throw: 14, volley: 0, jet: 0, whirl: 15, leap: 20, burst: 20, grab: 0, lunge: 17, night: 0 } as Record<Blow, number>,
+  /** What an arm's own crystal takes when that arm is parried. */
+  parried: 6,
   squeeze: 5,
   fling: 12,
 } as const;
@@ -56,6 +58,17 @@ const SEATS: readonly (readonly [from: THREE.Vector3, to: THREE.Vector3])[] = [
   [V(-70, 122, 60), V(-12, 104, -14)],
   [V(70, 122, 60), V(12, 104, -14)],
 ];
+/** Seconds from when a blow strikes until it is where the ship is, for those that come all at once. */
+const LANDS: Partial<Record<Blow, number>> = { slam: 0.17, sweep: 0.3, stab: 0.11, clap: 0.2, ring: 0.24 };
+/** How long before that an arm stops following the ship. */
+const BLIND = 0.27;
+/** How far behind a ship that has just rolled or boosted it comes down. */
+const LOST = 36;
+/** What is about to reach the ship: in how many seconds, and how many before that a roll gets one out of it. */
+export interface Threat {
+  tti: number;
+  win: number;
+}
 interface Rock {
   readonly block: Block;
   state: 'none' | 'held' | 'flying';
@@ -93,7 +106,12 @@ export class Beast {
   private ship!: PlayerSkiff;
   /** Seconds for which it has lost the ship, which rolled or boosted out of its sight. */
   private slip = 0;
+  /** On which side of the ship that is which has just lost it: the one it doesn't roll to. */
+  private past = 1;
   private dodgeWas = 99;
+  /** What is on its way: the blows that have been announced, and the nearest of all there is at this moment. */
+  private readonly due: { t: number; blind: number; win: number }[] = [];
+  private readonly soon: Threat = { tti: 9, win: 0 };
   private side = 1;
   private sideT = 4;
   private near = 150;
@@ -116,6 +134,8 @@ export class Beast {
   onHit: (way: THREE.Vector3, much: number, push: number, blow: Blow) => void = () => {};
   /** A blow went by close to somebody who had just got out of its way. */
   onDodged: () => void = () => {};
+  /** An arm has come down on a ship in the middle of its roll, and is thrown back. */
+  onParry: (at: THREE.Vector3) => void = () => {};
   /** It goes under, comes up, or has let go of its ink, got its breath back or put the light out. */
   onDive: (at: THREE.Vector3) => void = () => {};
   onUp: (at: THREE.Vector3) => void = () => {};
@@ -211,6 +231,40 @@ export class Beast {
       r.hot = r.hug = 0;
     }
     for (const r of this.rocks) this.drop(r);
+    this.due.length = 0;
+    this.soon.tti = 9;
+  }
+  /** What the ship has to get out of next, or null: for the mark round it, which is the same as the one for shots. */
+  get threat(): Threat | null {
+    const s = this.ship;
+    return !this.on || !s || this.soon.tti > 1.3 || this.held || s.dead || s.safe > 0.05 || s.phased ? null : this.soon;
+  }
+  /** An arm that has been announced will be there in so many seconds. */
+  private warn(blow: Blow, secs: number, win = this.ship.st.rollWindow) {
+    this.due.push({ t: secs + LANDS[blow]!, blind: BLIND + LANDS[blow]!, win });
+  }
+  /** Something that does not follow the ship, so that only a roll in the right moment goes through it. Asked for anew each frame. */
+  private comes(tti: number, win = this.ship.st.rollSafe - 0.08) {
+    if (tti >= this.soon.tti || tti < 0) return;
+    this.soon.tti = tti;
+    this.soon.win = win;
+  }
+  /** The nearest of them all. Whoever has just got out of sight of an arm is not followed by it any more, if it strikes before it has found them again. */
+  private near1(dt: number) {
+    const { due, soon, ship: s, kraken: k } = this;
+    for (let i = due.length - 1; i >= 0; i--) {
+      const d = due[i];
+      if ((d.t -= dt) < -0.08 || (this.slip > 0 && d.t - this.slip < d.blind)) {
+        due.splice(i, 1);
+        continue;
+      }
+      // where the ship is going it has to reach, too
+      const x = s.pos.x + s.vel.x * d.t - k.at.x,
+        z = s.pos.z + s.vel.z * d.t - k.at.z;
+      if (d.t >= soon.tti || Math.hypot(x, z) > R + 22 || s.pos.y > SEA + 165) continue;
+      soon.tti = Math.max(0, d.t);
+      soon.win = d.win;
+    }
   }
 
   /* ---------- every moment ---------- */
@@ -220,11 +274,15 @@ export class Beast {
     this.ship = ship;
     this.dt = dt;
     this.t += dt;
-    if (ship.dodgeT < this.dodgeWas) this.slip = 0.62;
+    if (ship.dodgeT < this.dodgeWas) {
+      this.slip = 0.62;
+      this.past = ship.vel.x * (ship.pos.z - this.kraken.at.z) + ship.vel.z * (this.kraken.at.x - ship.pos.x) > 0 ? -1 : 1;
+    }
     else this.slip = Math.max(0, this.slip - dt);
     this.dodgeWas = ship.dodgeT;
     for (const m of this.marks) m.hit = Math.max(0, m.hit - dt * 5);
     for (const r of k.reaches) if (!this.blows.some(b => k.reaches[b.arm] === r)) this.ease(r, dt);
+    this.soon.tti = 9;
     if (going) {
       this.script ??= this.main();
       if (this.script.next().done) this.script = this.main();
@@ -236,6 +294,7 @@ export class Beast {
     this.ink.update(dt, ship, _a.copy(k.at).setY(SEA + k.high + 70));
     for (const r of this.rocks) this.fly(r, dt);
     this.look(dt);
+    this.near1(dt);
     this.touch();
     this.seat();
   }
@@ -309,10 +368,19 @@ export class Beast {
           const q = clamp(_g.subVectors(p, _e).dot(_f) / (_f.lengthSq() || 1), 0, 1);
           best = Math.min(best, _g.addScaledVector(_f, -q).length());
         }
-        if (best > THICK * S * (1 - i / BONES) ** 0.78 + 6) continue;
+        if (best > THICK * S * (1 - i / BONES) ** 0.78 + (s.parryT > 0 ? 13 : 6)) continue;
         _g.subVectors(_c, _a);
         if (_g.lengthSq() < 0.01) _g.subVectors(p, k.at);
-        if (this.hit(this.doing, _g.setY(_g.y * 0.3).normalize())) r.hard = false;
+        if (s.parryT > 0) {
+          // on a ship in the middle of its roll it is thrown back, as a shot is
+          r.hard = false;
+          k.knock(b.arm, i, _g.setLength(-190).setY(70));
+          this.dodgedT = this.t;
+          this.balked = true;
+          this.onParry(_e.copy(p).lerp(_c, 0.4));
+          const m = CROWNED.indexOf(b.arm as 0);
+          if (m >= 0) this.hurt(this.arms[m], BEAST.parried);
+        } else if (this.hit(this.doing, _g.setY(_g.y * 0.3).normalize())) r.hard = false;
         else if (s.dodgeT < 1) this.dodge();
         break;
       }
@@ -322,10 +390,17 @@ export class Beast {
   }
   private doing: Blow = 'slam';
   private dodgedT = -9;
+  /** An arm has just been parried: that breaks what it does with all of them. */
+  private balked = false;
   private dodge() {
     if (this.t - this.dodgedT < 1.2) return;
     this.dodgedT = this.t;
     this.onDodged();
+  }
+  /** Whether the ship will be there, so many seconds from now. */
+  private over(at: THREE.Vector3, r: number, high: number, secs: number) {
+    const { pos: p, vel: v } = this.ship;
+    return Math.hypot(p.x + v.x * secs - at.x, p.z + v.z * secs - at.z) < r && p.y + v.y * secs < SEA + high;
   }
   /** Something round that goes off at a place. */
   private blast(blow: Blow, at: THREE.Vector3, r: number, high: number, push = 70) {
@@ -411,10 +486,11 @@ export class Beast {
       { at } = this.kraken;
     return Math.hypot(p.x - at.x, p.z - at.z);
   }
-  private *for(secs: number, each: (k: number, t: number) => void = () => {}): Run {
+  /** `each` may end it early by saying so. */
+  private *for(secs: number, each: (k: number, t: number) => unknown = () => {}): Run {
     for (let t = 0; t < secs; ) {
       t += this.dt;
-      each(Math.min(1, t / secs), t);
+      if (each(Math.min(1, t / secs), t) === true) return;
       yield;
     }
   }
@@ -500,23 +576,22 @@ export class Beast {
       yield;
     }
   }
-  /** Follows where the ship will be in `ahead` seconds, unless it has just lost it. */
-  private track(aim: THREE.Vector3, ahead: number, rate: number) {
-    if (this.slip > 0) return;
+  /** Follows where the ship will be in `ahead` seconds, as long as `on`. If it has just lost it, it goes for where that is no longer. */
+  private track(aim: THREE.Vector3, ahead: number, rate: number, on = true) {
     const s = this.ship;
-    aim.lerp(_h.copy(s.pos).addScaledVector(s.vel, ahead), 1 - Math.exp(-rate * this.dt));
+    if (this.slip > 0) {
+      // (beside it as seen from the octopus, as an arm lies all the way from there to where it comes down)
+      _h.set(s.pos.z - this.kraken.at.z, 0, this.kraken.at.x - s.pos.x).setLength(LOST * this.past).add(s.pos);
+      return void aim.lerp(_h, 1 - Math.exp(-16 * this.dt));
+    }
+    if (on) aim.lerp(_h.copy(s.pos).addScaledVector(s.vel, ahead), 1 - Math.exp(-rate * this.dt));
   }
   private toward(a: number, q: THREE.Vector3) {
     this.kraken.bone(a, 0, _h);
     return Math.atan2(q.x - _h.x, q.z - _h.z);
   }
-  /** How much of an arm there is room for some way, before the stones. */
   private room(a: number, az: number) {
-    const { ring } = this.field;
-    this.kraken.bone(a, 0, _h).sub(ring);
-    const b = _h.x * Math.sin(az) + _h.z * Math.cos(az),
-      c = _h.x ** 2 + _h.z ** 2 - STONES ** 2;
-    return clamp((-b + Math.sqrt(Math.max(0, b * b - c))) / R, 0.55, 1);
+    return roomFor(this.kraken, a, az, this.field.ring);
   }
   private arm(a: number, line: boolean) {
     const r = this.kraken.reaches[a];
@@ -550,9 +625,10 @@ export class Beast {
       aim = ship.pos.clone();
     r.az = this.toward(a, aim);
     this.onTell('slam', k.at, wind);
+    this.warn('slam', wind);
     yield* this.for(wind, (q, t) => {
       const on = t < wind - 0.27;
-      if (on) this.track(aim, wind - t + 0.16, 8);
+      this.track(aim, wind - t + 0.16, 8, on);
       r.az += clamp(wrapAngle(this.toward(a, aim) - r.az), -2.8 * this.dt, 2.8 * this.dt);
       r.long = this.room(a, r.az);
       r.k = Math.min(1, t / 0.45);
@@ -605,16 +681,21 @@ export class Beast {
       aim = ship.pos.clone(),
       side = Math.random() < 0.5 ? -1 : 1,
       wind = 1.05;
-    let az = this.toward(a, aim);
+    let az = this.toward(a, aim),
+      lost = 0;
     r.az = az;
     this.onTell('sweep', k.at, wind);
+    this.warn('sweep', wind);
     const high = () => {
       k.bone(a, 0, _h);
-      return Math.atan2(clamp(aim.y, SEA + 7, SEA + 130) - _h.y, Math.max(40, Math.hypot(aim.x - _h.x, aim.z - _h.z)));
+      // over whoever it has lost, or under them if they are high up already
+      return Math.atan2(clamp(aim.y, SEA + 7, SEA + 130) - _h.y, Math.max(40, Math.hypot(aim.x - _h.x, aim.z - _h.z))) + lost * (aim.y > SEA + 60 ? -0.42 : 0.42);
     };
     yield* this.for(wind, (q, t) => {
       const on = t < wind - 0.24;
-      if (on) this.track(aim, 0.3, 8);
+      this.track(aim, 0.3, 8, on);
+      if (this.slip > 0) lost = Math.min(1, lost + this.dt * 9);
+      else if (on) lost = Math.max(0, lost - this.dt * 4);
       az = this.toward(a, aim);
       r.az = az - side * 1.3 * smooth(0, 0.75, q);
       r.el = high() + 0.1 * q;
@@ -660,6 +741,7 @@ export class Beast {
       base = V();
     k.bone(a, BONES - 1, r.to);
     this.onTell('stab', k.at, wind);
+    this.warn('stab', wind);
     const back = (q: number) => {
       k.bone(a, 0, base);
       const az = this.toward(a, aim);
@@ -667,7 +749,7 @@ export class Beast {
     };
     yield* this.for(wind, (q, t) => {
       const on = t < wind - 0.22;
-      if (on) this.track(aim, 0.26, 10);
+      this.track(aim, wind - t + 0.1, 10, on);
       r.over = lerp(60, 130, q);
       r.to.lerp(back(smooth(0.3, 1, q)), 1 - Math.exp(-7 * this.dt));
       r.k = Math.min(1, t / 0.4);
@@ -705,18 +787,22 @@ export class Beast {
       aim = ship.pos.clone(),
       wind = 1.25,
       arms = pair.map(i => this.arm(i, true));
+    let lost = 0;
     for (const i of pair) this.also(i, this.for(wind + 0.75));
     this.onTell('clap', k.at, wind);
+    this.warn('clap', wind);
     const set = (wide: number, lift: number) =>
       arms.forEach((r, i) => {
         k.bone(pair[i], 0, _h);
         r.az = Math.atan2(aim.x - _h.x, aim.z - _h.z) + (i ? 1 : -1) * wide;
-        r.el = Math.atan2(clamp(aim.y, SEA + 8, SEA + 130) - _h.y, Math.max(40, Math.hypot(aim.x - _h.x, aim.z - _h.z))) + lift;
+        r.el = Math.atan2(clamp(aim.y, SEA + 8, SEA + 130) - _h.y, Math.max(40, Math.hypot(aim.x - _h.x, aim.z - _h.z))) + lift + lost * (aim.y > SEA + 60 ? -0.42 : 0.42);
         r.long = this.room(pair[i], r.az);
       });
     yield* this.for(wind, (q, t) => {
       const on = t < wind - 0.25;
-      if (on) this.track(aim, 0.28, 8);
+      this.track(aim, wind - t + 0.2, 8, on);
+      if (this.slip > 0) lost = Math.min(1, lost + this.dt * 9);
+      else if (on) lost = Math.max(0, lost - this.dt * 4);
       set(1.25 * smooth(0, 0.7, q), 0.16 * q);
       for (const r of arms) {
         r.k = Math.min(1, t / 0.5);
@@ -733,6 +819,7 @@ export class Beast {
       r.quick = 1.8;
     }
     yield* this.for(0.26, q => set(lerp(1.25, -0.16, q ** 1.5), 0));
+    aim.y += lost * 60;
     this.onLand('clap', aim, k.at);
     yield* this.for(0.16);
     for (const r of arms) r.hard = false;
@@ -747,6 +834,7 @@ export class Beast {
       wind = 1.3;
     for (const a of pair) this.also(a, this.for(wind + 1.1));
     this.onTell('ring', k.at, wind);
+    this.warn('ring', wind, ship.st.rollSafe - 0.08);
     yield* this.for(wind, (q, t) => {
       const az = Math.atan2(ship.pos.x - k.at.x, ship.pos.z - k.at.z);
       arms.forEach((r, i) => {
@@ -787,9 +875,12 @@ export class Beast {
     const pace = 96,
       p = this.ship.pos;
     this.spikes.ring(c, from, to, pace, 21);
-    let hit = false;
+    // one roll is enough for a blow and what it throws up
+    let hit = this.ship.dodgeT < 1 && Math.hypot(p.x - c.x, p.z - c.z) < from + 50;
     yield* this.for((to - from) / pace, (_, t) => {
-      const d = Math.hypot(p.x - c.x, p.z - c.z);
+      const d = Math.hypot(p.x - c.x, p.z - c.z),
+        { vel } = this.ship;
+      if (!hit && p.y < SEA + 24) this.comes((d - from - pace * t - 9) / Math.max(20, pace - ((p.x - c.x) * vel.x + (p.z - c.z) * vel.z) / Math.max(d, 1)));
       if (!hit && Math.abs(d - from - pace * t) < 9 && p.y < SEA + 20 && p.y > SEA - 2) {
         hit = true;
         if (!this.hit('ring', _a.set(p.x - c.x, d * 0.6, p.z - c.z).normalize()) && this.ship.dodgeT < 1) this.dodge();
@@ -853,7 +944,9 @@ export class Beast {
         for (const k of [-1, 1]) this.spikes.add(h.x + Math.cos(az) * k * rand(6, 10), h.z - Math.sin(az) * k * rand(6, 10), rand(8, 15), 0.05, Math.cos(az) * k * 0.5, -Math.sin(az) * k * 0.5);
         this.onRun(h);
       }
-      const d = Math.hypot(p.x - h.x, p.z - h.z);
+      const d = Math.hypot(p.x - h.x, p.z - h.z),
+        near = (Math.sin(az) * (pace * (p.x - h.x)) + Math.cos(az) * (pace * (p.z - h.z))) / Math.max(d, 1) - ((p.x - h.x) * this.ship.vel.x + (p.z - h.z) * this.ship.vel.z) / Math.max(d, 1);
+      if (!hit && p.y < SEA + 31 && near > 12) this.comes((d - 11) / near);
       if (!hit && d < 11 && p.y < SEA + 27 && p.y > SEA - 2) {
         hit = true;
         if (!this.hit('rift', _a.set(Math.sin(az), 0.7, Math.cos(az)).normalize()) && this.ship.dodgeT < 1) this.dodge();
@@ -927,6 +1020,10 @@ export class Beast {
     }
     b.set();
     if (r.state !== 'flying') return;
+    _a.subVectors(p, b.at);
+    const gap = _a.length(),
+      near = _b.subVectors(b.vel, this.ship.vel).dot(_a) / Math.max(gap, 1);
+    if (near > 30 && _b.length() * 0.93 < near) this.comes((gap - 14) / near);
     if (b.far(p) < 5.5) {
       this.hit('throw', _a.copy(b.vel).normalize());
       this.smash(r);
@@ -1124,11 +1221,16 @@ export class Beast {
     });
     this.doing = 'whirl';
     this.onStrike('whirl', k.at);
-    for (const a of use) Object.assign(k.reaches[a], { hard: true, quick: 1.3 });
+    for (const a of use) k.reaches[a].quick = 1.3;
     let whip = 0;
+    this.balked = false;
     yield* this.for(3.6, (q, t) => {
+      // (one of eight is always about to be there, and whoever rolls between them makes it stop)
+      const near = t > 0.25 && this.away() < R * 0.9 && ship.pos.y < SEA + 74;
+      if (this.balked || (near && this.slip > 0)) return true;
+      if (near) this.comes(0.24);
       set(2.9 * smooth(0, 0.12, q) * smooth(1, 0.86, q), -0.06);
-      if (t % 0.9 < 0.05) for (const a of use) k.reaches[a].hard = true;
+      if (t > 0.3 && (t - 0.3) % 0.9 < 0.05) for (const a of use) k.reaches[a].hard = true;
       // after the ship, and through the middle of where that is
       this.walk(0);
       k.high = damp(k.high, 30, 4, this.dt);
@@ -1177,6 +1279,7 @@ export class Beast {
       k.pose = q < 0.5 ? 'trail' : 'open';
       k.lean.copy(UP).addScaledVector(k.go, q < 0.5 ? 0.006 : -0.003);
       this.ice.tell(to, through ? GAP : 0.5, 0.15 + 0.8 * smooth(0.1, 1, q));
+      if (this.over(to, 62, 84, T * (1 - q))) this.comes(T * (1 - q));
     });
     k.go.multiplyScalar(0.2);
     this.blast('leap', to, 58, 78);
@@ -1273,6 +1376,7 @@ export class Beast {
       this.ice.tell(at, GAP, q);
       this.shade(at, 170);
       k.spread = smooth(0.35, 1, q);
+      if (this.over(at, 50, 116, wind - t)) this.comes(wind - t);
     });
     yield* this.out(at);
   }
@@ -1339,7 +1443,10 @@ export class Beast {
       _b.subVectors(ship.pos, r.to);
       const d = _b.length(),
         pace = (t < 0.9 ? 60 : 50 + 22 * smooth(0.9, 2.4, t)) * (this.slip ? 0.15 : 1);
+      // whoever is gone just when it reaches out is gone
+      if (this.slip > 0 && t > 0.5) break;
       if (d > 1) r.to.addScaledVector(_b.divideScalar(d), Math.min(d, pace * this.dt));
+      if (this.away() < R + 20) this.comes(Math.max(0.9 - t, (d - 9) / Math.max(pace, 30)), ship.st.rollWindow);
       if (t > 0.9 && d < 9 && !ship.phased && ship.safe <= 0 && !ship.dead && this.away() < R + 10) {
         this.held = 0.001;
         break;
@@ -1512,6 +1619,7 @@ export class Beast {
       this.swim(far, 128 * smooth(1, 0.55, q), t < 1.3);
       this.rings = 1.5 * (1 - q);
       const d = k.at.distanceTo(ship.pos);
+      if (!hit) this.comes((d - 30) / 128);
       if (!hit && d < 30 && t > 0.15) {
         hit = true;
         if (!this.hit('lunge', dir, 60) && ship.dodgeT < 1.2) this.dodge();
@@ -1589,6 +1697,13 @@ export class Beast {
     return true;
   }
 }
+/** How much of an arm there is room for some way, before the stones. */
+export const roomFor = (k: Kraken, a: number, az: number, ring: THREE.Vector3) => {
+  k.bone(a, 0, _h).sub(ring);
+  const b = _h.x * Math.sin(az) + _h.z * Math.cos(az),
+    c = _h.x ** 2 + _h.z ** 2 - STONES ** 2;
+  return clamp((-b + Math.sqrt(Math.max(0, b * b - c))) / R, 0.55, 1);
+};
 function mark(r: number, far: number): SandMark {
   return { kind: 'sand', role: 'boss', pos: V(0, -1e4), vel: V(), r2: r ** 2, alive: false, sh: 0, hp: 0, hit: 0, far };
 }

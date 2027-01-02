@@ -226,8 +226,8 @@ export class TouchController {
       if (!show) this.release();
     }
     if (!show) return;
-    const o = g.drones.threat,
-      now = !!o && o.life > 0 && !o.back && o.tti < g.skiff.st.rollWindow;
+    const o = g.danger(),
+      now = !!o && o.tti < o.win;
     if (now !== this.now) {
       this.now = now;
       this.el.boost.classList.toggle('now', now); // the button lights up while a roll would parry

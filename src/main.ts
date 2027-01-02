@@ -141,6 +141,7 @@ const ROUGH = DEBUG && location.search === '?rough';
 const title = (id: string) => id[0].toUpperCase() + id.slice(1);
 const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
 const UPWARD = new THREE.Vector3(0, 1, 0);
+const _danger = { tti: 0, win: 0 };
 const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whose helpers lean on _v1 and _v2
   _nose = new THREE.Vector3();
 /** How many speed rings climb round the volcano. */
@@ -3572,12 +3573,22 @@ export class GameManager {
   thread() {
     return !!this.land?.roll?.();
   }
+  /** What is about to hit and can be rolled out of, a shot or whatever this place has: in how many seconds, and from how many on it is the moment for it. */
+  danger(): { readonly tti: number; readonly win: number } | null {
+    const o = this.drones.threat,
+      l = this.land?.threat?.() ?? null;
+    if (!o || o.life <= 0 || o.back || (l && l.tti < o.tti)) return l;
+    _danger.tti = o.tti;
+    _danger.win = this.skiff.st.rollWindow;
+    return _danger;
+  }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
   tapRoll() {
     if (this.land?.held?.()) return this.freeRoll();
     const s = this.skiff,
-      o = this.drones.threat;
-    let go = o && o.life > 0 && !o.back && (o.tti < s.st.rollWindow || o.p.distanceTo(s.pos) < 17);
+      o = this.drones.threat,
+      d = this.danger();
+    let go = (!!d && d.tti < d.win) || (o && o.life > 0 && !o.back && o.p.distanceTo(s.pos) < 17);
     if (!go)
       for (const b of this.warden.beams)
         if (b.state === 'fire' && b.tip.distanceTo(s.pos) < 26) {
@@ -3603,7 +3614,7 @@ export class GameManager {
       }
     return go ? this.freeRoll() : false;
   }
-  parried(o: PlasmaOrb) {
+  parried(o: { readonly p: THREE.Vector3 }) {
     const s = this.skiff;
     s.bubble.hit(o.p.x, o.p.y, o.p.z);
     this.audio.parry();
@@ -5289,7 +5300,7 @@ export class GameManager {
         _aim.multiplyScalar(1 / D);
         this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.6);
       }
-    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < (c.dry ? 95 : 24)) this.stow(c);
+    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < (c.dry ? 31 * c.big ** 2 : 24)) this.stow(c);
     for (const t of this.world.trees) {
       // cypresses burst into leaves instead of stopping you
       if (t.cool > 0 || p.y > t.top || p.y < t.low) continue;
@@ -5640,9 +5651,9 @@ export class GameManager {
       cam = this.camera;
     this.clock = this.clock + rdt;
     // threat cue, shockwave refraction, grass uniforms and Flow-driven bloom
-    const o = this.flying ? this.drones.threat : null;
-    if (o && o.life > 0 && !o.back) {
-      const q = o.tti < s.st.rollWindow;
+    const o = this.flying ? this.danger() : null;
+    if (o) {
+      const q = o.tti < o.win;
       this.cue.position.copy(s.view);
       this.cue.quaternion.copy(cam.quaternion);
       this.cue.scale.setScalar(3.1 + o.tti * 8.5);
