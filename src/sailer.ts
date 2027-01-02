@@ -149,9 +149,9 @@ export function sailer(mats: HullMaterials): Hull {
       b.gem.add(new THREE.OctahedronGeometry(0.17, 0), M(h.x, h.y, 0), WHITE);
     }
   });
-  const sail = new Cloth(40, 14, sailcloth(pattern(), 1.1), moon),
+  const sail = new Cloth(30, 10, sailcloth(pattern(), 1.1), moon),
     silk = sailcloth(ribbon()),
-    tails = sides.map(k => ({ k, cloth: new Cloth(2, 40, silk, y.group, false), horn: V(Math.cos(at(k > 0 ? 1.05 : -0.05)) * ROUND, Math.sin(at(k > 0 ? 1.05 : -0.05)) * ROUND, 0.1) })),
+    tails = sides.map(k => ({ k, cloth: new Cloth(2, 30, silk, y.group, false), horn: V(Math.cos(at(k > 0 ? 1.05 : -0.05)) * ROUND, Math.sin(at(k > 0 ? 1.05 : -0.05)) * ROUND, 0.1) })),
     h = V(0, 0, 0);
   // the sail's own state: how full it is, which side it stands on and how fast it swings there, and a clock that runs with the wind
   let fill = 1,

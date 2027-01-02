@@ -225,7 +225,7 @@ export default async ({ browser, url }) => {
     );
     await let_go(1);
 
-    // Halo: under sail. It slides across while the view stays put, and every swing from side to side throws it on faster
+    // Halo: under sail. It slides across while the view stays put, and every swing from side to side wins it more wind, without a jolt
     {
       await fresh(page, 'orrery');
       await open(page);
@@ -239,7 +239,7 @@ export default async ({ browser, url }) => {
               game.elapsed = 0; // the enemies stay asleep
               game.tick(1 / 60);
               const s = game.skiff;
-              log.push({ side: s.side, tack: s.tack, speed: s.speed, spool: s.spool, yaw: game.rig.yaw });
+              log.push({ side: s.side, tack: s.tack, speed: s.speed, spool: s.spool, yaw: game.rig.yaw, v: s.vel.toArray() });
             }
             game.draw();
             return log;
@@ -258,6 +258,33 @@ export default async ({ browser, url }) => {
       check(right.at(-1).side > 30 && left.at(-1).side < -30, `Halo: the stick slides it across at full speed, both ways (${right.at(-1).side.toFixed(0)} m/s right, then ${(-left.at(-1).side).toFixed(0)} left)`);
       check(turned < 0.01, `Halo: the view stays where it is aimed all the while (${turned.toFixed(3)} rad)`);
       check(right.at(-1).tack === -left.at(-1).tack && right.at(-1).tack, 'Halo: its sail stands on the side it is pushed to');
+      /** The most its course changes in one frame, in metres a second. */
+      const jolt = log => Math.max(...log.slice(1).map((q, i) => Math.hypot(...q.v.map((n, k) => n - log[i].v[k]))));
+      check(jolt(left) < 12, `Halo: swinging over never throws it (${jolt(left).toFixed(1)} m/s in a frame at most)`);
+      // looking from side to side while it flies ahead is no boost: the sail swings with it, and the speed stays what it was
+      await let_go(0);
+      await page.evaluate(() => (game.skiff.pos.y += 90)); // well clear of the islands
+      await stick(0, 1, 0);
+      await watch(150);
+      const look = await page.evaluate(() => {
+        const log = [];
+        let cracks = 0;
+        const s = game.skiff,
+          was = s.onCrack;
+        s.onCrack = (k, way) => (cracks++, was(k, way));
+        for (let i = 0; i < 240; i++) {
+          game.rig.yaw += (Math.floor(i / 60) % 2 ? -1 : 1) * 0.032;
+          game.elapsed = 0;
+          game.tick(1 / 60);
+          log.push({ speed: s.speed, v: s.vel.toArray() });
+        }
+        s.onCrack = was;
+        return { log, cracks };
+      });
+      check(
+        look.cracks > 1 && Math.max(...look.log.map(q => q.speed)) < look.log[0].speed + 2 && jolt(look.log) < 4,
+        `Halo: turning the view swings the sail (${look.cracks} times) and never speeds it up (${look.log[0].speed.toFixed(0)} m/s, ${Math.max(...look.log.map(q => q.speed)).toFixed(0)} at most, ${jolt(look.log).toFixed(1)} in a frame)`,
+      );
       /** Ahead and from side to side, this many frames each way. */
       const weave = async (n, each) => {
         await run(page, 200);
@@ -272,7 +299,7 @@ export default async ({ browser, url }) => {
       await let_go(0);
       const swung = await weave(6, 40),
         shaken = await weave(24, 10);
-      check(swung.speed > straight.speed + 6 && swung.spool > 0.8, `Halo: each swing from side to side throws it on faster (${straight.speed.toFixed(0)} m/s flying straight, ${swung.speed.toFixed(0)} after six swings)`);
+      check(swung.speed > straight.speed + 6 && swung.spool > 0.8, `Halo: swinging from side to side wins it speed (${straight.speed.toFixed(0)} m/s flying straight, ${swung.speed.toFixed(0)} after six swings)`);
       check(shaken.spool < swung.spool - 0.2, `Halo: shaking the stick gets less than swinging it (${shaken.spool.toFixed(2)} of the wind, against ${swung.spool.toFixed(2)})`);
       await stick(0, 1, 0);
       await watch(90);

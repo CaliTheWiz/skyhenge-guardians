@@ -7,9 +7,8 @@
    Who is thrown is only ever light enough to throw: turrets, crystals and bosses stay where they are and are hurt instead. What is thrown
    flies until it meets rock or one of its own, and breaks on that.
 
-   Every one of them is the same sheet of points, bent into another shape by one short shader, so that wind costs one program and a phone
-   can draw it. It is pale streaks laid over the picture, which darken what is behind them a little: light alone is lost against a bright sky,
-   and bending the picture behind it would mean drawing that twice. */
+   All of it is bands of torn silk, lit like the sail is and burning gold where they tear, laid into another shape by one short shader: wind then
+   costs one program, and what is between the bands costs a phone nothing and can be seen through. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wider, harder } from './config';
 import { FUME, FUMES } from './fumes';
@@ -50,6 +49,8 @@ const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _c = new THREE.Vector3(),
   _d = new THREE.Vector3(),
+  _e = new THREE.Vector3(),
+  _w = new THREE.Color(1, 1, 1),
   _q = new THREE.Quaternion(),
   Y = new THREE.Vector3(0, 1, 0),
   Z = new THREE.Vector3(0, 0, -1);
@@ -61,97 +62,158 @@ const STANDS = `
   float girth(float h){ return 1.6+13.*pow(max(h,0.),1.5); }
   vec3 sway(float h,float t){ return vec3(sin(t*2.1-h*3.2)*(1.+2.6*h),0.,cos(t*1.7-h*2.7)*(1.+2.*h)); }`;
 
-const SHEET = new THREE.PlaneGeometry(1, 1, 48, 24);
-SHEET.deleteAttribute('normal');
-/** The shapes: a ring across z, a whirlwind standing on y, and the tunnel and the gust, which run out along -z. */
-type Shape = 'ring' | 'whirl' | 'tunnel' | 'gust';
-/** For each: its number in the shader, how many lumps of noise go round it and along it, how far they lean, and how fast they run both ways.
-    What goes round has to come out even, in sixteens. */
-const SHAPES: Record<Shape, readonly [number, number, number, number, number, number]> = {
-  ring: [0, 16, 32, 16, 3, 20],
-  whirl: [1, 16, 30, 9, 9, 3],
-  tunnel: [2, 128, 4, 22, 5, 9],
-  gust: [3, 112, 3, 2, 1, 6],
+/** The light where it blows, for silk takes its colours from it as the sail does. Set for every picture. */
+const LIGHT = { uSun: { value: new THREE.Vector3(0.42, 0.78, 0.46) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(1, 1, 1) }, uLandC: { value: new THREE.Color(1, 1, 1) } };
+/** What wind is made of: bands of silk, each a strip of points that one short shader lays where it belongs, and the gold hoops some of them
+    run round. For each shape: its number there, how many bands, how many hoops, and how many points along one. */
+type Shape = 'ring' | 'whirl' | 'tunnel' | 'gust' | 'burst' | 'catch';
+const SHAPES: Record<Shape, readonly [number, number, number, number]> = {
+  ring: [0, 6, 1, 20], // six blades of silk wrapped round a hoop of hot gold, slanted like a turbine's, each with a tail that whips out behind
+  whirl: [1, 4, 0, 72], // standing on y: bands that climb round and round, with gaps to see through
+  tunnel: [2, 13, 0, 56], // along -z: five long bands that wind away from the bow, and thin lengths that race down between them
+  gust: [3, 11, 0, 20], // along -z: a flower thrown open, its petals curling back at the tips
+  burst: [4, 9, 1, 14], // across z: what a hit leaves. They spring out from it and whip round
+  catch: [5, 7, 0, 26], // across z: arms drawn in to the middle from all round
 };
-type Air = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+const strips = new Map<Shape, THREE.InstancedBufferGeometry>();
+function strip(shape: Shape) {
+  let g = strips.get(shape);
+  if (!g) {
+    const [, bands, hoops, long] = SHAPES[shape],
+      plain = new THREE.PlaneGeometry(1, 1, 4, long),
+      r = seeded(31 + shape.length);
+    g = new THREE.InstancedBufferGeometry();
+    g.index = plain.index;
+    g.setAttribute('position', plain.attributes.position);
+    g.setAttribute('uv', plain.attributes.uv);
+    // how far round it starts, whether it is a hoop, and two numbers of its own
+    const q = new Float32Array((bands + hoops) * 4);
+    if (shape === 'tunnel') for (let i = 0; i < bands; i++) q.set(i < 5 ? [i / 5, 0, r(), r()] : [(i - 5) / (bands - 5), 0.25, r(), r()], i * 4);
+    else for (let i = 0; i < bands + hoops; i++) q.set([i < bands ? i / bands : (i - bands) / hoops, +(i >= bands), r(), r()], i * 4);
+    g.setAttribute('aI', new THREE.InstancedBufferAttribute(q, 4));
+    strips.set(shape, g);
+  }
+  return g;
+}
+type Air = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
 function air(scene: THREE.Object3D, shape: Shape, seed = 0): Air {
-  const [form, ...flow] = SHAPES[shape];
   const m = new THREE.Mesh(
-    SHEET,
+    strip(shape),
     new THREE.ShaderMaterial({
       transparent: true,
-      depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
         uFume: FUME,
-        uForm: { value: form },
+        ...LIGHT,
+        uForm: { value: SHAPES[shape][0] },
         uT: { value: seed * 7 },
         uA: { value: 1 },
         uSeed: { value: seed },
         uLong: { value: 1 },
         uBend: { value: new THREE.Vector3() },
-        uFlow: { value: new THREE.Vector4(flow[0], flow[1], flow[2], flow[3]) },
-        uRun: { value: flow[4] },
       },
+      // `u` runs along a band from its tail to its head, and `v` across it
       vertexShader: `
+        attribute vec4 aI;
         uniform float uForm,uT,uSeed,uLong;
         uniform vec3 uBend;
         varying vec2 vS;
-        varying vec3 vN,vV;
-        varying float vFar;
+        varying vec3 vN,vW;
+        varying vec4 vI;
+        varying float vFar,vEnd;
         ${STANDS}
-        vec3 at(vec2 s){
-          float a=s.x*6.28318, h=s.y, c=cos(a), e=sin(a);
+        float pipe(float h){ return ${WIND.tube[0].toFixed(1)}+6.*pow(1.-min(h*3.,1.),2.)+h*uLong*${WIND.tube[1].toFixed(3)}; }
+        vec3 at(float u,float v){
+          float i=aI.x*6.28318, w=v-.5, turn=fract(uSeed)<.25?1.:-1.;
+          if(aI.y>.5){
+            // a hoop: u goes round it and v round the wire
+            float a=u*6.28318, b=v*6.28318, R=1., t=.06;
+            vec3 o=vec3(0.);
+            if(uForm>3.5){ R=.25+.95*sqrt(uLong); t=.05*(1.-uLong); }
+            else R=1.+.03*sin(a*3.-uT*8.+uSeed);
+            return o+vec3(cos(a)*(R+cos(b)*t),sin(a)*(R+cos(b)*t),sin(b)*t);
+          }
+          float slim=pow(max(sin(3.14159*min(u*.92+.04,1.)),0.),.6);
           if(uForm<.5){
-            float b=h*6.28318, w=.2*(1.+.28*sin(a*3.+uT*9.+uSeed)), R=1.+.035*sin(a*3.-uT*8.+uSeed)+.02*sin(a*5.+uT*6.)+cos(b)*w;
-            return vec3(c*R,e*R,sin(b)*w*1.25);
+            float peel=pow(1.-u,2.5), a=turn*(i+1.15*u-1.1*peel+uT*5.+w*.95*(.3+.7*slim)), b=.35+u*4.9, r=.31+.34*peel;
+            return vec3(cos(a)*(1.+cos(b)*r),sin(a)*(1.+cos(b)*r),sin(b)*r*1.25+1.1*peel);
           }
           if(uForm<1.5){
-            float r=girth(h)*(.82+uSeed*.36)*(1.+.07*sin(a*3.+h*8.-uT*9.));
-            return sway(h,uT)+vec3(c*r,h*${WIND.tall.toFixed(1)},e*r);
+            float h=clamp(u*1.04-.02+w*(.035+.1*u)*min(u*7.,1.),0.,1.2), a=i-u*(9.2+uSeed*2.)+uT*(4.4+uSeed*2.4);
+            float r=girth(h)*(1.-.42*uSeed)*(1.+.05*sin(a*2.+uT*5.)-w*.16*(.3+u))+5.*smoothstep(.86,1.,u)*(1.-uSeed);
+            return sway(h,uT)+vec3(cos(a)*r,h*${WIND.tall.toFixed(1)},-sin(a)*r);
           }
           if(uForm<2.5){
-            // it opens toward the lens like the mouth of a horn
-            float r=(${WIND.tube[0].toFixed(1)}+6.*pow(1.-min(h*3.,1.),2.)+h*uLong*${WIND.tube[1].toFixed(3)})*(1.+.03*sin(a*3.+h*14.-uT*15.)+.03*sin(h*11.-uT*12.)), q=a+h*2.;
-            return vec3(cos(q)*r,sin(q)*r,4.-h*uLong)+uBend*h*h;
+            bool thin=aI.y>.1;
+            float h=thin?clamp(pow(fract(uT*(.9+.5*aI.z)+aI.w),1.3)*.95+(u-.5)*.2,0.,1.):u, a=i+h*(4.6+aI.z)-uT*5.+w*(thin?.1:.66-.4*h)*(.35+.65*slim);
+            float r=pipe(h)*(thin?.86:1.+.05*sin(h*9.-uT*7.+aI.z*6.)+.1*w);
+            return vec3(cos(a)*r,sin(a)*r,4.-h*uLong)+uBend*h*h;
           }
-          float z=uLong*(.35+.65*h), r=(1.+z*.5*h)*(1.+.07*sin(a*5.+uT*14.));
-          return vec3(c*r,e*r,-z);
+          if(uForm<3.5){
+            float c=smoothstep(.5,1.,u), z=uLong*(.12+.88*u-.34*c*c)*(.7+.3*aI.z), a=i+u*1.3+c*.5+uT*1.5+w*.6*pow(max(1.-pow(u,2.6),0.),.7);
+            float r=.7+z*.5*(.55+.45*u)+c*c*uLong*.16+.06*z*sin(w*6.+u*4.);
+            return vec3(cos(a)*r,sin(a)*r,-z);
+          }
+          if(uForm<4.5){
+            float k=uLong, r=(.15+1.35*sqrt(k))*(1.-(1.-u)*.72*(1.-k*.5))*(.75+.4*aI.z), a=turn*(i+u*1.15*(.4+k)+k*.7)+w*.62*slim*(1.1-.6*u);
+            return vec3(cos(a)*r,sin(a)*r,r*r*.34+w*.25*slim);
+          }
+          float r=mix(1.1,1.,uLong)+(6.4-4.*uLong)*pow(1.-u,1.3)*(.7+.5*aI.z), a=i-(1.-u)*2.5-uT*9.+w*.5*slim;
+          return vec3(cos(a)*r,sin(a)*r,-(1.-u)*2.6*(1.-uLong)+w*.5*slim);
         }
         void main(){
-          vS=uv;
-          vec3 p=at(uv), u=at(uv+vec2(.01,0.))-p, w=at(uv+vec2(0.,.01))-p, n=cross(u,w);
-          vN=normalize(normalMatrix*(n/max(length(n),1e-6)));
-          vec4 mv=modelViewMatrix*vec4(p,1.);
-          vV=mv.xyz;
+          vS=vec2(uv.y,uv.x);
+          vI=aI;
+          vec3 p=at(vS.x,vS.y), e=at(vS.x+.01,vS.y)-p, w=at(vS.x,vS.y+.02)-p, n=cross(e,w);
+          n/=max(length(n),1e-6);
+          vN=normalize(mat3(modelMatrix)*n);
+          vec4 q=modelMatrix*vec4(p,1.), mv=viewMatrix*q;
+          vW=normalize(cameraPosition-q.xyz);
           vFar=smoothstep(3.,13.,-mv.z); // it thins away right in front of the lens
+          vEnd=1.;
+          if(uForm>1.5&&uForm<2.5){
+            float h=aI.y>.1?pow(fract(uT*(.9+.5*aI.z)+aI.w),1.3):vS.x;
+            vEnd=smoothstep(.03,.22,h)*smoothstep(.92,.4,h);
+          }
           gl_Position=projectionMatrix*mv;
         }`,
       fragmentShader: `
-        uniform float uForm,uT,uA,uSeed,uRun;
-        uniform vec4 uFlow;
+        uniform float uForm,uT,uA,uSeed;
+        uniform vec3 uSun,uSunC,uSkyC,uLandC;
         varying vec2 vS;
-        varying vec3 vN,vV;
-        varying float vFar;
+        varying vec3 vN,vW;
+        varying vec4 vI;
+        varying float vFar,vEnd;
         ${FUMES}
         void main(){
-          vec2 p=vec2(vS.x*uFlow.x+vS.y*uFlow.z+uT*uFlow.w*step(.5,uForm)+uSeed*5.,vS.y*uFlow.y-uT*uRun);
-          // a streak is pale down its middle and dark along its edges, or it would only show against the night
-          float s=fume(p)*.62+fume(p*2.+7.)*.38, streak=smoothstep(.42,.58,s), core=smoothstep(.52,.66,s), thin=thread(p*vec2(1.,.5)+3.);
-          vec3 n=normalize(vN);
-          float rim=1.-abs(dot(n,normalize(vV)));
-          float ends=uForm<.5?1.:uForm<1.5?smoothstep(0.,.08,vS.y)*smoothstep(1.,.7,vS.y):uForm<2.5?smoothstep(.04,.34,vS.y)*smoothstep(1.,.55,vS.y)*.52:smoothstep(0.,.5,vS.y)*smoothstep(1.,.86,vS.y);
-          if(uForm>1.5&&uForm<2.5){
-            // hoops run down the tunnel, closer together the farther off they are
-            float o=fract(pow(vS.y,.7)*7.-uT*2.6); ends*=1.+2.2*smoothstep(.55,.95,o)*smoothstep(1.,.97,o);
+          float on=uA*vFar*vEnd;
+          if(vI.y>.5){
+            float a=min(on*1.4,1.);
+            if(a<.03) discard;
+            gl_FragColor=vec4(vec3(2.1,1.25,.34)*(.75+.5*fume(vec2(vS.x*16.,uT*3.)))*a,a);
+            return;
           }
-          float a=clamp(streak*((uForm>.5&&uForm<1.5?.56:.34)+.5*rim)+rim*rim*.3+thin*.22,0.,1.)*uA*ends*vFar;
-          float lit=clamp(.5+.5*n.y*sign(-dot(n,vV)),0.,1.);
-          vec3 c=mix(vec3(.1,.27,.34),mix(vec3(.5,.68,.72),uForm>.5&&uForm<1.5?vec3(.9,.92,.78):vec3(1.,1.,.9),lit),core)+vec3(1.1,.68,.16)*thin*.7;
-          gl_FragColor=vec4(c*a,a*.94);
+          // it is torn: most at its tail, and all of it as it goes. What is left at a tear burns gold
+          float edge=1.-abs(vS.y*2.-1.), ends=smoothstep(0.,.3,vS.x)*smoothstep(1.,.9,vS.x);
+          float far=uForm<.5?4.:uForm<1.5?22.:uForm<2.5?16.:5.;
+          vec2 p=vec2(vS.x*far-uT*1.5+vI.z*11.,vS.y*2.2+vI.w*7.+uSeed*3.);
+          float tear=fume(p*1.3)*(uForm<.5?.6:1.), left=min(edge*1.5,1.)*(.35+.65*ends)*mix(.5,1.,ends)+.28-tear*(.62+.25*(1.-vS.x))-(1.-on)*.95;
+          if(left<0.) discard;
+          float hot=smoothstep(uForm<.5?.07:.1,.0,left);
+          // silk: fine threads along it, a sheen across them, and light through it from behind
+          float thr=fume(vec2(vS.x*far*.4-uT*.6+vI.w*5.,vS.y*15.+vI.z*9.)), fold=fume(vec2(vS.x*far*.5-uT,vS.y*2.+vI.z*5.));
+          vec3 n=normalize(vN), v=normalize(vW);
+          n=normalize(n+(fold-.5)*.9*vec3(.6,.5,-.6));
+          if(dot(n,v)<0.) n=-n;
+          float sun=dot(n,uSun), lit=max(sun,0.), back=max(-sun,0.), rim=pow(1.-max(dot(n,v),0.),3.), shine=pow(max(dot(n,normalize(uSun+v)),0.),26.);
+          vec3 silk=mix(vec3(.1,.5,.46),vec3(.78,1.,.84),smoothstep(.25,.75,thr*.6+fold*.5)), sky=mix(uLandC,uSkyC,n.y*.5+.5);
+          vec3 c=silk*(sky*.55+uSunC*lit*.9)+silk*silk*uSunC*back*.55+uSkyC*rim*.45+uSunC*shine*.8;
+          c=mix(c,vec3(2.3,1.22,.3),hot*.92);
+          float a=smoothstep(0.,.03,left)*(uForm>1.5&&uForm<2.5?.8:uForm>.5&&uForm<1.5?.86:.95);
+          gl_FragColor=vec4(c*a,a);
         }`,
     }),
   );
@@ -163,46 +225,52 @@ function air(scene: THREE.Object3D, shape: Shape, seed = 0): Air {
 }
 
 /** Leaves of gold, jade and rose, carried round in a whirlwind and then let go. All of it is worked out on the graphics card. */
-const LEAVES = 90;
+const LEAVES = 110;
 let leafy: THREE.InstancedBufferGeometry | null = null;
 function leaves(scene: THREE.Object3D) {
   if (!leafy) {
     const g = (leafy = new THREE.InstancedBufferGeometry()),
       r = seeded(8),
       q = new Float32Array(LEAVES * 4).map(() => r());
-    // a leaf folded along its rib
-    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, 0.42, 0.14, -0.1, 0, 0, 1, -0.42, 0.14, -0.1], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    // a leaf folded along its rib and curled at the tip: four points down the rib, and three down each side
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.16, -1.1, 0, 0, -0.45, 0, -0.04, 0.3, 0, 0.12, 1, 0.3, 0.16, -0.6, 0.44, 0.16, 0, 0.26, 0.14, 0.62, -0.3, 0.16, -0.6, -0.44, 0.16, 0, -0.26, 0.14, 0.62], 3));
+    g.setIndex([0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 0, 7, 1, 1, 7, 8, 1, 8, 2, 2, 8, 9, 2, 9, 3]);
     g.setAttribute('aQ', new THREE.InstancedBufferAttribute(q, 4));
   }
   const m = new THREE.Mesh(
     leafy,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { uT: { value: 0 }, uK: { value: 0 }, uGone: { value: -1 } },
+      uniforms: { ...LIGHT, uT: { value: 0 }, uK: { value: 0 }, uGone: { value: -1 } },
       vertexShader: `
         attribute vec4 aQ;
         uniform float uT,uK,uGone;
-        varying vec3 vC,vP;
+        varying vec3 vC,vP,vL;
         ${STANDS}
         void main(){
           float h=fract(aQ.y+uT*.16*(.5+aQ.z)), a=aQ.x*6.28318-uT*(7.5-4.*h), r=girth(h)*(.95+aQ.z*.55), out_=max(uGone,0.);
           vec3 p=sway(h,uT)+vec3(cos(a)*r,h*${WIND.tall.toFixed(1)},sin(a)*r);
           p+=vec3(cos(a),.25,sin(a))*(34.+30.*aQ.z)*(1.-exp(-out_*3.))-vec3(0.,9.,0.)*out_*out_;
-          vec3 w=vec3(uT*5.+aQ.x*40.,uT*4.+aQ.y*40.,aQ.z*40.), v=position*(.7+aQ.w*1.2)*uK*(1.-smoothstep(.5,1.1,out_));
+          vec3 w=vec3(uT*5.+aQ.x*40.,uT*4.+aQ.y*40.,aQ.z*40.), v=position*(.6+aQ.w*1.1)*uK*(1.-smoothstep(.5,1.1,out_));
           v.yz=mat2(cos(w.x),sin(w.x),-sin(w.x),cos(w.x))*v.yz;
           v.xz=mat2(cos(w.y),sin(w.y),-sin(w.y),cos(w.y))*v.xz;
           float k=aQ.w*4.;
-          vC=k<1.?vec3(.95,.62,.16):k<2.?vec3(.42,.72,.46):k<3.?vec3(.92,.5,.56):vec3(.95,.88,.7);
-          vec4 mv=modelViewMatrix*vec4(p+v,1.);
-          vP=mv.xyz;
-          gl_Position=projectionMatrix*mv;
+          vC=k<1.?vec3(.95,.58,.12):k<2.?vec3(.36,.66,.36):k<3.?vec3(.92,.42,.5):vec3(.95,.86,.62);
+          vL=position;
+          vec4 q=modelMatrix*vec4(p+v,1.);
+          vP=q.xyz;
+          gl_Position=projectionMatrix*viewMatrix*q;
         }`,
       fragmentShader: `
-        varying vec3 vC,vP;
+        uniform vec3 uSun,uSunC,uSkyC;
+        varying vec3 vC,vP,vL;
         void main(){
-          vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));
-          gl_FragColor=vec4(vC*(.34+.9*abs(n.y)),1.);
+          vec3 n=normalize(cross(dFdx(vP),dFdy(vP))), L=uSun, v=normalize(cameraPosition-vP);
+          if(dot(n,v)<0.) n=-n;
+          float sun=dot(n,L), rib=smoothstep(.03,.0,abs(vL.x)), vein=smoothstep(.75,1.,sin((vL.z+abs(vL.x)*1.1)*26.));
+          // the sun shines through a leaf that is turned away from it
+          vec3 c=vC*(uSkyC*.4+uSunC*.95*max(sun,0.))+vC*vC*uSunC*max(-sun,0.)*1.1+pow(max(dot(n,normalize(L+v)),0.),30.)*.5;
+          gl_FragColor=vec4(c*(1.-.22*vein)+vC*rib*.25,1.);
         }`,
     }),
   );
@@ -258,7 +326,7 @@ export class Twister {
   private show(a: number, leaf: number) {
     this.g.visible = true;
     this.walls[0].material.uniforms.uA.value = a;
-    this.walls[1].material.uniforms.uA.value = a * 0.7;
+    this.walls[1].material.uniforms.uA.value = a;
     this.leaf.material.uniforms.uK.value = leaf;
   }
   /** It lets go: its walls fly apart, and its leaves with them. */
@@ -279,7 +347,7 @@ export class Twister {
     if (this.gone > 1.1) return this.hide();
     const k = smooth(0, 0.45, this.gone);
     this.leaf.material.uniforms.uGone.value = this.gone;
-    this.walls.forEach((m, i) => (m.material.uniforms.uA.value = (1 - k) * (i ? 0.7 : 1)));
+    this.walls.forEach(m => (m.material.uniforms.uA.value = 1 - k));
     this.g.scale.x = this.g.scale.z *= 1 + dt * 2.2 * (1 - k);
     this.haze = (1 - k) * 0.8;
   }
@@ -296,8 +364,6 @@ interface Pair {
   life: number;
   /** Seconds since it met rock, or below 0. */
   spent: number;
-  /** Whether it can hit: what a crack of the sail leaves behind cannot. */
-  live: boolean;
   big: number;
   readonly met: Set<Target>;
 }
@@ -326,6 +392,10 @@ export class Winds {
   private readonly puffAt = new THREE.Vector3();
   private readonly puffTo = new THREE.Vector3(0, 0, -1);
   private clock = 0;
+  /** What a hit leaves: where, how wide, and how long ago. */
+  private readonly bursts: { readonly m: Air; readonly v: THREE.Vector3; t: number; time: number; wide: number }[];
+  private nextBurst = 0;
+  private readonly arms: Air;
   /** How many shots this catch has sent off. */
   private sent = 0;
 
@@ -341,12 +411,13 @@ export class Winds {
       age: 0,
       life: 0,
       spent: -1,
-      live: false,
       big: 1,
       met: new Set<Target>(),
     }));
     this.tunnel = air(scene, 'tunnel');
     this.puff = air(scene, 'gust');
+    this.bursts = Array.from({ length: 6 }, (_, i) => ({ m: air(scene, 'burst', i * 0.5), v: new THREE.Vector3(), t: 9, time: 1, wide: 1 }));
+    this.arms = air(scene, 'catch');
   }
   reset() {
     for (const q of this.pairs) this.stop(q);
@@ -354,7 +425,25 @@ export class Winds {
     this.swept.clear();
     this.long = this.shown = 0;
     this.puffT = 9;
-    this.tunnel.visible = this.puff.visible = false;
+    this.tunnel.visible = this.puff.visible = this.arms.visible = false;
+    for (const b of this.bursts) ((b.t = 9), (b.m.visible = false));
+  }
+  /** Bands spring out at `p`, flat on to `way`, which is where what hit came along. */
+  burst(p: THREE.Vector3, way: THREE.Vector3, wide: number, time = 0.38, drift = 0) {
+    const b = this.bursts[(this.nextBurst = (this.nextBurst + 1) % this.bursts.length)],
+      fx = this.game.fx;
+    b.t = 0;
+    b.time = time;
+    b.wide = wide;
+    b.v.copy(way).multiplyScalar(drift);
+    b.m.position.copy(p);
+    b.m.quaternion.setFromUnitVectors(Z, _e.copy(way).normalize());
+    for (let i = 0; i < 16; i++) {
+      const a = rand(TAU),
+        v = (rand(3, 7) * wide) / time / 3;
+      _e.set(Math.cos(a) - Math.sin(a) * 0.5, Math.sin(a) + Math.cos(a) * 0.5, rand(-0.5, 0.4)).applyQuaternion(b.m.quaternion);
+      fx.spark(p.x, p.y, p.z, _e.x * v, _e.y * v, _e.z * v, rand(0.35, 0.8), rand(0.08, 0.2), 2.6, 1.5, 0.4, 4, 2.4);
+    }
   }
   private stop(q: Pair) {
     q.life = 0;
@@ -388,7 +477,6 @@ export class Winds {
     q.p.copy(from);
     q.v.copy(dir).multiplyScalar(pace);
     q.t = g.lock;
-    q.live = true;
     q.big = g.up('hoop');
     g.audio.blowRings();
     for (let i = 0; i < 7; i++) {
@@ -408,7 +496,6 @@ export class Winds {
     }
     q.age += dt;
     if (q.age >= q.life) return this.stop(q);
-    if (!q.live) return void q.p.addScaledVector(q.v, dt);
     const pace = q.v.length();
     if (q.t?.alive && !q.met.has(q.t)) {
       _a.copy(q.t.pos);
@@ -431,6 +518,7 @@ export class Winds {
       g.shotDir.copy(u);
       g.smite(c, _b.x, _b.y, _b.z, -u.x, -u.z, g.skiff.st.dmg * g.might('gun', c));
       g.audio.ringHit(c.pos.x, c.pos.z);
+      this.burst(_b, u, 2.6 + R * 0.7, 0.38, 14);
     }
     q.p.addScaledVector(u, go);
     for (const b of g.bay.barrels) if (b.alive && b.p.distanceTo(q.p) < R + 1) g.bay.light(b, 0.03);
@@ -443,6 +531,7 @@ export class Winds {
       rock = w.solid(x, y, z) || w.inGate(x, y, z);
     if (!rock && !w.colliders.some(c => y < c.top && y > c.low && (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r * 0.72)) return;
     q.spent = 0;
+    this.burst(_a.copy(q.p).addScaledVector(u, -1), u, R * 1.9, 0.42);
     if (rock) {
       w.realm?.on && w.realm.chip?.(x, y, z);
       w.warren!.met(x, y, z, 3, g);
@@ -634,6 +723,7 @@ export class Winds {
         this.knock(c, _a, WIND.hurl * (c.kind === 'brute' ? 1.6 : 1), 2.4 * WIND.crash * harder(b.n) * g.might('bomb', c), WIND.landing * harder(b.n) * g.might('bomb', c));
       }
     b.p.addScaledVector(up, Math.min(tall * 0.4, 13 * big));
+    this.burst(b.p, up, 17 * big, 0.75);
     return out;
   }
   /** How a bomb of this kind stands in the picture. */
@@ -645,21 +735,13 @@ export class Winds {
   }
 
   /* the sail */
-  /** It swung across: a hoop of wind is left behind where it cracked. */
+  /** It swung across, and shakes gold out of the cloth. Nothing that moves the picture: it happens in every turn. */
   crack(k: number, way: number) {
     const g = this.game,
       s = g.skiff,
       S = Math.sin(s.yaw),
       C = Math.cos(s.yaw);
     g.audio.crackSail(k);
-    g.rig.shake(0.05 * k);
-    g.rig.punch(1.6 * k);
-    const q = this.pair(0.4);
-    q.live = false;
-    q.big = 1.1 + 0.5 * k;
-    q.t = null;
-    q.p.copy(s.pos).add(_a.set(S * 2 - C * way * 2.5, 1.2, C * 2 + S * way * 2.5));
-    q.v.set(S * 6 - C * way * 9, 0, C * 6 + S * way * 9).addScaledVector(s.vel, 0.8);
     for (let i = 0; i < 12 * k; i++) {
       const v = rand(14, 44);
       g.fx.spark(s.pos.x + rand(-1, 1), s.pos.y + rand(0, 5), s.pos.z + rand(-1, 1), -C * way * v + S * 14 + s.vel.x * 0.5, rand(-5, 7), S * way * v + C * 14 + s.vel.z * 0.5, rand(0.25, 0.5), rand(0.08, 0.16), 2.3, 1.8, 0.8, 4, 2);
@@ -769,26 +851,32 @@ export class Winds {
     const s = this.game.skiff,
       fx = this.game.fx;
     this.clock += dt;
+    const { sun, hemi } = this.game.world,
+      // only the hue of the light, with a little white in it: how bright it is swings far more than an attack may
+      hue = (o: THREE.Color, c: THREE.Color, white: number) => o.copy(c).multiplyScalar(1 / Math.max(0.05, c.r, c.g, c.b)).lerp(_w, white);
+    LIGHT.uSun.value.copy(sun.position).sub(sun.target.position).normalize();
+    hue(LIGHT.uSunC.value, sun.color, 0.6);
+    hue(LIGHT.uSkyC.value, hemi.color, 0.5);
+    hue(LIGHT.uLandC.value, hemi.groundColor, 0.25);
     for (const q of this.pairs) {
       if (q.life <= 0) continue;
       const u = _d.copy(q.v).normalize(),
-        R = q.live ? this.radius(q) : q.big * (1 + q.age * 5),
+        R = this.radius(q),
         gone = q.spent >= 0 ? q.spent / 0.3 : 0,
-        a = smooth(0, 0.06, q.age) * (q.live ? smooth(q.life, q.life - 0.16, q.age) : 1 - q.age / q.life) * (1 - gone);
+        a = smooth(0, 0.06, q.age) * smooth(q.life, q.life - 0.16, q.age) * (1 - gone);
       _q.setFromUnitVectors(Z, u);
       q.rings.forEach((m, i) => {
-        m.visible = i === 0 || q.live;
-        if (!m.visible) return;
+        m.visible = true;
         // they take turns: one draws itself small and slips through the other, which opens to let it
         const w = q.age * 10.5 + i * Math.PI;
         m.position.copy(q.p).addScaledVector(q.v, q.spent < 0 ? ahead : 0);
-        if (q.live) m.position.addScaledVector(u, Math.sin(w) * 1.5 * R * 0.6);
+        m.position.addScaledVector(u, Math.sin(w) * 1.5 * R * 0.6);
         m.quaternion.copy(_q);
-        m.scale.setScalar(R * (q.live ? 1 + 0.3 * Math.cos(w) : 1) * (1 + gone * 1.3));
+        m.scale.setScalar(R * (1 + 0.3 * Math.cos(w)) * (1 + gone * 1.3));
         m.material.uniforms.uA.value = a;
         m.material.uniforms.uT.value = this.clock;
       });
-      if (q.live && q.spent < 0 && dt) {
+      if (q.spent < 0 && dt) {
         const t = rand(TAU);
         _a.set(Math.cos(t) * R, Math.sin(t) * R, 0).applyQuaternion(_q).add(q.p);
         fx.spark(_a.x, _a.y, _a.z, q.v.x * 0.25, q.v.y * 0.25, q.v.z * 0.25, rand(0.2, 0.4), 0.1, 2.6, 1.9, 0.7, 2, 2);
@@ -808,7 +896,7 @@ export class Winds {
       t.position.copy(s.view);
       t.quaternion.setFromUnitVectors(Z, aim);
       u.uBend.value.copy(this.along).sub(aim).multiplyScalar(u.uLong.value * 0.8).applyQuaternion(_q.copy(t.quaternion).invert());
-      u.uA.value = this.shown * 0.85;
+      u.uA.value = this.shown;
       u.uT.value = this.clock;
       if (open && dt)
         for (let i = 0; i < 2; i++) {
@@ -822,14 +910,35 @@ export class Winds {
           fx.spark(_a.x, _a.y, _a.z, _b.x + s.vel.x, _b.y + s.vel.y, _b.z + s.vel.z, 0.35, 0.12, 2.4, 1.8, 0.7, 0, 0.5);
         }
     } else u.uLong.value = 1;
+    for (const b of this.bursts) {
+      const k = (b.t += dt) / b.time;
+      b.m.visible = k < 1;
+      if (k >= 1) continue;
+      b.m.position.addScaledVector(b.v, dt);
+      b.m.scale.setScalar(b.wide);
+      b.m.material.uniforms.uLong.value = 1 - (1 - k) ** 2.4;
+      b.m.material.uniforms.uA.value = 1 - k ** 1.6;
+      b.m.material.uniforms.uT.value = this.clock;
+    }
+    // while the sail is thrown back, arms of wind are drawn in to it from all round
+    const held = s.catchT > 0 && !s.dead ? 1 - s.catchT / s.st.rollSafe : -1,
+      c = this.arms;
+    c.visible = held >= 0;
+    if (c.visible) {
+      c.position.set(0, 2.4, -0.6).applyEuler(s.root.rotation).add(s.view);
+      c.quaternion.copy(s.root.quaternion);
+      c.material.uniforms.uLong.value = held;
+      c.material.uniforms.uA.value = smooth(0, 0.2, held) * smooth(1, 0.82, held);
+      c.material.uniforms.uT.value = this.clock;
+    }
     const g = this.puff,
-      k = (this.puffT += dt) / 0.42;
+      k = (this.puffT += dt) / 0.5;
     g.visible = k < 1;
     if (g.visible) {
       g.position.copy(this.puffAt);
       g.quaternion.setFromUnitVectors(Z, this.puffTo);
       g.material.uniforms.uLong.value = 2 + WIND.gust * (1 - (1 - k) ** 2);
-      g.material.uniforms.uA.value = 0.75 * (1 - k) ** 0.8;
+      g.material.uniforms.uA.value = 1 - k ** 1.5;
       g.material.uniforms.uT.value = this.clock;
     }
   }

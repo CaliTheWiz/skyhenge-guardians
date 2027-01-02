@@ -12,7 +12,7 @@
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
-  | Halo | Under sail: sideways slides it across while the view stays where it is aimed. Each time it swings from one side to the other, by the stick or by a hard turn of the view, the sail cracks over, throws it across and ahead, and holds more of the wind. Flying straight the sail holds half of what it can, and let go it empties |
+  | Halo | Under sail: sideways slides it across while the view stays where it is aimed. Each time the stick swings it from one side to the other, the sail cracks over and holds more of the wind, so it gets faster the more it weaves. Flying straight the sail holds half of what it can, and let go it empties |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Hammer, Shadow and
   Halo sped up and slowed down, and the Halo circled only with a target locked. In the hand, only the Arrow
@@ -47,13 +47,16 @@
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - **The Halo's sideways push used to circle**: round its target, or the point ahead, with the view turning as it went. That
   made left and right a rotation, and took the aim out of the player's hands. Now only the player turns the view. It is not the
-  Shadow again: the Shadow bends its course round and keeps its speed, where the Halo is thrown across and gains some.
+  Shadow again: the Shadow bends its course round and keeps its speed, where the Halo crosses over and wins some.
 - What a crack of the sail is worth depends on how long it stood on the other side (`tackHold` in `FLIGHT`), so shaking the stick gets
-  nothing and swinging it does. A push to the side cracks it with a throw; a turn of the view only fills it, so that aiming never moves the ship.
+  next to nothing. **Nothing a turn does may change its speed at once.** Each crack used to throw the ship 26 m/s across and 9 ahead and jolt
+  the lens, also when only the view was turned, and that felt like a boost going off by itself. Now what a swing wins blows in over a
+  second (`tackFill`), what it loses sideways as it crosses over it makes up ahead, and turning the view only swings the sail
 - The Halo's boost is slow (50) because a full sail adds up to 24 on top, and at 60 a Halo with a full sail out-boosted the Arrow.
 - **The regular Halo is a boat of the air** (`src/sailer.ts`): a keel under a standing crescent of carved stone, open at the top, with a cloth sail
   stretched in it and a streamer from each horn. It used to be a closed ring. The open top is what you look through at the crosshair. The
   cloth is worked out afresh for every picture (`src/cloth.ts`): plates on hinges read as a machine, and a sail that only swings has no wind in it.
+  Its grids are small and it finds which way it faces from its neighbours: with finer ones and three.js's own way the moth cost nearly twice the code of any other ship.
 - The Shadow's hull was tried at 50 and the pilot lost twice to the Void Titan with thumbs; at 55 it finishes.
 - The Shadow fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the

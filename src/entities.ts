@@ -217,8 +217,9 @@ export class PlayerSkiff {
   tack = 0;
   private tackT = 0;
   private crackT = 9;
-  /** The same for a crack that threw it to the side. Turned over by the view it keeps its hold, or it would slide out of every bend. */
-  private thrownT = 9;
+  /** The same for a swing of the stick, and how much wind those have won it that has still to blow in. */
+  private crossT = 9;
+  private won = 0;
   private swung = 0;
   /** Seconds its sail is still thrown back, catching shots, and since it last let wind go out of it. */
   catchT = 0;
@@ -695,7 +696,7 @@ export class PlayerSkiff {
     this.boost = this.st.cell;
     this.hull = this.st.hull;
     this.tricks = this.st.tricks;
-    this.trickT = this.phaseT = this.parryT = this.slingT = this.catchT = this.rollT = this.burst = this.charge = this.spool = this.tack = this.swung = this.revs = this.veer = this.apart = this.slack = this.plunge = 0;
+    this.trickT = this.phaseT = this.parryT = this.slingT = this.catchT = this.rollT = this.burst = this.charge = this.spool = this.tack = this.swung = this.won = this.revs = this.veer = this.apart = this.slack = this.plunge = 0;
     this.leadF = this.leadS = this.roamT = this.fireT = 0;
     this.lead.set(0, 0, 0);
     this.drift = this.boosting = false;
@@ -729,8 +730,8 @@ export class PlayerSkiff {
     this.phaseT = 0;
     this.boostCd = 0;
     this.dodgeT = 99;
-    this.spool = this.tack = this.swung = 0;
-    this.crackT = this.thrownT = this.puffT = 9;
+    this.spool = this.tack = this.swung = this.won = 0;
+    this.crackT = this.crossT = this.puffT = 9;
     this.veer = this.bank = 0;
     this.revs = 0;
     this.leadF = this.leadS = this.roamT = this.apart = this.loose = this.slack = this.plunge = 0;
@@ -1064,24 +1065,23 @@ export class PlayerSkiff {
         [half, up, down, aside, idle] = FLIGHT.windy;
       if (way === this.tack) this.tackT += dt;
       this.crackT += dt;
-      this.thrownT += dt;
+      this.crossT += dt;
       if (way && way !== this.tack) {
-        if (this.tack) {
-          const [least, full] = FLIGHT.tackHold,
-            k = clamp((this.tackT - least) / (full - least), 0, 1);
-          this.spool += FLIGHT.tackWind * k;
-          if (pushed) s = lerp(s, way * (Math.max(0, way * s) + FLIGHT.tackPush[0] * this.ease), k);
-          if (wf > 0.2) f += FLIGHT.tackPush[1] * k * this.ease;
-          if (k > 0.2) {
-            this.crackT = 0;
-            if (pushed) this.thrownT = 0;
-            this.onCrack(k, way);
-          }
+        const [least, full] = FLIGHT.tackHold,
+          k = this.tack ? clamp((this.tackT - least) / (full - least), 0, 1) : 0;
+        if (k > 0.2) {
+          // only the stick earns wind by it. Looking round must never change how fast it flies
+          if (pushed) ((this.won += FLIGHT.tackWind * k), (this.crossT = 0));
+          this.crackT = 0;
+          this.onCrack(pushed ? k : k * 0.4, way);
         }
         this.tack = way;
         this.tackT = this.swung = 0;
       }
-      this.spool = clamp(this.spool + dt * (wf > 0.5 && this.speed > 18 ? (this.spool < half ? up : down) : ws ? aside : idle), 0, 1);
+      // what a swing wins blows in over a second or so, never as a kick
+      const gain = Math.min(this.won, FLIGHT.tackFill * dt);
+      this.won -= gain;
+      this.spool = clamp(this.spool + gain + dt * (wf > 0.5 && this.speed > 18 ? (this.spool < half ? up : down) : ws ? aside : idle), 0, 1);
       top += this.spool * FLIGHT.windPace;
     } else if (st.trait === 'fall') {
       // the Shard: it falls the way it is pushed, and a fall gathers. Its boost falls at the crosshair whatever the stick
@@ -1171,9 +1171,12 @@ export class PlayerSkiff {
         rise = this.leadS * so;
       this.lead.set(-S * cp * this.leadF + C * across + S * sp * rise, sp * this.leadF + cp * rise, -C * cp * this.leadF - S * across + C * sp * rise);
     } else if (st.trait === 'sail') {
-      // the Halo: it gathers way like a boat, and what a crack of the sail throws it across dies away slowly
-      f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : wf ? st.thrust : st.coast, dt);
-      s = damp(s, ws, this.drift ? st.driftGrip : lerp(FLIGHT.slide[0], this.boosting ? FLIGHT.slide[2] : ws || wf ? FLIGHT.slide[1] : st.coast * 1.6, smooth(0, 0.45, this.thrownT)), dt);
+      // the Halo: it gathers way like a boat, and crosses over quicker than it slides off
+      // (what it loses sideways as it crosses it makes up ahead, or weaving would be one stop after another)
+      const keep = wf > 0 && ws ? Math.sqrt(Math.max(0, wf * wf + ws * ws - s * s)) * smooth(0, 0.5, wf / Math.abs(ws)) : 0,
+        ahead = Math.max(wf, keep);
+      f = damp(f, ahead, this.burst > 0 ? 5 : this.boosting ? st.surge : ahead > wf ? FLIGHT.slide[1] : wf ? st.thrust : st.coast, dt);
+      s = damp(s, ws, this.drift ? st.driftGrip : lerp(FLIGHT.slide[0], this.boosting ? FLIGHT.slide[2] : ws || wf ? FLIGHT.slide[1] : st.coast * 1.6, smooth(0.15, 0.6, this.crossT)), dt);
       u = damp(u, 0, grip, dt);
     } else if (st.trait === 'fall') {
       const k = !wf && !ws ? FLIGHT.halted : this.burst > 0 ? 5 : this.boosting ? st.surge : st.thrust;

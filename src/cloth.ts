@@ -35,7 +35,32 @@ export class Cloth {
         q[i + 2] = _o.z;
       }
     p.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
+    // which way each point faces, from its neighbours. It is a grid, so this needs no walk over the triangles, which took a phone most of the time
+    const nor = this.mesh.geometry.attributes.normal as THREE.BufferAttribute,
+      n = nor.array as Float32Array,
+      row = (a + 1) * 3;
+    for (let y = 0, i = 0; y <= b; y++) {
+      const up = y ? -row : 0,
+        dn = y < b ? row : 0;
+      for (let x = 0; x <= a; x++, i += 3) {
+        const l = i - (x ? 3 : 0),
+          r = i + (x < a ? 3 : 0),
+          ax = q[r] - q[l],
+          ay = q[r + 1] - q[l + 1],
+          az = q[r + 2] - q[l + 2],
+          bx = q[i + up] - q[i + dn],
+          by = q[i + up + 1] - q[i + dn + 1],
+          bz = q[i + up + 2] - q[i + dn + 2],
+          X = ay * bz - az * by,
+          Y = az * bx - ax * bz,
+          Z = ax * by - ay * bx,
+          k = 1 / Math.max(1e-9, Math.sqrt(X * X + Y * Y + Z * Z));
+        n[i] = X * k;
+        n[i + 1] = Y * k;
+        n[i + 2] = Z * k;
+      }
+    }
+    nor.needsUpdate = true;
   }
 }
 

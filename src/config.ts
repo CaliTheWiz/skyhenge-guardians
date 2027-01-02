@@ -61,17 +61,18 @@ export const FLIGHT = {
   airbrake: 3.2, // pulling back
   carve: 1.7, // radians a second the way it is going swings toward the stick, with the stick right over
   slip: 1.7, // how much further than other ships it slides off the middle of the screen, so the glide can be seen
-  // Halo, a boat under sail: it slides to the side it is pushed and its sail fills on that side. Pushed or turned over to the
-  // other side, the sail swings across with a crack that throws it there and leaves it faster, so that it is quickest when it is never
-  // flown straight for long. Straight ahead it only ever gets half way to its best
+  // Halo, a boat under sail: it slides to the side it is pushed and its sail fills on that side. Pushed over to the other side, the
+  // sail swings across with a crack and holds more wind afterwards, so that it is quickest when it is never flown straight for long.
+  // Straight ahead it only ever gets half way to its best. It used to be thrown across and ahead at each crack, also when only the
+  // view was turned, which felt like a boost going off by itself: now nothing it does changes its speed at once
   tackAt: 0.45, // how far over the stick has to be before the sail follows it...
-  tackTurn: 0.55, // ...or how far the view has just been turned, in radians: that swings it too, without the throw to the side
+  tackTurn: 0.55, // ...or how far the view has just been turned, in radians: the sail swings with that too, but wins nothing by it
   tackHold: [0.25, 0.6], // seconds of being pushed to one side before it is worth anything, and for a full one, so that shaking the stick gets you nothing
-  tackPush: [26, 9], // metres a second it throws the ship across and ahead
-  tackWind: 0.34, // how much of the wind it can hold one full crack is worth
+  tackWind: 0.34, // how much of the wind it can hold one full crack is worth...
+  tackFill: 0.4, // ...and how much of that blows in a second
   windy: [0.45, 0.2, -0.09, -0.12, -0.6], // how full straight flight gets it, and what it gains or loses a second: up to there, above it, sideways, and let go
   windPace: 24, // metres a second faster with all of it
-  slide: [1.2, 4.6, 7], // how firmly it holds its course sideways: just after a crack, otherwise, and in a boost
+  slide: [6, 4.6, 7], // how firmly it goes where it is pushed sideways: as it crosses over, otherwise, and in a boost
   sweep: 1.1, // how much further than other ships it moves off the middle of the screen
   heel: 0.2, // how far its bow swings toward the way it is sliding, in radians
   // Needle: the stick places it. It keeps a station and sits as far from it as the stick is held, so a flick is a dart

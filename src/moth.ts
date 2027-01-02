@@ -183,9 +183,9 @@ export function moonwing(mats: HullMaterials): Hull {
     tm = sailcloth(streak(), 0.9),
     wings = sides.map(k => ({
       k,
-      fore: new Cloth(26, 16, fm, y.group),
-      hind: new Cloth(20, 16, hm, y.group),
-      tail: new Cloth(4, 46, tm, y.group, false),
+      fore: new Cloth(20, 11, fm, y.group),
+      hind: new Cloth(15, 11, hm, y.group),
+      tail: new Cloth(2, 34, tm, y.group, false),
       chain: Array.from({ length: LINKS }, () => V()),
     })),
     o = V(),
