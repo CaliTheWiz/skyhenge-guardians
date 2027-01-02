@@ -142,6 +142,8 @@ export class Kraken implements Hard {
   /** Its own size again, which is half of what the void made of it, and on its way through the water, hind end first, along `way`. */
   bulk = 1;
   loose = false;
+  /** Swimming: which way its eyes are, as far as the way it goes lets them be. */
+  readonly face = V(0, 1, 0);
   readonly way = V(0, 0, -1);
   readonly mine = new Float32Array(ARMS);
   /** Ink on it, how far it looks like the ice, its rings, and the sun on it. */
@@ -359,6 +361,7 @@ export class Kraken implements Hard {
     this.freed = -20;
     this.bulk = 1;
     this.loose = false;
+    this.face.set(0, 1, 0);
     this.mine.fill(0);
     this.skin.set(0, 0, 0, 0);
     for (const r of this.reaches) {
@@ -561,7 +564,7 @@ export class Kraken implements Hard {
       if (this.loose) {
         this.stroke += dt * 0.42;
         _b.copy(this.way).normalize();
-        _d.copy(UP).addScaledVector(_b, -_b.y).normalize();
+        _d.copy(this.face).addScaledVector(_b, -_b.dot(this.face)).normalize();
         _m.makeBasis(_a.crossVectors(_b, _d), _b, _d);
         this.root.quaternion.setFromRotationMatrix(_m);
         this.root.position.copy(this.at);

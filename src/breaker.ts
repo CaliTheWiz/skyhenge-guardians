@@ -112,7 +112,7 @@ export class Breaker {
             vec3 c = mix(vec3(.010, .17, .24), vec3(.10, .66, .62), thin * (.55 + .6 * st)) + vec3(.95, .80, .42) * sunlit * thin * (.35 + .75 * st) + vec3(.10, .30, .28) * smoothstep(.55, .8, fine) * (.4 + thin);
             vec3 R = reflect(-V, N); R.y = abs(R.y); c = mix(c, skyAt(R, 1.5), F * .7); c += vec3(1.5, 1.2, .8) * pow(max(dot(R, TOSUN), 0.), 60.) * .5;
             // foam: along the lip, in threads on the wall, at its foot, and all of it where it falls in
-            float fall = smoothstep(46., -30., u + (st - .5) * 60.), lip = smoothstep(.90, 1., in1 > .5 ? j : 1. - j) , foot = smoothstep(.12, .0, in1 > .5 ? j : 1. - j); float foam = clamp(max(max(smoothstep(.30, .9, lip + (fine - .5) * 1.1) , fall * (.55 + .9 * fine)), max(web * smoothstep(.45, .65, st) * .8, smoothstep(.35, .8, foot + (fine - .5)))), 0., 1.);
+            float fall = smoothstep(46., -30., u + (st - .5) * 60.), lip = smoothstep(.90, 1., in1 > .5 ? j : 1. - j) , foot = smoothstep(.12, .0, in1 > .5 ? j : 1. - j); float foam = clamp(max(max(smoothstep(.30, .9, lip + (fine - .5) * 1.1) , fall * (.55 + .9 * fine)), max(web * smoothstep(.45, .65, st) * .22, smoothstep(.35, .8, foot + (fine - .5)))), 0., 1.);
             c = mix(c, vec3(.80, .92, .95) * (.62 + .5 * fine) + vec3(.35, .22, .08) * sunlit, foam); float a = mix(mix(.90, .62, thin * in1), 1., max(foam, F)); a *= smoothstep(.0, .06, vW.w);
             gl_FragColor = vec4(hazed(c, vO), a);
           }`,

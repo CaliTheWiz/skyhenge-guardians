@@ -44,15 +44,15 @@ export class SunPools {
           blending: THREE.AdditiveBlending,
           uniforms: { ...field.air.u, uK: { value: 0 } },
           vertexShader: /* glsl */ `
-            varying vec3 vO; varying vec2 vU; uniform float uK;
-            void main(){ vec4 w = modelMatrix * vec4(position.x * (1. + position.y * .0006), 0., position.z * (1. + position.y * .0006), 1.); w.xyz += vec3(${LEAN.x}, 1., ${LEAN.z}) * position.y; vO = w.xyz; vU = vec2(atan(position.z, position.x) / 6.28318 + .5, position.y / ${TALL.toFixed(1)}); gl_Position = projectionMatrix * viewMatrix * w; }`,
+            varying vec3 vO; varying vec2 vU, vR; uniform float uK;
+            void main(){ vR = position.xz; vec4 w = modelMatrix * vec4(position.x * (1. + position.y * .0006), 0., position.z * (1. + position.y * .0006), 1.); w.xyz += vec3(${LEAN.x}, 1., ${LEAN.z}) * position.y; vO = w.xyz; vU = vec2(uv.x, position.y / ${TALL.toFixed(1)}); gl_Position = projectionMatrix * viewMatrix * w; }`,
           fragmentShader: /* glsl */ `
-            varying vec3 vO; varying vec2 vU; uniform float uK, uTime; uniform sampler2D uPage; ${GL_AIRY}
+            varying vec3 vO; varying vec2 vU, vR; uniform float uK, uTime; uniform sampler2D uPage; ${GL_AIRY}
             void main(){
               // thick in the middle of it and nothing at its edge: how squarely one looks at its side
-              vec3 a = normalize(vec3(${LEAN.x}, 1., ${LEAN.z})), v = normalize(vO - cameraPosition), s = normalize(cross(a, v) + 1e-5); float t = uTime * .02, e = vU.x * 6.28318; vec3 n = vec3(cos(e - 3.14159), 0., sin(e - 3.14159)); float q = abs(dot(n, s));
-              float ray = texture2D(uPage, vec2(vU.x * 2. + t, vU.y * .12 - t * .3)).r * .6 + texture2D(uPage, vec2(vU.x * 5. - t * 1.6, vU.y * .2)).r * .4, k = smoothstep(1., .25, q) * (.45 + 1.1 * smoothstep(.34, .66, ray)) * smoothstep(1., .55, vU.y) * smoothstep(3., 60., length(vO - cameraPosition));
-              float l = length(vO - cameraPosition); k *= exp(-l * .0011) * uK; gl_FragColor = vec4(vec3(1.0, .80, .52) * k * mix(.20, .34, uFree.y), 1.);
+              vec3 a = normalize(vec3(${LEAN.x}, 1., ${LEAN.z})), v = normalize(vO - cameraPosition), s = normalize(cross(a, v) + 1e-5); float t = uTime * .02, l = length(vO - cameraPosition); vec3 n = normalize(vec3(vR.x, 0., vR.y)); float q = abs(dot(n, s));
+              float ray = texture2D(uPage, vec2(vU.x * 2. + t, vU.y * .12 - t * .3)).r * .6 + texture2D(uPage, vec2(vU.x * 5. - t * 1.6, vU.y * .2)).r * .4, k = smoothstep(1., .25, q) * (.45 + 1.1 * smoothstep(.34, .66, ray)) * smoothstep(1., .55, vU.y) * smoothstep(3., 60., l);
+              k *= exp(-l * .0011) * uK; gl_FragColor = vec4(vec3(1.0, .80, .52) * k * mix(.20, .34, uFree.y), 1.);
             }`,
         }),
       );

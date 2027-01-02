@@ -269,9 +269,18 @@ export const domeMaterial = (air: Air, sea = true) =>
         // rags of it, lower down and faster
         vec2 p = d.xz / (d.y + .16); float r = texture2D(uPage, p * .085 - uWind.xy * .00035).r * .6 + texture2D(uPage, p * .23 - uWind.xy * .0009).r * .4; c = mix(c, vec3(.60, .655, .71), smoothstep(.50, .74, r) * .55 * smoothstep(.02, .2, d.y));
         // ink, in the folds of it, with the void's own light along its edges
-        float i = uWind.w; if (i > 0.) { float n = texture2D(uPage, p * .062 + uTime * .0016).r * .7 + texture2D(uPage, p * .19 - uTime * .002).r * .3, on = smoothstep(.16, .0, n - i * .78) * smoothstep(.0, .14, d.y); c = mix(c * (1. - .55 * i), vec3(.016, .008, .034) + vec3(.07, .03, .12) * n, on); c += vec3(1.1, .10, .62) * smoothstep(.05, .0, abs(n - i * .78 - .05)) * .35 * i * smoothstep(.02, .2, d.y); }
+        float i = uWind.w; if (i > 0.) { float n = texture2D(uPage, p * .062 + uTime * .0016).r * .7 + texture2D(uPage, p * .19 - uTime * .002).r * .3, on = smoothstep(.16, .0, n - i * .78) * smoothstep(.0, .14, d.y); 
+          // it rolls like a storm, lit from below by the void, whose light runs through it in veins
+          vec2 g = p * .11 + vec2(.0016, .0007) * uTime; g += (texture2D(uPage, g * .55 - uTime * .0011).rg - vec2(.5, .1)) * .30; float m = texture2D(uPage, g).r, lit = clamp((m - texture2D(uPage, g + vec2(.018, .012)).r) * 5. + .45, 0., 1.), low = smoothstep(.75, .03, d.y);
+          float beat = .5 + .5 * sin(uTime * .7 + m * 14.), vein = texture2D(uPage, g * 1.35 + .21).a * smoothstep(.44, .66, m) * (.25 + .75 * beat * beat);
+          vec3 ink = mix(vec3(.010, .005, .022), vec3(.15, .055, .25), smoothstep(.30, .68, m) * (.30 + .70 * lit)) * (.55 + .75 * low) + vec3(.34, .05, .30) * lit * lit * low * .22 + vec3(1.0, .12, .72) * vein * .42;
+          c = mix(c * (1. - .55 * i), ink, on); c += vec3(1.1, .10, .62) * smoothstep(.05, .0, abs(n - i * .78 - .05)) * .35 * i * smoothstep(.02, .2, d.y); }
         // where the sun has come through that
-        for (int j = 0; j < 4; j++) { vec4 h = uPools[j]; if (h.z <= 0. || uFree.x > .99) continue; vec3 to = normalize(vec3(h.x, ${SEA.toFixed(1)}, h.y) + SHAFT * 900. - cameraPosition); float k = max(dot(d, to), 0.); c += (vec3(1.25, 1.0, .68) * smoothstep(.9955, .9990, k + (r - .5) * .004) + vec3(.55, .42, .30) * pow(k, 90.)) * h.w * (1. - uFree.x); }
+        float lump = smoothstep(.35, .65, r);
+        for (int j = 0; j < 4; j++) { vec4 h = uPools[j]; if (h.z <= 0. || uFree.x > .99) continue; vec3 to = normalize(vec3(h.x, ${SEA.toFixed(1)}, h.y) + SHAFT * 900. - cameraPosition); float k = max(dot(d, to), 0.); 
+          // a hole that the sun has burnt in it, with torn edges that glow, and rags of it drifting across
+          float tear = texture2D(uPage, p * .55 + uTime * .006).r * .6 + texture2D(uPage, p * 1.5 - uTime * .004).r * .4, hole = smoothstep(.9915, .9990, k + (tear - .5) * .016);
+          c += (mix(vec3(.95, .42, .16), vec3(1.35, 1.12, .78), smoothstep(.45, 1., hole)) * hole * (.55 + .9 * smoothstep(.35, .6, tear)) + vec3(.50, .34, .26) * pow(k, 60.) * (.45 + .9 * lump)) * h.w * (1. - uFree.x); }
         // it goes up in rags, and behind it there is the day
         if (uFree.x > 0.) { float n = texture2D(uPage, p * .045 + .3).r * .65 + texture2D(uPage, p * .15 - uTime * .0012).r * .35, on = smoothstep(n - .06, n + .10, uFree.x * 1.25 - .12), cu = smoothstep(.50, .70, texture2D(uPage, p * .11 + uTime * .0006).r * .62 + texture2D(uPage, p * .34 + uTime * .0011).r * .38) * smoothstep(.015, .12, d.y) * smoothstep(1., .35, d.y); vec3 s = sunny(d); s = mix(s, mix(vec3(.72, .80, .88), vec3(1.10, 1.0, .90), smoothstep(.1, .9, max(dot(d, TOSUN), 0.) * .7 + .3)), cu * .72); s += vec3(3.2, 2.5, 1.6) * smoothstep(.99935, .99965, max(dot(d, TOSUN), 0.)); c = mix(c, s, on); }
         if (uFree.y > 0.) c = mix(c, vec3(.004, .003, .010) + c * .012, uFree.y);

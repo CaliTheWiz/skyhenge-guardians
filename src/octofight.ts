@@ -555,10 +555,12 @@ export class OctoFight {
       { field, kraken } = to,
       here = along(s.pos.z);
     // it swims along, in the wall of it, and looks in
-    const on = here + 80 + 60 * Math.sin(this.at * 0.5),
+    const last = smooth(RIDE.end - 900, RIDE.end - 350, here), // in the end it goes ahead, low, and leaps where whoever follows can see it
+      on = here + lerp(88 + 34 * Math.sin(this.at * 0.5), 74, last) + 0.6 * clamp(-s.vel.z, 0, 130),
       c = breaker.middle(on, _a),
-      up = 0.35 + 0.5 * Math.sin(this.at * 0.43);
-    _b.set(c.x + Math.cos(up) * 104, Math.max(SEA - 30, c.y + Math.sin(up) * 78), c.z);
+      up = lerp(0.3 + 0.32 * Math.sin(this.at * 0.43), -0.1, last);
+    _b.set(c.x + Math.cos(up) * lerp(86, 52, last), Math.max(SEA - 30, c.y + Math.sin(up) * 66), c.z);
+    this.eye(dt, 1.3);
     kraken.way.lerp(_c.subVectors(_b, kraken.at).normalize().add(_d.set(0, 0, -1.2)).normalize(), 1 - Math.exp(-2 * dt));
     kraken.at.lerp(_b, 1 - Math.exp(-1.6 * dt));
     kraken.skin.z = damp(kraken.skin.z, 0.7, 1, dt);
@@ -613,6 +615,12 @@ export class OctoFight {
     this.drift.length = 0;
     this.nextDrift = 0;
   }
+  /** It swims with its eyes up, and as far as `k` says turned to the ship. */
+  private eye(dt: number, k: number) {
+    const { kraken } = this.to;
+    _d.subVectors(this.game.skiff.pos, kraken.at).normalize().multiplyScalar(k).add(UP);
+    kraken.face.lerp(_d.normalize(), 1 - Math.exp(-1.8 * dt)).normalize();
+  }
   /** It lives here: round and round the reef, up to have a look at the ship, and down again. */
   private roam(dt: number) {
     const { kraken } = this.to,
@@ -622,6 +630,7 @@ export class OctoFight {
       this.game.cleared('icehenge');
     }
     this.free = 1;
+    this.eye(dt, 1.1);
     const a = Math.atan2(kraken.at.x - ROUND.x, START - ROUND.s - kraken.at.z) + 0.26,
       // now and then it comes up, and has a look round
       up = smooth(0.35, 0.95, Math.sin(t * 0.17 + 1)),

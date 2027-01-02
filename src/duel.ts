@@ -180,11 +180,11 @@ export class Duel {
     this.shy = Math.max(0, this.shy - dt);
     // round whoever it is after, and not only up to them: so it is on the move all the time, and sooner or later there is sun in its way
     _a.copy(this.shy > 0 ? ring : p).setY(at.y);
-    if (!this.shy) _a.add(_b.set(Math.sin(this.t * 0.27), 0, Math.cos(this.t * 0.27)).multiplyScalar(122));
+    if (!this.shy) _a.add(_b.set(Math.sin(this.t * 0.27), 0, Math.cos(this.t * 0.27)).multiplyScalar(146));
     _a.sub(at);
     // as large as it is, all of it is only to be seen from some way off
     const close = Math.hypot(p.x - at.x, p.z - at.z);
-    if (!this.shy && close < 104) _a.set(at.x - p.x, 0, at.z - p.z).setLength(44 + 104 - close);
+    if (!this.shy && close < 128) _a.set(at.x - p.x, 0, at.z - p.z).setLength(44 + 128 - close);
     const d = _a.length(),
       stand = 4,
       v = (this.shy > 0 ? 62 : this.hidden > 0 ? 42 : 34) * smooth(stand, stand + 40, d) * smooth(0, 3, this.t);
