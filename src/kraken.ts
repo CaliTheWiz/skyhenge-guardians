@@ -32,17 +32,31 @@ const GL_ARM = /* glsl */ `
   float fat(float s){ return ${THICK.toFixed(1)} * pow(max(1. - s, 0.), .78) * (1. - .05 * sin(s * 40.)) + .7; }
   void framed(float s, float arm, out vec3 p, out vec3 T, out vec3 U, out vec3 B){ vec3 w, x; p = through(s, arm, 0., w); U = through(s, arm, 1., x); T = normalize(w + 1e-5); U = normalize(U - T * dot(U, T) + 1e-5); B = cross(T, U); }
 `;
-/** Black, wet skin with the void's light in its cracks, and violet along every edge. */
+/** Black, wet skin with the void's light in its cracks, and violet along every edge. Under that it is another animal: `free` is how much of that there is, and `q` runs over the skin
+    in steps as wide as its blue rings. `uSkin`: how much ink covers it, how far it has taken on the look of the ice, how brightly its rings burn, and how hot the sun is on it. */
 const GL_SKIN = /* glsl */ `
-  uniform sampler2D uPage, uTilt; uniform float uTime, uFury; uniform vec4 uShip;
-  vec3 skinned(vec4 a, vec4 b, vec3 N, vec3 V, vec3 o, float under, float open){
-    float F = 1. - clamp(dot(N, V), 0., 1.), where = smoothstep(.44, .60, a.r);
+  uniform sampler2D uPage, uTilt; uniform float uTime, uFury; uniform vec4 uSkin;
+  float hS(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
+  // x is the ring, y what is dark about it
+  vec2 ringed(vec2 q){ vec2 c = floor(q); float h = hS(c), R = .17 + .13 * fract(h * 7.1); q = fract(q) - .5 - (vec2(h, fract(h * 17.3)) - .5) * .30; float d = abs(length(q * vec2(1., 1. + .25 * h)) - R); return vec2(smoothstep(.060, .018, d), smoothstep(.20, .03, d)) * step(.12, h); }
+  vec3 alive(vec4 a, vec4 b, vec3 N, vec3 V, float F, vec2 ring, float under){
+    vec3 c = mix(vec3(.50, .19, .045), vec3(.95, .55, .17), smoothstep(.34, .62, a.r)); c = mix(c, vec3(1.0, .80, .46), smoothstep(.52, .78, b.r) * .55); c = mix(c, vec3(.17, .055, .025), ring.y * .8); c = mix(c, vec3(.98, .86, .68), under * .9);
+    vec3 l = mix(vec3(.30, .40, .46), vec3(.78, .86, .92), N.y * .5 + .5) + vec3(1.15, .88, .58) * max(dot(N, ${sun}), 0.); c *= l; c += vec3(.95, .60, .30) * pow(F, 3.) * .28;
+    return c + vec3(.04, .62, 2.3) * ring.x * (1. - under) * (.75 + .35 * sin(uTime * 1.7 + a.g * 9.) + uSkin.z);
+  }
+  vec3 skinned(vec4 a, vec4 b, vec3 N, vec3 V, vec3 o, float under, float open, float free, vec2 q){
+    float F = 1. - clamp(dot(N, V), 0., 1.), where = smoothstep(.44, .60, a.r); vec2 ring = ringed(q);
     vec3 c = mix(vec3(.010, .007, .022), vec3(.050, .030, .088), b.r * b.r * 1.7); c = mix(c, vec3(.13, .07, .17), under * .8);
     vec3 up = mix(vec3(.10, .16, .24), vec3(.48, .50, .66), N.y * .5 + .5) * open; c *= .5 + 2.6 * up + vec3(1.5, .7, .4) * max(dot(N, ${sun}), 0.) * open;
     vec3 R = reflect(-V, N); R.y = abs(R.y); c += skyAt(R, 3.) * (.05 + .55 * F * F * F) * open; c += vec3(1.2, .5, .25) * pow(max(dot(R, ${sun}), 0.), 40.) * .5 * open;
     c += vec3(.16, .12, .42) * pow(F, 3.2) * .7;
     float beat = .72 + .28 * sin(uTime * 2.3 + o.y * .05), v = (a.g * 1.1 + b.g * .5 * where) * where * (1. - under); c += vec3(2.9, .30, 1.6) * v * beat * (.85 + uFury) + vec3(.34, .03, .24) * where * smoothstep(.3, .7, b.r) * .35;
+    c = mix(c, vec3(.004, .003, .009) + skyAt(R, 2.) * (.03 + .65 * F * F * F) * open + vec3(.20, .12, .46) * pow(F, 3.) * .5, uSkin.x);
+    c += vec3(.03, .55, 2.5) * ring.x * (1. - under) * uSkin.z + (vec3(2.6, 1.3, .5) * smoothstep(.45, .75, b.r) + vec3(.9, .42, .2)) * uSkin.w * (.3 + .7 * max(N.y, 0.));
     c *= mix(.55, 1., smoothstep(${(SEA - 2).toFixed(1)}, ${(SEA + 22).toFixed(1)}, o.y));
+    if (free > .001) c = mix(c, alive(a, b, N, V, F, ring, under), free);
+    // the ice behind it, near enough
+    if (uSkin.y > .001) { float n = texture2D(uPage, vec2(o.x + o.z * .6, o.y) * .0125).r, g = texture2D(uPage, vec2(o.x - o.z * .4, o.y * 1.3) * .031).g; vec3 ice = mix(vec3(.13, .30, .36), vec3(.74, .80, .86), smoothstep(.30, .62, n + N.y * .34)) * (.72 + .34 * N.y) + vec3(.3, .42, .46) * g * .5; c = mix(c, ice + vec3(.03, .55, 2.5) * ring.x * uSkin.z * .6, uSkin.y * (1. - .30 * F * F)); }
     return c;
   }
 `;
@@ -101,10 +115,40 @@ export class Kraken implements Hard {
   /** Shows `n` of its arms and nothing else of it. Where they are is for whoever asked to say, with `put`, in the space of `root`. */
   lend(n: number) {
     this.lent = n;
+    if (this.up > 0) {
+      // it looks on, sunk to its eyes, while arms of its own are somewhere else
+      this.root.visible = true;
+      for (const p of [this.parts[0], ...this.eyes]) p.visible = true;
+      return this.count(n);
+    }
     this.root.visible = n > 0;
     for (const p of [this.parts[0], ...this.eyes]) p.visible = !n;
     this.count(n || ARMS);
   }
+  /** Where arms that were lent are counted from, and how large they are. */
+  loan(at: THREE.Vector3, size: number) {
+    if (this.up > 0) return void this.from.compose(at, _w.identity(), _a.setScalar(size));
+    this.root.position.copy(at);
+    this.root.rotation.set(0, 0, 0);
+    this.root.scale.setScalar(size);
+  }
+  private readonly from = new THREE.Matrix4();
+  /** What is drawn of its arms, in a place of its own. */
+  private readonly grasp = new THREE.Group();
+  /** 0 is standing, 1 sunk to its eyes with its arms gone. */
+  low = 0;
+  /** How far the void has gone from it: out from between its eyes, in metres, and along each of its arms, 0 to 1. */
+  freed = -20;
+  /** Its own size again, which is half of what the void made of it, and on its way through the water, hind end first, along `way`. */
+  bulk = 1;
+  loose = false;
+  readonly way = V(0, 0, -1);
+  readonly mine = new Float32Array(ARMS);
+  /** Ink on it, how far it looks like the ice, its rings, and the sun on it. */
+  readonly skin = new THREE.Vector4();
+  /** What an arm is reaching for, in the world, how much of it does, how high it goes over on the way, and whether it strikes just now. */
+  readonly reaches = Array.from({ length: ARMS }, () => ({ k: 0, to: V(), over: 60, hard: false }));
+  mild = false;
   private count(n: number) {
     this.arms.instanceCount = n;
     this.cups.instanceCount = (this.cupsAll / ARMS) * n;
@@ -134,7 +178,10 @@ export class Kraken implements Hard {
   private readonly trail: THREE.Vector3[] = Array.from({ length: 100 }, () => V());
   private readonly data = new Float32Array(BONES * ARMS * 2 * 4);
   private readonly bones = new THREE.DataTexture(this.data, BONES, ARMS * 2, THREE.RGBAFormat, THREE.FloatType);
-  private readonly u = { uBones: { value: this.bones as THREE.Texture }, uFury: { value: 0 } };
+  private readonly u = { uBones: { value: this.bones as THREE.Texture }, uFury: { value: 0 }, uSkin: { value: this.skin }, uFreed: { value: -20 } };
+  /** Where its bones were a moment ago, in the world. */
+  private readonly were = new Float32Array(BONES * ARMS * 3);
+  private paced = 0;
   /** What its shadow is drawn from. */
   private readonly below = new THREE.Scene();
   private readonly over = new THREE.OrthographicCamera(-SHADE / 2, SHADE / 2, SHADE / 2, -SHADE / 2, 1, 900);
@@ -154,10 +201,10 @@ export class Kraken implements Hard {
         uniforms,
         vertexShader: 'attribute vec2 aIce; varying vec3 vP, vL, vN, vO; varying float vA; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vP = position; vL = normal; vN = mat3(modelMatrix) * normal; vO = w.xyz; vA = aIce.x; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vP, vL, vN, vO; varying float vA; ${GL_AIRY} ${GL_SKIN}
+          varying vec3 vP, vL, vN, vO; varying float vA; uniform float uFreed; ${GL_AIRY} ${GL_SKIN}
           vec4 laid(vec3 w, float s){ return texture2D(uPage, vP.zy * s) * w.x + texture2D(uPage, vP.xz * s + .37) * w.y + texture2D(uPage, vP.xy * s + .71) * w.z; }
           void main(){ vec3 w = pow(abs(vL), vec3(4.)); w /= w.x + w.y + w.z; vec4 a = laid(w, .0105), b = laid(w, .031); vec2 t = (texture2D(uTilt, vP.zy * .031) * w.x + texture2D(uTilt, vP.xy * .031 + .71) * (w.y + w.z)).xy - .5;
-            vec3 V = normalize(cameraPosition - vO), N = normalize(vN); N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.)), vO), 1.); }`,
+            vec3 V = normalize(cameraPosition - vO), N = normalize(vN); N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); float free = smoothstep(uFreed + 8., uFreed - 8., length(vP - vec3(0., 92., 26.)) + (a.r - .5) * 40.); vec2 q = w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.zy + 7.3 : vP.xz + 31.; gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.), free, q * .062), vO), 1.); }`,
       });
     this.parts.push(new THREE.Mesh(body.shapes[0], bodyM));
     root.add(this.parts[0]);
@@ -188,15 +235,16 @@ export class Kraken implements Hard {
       new THREE.ShaderMaterial({
         uniforms,
         side: THREE.DoubleSide,
-        vertexShader: `${armed} varying vec3 vN, vO; varying vec2 vU; varying float vC; void main(){ vec3 n; float c; vec4 w = modelMatrix * vec4(skin(n, c), 1.); vN = mat3(modelMatrix) * n; vO = w.xyz; vU = vec2(position.x * 2.7 + aArm * .31, position.y); vC = c; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        vertexShader: `${armed} varying vec3 vN, vO; varying vec2 vU; varying float vC, vF; void main(){ vF = texelFetch(uBones, ivec2(int(position.x * ${BONES - 1}. + .5), int(aArm)), 0).w; vec3 n; float c; vec4 w = modelMatrix * vec4(skin(n, c), 1.); vN = mat3(modelMatrix) * n; vO = w.xyz; vU = vec2(position.x * 2.7 + aArm * .31, position.y); vC = c; gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: /* glsl */ `
-          varying vec3 vN, vO; varying vec2 vU; varying float vC; ${GL_AIRY} ${GL_SKIN}
+          varying vec3 vN, vO; varying vec2 vU; varying float vC, vF; ${GL_AIRY} ${GL_SKIN}
           void main(){ vec4 a = texture2D(uPage, vU), b = texture2D(uPage, vU * vec2(3., 1.) + .4); vec2 t = texture2D(uTilt, vU * vec2(3., 1.) + .4).xy - .5; vec3 V = normalize(cameraPosition - vO), N = normalize(vN); if (dot(N, V) < 0. && !gl_FrontFacing) N = N; vec3 q = normalize(cross(N, vec3(.3, .9, .2))); N = normalize(N - (q * t.x + cross(N, q) * t.y) * .9);
-            gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, smoothstep(.35, .8, vC), 1.), vO), 1.); }`,
+            gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, smoothstep(.35, .8, vC), 1., clamp(vF, 0., 1.), vec2(vU.x * 6.5, vU.y * 5.)), vO), 1.); }`,
       }),
     );
     arms.frustumCulled = false;
-    root.add(arms);
+    root.add(this.grasp);
+    this.grasp.add(arms);
     // suckers, in two rows, smaller and smaller
     const cup = new THREE.InstancedBufferGeometry(),
       lathe = new THREE.LatheGeometry([[0.2, 0.02], [0.55, 0.06], [0.8, 0.42], [1, 0.46], [1.06, 0.1], [0.9, -0.3]].map(([x, y]) => new THREE.Vector2(x, y)), 10),
@@ -221,29 +269,31 @@ export class Kraken implements Hard {
         uniforms,
         side: THREE.DoubleSide,
         vertexShader: /* glsl */ `
-          attribute vec3 aOn; ${GL_ARM} varying vec3 vN, vO; varying float vR;
-          void main(){ vec3 p, T, U, B; framed(aOn.y, aOn.x, p, T, U, B); float r = fat(aOn.y), k = .52 * aOn.z; vec3 n = normalize(U * cos(k) + B * sin(k)), x = T, y = cross(n, T); p += (U * cos(k) * .84 + B * sin(k)) * r; vec3 q = position * r * .40;
+          attribute vec3 aOn; ${GL_ARM} varying vec3 vN, vO; varying float vR, vF;
+          void main(){ vF = texelFetch(uBones, ivec2(int(aOn.y * ${BONES - 1}. + .5), int(aOn.x)), 0).w; vec3 p, T, U, B; framed(aOn.y, aOn.x, p, T, U, B); float r = fat(aOn.y), k = .52 * aOn.z; vec3 n = normalize(U * cos(k) + B * sin(k)), x = T, y = cross(n, T); p += (U * cos(k) * .84 + B * sin(k)) * r; vec3 q = position * r * .40;
             vec4 w = modelMatrix * vec4(p + x * q.x + n * q.y + y * q.z, 1.); vN = mat3(modelMatrix) * (x * normal.x + n * normal.y + y * normal.z); vO = w.xyz; vR = length(position.xz); gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: /* glsl */ `
-          varying vec3 vN, vO; varying float vR; ${GL_AIRY} uniform float uTime;
-          void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO); if (dot(N, V) < 0.) N = -N; vec3 c = mix(vec3(.03, .012, .05), vec3(.26, .13, .36), smoothstep(.3, .8, vR)) * (.6 + .9 * max(N.y * .5 + .5, 0.)); c += vec3(1.4, .14, .9) * smoothstep(.6, .0, vR) * (.35 + .2 * sin(uTime * 2.3 + vO.y * .05)) + skyAt(reflect(-V, N), 3.) * .10;
+          varying vec3 vN, vO; varying float vR, vF; ${GL_AIRY} uniform float uTime; uniform vec4 uSkin;
+          void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO); if (dot(N, V) < 0.) N = -N; vec3 c = mix(vec3(.03, .012, .05), vec3(.26, .13, .36), smoothstep(.3, .8, vR)) * (.6 + .9 * max(N.y * .5 + .5, 0.)); c += vec3(1.4, .14, .9) * smoothstep(.6, .0, vR) * (.35 + .2 * sin(uTime * 2.3 + vO.y * .05)) + skyAt(reflect(-V, N), 3.) * .10; c *= 1. - .8 * uSkin.x;
+            c = mix(c, mix(vec3(.62, .34, .20), vec3(1., .88, .74), smoothstep(.3, .8, vR)) * (.5 + .6 * max(N.y * .5 + .5, 0.)), clamp(vF, 0., 1.)); c = mix(c, vec3(.62, .70, .76) * (.7 + .3 * N.y), uSkin.y * .9);
             gl_FragColor = vec4(hazed(c, vO), 1.); }`,
       }),
     );
     cups.frustumCulled = false;
-    root.add(cups);
+    this.grasp.add(cups);
     yield;
     for (const at of EYES) {
       const e = new THREE.Mesh(
         new THREE.SphereGeometry(11.6, 28, 20),
         new THREE.ShaderMaterial({
-          uniforms: { ...air.u, uLook: { value: V(0, 0, 1) }, uLids: { value: 1 } },
+          uniforms: { ...air.u, uLook: { value: V(0, 0, 1) }, uLids: { value: 1 }, uSkin: u.uSkin, uFreed: u.uFreed },
           vertexShader: 'varying vec3 vP, vN, vO; void main(){ vP = normal; vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
           fragmentShader: /* glsl */ `
-            varying vec3 vP, vN, vO; uniform vec3 uLook; uniform float uLids, uTime; uniform sampler2D uPage; ${GL_AIRY}
+            varying vec3 vP, vN, vO; uniform vec3 uLook; uniform float uLids, uTime, uFreed; uniform vec4 uSkin; uniform sampler2D uPage; ${GL_AIRY}
             void main(){ vec3 f = normalize(uLook), x = normalize(cross(vec3(0., 1., 0.), f)), y = cross(f, x), p = normalize(vP); vec2 q = vec2(dot(p, x), dot(p, y)); float a = acos(clamp(dot(p, f), -1., 1.)), th = atan(q.y, q.x);
               float pu = length(vec2(max(abs(q.x) - .44, 0.), q.y)) - .145, fib = texture2D(uPage, vec2(th / 6.28318 * 3., a * .35)).r; vec3 c = mix(vec3(1.5, .09, .72), vec3(3.9, 1.1, 2.7), smoothstep(.22, .0, pu)) * (.2 + 1.3 * fib * fib * 1.6);
-              c *= smoothstep(.0, .035, pu) * (1. - smoothstep(.84, .93, a)); float lid = abs(p.y * 1.02) - 1.02 * uLids; if (lid > 0.) c = vec3(.03, .016, .06) + vec3(.5, .05, .3) * smoothstep(.05, .0, lid) * .6;
+              c = mix(c, mix(vec3(.62, .30, .06), vec3(1.7, 1.15, .42), smoothstep(.30, .0, pu)) * (.35 + 1.2 * fib), smoothstep(20., 50., uFreed)); c = mix(c, vec3(.5, .6, .66), uSkin.y * .85);
+              c *= smoothstep(.0, .035, pu) * (1. - smoothstep(.84, .93, a)); float lid = abs(p.y * 1.02) - 1.02 * uLids; if (lid > 0.) c = mix(vec3(.03, .016, .06), vec3(.55, .25, .08), smoothstep(20., 50., uFreed)) + vec3(.5, .05, .3) * smoothstep(.05, .0, lid) * .6;
               vec3 N = normalize(vN), V = normalize(cameraPosition - vO), R = reflect(-V, N); R.y = abs(R.y); c += skyAt(R, 1.) * (.04 + .5 * pow(1. - max(dot(N, V), 0.), 4.)) + vec3(1.6, .8, .5) * pow(max(dot(R, ${sun}), 0.), 120.); gl_FragColor = vec4(hazed(c, vO), 1.); }`,
         }),
       );
@@ -278,7 +328,8 @@ export class Kraken implements Hard {
     this.heading = yaw;
     this.vel.set(-Math.sin(yaw) * 40, 0, -Math.cos(yaw) * 40);
     this.trail.forEach((p, i) => p.copy(this.at).add(_a.set(Math.sin(yaw) * i * 4, 0, Math.cos(yaw) * i * 4)));
-    this.up = this.spread = this.fury = this.shown = 0;
+    this.up = this.spread = this.fury = this.shown = this.low = 0;
+    this.whole();
     this.lend(0);
     this.lids = 1;
   }
@@ -303,10 +354,23 @@ export class Kraken implements Hard {
       this.trail.unshift(p);
     }
   }
-  put(arm: number, i: number, p: THREE.Vector3, up: THREE.Vector3) {
+  /** As the void has it, doing nothing. */
+  whole() {
+    this.freed = -20;
+    this.bulk = 1;
+    this.loose = false;
+    this.mine.fill(0);
+    this.skin.set(0, 0, 0, 0);
+    for (const r of this.reaches) {
+      r.k = 0;
+      r.hard = false;
+    }
+  }
+  put(arm: number, i: number, p: THREE.Vector3, up: THREE.Vector3, free = 0) {
     const o = (arm * BONES + i) * 4,
       q = ((ARMS + arm) * BONES + i) * 4;
     p.toArray(this.data, o);
+    this.data[o + 3] = free;
     up.toArray(this.data, q);
   }
   /** Behind it as it swims, or spread out all round while it waits. In the world. */
@@ -372,13 +436,73 @@ export class Kraken implements Hard {
         _d.set((ex * c - ez * s) * side, Math.cos(lean), (ez * c + ex * s) * side);
         // the suckers are on the inside of the curl
         _b.set((ex * c - ez * s) * Math.cos(lean), -side, (ez * c + ex * s) * Math.cos(lean)).multiplyScalar(curl > 0 ? 1 : -1);
-        this.put(a, i, _p, _b);
+        this.put(a, i, _p, _b, this.mine[a]);
         _p.addScaledVector(_d, long);
         const bend = u < 0.45 ? -1.9 * (0.75 - 0.35 * Math.max(0, front)) : curl * 1.9 * smooth(0.4, 0.95, u);
         lean += ((bend + 0.55 * Math.sin(w * 1.3 - u * 7)) * (1 - 0.75 * straight)) / (BONES - 1) * 1.55;
         twist += (0.5 * Math.sin(w * 0.8 - u * 4 + a)) / (BONES - 1);
       }
+      if (this.reaches[a].k > 0) this.stretch(a, ex, ez);
     }
+  }
+  /** Swimming: its arms close together behind it, opening and closing with each stroke. In its own space. */
+  private trailing(t: number) {
+    for (let a = 0; a < ARMS; a++) {
+      const ang = ((a + 0.5) / ARMS) * TAU,
+        ex = Math.cos(ang),
+        ez = Math.sin(ang);
+      for (let i = 0; i < BONES; i++) {
+        const u = i / (BONES - 1),
+          open = 0.5 - 0.5 * Math.cos((((this.stroke - u * 0.3 + 10) % 1) ** 0.7) * TAU),
+          r = 30 * (1 - 0.55 * u) + 58 * open * smooth(0, 0.4, u) * (1 - 0.5 * u),
+          w = Math.sin(t * 1.9 - u * 5 + a * 1.7) * 13 * u;
+        _p.set(ex * r + ez * w, -14 - u * LONG * (0.92 - 0.14 * open), ez * r - ex * w);
+        _b.set(-ex, 0, -ez);
+        this.put(a, i, _p, _b, this.mine[a]);
+      }
+    }
+  }
+  /** An arm that is after something: out of the water, over, and to where that is, as far as it goes. */
+  private stretch(a: number, ex: number, ez: number) {
+    const { k, to, over } = this.reaches[a],
+      { data } = this,
+      o = a * BONES * 4,
+      e = smooth(0, 1, k);
+    _a.set(data[o], data[o + 1], data[o + 2]);
+    this.root.worldToLocal(_q.copy(to));
+    _b.subVectors(_q, _a);
+    const far = _b.length();
+    if (far > LONG * 0.96) _q.copy(_a).addScaledVector(_b, (LONG * 0.96) / far);
+    // it leaves the water the way it stands, and comes down on what it is after
+    _c1.set(_a.x + ex * 50, _a.y + 70 + over * 0.7, _a.z + ez * 50);
+    _c2.copy(_q).addScaledVector(_b.setY(0).normalize(), -46).setY(_q.y + over * 0.8);
+    _b.cross(UP);
+    for (let i = 1; i < BONES; i++) {
+      const u = i / (BONES - 1),
+        v = 1 - u,
+        n = o + i * 4,
+        h = (ARMS * BONES + a * BONES + i) * 4;
+      for (const [j, c] of (['x', 'y', 'z'] as const).entries()) {
+        const at = v * v * v * _a[c] + 3 * v * v * u * _c1[c] + 3 * v * u * u * _c2[c] + u * u * u * _q[c];
+        data[n + j] = lerp(data[n + j], at, e);
+      }
+      // suckers down
+      _d.set(data[n] - data[n - 4], data[n + 1] - data[n - 3], data[n + 2] - data[n - 2]).cross(_b).normalize();
+      if (_d.y > 0) _d.negate();
+      for (let j = 0; j < 3; j++) data[h + j] = lerp(data[h + j], _d.getComponent(j), e);
+    }
+  }
+  /** Where one of its bones is, in the world. */
+  bone(a: number, i: number, to: THREE.Vector3) {
+    const o = (a * BONES + i) * 4;
+    return to.set(this.data[o], this.data[o + 1], this.data[o + 2]).applyMatrix4(this.root.matrixWorld);
+  }
+  /** A spot on its skin, in its own space: in from `from` toward `to`. */
+  on3(from: THREE.Vector3, to: THREE.Vector3) {
+    const p = from.clone(),
+      d = to.clone().sub(from).normalize();
+    for (let i = 0; i < 200 && this.body.far(p.x, p.y, p.z) > 0.5; i++) p.addScaledVector(d, 1);
+    return { at: p, n: this.body.out(p.x, p.y, p.z, V()) };
   }
   private stare(see: THREE.Vector3, k: number) {
     this.eyes.forEach(e => {
@@ -395,24 +519,53 @@ export class Kraken implements Hard {
       up = this.up > 0;
     this.mid.copy(this.at).setY(SEA + 40);
     if (up) {
-      if (this.lent) this.lend(0);
+      // (arms that were lent and are gone are its own again once it stands up)
       this.root.visible = true;
       const k = smooth(0, 1, this.up),
+        low = smooth(0, 1, this.low),
         to = Math.atan2(see.x - this.at.x, see.z - this.at.z);
       this.yaw += clamp(wrapAngle(to - this.yaw) * 0.9, -0.5, 0.5) * dt;
-      this.root.position.set(this.at.x, SEA - 205 * (1 - k) + 9 * Math.sin(Math.min(this.up, 1) * Math.PI) + Math.sin(t * 0.8) * 2.6, this.at.z);
-      this.root.rotation.set(0.05 * Math.sin(t * 0.53) + 0.06 * k, this.yaw, 0.045 * Math.sin(t * 0.41 + 1), 'YXZ');
+      this.root.position.set(this.at.x, SEA - 205 * (1 - k) - 52 * low + 9 * Math.sin(Math.min(this.up, 1) * Math.PI) + Math.sin(t * 0.8) * 2.6, this.at.z);
+      this.root.rotation.set(0.05 * Math.sin(t * 0.53) + 0.06 * k - 0.52 * low, this.yaw, 0.045 * Math.sin(t * 0.41 + 1), 'YXZ');
       // it breathes
-      const b = 1 + 0.02 * Math.sin(t * 1.25);
-      this.root.scale.set(b, 1 + 0.012 * Math.sin(t * 1.25 + 2), b);
-      this.risen(t);
+      const b = (1 + 0.02 * Math.sin(t * 1.25)) * this.bulk;
+      this.root.scale.set(b, (1 + 0.012 * Math.sin(t * 1.25 + 2)) * this.bulk, b);
+      if (this.loose) {
+        this.stroke += dt * 0.42;
+        _b.copy(this.way).normalize();
+        _d.copy(UP).addScaledVector(_b, -_b.y).normalize();
+        _m.makeBasis(_a.crossVectors(_b, _d), _b, _d);
+        this.root.quaternion.setFromRotationMatrix(_m);
+        this.root.position.copy(this.at);
+      }
+      this.grasp.matrixAutoUpdate = !this.lent;
+      if (this.lent) {
+        this.root.updateMatrixWorld();
+        this.grasp.matrix.copy(this.root.matrixWorld).invert().multiply(this.from);
+        this.grasp.matrixWorldNeedsUpdate = true;
+      } else {
+        this.grasp.position.set(0, 0, 0);
+        this.grasp.quaternion.identity();
+        this.grasp.scale.setScalar(1);
+        this.count(low > 0.97 ? 0 : ARMS);
+        if (this.loose) this.trailing(t);
+        else this.risen(t, Math.min(this.up, 1 - low * 0.94));
+      }
       this.root.updateMatrixWorld();
+      if (!this.lent) this.pacing(dt);
       this.stare(see, 1 - Math.exp(-3 * dt));
-    } else if (!this.lent) {
-      this.swim(dt);
-      this.under(t);
+    } else {
+      this.grasp.matrixAutoUpdate = true;
+      this.grasp.position.set(0, 0, 0);
+      this.grasp.quaternion.identity();
+      this.grasp.scale.setScalar(1);
+      if (!this.lent) {
+        this.swim(dt);
+        this.under(t);
+      }
     }
     this.u.uFury.value = this.fury;
+    this.u.uFreed.value = this.freed;
     this.bones.needsUpdate = true;
     this.air.u.uUnderAt.value.set(this.at.x, this.at.z, up || this.lent ? 0 : this.shown);
   }
@@ -422,7 +575,7 @@ export class Kraken implements Hard {
     let d = this.body.far(_in.x, _in.y, _in.z);
     this.arm = -1;
     const { data } = this;
-    for (let a = 0; a < ARMS; a++)
+    for (let a = 0; a < (this.lent || this.low > 0.97 ? 0 : ARMS); a++)
       for (let i = 0; i < BONES - 1; i++) {
         const o = (a * BONES + i) * 4,
           bx = data[o + 4] - data[o],
@@ -433,14 +586,35 @@ export class Kraken implements Hard {
         if (e < d) {
           d = e;
           this.arm = a;
+          this.bit = i;
           _near.set(data[o] + bx * k, data[o + 1] + by * k, data[o + 2] + bz * k);
         }
       }
-    return d;
+    return d * this.bulk;
   }
   private arm = -1;
+  private bit = 0;
+  /** How fast each bone goes, for whoever one of them meets. */
+  private readonly going = Array.from({ length: ARMS * BONES }, () => V());
+  private pacing(dt: number) {
+    const { were } = this;
+    for (let a = 0; a < ARMS; a++)
+      for (let i = 0; i < BONES; i++) {
+        const n = a * BONES + i;
+        this.bone(a, i, _p);
+        const v = this.going[n];
+        if (this.paced > 1 && dt > 0 && this.reaches[a].k > 0.05) v.set(_p.x - were[n * 3], _p.y - were[n * 3 + 1], _p.z - were[n * 3 + 2]).divideScalar(dt).clampLength(0, 130);
+        else v.set(0, 0, 0);
+        _p.toArray(were, n * 3);
+      }
+    this.paced++;
+  }
   far(p: THREE.Vector3) {
-    return this.nearest(p);
+    const d = this.nearest(p);
+    this.mild = this.up > 0 && (this.arm < 0 || !this.reaches[this.arm].hard);
+    if (this.arm < 0 || this.up <= 0 || this.lent) this.vel.set(0, 0, 0);
+    else this.vel.copy(this.going[this.arm * BONES + this.bit]);
+    return d;
   }
   out(p: THREE.Vector3, to: THREE.Vector3) {
     this.nearest(p);
@@ -467,7 +641,10 @@ export class Kraken implements Hard {
     gl.setRenderTarget(was);
   }
 }
-const _in = V(),
+const _c1 = V(),
+  _c2 = V(),
+  _w = new THREE.Quaternion(),
+  _in = V(),
   _near = V(),
   UP = V(0, 1, 0),
   _a = V(),

@@ -3574,6 +3574,7 @@ export class GameManager {
   }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
   tapRoll() {
+    if (this.land?.held?.()) return this.freeRoll();
     const s = this.skiff,
       o = this.drones.threat;
     let go = o && o.life > 0 && !o.back && (o.tti < s.st.rollWindow || o.p.distanceTo(s.pos) < 17);

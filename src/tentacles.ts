@@ -55,6 +55,13 @@ export class Tentacle {
   /** Seconds after it came out when it starts back. */
   until = 0;
   hurt = 0;
+  /** One that has a fight of its own to fight (fourarms.ts): how it holds itself is said from there, it stays out until it is sent back, and no shot makes it let go. */
+  will: ((q: number, u: number, to: { lean: number; turn: number }) => void) | null = null;
+  /** How far the void has gone from it, in bones to both sides of `heart`. */
+  freed = 0;
+  /** It is not striking at anybody just now, so whoever brushes against it is only turned aside. */
+  tame = false;
+  heart = 12;
   readonly p = Array.from({ length: BONES }, () => V());
   private readonly was = Array.from({ length: BONES }, () => V());
   readonly up = Array.from({ length: BONES }, () => V(0, 1, 0));
@@ -77,14 +84,16 @@ export class Tentacle {
     this.aim(f);
     this.ice = ice;
     this.until = OUT[act][0];
-    this.out = this.hurt = this.fell = 0;
+    this.out = this.hurt = this.fell = this.freed = 0;
+    this.will = null;
+    this.tame = false;
     for (const a of [this.lean, this.turn, this.dl, this.dt]) a.fill(0);
     for (const v of this.v) v.set(0, 0, 0);
     this.lie(0);
     // (no wall is as flat as the sea)
     ice?.put(at, this.n, act === 'spike' ? 0.62 : act === 'reach' ? 0.74 : 1);
   }
-  private aim(f: THREE.Vector3) {
+  aim(f: THREE.Vector3) {
     this.f.copy(f).addScaledVector(this.n, -f.dot(this.n));
     if (this.f.lengthSq() < 1e-4) this.f.set(this.n.y, -this.n.x, 0);
     this.f.normalize();
@@ -98,6 +107,7 @@ export class Tentacle {
   private pose(q: number, u: number, to: { lean: number; turn: number }, far: number) {
     const w = Math.sin(u * 2.3 - q * 5 + this.side);
     to.turn = 0;
+    if (this.will) return this.will(q, u, to);
     switch (this.act) {
       case 'rear':
         to.lean = -0.3 + 1.15 * smooth(0.2, 0.75, q) + 1.5 * smooth(0.7, 1, q) * (1 + 0.3 * w) + 0.13 * w;
@@ -200,7 +210,7 @@ export class Tentacle {
     }
     // whoever it is after
     let far = 0;
-    if (this.act === 'rear' || this.act === 'reach' || this.act === 'grope') {
+    if (!this.will && (this.act === 'rear' || this.act === 'reach' || this.act === 'grope')) {
       _w.subVectors(see, this.at);
       const d = _w.length();
       far = Math.min(1.25, Math.acos(clamp(_w.dot(this.n) / d, -1, 1)));
@@ -222,7 +232,7 @@ export class Tentacle {
         const q = m / Math.max(this.out, 1);
         this.pose(q, u, _to, far);
         // on the way back it only slides
-        if (home > 0 && this.act !== 'lash') _to.lean *= 1 - 0.6 * home;
+        if (home > 0 && (this.will || this.act !== 'lash')) _to.lean *= 1 - 0.6 * home;
         const pull = lerp(330, 120, q),
           damp = 1.15 * Math.sqrt(pull);
         this.dl[i] += ((_to.lean - this.lean[i]) * pull - this.dl[i] * damp) * h;
@@ -231,13 +241,13 @@ export class Tentacle {
         this.turn[i] += this.dt[i] * h;
       }
     this.lie(dt, wet ? -1e9 : SEA, wet ? SEA - 7 : 1e9, (p, i) => {
-      if (this.act === 'lash' && i % 3 === 0) on.slam(p, this.fell++);
+      if ((this.will || this.act === 'lash') && i % 3 === 0) on.slam(p, this.fell++);
     }, meet);
   }
   /** Something has hit it at `i`. */
   flinch(i: number) {
     for (let k = Math.max(0, i - 4); k < BONES; k++) this.dl[k] += (k % 2 ? 5 : 8) * (this.hurt % 2 ? 1 : -1);
-    if (++this.hurt >= PLUCK) this.flee();
+    if (++this.hurt >= PLUCK && !this.will) this.flee();
   }
 }
 /** Somewhere on one, `r` thick, is to be at `p`. Moves that to where it can be. */
@@ -255,6 +265,7 @@ export class Tentacles implements Hard {
   readonly vel = V();
   readonly mid = V();
   reach = 0;
+  mild = false;
   readonly arms = Array.from({ length: ARMS }, () => new Tentacle());
   readonly breaks: Icebreak[] = [];
   private readonly stars: ReturnType<Icefield['star']>[] = [];
@@ -362,12 +373,10 @@ export class Tentacles implements Hard {
     this.mid.set(0, 0, 0);
     const first = this.arms.find(t => t.t !== null && t.out > 0);
     if (!first) return void kraken.lend(0);
-    kraken.root.position.copy(first.at);
-    kraken.root.rotation.set(0, 0, 0);
-    kraken.root.scale.setScalar(SIZE);
+    kraken.loan(first.at, SIZE);
     for (const t of this.arms) {
       if (t.t === null || t.out <= 0) continue;
-      for (let i = 0; i < BONES; i++) kraken.put(n, i, _q.subVectors(t.p[i], first.at).divideScalar(SIZE), t.up[i]);
+      for (let i = 0; i < BONES; i++) kraken.put(n, i, _q.subVectors(t.p[i], first.at).divideScalar(SIZE), t.up[i], smooth(0, 1, t.freed - Math.abs(i - t.heart) + 1));
       this.mid.add(t.at);
       n++;
     }
@@ -375,7 +384,7 @@ export class Tentacles implements Hard {
     this.mid.divideScalar(n);
     this.reach = 0;
     for (const t of this.arms) if (t.t !== null && t.out > 0) this.reach = Math.max(this.reach, this.mid.distanceTo(t.at) + t.out + 16);
-    kraken.at.copy(first.at);
+    if (!kraken.up) kraken.at.copy(first.at);
   }
 
   /* ---------- what a ship and a shot run into ---------- */
@@ -400,6 +409,7 @@ export class Tentacles implements Hard {
         this.vel.lerpVectors(t.v[i], t.v[i + 1], k);
       }
     }
+    this.mild = !!(this.hit as Tentacle | null)?.tame;
     return d;
   }
   out(p: THREE.Vector3, to: THREE.Vector3) {
@@ -414,7 +424,7 @@ export class Tentacles implements Hard {
     return true;
   }
   blown(p: THREE.Vector3, R: number) {
-    if (this.on && this.far(p) < R) this.hit?.flee();
+    if (this.on && this.far(p) < R && !this.hit?.will) this.hit?.flee();
   }
   /** Water and snow that run off whatever has just come up. */
   *wetBits(): Generator<THREE.Vector3> {

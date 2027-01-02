@@ -204,6 +204,8 @@ export interface Gate {
 }
 /** How many blades stand round the hole that the octopus leaves. */
 export const TEETH = 15;
+/** How many pieces of ice there are for it to throw. */
+export const THROWN = 3;
 /** How long a rising block of each kind is under the sea, and where its foot ends up. */
 const DEEP = { blades: 72, slab: 26 } as const;
 
@@ -240,6 +242,16 @@ export class Icefield implements Realm {
   water: { hole(x: number, z: number, more?: number): boolean; near(x: number, z: number, more: number): THREE.Vector3 | null; bed(x: number, z: number): number; readonly side: number } | null = null;
   /** It has gone through a hole. */
   onThrough: (down: boolean) => void = () => {};
+  /** Whether the sea is open somewhere, `more` metres past the edge of that or so: where the sun has come down on it, and in the end all over. */
+  melted(x: number, z: number, more = 0) {
+    return this.air.u.uPools.value.some(h => h.z > 0 && Math.hypot(h.x - x, h.y - z) < h.z - 4 + more);
+  }
+  /** All of it is, and how far that goes: from past the first stones of the ring to the far end of the reef. */
+  thawed: { readonly from: number; readonly to: number; readonly wide: number } | null = null;
+  /** The ship is in the hollow of the wave, where the sea holds it up. */
+  riding = false;
+  /** The middle of what the octopus has broken up, which goes along with it. */
+  readonly arena = this.ring.clone();
   /** What stops a shot and breaks, and nothing else. */
   brittle: { solid(x: number, y: number, z: number): boolean } | null = null;
   /** How near the closest ice is to the ship, for the wind in one's ears. */
@@ -268,7 +280,7 @@ export class Icefield implements Realm {
     more('blades', TEETH); // and round where the octopus comes up
     more('fang', FALLS.length);
     more('pillar', TOPPLES.length);
-    more('hulk', JAWS.length * 2);
+    more('hulk', JAWS.length * 2 + THROWN);
     more('gate', GATES.length);
     for (const [id, n] of BELOW) more(id, n);
     yield* this.ice.room(need);
@@ -287,7 +299,7 @@ export class Icefield implements Realm {
     yield;
     yield* this.hangPanes();
     // the sea goes on past where anything can be seen of it
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.ring));
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.arena));
     this.sea.position.y = SEA;
     this.sea.frustumCulled = false;
     this.sea.renderOrder = -5; // before anything else one can see through
@@ -439,6 +451,7 @@ export class Icefield implements Realm {
       for (const h of g.holds) h.z = h.w;
     }
     this.sea.material.uniforms.uGone.value = 0;
+    this.arena.copy(this.ring);
     this.s = from;
   }
   private hang(d: Drop) {
@@ -459,6 +472,32 @@ export class Icefield implements Realm {
     b.q.setFromAxisAngle(Z, Math.sign(a) * t.lean);
     b.set();
   }
+  /** The ice round the ring and past it goes under, `k` being how much of that is done: each block when it is its turn, shaking first. */
+  sink(k: number) {
+    if (!this.going.length)
+      for (const b of this.ice.blocks) if (b.on) this.going.push({ b, y: b.at.y, far: b.mid.distanceTo(this.ring) });
+    for (const g of this.going) {
+      const u = clamp((k * 1900 - g.far) / 500, 0, 1);
+      if (!u || !g.b.on) continue;
+      if (u >= 1) {
+        g.b.on = false;
+        continue;
+      }
+      g.b.at.y = g.y - 150 * u * u * g.b.size + Math.sin(u * 190) * 0.5 * (1 - u);
+      g.b.vel.set(0, 0, 0);
+      g.b.set();
+    }
+  }
+  /** And it stands again, for whoever has it all over. */
+  freeze() {
+    for (const g of this.going) {
+      g.b.on = true;
+      g.b.at.y = g.y;
+      g.b.set();
+    }
+    this.going.length = 0;
+  }
+  private readonly going: { b: Block; y: number; far: number }[] = [];
   /** The last crystal of a gate has gone. */
   open(i: number) {
     const g = this.gates[i];
@@ -486,6 +525,9 @@ export class Icefield implements Realm {
     _p.copy(BLOW).multiplyScalar(0.72 + 0.56 * gust);
     u.uDeep.value.set(+(eye.y < SEA - 0.6), t * 0.0021, 0, 0);
     f.uSpeck.value = u.uDeep.value.x;
+    // it stops once the sun is out, and there is none to be seen in the dark
+    f.uMuch.value = (1 - u.uFree.value.x) * (1 - 0.8 * u.uFree.value.y);
+    this.snow.mesh.visible = f.uMuch.value > 0.01;
     // down in the water nothing blows
     if (u.uDeep.value.x) _p.multiplyScalar(0.022);
     f.uVel.value.copy(ship.vel).sub(_p);
@@ -626,8 +668,8 @@ export class Icefield implements Realm {
     this.onChip(x, y, z);
   }
   solid(x: number, y: number, z: number) {
-    if (this.below && this.water) {
-      if (y > SEA - 2.2 && !this.water.hole(x, z)) return true;
+    if ((this.below || this.thawed) && this.water) {
+      if (this.below && y > SEA - 2.2 && !this.water.hole(x, z)) return true;
       if (y < this.water.bed(x, z)) return true;
     } else if (y < SEA && !this.water?.hole(x, z)) return true;
     _s.set(x, y, z);
@@ -663,11 +705,13 @@ export class Icefield implements Realm {
       v = k.vel,
       pace = v.length();
     // the wind over the ice is behind everybody, and a slow ship gets more of it
-    k.ease = (36 + 0.3 * k.st.cruise) / k.st.cruise;
+    k.ease = (this.thawed && !this.riding ? k.st.cruise : 36 + 0.3 * k.st.cruise) / k.st.cruise;
     if (this.water && !k.dead) this.pass(k);
     if (this.below) return this.dive(k, dt);
     // the sea: a cushion, as over any ground. Over a hole there is none
-    const free = !!this.water?.hole(p.x, p.z);
+    const free = !this.riding && !!this.water?.hole(p.x, p.z),
+      land = this.thawed && this.water ? Math.max(this.water.bed(p.x, p.z), this.water.bed(p.x + v.x * 0.25, p.z + v.z * 0.25)) : -1e9;
+    if (land > SEA - 4) this.ashore(k, land, dt);
     const low = SEA + 2.4 + Math.sin(this.air.u.uTime.value * 2.1) * 0.12,
       gap = p.y - low - v.y * 0.12;
     if (gap < 0 && !free) v.y = damp(v.y, Math.max(v.y, Math.min(-gap * 7, 40)), 15, dt);
@@ -683,6 +727,11 @@ export class Icefield implements Realm {
       v.y -= over * 1.5 * dt;
     }
     // to the sides, and behind where one came in, the wind turns round
+    if (this.thawed) {
+      this.within(k, this.thawed, dt);
+      if (!k.phased) this.bump(k, dt, pace);
+      return Math.max(SEA, land);
+    }
     const s = along(p.z),
       round = s > RING.s - 360,
       cx = round ? this.ring.x : middle(s),
@@ -697,10 +746,32 @@ export class Icefield implements Realm {
     this.bump(k, dt, pace);
     return SEA;
   }
+  /** Sand and rock that stand out of the free sea hold a ship up, like any ground. */
+  private ashore(k: PlayerSkiff, land: number, dt: number) {
+    const p = k.pos,
+      v = k.vel,
+      low = land + 3,
+      gap = p.y - low - v.y * 0.12;
+    if (gap < 0) v.y = damp(v.y, Math.max(v.y, Math.min(-gap * 7, 60)), 15, dt);
+    const here = this.water!.bed(p.x, p.z) + 1.6;
+    if (p.y < here) {
+      p.y = here;
+      if (v.y < 0) v.y = 0;
+    }
+  }
+  /** The wind turns everybody round at the edges of it. */
+  private within(k: PlayerSkiff, { from, to, wide }: { readonly from: number; readonly to: number; readonly wide: number }, dt: number) {
+    const s = along(k.pos.z),
+      off = k.pos.x - this.ring.x,
+      push = (Math.abs(off) - wide) * 2.2;
+    if (push > 0) k.vel.x -= Math.sign(off) * Math.min(push, 90) * dt * 3;
+    if (s < from) k.vel.z -= Math.min(90, (from - s) * 2.2) * dt * 3;
+    if (s > to) k.vel.z += Math.min(90, (s - to) * 2.2) * dt * 3;
+  }
   /** Down through a hole, or up. */
   private pass(k: PlayerSkiff) {
     const { x, y, z } = k.pos,
-      down = !this.below && y < SEA - 0.5;
+      down = !this.below && !this.riding && y < SEA - 0.5;
     if (!down && !(this.below && y > SEA + 0.4)) return;
     // whoever is knocked into the ice where there is no hole stays on their side of it
     if (!this.water!.hole(x, z, 5)) return void (k.pos.y = down ? SEA + 1.1 : SEA - 4.2);
@@ -715,7 +786,7 @@ export class Icefield implements Realm {
       v = k.vel,
       water = this.water!,
       pace = v.length();
-    k.ease = (30 + 0.18 * k.st.cruise) / k.st.cruise;
+    k.ease = (this.thawed ? 34 + 0.35 * k.st.cruise : 30 + 0.18 * k.st.cruise) / k.st.cruise;
     v.multiplyScalar(Math.exp(-0.22 * dt));
     const top = SEA - 4.2,
       over = p.y - top + v.y * 0.1;
@@ -743,9 +814,12 @@ export class Icefield implements Realm {
     }
     const s = along(p.z),
       off = p.x - middle(s),
-      push = (Math.abs(off) - water.side) * 2.4;
-    if (push > 0) v.x -= Math.sign(off) * Math.min(push, 90) * dt * 3;
+      // (round the octopus there is more room)
+      push = (Math.abs(off) - (s > RING.s - 300 ? RING.r : water.side)) * 2.4;
+    if (this.thawed) this.within(k, this.thawed, dt);
+    else if (push > 0) v.x -= Math.sign(off) * Math.min(push, 90) * dt * 3;
     if (s < 60) v.z -= Math.min(90, (60 - s) * 2) * dt * 3;
+    if (!this.thawed && s > RING.s + RING.r) v.z += Math.min(90, (s - RING.s - RING.r) * 2.2) * dt * 3;
     if (!k.phased) this.bump(k, dt, pace);
     // the sea is shut under every gate, broken or not
     for (const g of this.gates) {
@@ -790,6 +864,11 @@ export class Icefield implements Realm {
       b.out(p, _n);
       const thrown = b.vel.dot(_n);
       p.addScaledVector(_n, HULL - d);
+      if (b.mild) {
+        const into = v.dot(_n) - clamp(thrown, 0, 26);
+        if (into < 0) v.addScaledVector(_n, -into * Math.min(1, 14 * dt + 0.25));
+        return;
+      }
       if (thrown > 9) {
         // it is the ice that came to the ship
         v.addScaledVector(_n, Math.max(0, Math.min(thrown, 60) * 0.8 + 8 - v.dot(_n)));

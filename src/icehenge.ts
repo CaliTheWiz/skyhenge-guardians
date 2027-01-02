@@ -1,12 +1,13 @@
 /* SKYHENGE GUARDIANS / icehenge.ts
-   Icehenge, from end to end. So far: the way over the frozen sea, through three gates that the void's crystals hold shut, to the ring of stones where the octopus breaks out.
+   Icehenge, from end to end: the way over the frozen sea, through three gates that the void's crystals hold shut, to the ring of stones where the octopus breaks out, and from
+   there on the fight for it and the reef that the ice was hiding (octofight.ts).
    It hunts from the first ice on, and is hardly ever seen (stalker.ts). Two of the crystals are under the ice, in the dark, where nobody can stay for long (icedeep.ts). */
 import * as THREE from 'three';
 import { Breakout, HOLE, WHEN } from './breakout';
 import { CFG, TAU, clamp, rand, smooth } from './config';
 import { Crowned } from './crowned';
 import { Furrows } from './furrows';
-import { GATES, Icefield, RING, along, spot } from './icefield';
+import { GATES, Icefield, RING, START, along, spot } from './icefield';
 import { Icefall } from './icefall';
 import { IceCoral } from './icecoral';
 import { DEEP, DIVES, IceDeep, SUNK } from './icedeep';
@@ -16,7 +17,9 @@ import { IceStones } from './icestones';
 import { SEA, aired } from './icelook';
 import { HOLLOW } from './icework';
 import { Kraken } from './kraken';
+import { LAGOON, sand } from './lagoon';
 import { NAUTILUS, Nautili } from './nautili';
+import { OctoFight } from './octofight';
 import { Stalker } from './stalker';
 import { Shatter } from './shatter';
 import { Tentacles } from './tentacles';
@@ -40,6 +43,8 @@ const HP = 12,
   CHARGES = [[1365, 12, 30], [2560, -34, 32], [4095, 10, 30]] as const,
   /** Where whoever loses the hull goes on from: the last of these that was passed. Just past each gate, and about halfway between. */
   STOPS = [0, 710, 1604, 2150, 2924, 3520, 4249, 4760] as const,
+  /** Where one comes in once it is free. */
+  HOME = LAGOON.mid - 560,
   BED = { soil: 0xdfe8f2, ground: () => SEA };
 /** One of the crystals that hold the gates: in a pane, or, with no place in one, down under the ice. */
 interface Gem {
@@ -64,6 +69,7 @@ export class Icehenge implements Land {
   coral!: IceCoral;
   wave!: IceWave;
   deep!: IceDeep;
+  octo!: OctoFight;
   private readonly stones = new IceStones();
   /** What a low ship does to the snow, to the water, and to what glows in the sea under the ice. */
   private readonly furrows = new Furrows(['.40, .48, .62', '.86, .93, 1.02']);
@@ -84,15 +90,15 @@ export class Icehenge implements Land {
   /** The furthest it has been. */
   private most = 0;
   private readonly first: Exit;
-  private readonly last: Exit;
+  private readonly ways: readonly Exit[];
 
   private constructor(private readonly game: GameManager) {
     game.world.scene.add(this.field.root);
-    const a = spot(120, -92, FOOT),
-      b = this.field.ring;
+    const a = spot(120, -92, FOOT);
     this.first = { x: a.x, y: a.y, z: a.z, yaw: -0.5, bed: BED };
-    // past the octopus, between the cliffs: whoever flies on sees it ahead, and nobody has to turn round for it
-    this.last = { x: b.x + 6, y: SEA + FOOT, z: b.z - 345, yaw: 0.12, bed: BED };
+    // on the sand of two islands, one of them ahead of where the wave lets go
+    const dry = { soil: 0xf0dfae, ground: sand };
+    this.ways = [[-210, 8500, 0.1], [60, 9170, 0]].map(([x, along, yaw]) => ({ x, y: sand(x, START - along) + FOOT, z: START - along, yaw, bed: dry }));
   }
   static *make(game: GameManager): Making<Icehenge> {
     const land = new Icehenge(game);
@@ -122,7 +128,7 @@ export class Icehenge implements Land {
     yield* this.deep.raise();
     field.root.add(this.deep.root);
     field.water = this.deep;
-    field.onChip = (x, y, z) => this.limbs.chip(x, y, z) || this.deep.chip(x, y, z) || this.coral.chip(x, y, z) || this.loose.chip(x, y, z);
+    field.onChip = (x, y, z) => this.octo.chip(x, y, z) || this.limbs.chip(x, y, z) || this.deep.chip(x, y, z) || this.coral.chip(x, y, z) || this.loose.chip(x, y, z);
     this.kraken = new Kraken(air);
     yield* this.kraken.raise();
     field.root.add(this.kraken.root);
@@ -142,6 +148,20 @@ export class Icehenge implements Land {
     );
     for (const g of SUNK) this.gems.push({ gate: g.gate, nth: null, mark: { kind: 'sand', role: 'boss', pos: spot(g.s, g.a, g.y), vel: V(), r2: 10 ** 2, alive: false, sh: 0, hp: 0, hit: 0, far: 130 } });
     this.deep.found = c => !this.gems.some(g => g.nth === null && g.mark.hp > 0 && Math.abs(along(g.mark.pos.z) - c.s) < 200);
+    this.octo = new OctoFight(game, {
+      field,
+      kraken: this.kraken,
+      limbs: this.limbs,
+      rubble: this.rubble,
+      reef: this.reef,
+      wave: this.wave,
+      hit: (way, much, push) => this.hit(way, much, push),
+      spray: (p, n, wide, up) => this.spray(p, n, wide, up),
+      frozen: on => {
+        for (const o of [this.loose.mesh, this.coral.root, this.nautili.root]) o.visible = on;
+      },
+    });
+    yield* this.octo.raise();
     this.crowned = new Crowned(field.root, this.gems.length, 3, aired(air), '-iced', gemMaterial());
     yield;
     this.nautili = new Nautili(
@@ -162,6 +182,7 @@ export class Icehenge implements Land {
     );
     field.root.add(this.nautili.root);
     yield;
+    air.reflect(game.renderer, true);
     /* ---- what is heard and seen of all that ---- */
     this.stalker = new Stalker(field, this.limbs, audio);
     const l = this.limbs;
@@ -216,11 +237,11 @@ export class Icehenge implements Land {
       audio.iceBlow(p.x, p.z, 0.5);
       this.spray(p, 10, 7, 24);
     };
-    field.onStruck = n => this.hit(n, 11, 0);
+    field.onStruck = n => this.hit(n, 11 * this.octo.mercy, 0);
     field.onThrough = down => this.through(down);
     const u = this.deep;
     u.onDark = on => {
-      for (const o of [this.wave.root, this.loose.mesh]) o.visible = !on;
+      if (!field.thawed) for (const o of [this.wave.root, this.loose.mesh]) o.visible = !on;
     };
     u.onHit = (p, k) => {
       audio.iceWeb(p.x, p.z, k);
@@ -273,7 +294,7 @@ export class Icehenge implements Land {
 
   /* ---------- what it is to the game ---------- */
   get marks(): readonly Target[] {
-    return [...this.gems.map(g => g.mark), ...this.deep.cracks.map(c => c.mark), ...this.nautili.marks];
+    return [...this.gems.map(g => g.mark), ...this.deep.cracks.map(c => c.mark), ...this.nautili.marks, ...this.octo.marks];
   }
   get cold() {
     return this.deep.cold;
@@ -282,19 +303,19 @@ export class Icehenge implements Land {
     return this.field.ring;
   }
   get bar() {
-    return [1, 0, false] as const;
+    return this.octo.bar;
   }
   get left() {
     return this.gems.filter(g => g.mark.hp > 0).length;
   }
   get shards(): readonly [number, number] | undefined {
-    return this.left ? [this.left, this.gems.length] : undefined;
+    return this.left && !this.finale.out && !this.field.thawed ? [this.left, this.gems.length] : undefined;
   }
   /** It never lets go of anybody, and presses harder while the octopus is near. From when that is out another tune has it, and the longer the fight the more of that plays. */
   get tune(): Land['tune'] {
-    return this.finale.out ? ['kraken', 0.74 + 0.26 * smooth(0, 70, this.outside)] : ['icehenge', Math.max(0.52 + 0.4 * this.stalker.dread, 0.9 * this.deep.cold)];
+    return this.octo.tune ?? (this.finale.out ? ['kraken', 0.74 + 0.26 * smooth(0, 70, this.outside)] : ['icehenge', Math.max(0.52 + 0.4 * this.stalker.dread, 0.9 * this.deep.cold)]);
   }
-  enter(_how: Entry) {
+  enter(how: Entry) {
     const { game, field } = this,
       { camera, world: w } = game;
     game.bay.pickups.clear(() => true);
@@ -315,9 +336,18 @@ export class Icehenge implements Land {
     for (const g of this.gems) Object.assign(g.mark, { hp: HP, hit: 0, alive: g.nth !== null });
     this.deep.whole();
     this.finale.reset();
+    this.octo.reset();
     this.kraken.up = 0;
-    this.most = 0;
-    this.set(0);
+    const free = !how.again && !how.late && (!!how.free || game.progress.done(this.id));
+    this.most = how.late ? RING.s : 0;
+    if (how.late) this.finale.skip();
+    this.set(free ? HOME : how.late ? RING.s - 420 : 0);
+    if (free) {
+      this.octo.home();
+      this.light();
+      game.haze = 1;
+      return -0.06;
+    }
     game.bay.pickups.strew(CHARGES.map(([s, a, y]) => spot(s, a, y)));
     game.haze = 1;
     return -0.06;
@@ -345,12 +375,28 @@ export class Icehenge implements Land {
       kraken.float(spot(s - 400, -60, 0), 0);
       this.stalker.reset(s);
     }
+    if (this.octo.stage === 'free') skiff.pos.y = skiff.mark.y = Math.max(p.y, sand(p.x, p.z) + 20);
+    this.octo.again();
     this.outT = -1;
   }
-  /** White from everywhere in the blizzard, and next to none under the ice. */
+  /** White from everywhere in the blizzard, and next to none under the ice. Once the sun is out there is that, and while the octopus has put it all out there is nothing. */
   private light() {
     const w = this.game.world,
-      wet = this.field.below;
+      wet = this.field.below,
+      { free, dark } = this.octo;
+    if (free || dark) {
+      const out = 1 - dark * (1 - free),
+        mix = (a: number, b: number) => (a + (b - a) * free) * (0.05 + 0.95 * out);
+      w.sun.color.set(0xf4f1ea).lerp(_sun, free);
+      w.sun.intensity = mix(wet ? 0.12 : 0.9, wet ? 1.5 : 3.4);
+      w.hemi.color.set(wet ? 0x8fc4cc : 0xd6dee6).lerp(_sky, free);
+      w.hemi.groundColor.set(wet ? 0x173038 : 0x6f8288).lerp(_sea, free);
+      w.hemi.intensity = mix(wet ? 0.75 : 2, 1.5);
+      w.rim.intensity = mix(wet ? 0.5 : 1.2, 0.9) + 0.35 * dark;
+      w.scene.environment = this.field.air.reflect(this.game.renderer, free > 0.5);
+      w.scene.environmentIntensity = mix(wet ? 0.22 : 1.1, wet ? 0.7 : 1);
+      return;
+    }
     w.setEclipse(0);
     w.sun.color.set(0xf4f1ea);
     w.sun.intensity = wet ? 0.12 : 0.9;
@@ -372,6 +418,7 @@ export class Icehenge implements Land {
     this.deep.surface();
     game.audio.under(false);
     this.furrows.clear();
+    this.octo.reset();
     w.realm = null;
     if (this.kept) Object.assign(w, this.kept);
     this.kept = null;
@@ -383,7 +430,7 @@ export class Icehenge implements Land {
     w.setEclipse(0);
   }
   update(dt: number, them: number, playing: boolean) {
-    const { game, field, kraken, finale } = this,
+    const { game, field, kraken, finale, octo } = this,
       { skiff: s } = game,
       going = playing && !s.dead,
       { below } = field,
@@ -397,18 +444,23 @@ export class Icehenge implements Land {
       m.hit = Math.max(0, m.hit - dt * 5);
       // (one that is under the ice is aimed at there only, and is seen there only)
       if (g.nth === null) m.alive = m.hp > 0 && below;
-      if (m.hp > 0 && (g.nth !== null) !== below) this.crowned.show(i, dt, m.pos, LEAN, SIZE, m.hp / HP, m.hit);
+      if (m.hp > 0 && !field.thawed && (g.nth !== null) !== below) this.crowned.show(i, dt, m.pos, LEAN, SIZE, m.hp / HP, m.hit);
       else this.crowned.hide(i);
     });
-    this.nautili.update(them, s, over);
-    this.nautili.root.visible = !below;
-    this.stones.update(s.pos.z, below);
-    this.stalk(dt, going);
+    if (!field.thawed) {
+      this.nautili.update(them, s, over);
+      this.nautili.root.visible = !below;
+      this.stones.update(s.pos.z, below);
+      this.stalk(dt, going);
+    }
     this.rubble.update(dt, s.pos);
-    finale.update(dt);
+    if (octo.stage === 'none') finale.update(dt);
+    if (finale.over) octo.begin();
     this.outside = finale.out ? this.outside + dt : 0;
     // and its ink goes up over the white sky
     field.air.u.uWind.value.w = smooth(0.4, 9, this.outside);
+    octo.update(dt, going);
+    if (octo.free || octo.dark) this.light();
     this.wake(dt, s);
     kraken.update(dt, s.pos);
     this.thrown = Math.max(0, this.thrown - dt);
@@ -442,6 +494,7 @@ export class Icehenge implements Land {
   private stalk(dt: number, going: boolean) {
     const { game, field, kraken, finale, stalker } = this,
       { skiff: s } = game;
+    if (this.octo.stage !== 'none') return;
     if (finale.t >= 0) {
       if (this.limbs.busy) this.limbs.clear();
       kraken.goal.copy(field.ring);
@@ -503,7 +556,7 @@ export class Icehenge implements Land {
     const { game } = this,
       s = game.skiff;
     if (s.phased || s.safe > 0 || this.thrown > 0 || game.plated(way) || !s.damage(much, way.x, way.z)) return;
-    this.thrown = 0.4;
+    this.thrown = this.octo.shut ? 0.9 : 0.4;
     s.vel.addScaledVector(way, push);
     game.audio.thud(0.8);
     game.rig.shake(0.4);
@@ -518,6 +571,7 @@ export class Icehenge implements Land {
     }
     const k = this.deep.cracks.find(q => q.mark === c);
     if (k) return this.deep.hurt(k, n);
+    if (this.octo.owns(c)) return this.octo.struck(c, n);
     const g = this.gems.find(q => q.mark === c);
     if (!g || g.mark.hp <= 0) return false;
     g.mark.hp -= n;
@@ -527,6 +581,7 @@ export class Icehenge implements Land {
     return true;
   }
   blown(at: THREE.Vector3, R: number) {
+    this.octo.blown(at, R);
     this.nautili.blown(at, R);
     this.deep.blown(at, R);
     this.loose.blown(at, R);
@@ -678,6 +733,7 @@ export class Icehenge implements Land {
   /* ---------- the hull goes ---------- */
   down() {
     if (this.outT >= 0) return;
+    if (this.octo.stage === 'thaw' || this.octo.stage === 'ride') return void (this.game.skiff.hull = Math.max(this.game.skiff.hull, this.game.skiff.st.hull * 0.3));
     const { game } = this,
       { skiff: s } = game,
       p = s.pos;
@@ -692,7 +748,7 @@ export class Icehenge implements Land {
   private back() {
     const { rig, inp, skiff: s } = this.game,
       { game } = this;
-    this.set(this.finale.out ? RING.s - 420 : [...STOPS].reverse().find(k => k <= this.most)!);
+    this.set(this.octo.stage === 'free' ? HOME : this.finale.out ? RING.s - 420 : [...STOPS].reverse().find(k => k <= this.most)!);
     s.vel.set(0, 0, -45);
     s.safe = 2.5;
     rig.yaw = inp.yaw = 0;
@@ -702,10 +758,19 @@ export class Icehenge implements Land {
     game.audio.whoosh(0.8);
   }
 
-  restart() {
-    return {};
+  /** A roll gets the ship out of its grip. */
+  roll() {
+    return this.octo.roll();
+  }
+  held() {
+    return this.octo.duel.held > 0;
+  }
+  /** The whole way again. By key, whoever had got to the octopus goes straight back to that. */
+  restart(byKey = false): Entry {
+    return byKey && this.finale.out && this.octo.stage !== 'free' ? { late: true } : { again: true };
   }
   sign() {
+    if (this.octo.hint) return this.octo.hint;
     if (this.stuck < 9) return '';
     const shut = this.field.gates.findIndex(g => g.broke < 0),
       left = this.gems.filter(g => g.gate === shut && g.mark.hp > 0);
@@ -718,7 +783,7 @@ export class Icehenge implements Land {
     return { head: 'Skiff lost', say: '', rows: [] };
   }
   exits(): readonly Exit[] | null {
-    return this.finale.over ? [this.first, this.last] : [this.first];
+    return this.octo.stage === 'free' ? this.ways : this.finale.t >= 0 ? null : [this.first];
   }
   lens(at: THREE.Vector3) {
     this.field.lens(at, this.game.skiff.view);
@@ -732,7 +797,10 @@ export class Icehenge implements Land {
     return clamp(0.42 + 0.2 * this.field.gust + 0.4 * smooth(14, 2, this.field.near) + 0.25 * this.stalker.dread, 0, 1);
   }
 }
-const _a = V(),
+const _sun = new THREE.Color(0xffe2b8),
+  _sky = new THREE.Color(0xa8d8f0),
+  _sea = new THREE.Color(0x3f8f8c),
+  _a = V(),
   _b = V(),
   _c = V(),
   _d = V(),

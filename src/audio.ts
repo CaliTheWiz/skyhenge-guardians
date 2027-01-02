@@ -1983,6 +1983,114 @@ export class AudioEngine {
     this.swell('lowpass', 90, 240, 2.8, 0.55 * k, { wet: 0.4, pan, peak: 0.5 });
     this.tone('triangle', 116, 82, 2.2, 0.1 * k, { at: 0.5, attack: 0.9, wet: 0.9, pan });
   }
+  /** An arm leans back to strike: skin that is drawn tight, higher and higher, and then holds still. */
+  armWind(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sawtooth', 58, 176, D, 0.2 * vol, { attack: D * 0.8, wet, pan });
+    for (let i = 0; i < 10; i++) this.hiss('bandpass', 320 + i * 70, 260 + i * 60, 0.05, 0.3 * vol, 9, wet, pan, (i / 10) ** 0.8 * D);
+  }
+  /** It comes down: a crack at its end, like a whip as long as a street, before it lands. */
+  armCrack(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.swell('bandpass', 260, 2400, 0.42, 0.9 * vol, { q: 1, wet, pan, peak: 0.9 });
+    this.hiss('highpass', 3400, 1800, 0.09, 0.7 * vol, 0.7, wet + 0.2, pan, 0.38);
+  }
+  /** Something as large as a house is pulled out of the ice, and something that large goes by through the air. */
+  blockUp(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('lowpass', 1100, 190, 0.9, 0.7 * vol, 1, wet, pan);
+    this.tone('triangle', 60, 104, 0.9, 0.34 * vol, { attack: 0.3, wet, pan });
+    for (let i = 0; i < 8; i++) this.hiss('bandpass', rand(900, 2600), 700, 0.06, 0.24 * vol, 5, wet, pan, i * 0.1);
+  }
+  blockOff(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 210, 52, 1.5, 0.3 * vol, { attack: 0.05, wet, pan });
+    for (let i = 0; i < 9; i++) this.hiss('bandpass', 520 - i * 30, 200, 0.12, 0.34 * vol * (1 - i * 0.07), 2.4, wet, pan, i * 0.13);
+  }
+  /** Its ring draws tight: wet rope on rope, and then it shuts. */
+  coilTight(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 12; i++) this.tone('sawtooth', 84 + i * 9, 70 + i * 9, 0.07, 0.16 * vol, { at: (i / 12) * D, wet, pan });
+  }
+  coilShut(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('square', 150, 44, 0.3, 0.3 * vol, { attack: 0.002, wet, pan });
+    this.hiss('lowpass', 2100, 300, 0.24, 0.7 * vol, 3, wet, pan);
+    this.tone('sine', 74, 36, 0.7, 0.6 * vol, { attack: 0.004, wet, pan });
+  }
+  /** It comes on under the ice: each push of it lifts the sheet and lets it fall. `k` is how near it is. */
+  iceBulge(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z);
+    this.tone('sine', 48 + 26 * k, 34, 0.24, 0.7 * k, { attack: 0.01, wet, pan });
+    this.hiss('bandpass', 1500 + 1400 * k, 500, 0.09, 0.3 * k, 6, wet, pan);
+  }
+  /** Sun on ink: it hisses, and boils. `k` is how near it is to going. */
+  inkBoil(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', 2600 + 2600 * k, 5200, 0.22, 0.22 * vol, 0.7, wet, pan);
+    this.tone('sine', rand(240, 420), rand(520, 900), 0.07, 0.16 * vol, { wet, pan });
+  }
+  /** All of the light goes. What is left is one's own blood, and somebody else's breath. */
+  blackout() {
+    if (!this.ctx) return;
+    this.swell('lowpass', 2600, 60, 1.9, 0.9, { wet: 0.5, peak: 0.25 });
+    this.tone('sine', 88, 24, 2.6, 0.8, { attack: 0.01, wet: 0.5 });
+    for (let i = 0; i < 6; i++) this.tone('sine', i % 2 ? 41 : 49, 36, 0.3, 0.6, { at: 1.4 + i * (i % 2 ? 0.95 : 1) * 0.9, attack: 0.02, wet: 0.2 });
+    for (const at of [2.4, 5.1]) this.hiss('bandpass', 420, 240, 1.7, 0.16, 1.6, 0.8, rand(-0.5, 0.5), at);
+  }
+  /** It goes out of sight: every colour it has, one after another, and then ice. */
+  hideAway(pan: number) {
+    if (!this.ctx) return;
+    [1244, 988, 831, 622, 494, 415].forEach((f, i) => this.tone('sine', f, f * 0.96, 0.5, 0.07, { at: i * 0.07, attack: 0.01, wet: 0.9, pan: pan * (1 - i / 6) }));
+    this.hiss('highpass', 5200, 2400, 0.9, 0.08, 0.6, 0.8, pan);
+  }
+  /** Caught: suckers, one after another, all round the hull. And out of that again. */
+  suckers() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 9; i++) this.tone('sine', 190 + i * 24, 84, 0.07, 0.5, { at: i * 0.045, attack: 0.002, wet: 0.15, pan: (i % 3) * 0.5 - 0.5 });
+    this.tone('sawtooth', 66, 48, 0.8, 0.3, { attack: 0.1, wet: 0.3 });
+  }
+  slipOut() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 7; i++) this.tone('sine', 110 + i * 40, 420 + i * 90, 0.06, 0.34, { at: i * 0.03, attack: 0.002, wet: 0.2, pan: 0.5 - (i % 3) * 0.5 });
+    this.hiss('bandpass', 600, 3200, 0.4, 0.4, 1, 0.3);
+  }
+  /** It is its own again. The same throat as before, and now there is a chord in it. */
+  krakenFree() {
+    if (!this.ctx) return;
+    for (const [i, n] of [0, 7, 12, 16, 19, 24].entries()) {
+      const f = 87.3 * 2 ** (n / 12);
+      this.tone(i < 2 ? 'triangle' : 'sine', f * 0.94, f, 5.4 - i * 0.4, 0.24 - i * 0.03, { at: i * 0.22, attack: 0.9, wet: 0.85, pan: (i - 2.5) * 0.2 });
+    }
+    this.hiss('bandpass', 300, 1400, 3.6, 0.14, 0.8, 0.8, 0, 0.3);
+  }
+  /** The great wave lets go: first the ice in it, all of it, and then the water. */
+  waveLoose() {
+    if (!this.ctx) return;
+    this.tone('sine', 2100, 120, 0.5, 0.3, { attack: 0.001, wet: 0.7 });
+    for (let i = 0; i < 26; i++) this.hiss('bandpass', rand(1600, 5200), rand(700, 1600), 0.05, rand(0.14, 0.34), 4, 0.6, rand(-0.8, 0.8), (i / 26) ** 0.6 * 1.6);
+    this.swell('lowpass', 90, 1700, 4.2, 1, { wet: 0.5, peak: 0.7 });
+    this.tone('sine', 30, 62, 4, 0.8, { attack: 2.4, wet: 0.3 });
+  }
+  /** It makes a rush; and its roof comes down on one. */
+  waveRush() {
+    if (!this.ctx) return;
+    this.swell('lowpass', 240, 1900, 2.4, 0.75, { wet: 0.4, peak: 0.35 });
+    this.tone('sine', 66, 38, 1.8, 0.5, { attack: 0.3, wet: 0.3 });
+  }
+  waveFall() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 5200, 260, 1.5, 0.9, 0.7, 0.3);
+    this.tone('sine', 96, 28, 1, 0.8, { attack: 0.003, wet: 0.2 });
+  }
   /** The octopus: a throat as wide as a house, and many of them at once. */
   krakenRoar(k = 1) {
     if (!this.ctx) return;

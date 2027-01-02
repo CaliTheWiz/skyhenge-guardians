@@ -56,7 +56,7 @@ const outer = (c: Cross, s: number, a: number) => {
 const _c: Cross = { k: 0, x: 0, y: 0, r: 0, lip: 0 };
 
 export class IceWave implements Hard {
-  readonly on = true;
+  on = true;
   readonly vel = V();
   readonly mid = spot((FROM + TO) / 2, 60, 90);
   readonly reach = 560;

@@ -193,7 +193,14 @@ export class Breakout {
   begin() {
     if (this.t < 0) this.t = 0;
   }
-  update(dt: number) {
+  /** It has been out for a while, for whoever comes straight to it. */
+  skip() {
+    this.t = 0;
+    this.kraken.spread = 1;
+    this.kraken.float(this.field.ring, 0);
+    for (let i = 0; i < 200; i++) this.update(0.0401, true);
+  }
+  update(dt: number, still = false) {
     if (this.t < 0) return;
     const was = this.t,
       t = (this.t += dt),
@@ -202,7 +209,7 @@ export class Breakout {
       { ring } = field;
     kraken.spread = smooth(0, 1.3, t);
     kraken.fury = smooth(1, WHEN.burst, t) * (1 - 0.7 * smooth(WHEN.roar + 1, WHEN.over, t));
-    if (passed(WHEN.crack)) {
+    if (passed(WHEN.crack) && !still) {
       star.at(ring.x, ring.z, HOLE * 1.5);
       this.onCrack();
     }
@@ -216,8 +223,8 @@ export class Breakout {
       return;
     }
     const s = t - WHEN.burst;
-    if (passed(WHEN.burst)) this.onBurst();
-    if (passed(WHEN.roar)) this.onRoar();
+    if (passed(WHEN.burst) && !still) this.onBurst();
+    if (passed(WHEN.roar) && !still) this.onRoar();
     ice.visible = s < 6;
     ice.material.uniforms.uT.value = s;
     field.sea.material.uniforms.uGone.value = HOLE * (0.35 + 0.65 * smooth(0, 0.5, s));

@@ -84,9 +84,9 @@ export class Shatter {
     return p;
   }
   /** Goes altogether, from a blow at `p` by something that moves like `v`. */
-  break(b: Block, p: THREE.Vector3, v: THREE.Vector3) {
-    if (b.broken || !frail(b)) return;
-    const n = FRAIL[b.mould.id],
+  break(b: Block, p: THREE.Vector3, v: THREE.Vector3, into = FRAIL[b.mould.id]) {
+    if (b.broken || !into) return;
+    const n = into,
       wet = this.field.below;
     this.onBreak(b, p);
     let put = 0;

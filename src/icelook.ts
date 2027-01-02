@@ -41,18 +41,29 @@ const GL_STORM = /* glsl */ `
     return c + vec3(.24, .22, .18) * pow(a, 6.) * (.25 + .75 * smoothstep(.6, .36, n));
   }
 `;
+/** What the fight and the thaw change for everything there. `uFree`: how far the sky has come free, how black the octopus has made it, and how wide the light of day is on the water.
+    `uPools`: where the sun comes down through the ink on a patch of open water, how wide that is, and how much light there is in it. In the end they are as wide as the sea. */
+const GL_FREE = /* glsl */ `
+  uniform vec4 uFree, uPools[4]; const vec3 TOSUN = ${sun}, SHAFT = vec3(-.19, 1., -.29);
+  vec3 sunny(vec3 d){ float h = max(d.y, 0.), a = max(dot(d, TOSUN), 0.); vec3 c = mix(vec3(.60, .80, .86), vec3(.07, .30, .62), pow(smoothstep(0., .8, h), .65)); c = mix(c, vec3(1.02, .78, .56), .62 * pow(a, 5.) * (1. - .5 * h)); return c + vec3(1.1, .78, .45) * pow(a, 40.) * .7; }
+  float shaft(vec3 p, int i){ vec4 h = uPools[i]; if (h.z <= 0.) return 0.; vec2 q = p.xz - h.xy - SHAFT.xz * (p.y - ${SEA.toFixed(1)}); return smoothstep(h.z * 1.35, h.z * .75, length(q)) * h.w; }
+  // it is as black as the inside of the beast: what is near the ship, what stands in the sun, and what has a light of its own
+  vec3 inked(vec3 c, vec3 p, vec3 ship){ float lit = .018 + .62 * exp(-length(p - ship) * .034); for (int i = 0; i < 4; i++) lit += shaft(p, i); vec3 own = max(c - 1.15, 0.) * 1.15; return mix(c, min(c, vec3(1.15)) * vec3(.86, .88, 1.) * min(lit, 1.) + own, uFree.y); }
+`;
 /** Down in the water, which is nearly black: what there is of a thing by the ship's lamp and under a hole, and the ink before it, `b` being how thick that is there.
     `uHoles` are the two nearest cracks: where, how wide, and how far open (half is as broken as it gets before it goes), `uLure` whether a crystal is down there. */
 const GL_DROWN = /* glsl */ `
-  uniform vec4 uDeep, uHoles[2]; uniform vec3 uLamp, uLampAt;
+  uniform vec4 uDeep, uHoles[2]; uniform vec3 uLamp, uLampAt; ${GL_FREE}
+  // and once it is free, it is as clear as the air
+  vec3 clear(vec3 c, vec3 p){ vec3 v = p - cameraPosition; float l = length(v); v /= max(l, .01); float deep = max(${SEA.toFixed(1)} - p.y, 0.); c = min(c, vec3(1.3)) * mix(vec3(.34, .70, .76), vec3(.98, 1.02, .96), exp(-deep * .018)); vec3 far = mix(vec3(.015, .20, .28), vec3(.10, .52, .58), clamp(v.y * .8 + .45, 0., 1.)) + vec3(.22, .24, .16) * pow(max(dot(v, TOSUN), 0.), 6.); return mix(c, far, 1. - exp(-l * .0062)); }
   vec3 drowned(vec3 c, vec3 p, float b){
-    vec3 v = p - cameraPosition, d = p - uLampAt; float l = length(v), m = length(d), cone = smoothstep(.66, .965, dot(uLamp, d / max(m, .01))); v /= max(l, .01);
+    vec3 was = c, v = p - cameraPosition, d = p - uLampAt; float l = length(v), m = length(d), cone = smoothstep(.66, .965, dot(uLamp, d / max(m, .01))); v /= max(l, .01);
     float lamp = (cone * 2.1 + .5 * smoothstep(40., 4., m)) * exp(-m * .0125) + .045, hole = 0.; for (int i = 0; i < 2; i++) hole += smoothstep(.55, 1., uHoles[i].w) * exp(-length(p.xz - uHoles[i].xy) / 27.) * exp(-max(${SEA.toFixed(1)} - p.y, 0.) / 38.);
     vec3 own = max(c - 1.15, 0.); c = min(c, vec3(1.15)) * (vec3(.66, .90, 1.) * lamp + vec3(.42, .78, .86) * hole) + own;
     vec3 ink = (vec3(.0030, .0105, .0155) + vec3(.011, .034, .040) * max(v.y, 0.) * max(v.y, 0.) + vec3(.020, .034, .037) * pow(max(dot(uLamp, v), 0.), 9.)) * (1.45 - 1.1 * b); c = mix(c, ink, 1. - exp(-l * (.0040 + .0165 * b)));
     // daylight that comes down through a hole: how near to the middle of it one looks past
     for (int i = 0; i < 2; i++) { if (uHoles[i].w < .56) continue; vec2 h = uHoles[i].xy - cameraPosition.xz; float t = clamp(dot(h, v.xz) / max(dot(v.xz, v.xz), .0004), 0., l), d = length(h - v.xz * t), y = ${SEA.toFixed(1)} - cameraPosition.y - v.y * t; c += vec3(.050, .125, .140) * smoothstep(.55, 1., uHoles[i].w) * exp(-d * d / 190.) * exp(-max(y, 0.) / 26.) * exp(-t * .0085) * (1.1 - .7 * b); }
-    return c;
+    return uFree.x > 0. ? mix(c, clear(was, p), uFree.x) : c;
   }
   // ice that is cracked through already: spokes that wander, and rings between them
   float crazed(vec2 q, float R, sampler2D page){ float r = length(q); if (r > R * 1.5) return 0.; float n = texture2D(page, q * .021).r - .5, a = (atan(q.y, q.x) / 6.28318 + .5) * 15. + n * 3.4, c = fract(sin(floor(mod(a, 15.)) * 91.7) * 4375.5); float d = abs(fract(a) - .5) * r * 6.28318 / 15., k = smoothstep(.55, .05, d) * smoothstep(R * (.75 + .7 * c), R * (.55 + .7 * c), r), g = abs(fract((r + n * 9.) / 5.2) - .5) * 5.2; return clamp(k + smoothstep(.42, .05, g) * smoothstep(R * 1.02, R * .5, r) * step(.34, fract(c * 7.)) * .8, 0., 1.); }
@@ -61,18 +72,18 @@ const GL_DROWN = /* glsl */ `
     the other, that cross whatever is behind them. `uWind` is how far they have been blown, how hard it blows, and how much ink there is overhead. */
 export const GL_AIRY = /* glsl */ `
   uniform sampler2D uSky, uDrift; uniform float uHaze; uniform vec4 uWind; ${GL_DROWN}
-  vec3 skyAt(vec3 d, float lod){ d.y = max(abs(d.y), .0); vec3 c = textureLod(uSky, d.xz / (1. + d.y) * .5 + .5, lod).rgb; return mix(c, c * vec3(.24, .17, .34), uWind.w * (.55 + .45 * smoothstep(.0, .5, d.y))); }
+  vec3 skyAt(vec3 d, float lod){ d.y = max(abs(d.y), .0); vec3 c = textureLod(uSky, d.xz / (1. + d.y) * .5 + .5, lod).rgb; c = mix(c, c * vec3(.24, .17, .34), uWind.w * (.55 + .45 * smoothstep(.0, .5, d.y))); return uFree.x > 0. ? mix(c, sunny(d), uFree.x) : c; }
   float sheets(vec3 p){ vec2 q = vec2(p.x + p.y * .5, p.z * .6 + p.y * .8); return textureLod(uDrift, (q - uWind.xy) * .0037, 2.).r * .62 + textureLod(uDrift, (q - uWind.xy * 1.45) * vec2(.0101, .0083) + .4, 2.).r * .38; }
   vec3 hazed(vec3 c, vec3 p){
     if (uDeep.x > .5) return drowned(c, p, smoothstep(.36, .64, textureLod(uDrift, p.xz * .0052 + vec2(p.y * .0071, uDeep.y), 1.).r));
-    vec3 v = p - cameraPosition; float l = length(v); v /= l; float g = smoothstep(.34, .66, sheets(p) * .5 + sheets(cameraPosition + v * min(l * .5, 90.)) * .5), k = l * uHaze * mix(.66, 1.42, g * uWind.z + .4 * (1. - uWind.z)); k = 1. - exp(-k * k * sqrt(k)); v.y = max(v.y, .03);
-    return mix(c, skyAt(normalize(v), 4.) * (.92 + .16 * g), k); }
+    vec3 v = p - cameraPosition; float l = length(v); v /= l; float g = smoothstep(.34, .66, sheets(p) * .5 + sheets(cameraPosition + v * min(l * .5, 90.)) * .5), k = l * uHaze * mix(mix(.66, 1.42, g * uWind.z + .4 * (1. - uWind.z)), .17, uFree.x); k = 1. - exp(-k * k * sqrt(k)); v.y = max(v.y, .03);
+    c = mix(c, skyAt(normalize(v), 4.) * mix(.92 + .16 * g, 1., uFree.x), k); return uFree.y > 0. ? inked(c, p, uLampAt) : c; }
 `;
 /** Puts the air of this place before something lit, and snow and frost on it if it has stood there for long. */
 export const aired =
   (air: Air, frost = 0): ShaderPatch =>
   sh => {
-    Object.assign(sh.uniforms, { uSky: air.u.uSky, uDrift: air.u.uDrift, uWind: air.u.uWind, uDeep: air.u.uDeep, uHoles: air.u.uHoles, uLamp: air.u.uLamp, uLampAt: air.u.uLampAt, uHaze: air.u.uHaze, uPage: air.u.uPage });
+    Object.assign(sh.uniforms, { uSky: air.u.uSky, uDrift: air.u.uDrift, uWind: air.u.uWind, uDeep: air.u.uDeep, uHoles: air.u.uHoles, uLamp: air.u.uLamp, uLampAt: air.u.uLampAt, uFree: air.u.uFree, uPools: air.u.uPools, uHaze: air.u.uHaze, uPage: air.u.uPage });
     sh.fragmentShader = `${GL_AIRY}\nuniform sampler2D uPage;\n${sh.fragmentShader.replace(
       '#include <fog_fragment>',
       `${
@@ -90,16 +101,27 @@ export const aired =
     )}`;
   };
 /** What is under the ice, seen from above it: `sunk` gives a thing there its light, what there is of it, and the colour of the water before it. `woken` is how near a low ship is. */
-export const GL_BELOW = /* glsl */ `
-  uniform sampler2D uPage; uniform float uTime; uniform vec4 uShip; ${GL_DROWN}
+const GL_SUNK = /* glsl */ `
   const vec3 DEEP = vec3(.006, .070, .105);
-  float dimmed(vec3 o){ vec3 v = o - cameraPosition; float d = max(${SEA.toFixed(1)} - o.y, 0.); return exp(-d / clamp(-normalize(v).y, .30, 1.) * .017); }
+  float dimmed(vec3 o){ vec3 v = o - cameraPosition; float d = max(${SEA.toFixed(1)} - o.y, 0.); return exp(-d / clamp(-normalize(v).y, .30, 1.) * mix(.017, .0085, uFree.x)); }
   float woken(vec3 o){ return smoothstep(44., 6., length(o.xz - uShip.xz)) * smoothstep(46., 6., uShip.y - ${SEA.toFixed(1)}) * uShip.w; }
   vec3 sunk(vec3 c, vec3 o, vec3 n, vec3 glow){
+    if (uDeep.x > .5 && uFree.x > .99) { float w = texture2D(uPage, o.xz * .016 + uTime * .006).r - texture2D(uPage, o.xz * .021 - uTime * .005).r; return clear(c * (mix(vec3(.36, .50, .54), vec3(1.2, 1.2, 1.05), n.y * .5 + .5) + vec3(.9, .95, .75) * smoothstep(.10, .0, abs(w)) * max(n.y, 0.)), o); }
     if (uDeep.x > .5) { float f = texture2D(uPage, o.xz * .09 + o.y * .05).r; c = mix(mix(vec3(dot(c, vec3(.33))), c, .5) * .8, vec3(.62, .76, .82), smoothstep(.25, .85, n.y + (f - .5) * 1.2) * .72); return drowned(c * (.55 + .6 * max(dot(n, normalize(uLampAt - o)), 0.)), o, smoothstep(.36, .64, textureLod(uPage, o.xz * .0052 + vec2(o.y * .0071, uDeep.y), 1.).r)); }
     float a = texture2D(uPage, o.xz * .016 + uTime * .006).r - texture2D(uPage, o.xz * .016 * 1.3 - uTime * .005).r, net = smoothstep(.10, .0, abs(a)) * max(n.y, 0.);
     vec3 l = mix(vec3(.10, .22, .30), vec3(.95, 1.25, 1.25), n.y * .5 + .5) + vec3(.35, .60, .60) * net;
-    return mix(DEEP, c * l + glow * 1.5, dimmed(o));
+    return mix(mix(DEEP, vec3(.020, .36, .42), uFree.x), c * mix(l, l * vec3(1.15, 1.08, .92) + vec3(.12), uFree.x) + glow * 1.5, dimmed(o));
+  }
+`;
+export const GL_BELOW = `uniform sampler2D uPage; uniform float uTime; uniform vec4 uShip; ${GL_DROWN} ${GL_SUNK}`;
+/** The same for what stands in the free sea with its head out: over the water it has the sun on it, and where the two meet it is wet and has foam about it. */
+export const GL_SHORE = /* glsl */ `
+  uniform sampler2D uPage; uniform float uTime; uniform vec4 uShip; ${GL_AIRY} ${GL_SUNK}
+  vec3 shored(vec3 c, vec3 o, vec3 n, vec3 glow){
+    float h = o.y - ${SEA.toFixed(1)}; if (h < -2. || uDeep.x > .5 || uFree.x < .5) return sunk(c, o, n, glow);
+    float w = texture2D(uPage, o.xz * .031 + uTime * .01).r, lap = .5 + .35 * sin(uTime * .8 + o.x * .05 + o.z * .07) + (w - .5) * 2.4; vec3 a = c * mix(.55, 1., smoothstep(lap, lap + 1.6, h));
+    a *= mix(vec3(.30, .38, .44), vec3(.62, .72, .80), n.y * .5 + .5) + vec3(1.30, .98, .64) * max(dot(n, TOSUN), 0.) + vec3(.20, .16, .10) * max(n.y, 0.); a = mix(a, vec3(.92, .97, .96), smoothstep(.75, .1, abs(h - lap)) * .75);
+    a = hazed(a + glow, o); return h > 0. ? a : mix(sunk(c, o, n, glow), a, h * .5 + 1.);
   }
 `;
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -131,9 +153,14 @@ export class Air {
     uUnderAt: { value: THREE.Vector3 };
     /** Where the ship is, for its own light and shade on the ice, and how near. */
     uShip: { value: THREE.Vector4 };
+    /** How free it all is, and the patches of sun on open water: see GL_FREE. */
+    uFree: { value: THREE.Vector4 };
+    uPools: { value: [THREE.Vector4, THREE.Vector4, THREE.Vector4, THREE.Vector4] };
   };
   /** The light of it, for metal. */
   env: THREE.Texture | null = null;
+  /** And once the sun is out. */
+  warm: THREE.Texture | null = null;
   constructor() {
     const like = (size: number, type: THREE.TextureDataType, wrap: THREE.Wrapping) =>
       new THREE.WebGLRenderTarget(size, size, { type, wrapS: wrap, wrapT: wrap, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
@@ -158,6 +185,8 @@ export class Air {
       uUnder: { value: this.under.texture },
       uUnderAt: { value: new THREE.Vector3(0, 0, 0) },
       uShip: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uFree: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uPools: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     };
   }
   /** Paints both pictures, a strip at a time. */
@@ -206,16 +235,21 @@ export class Air {
     quad.geometry.dispose();
   }
   /** The light that metal and stone there throw back. All in one go, so it waits until nothing on the screen is moving. */
-  reflect(gl: THREE.WebGLRenderer) {
-    if (this.env) return this.env;
+  reflect(gl: THREE.WebGLRenderer, free = false) {
+    const had = free ? this.warm : this.env;
+    if (had) return had;
+    const was = this.u.uFree.value.x;
+    this.u.uFree.value.x = +free;
     const pm = new THREE.PMREMGenerator(gl),
       sc = new THREE.Scene(),
       d = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), domeMaterial(this, false));
     d.frustumCulled = false;
     sc.add(d);
-    this.env = pm.fromScene(sc, 0.02, 0.1, 100).texture;
+    const made = pm.fromScene(sc, 0.02, 0.1, 100).texture;
+    this[free ? 'warm' : 'env'] = made;
+    this.u.uFree.value.x = was;
     pm.dispose();
-    return this.env;
+    return made;
   }
 }
 
@@ -236,6 +270,11 @@ export const domeMaterial = (air: Air, sea = true) =>
         vec2 p = d.xz / (d.y + .16); float r = texture2D(uPage, p * .085 - uWind.xy * .00035).r * .6 + texture2D(uPage, p * .23 - uWind.xy * .0009).r * .4; c = mix(c, vec3(.60, .655, .71), smoothstep(.50, .74, r) * .55 * smoothstep(.02, .2, d.y));
         // ink, in the folds of it, with the void's own light along its edges
         float i = uWind.w; if (i > 0.) { float n = texture2D(uPage, p * .062 + uTime * .0016).r * .7 + texture2D(uPage, p * .19 - uTime * .002).r * .3, on = smoothstep(.16, .0, n - i * .78) * smoothstep(.0, .14, d.y); c = mix(c * (1. - .55 * i), vec3(.016, .008, .034) + vec3(.07, .03, .12) * n, on); c += vec3(1.1, .10, .62) * smoothstep(.05, .0, abs(n - i * .78 - .05)) * .35 * i * smoothstep(.02, .2, d.y); }
+        // where the sun has come through that
+        for (int j = 0; j < 4; j++) { vec4 h = uPools[j]; if (h.z <= 0. || uFree.x > .99) continue; vec3 to = normalize(vec3(h.x, ${SEA.toFixed(1)}, h.y) + SHAFT * 900. - cameraPosition); float k = max(dot(d, to), 0.); c += (vec3(1.25, 1.0, .68) * smoothstep(.9955, .9990, k + (r - .5) * .004) + vec3(.55, .42, .30) * pow(k, 90.)) * h.w * (1. - uFree.x); }
+        // it goes up in rags, and behind it there is the day
+        if (uFree.x > 0.) { float n = texture2D(uPage, p * .045 + .3).r * .65 + texture2D(uPage, p * .15 - uTime * .0012).r * .35, on = smoothstep(n - .06, n + .10, uFree.x * 1.25 - .12), cu = smoothstep(.50, .70, texture2D(uPage, p * .11 + uTime * .0006).r * .62 + texture2D(uPage, p * .34 + uTime * .0011).r * .38) * smoothstep(.015, .12, d.y) * smoothstep(1., .35, d.y); vec3 s = sunny(d); s = mix(s, mix(vec3(.72, .80, .88), vec3(1.10, 1.0, .90), smoothstep(.1, .9, max(dot(d, TOSUN), 0.) * .7 + .3)), cu * .72); s += vec3(3.2, 2.5, 1.6) * smoothstep(.99935, .99965, max(dot(d, TOSUN), 0.)); c = mix(c, s, on); }
+        if (uFree.y > 0.) c = mix(c, vec3(.004, .003, .010) + c * .012, uFree.y);
         gl_FragColor = vec4(${sea ? 'c' : 'vD.y < 0. ? vec3(.10, .15, .18) : c'}, 1.);
       }`,
   });
@@ -318,10 +357,19 @@ export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3) =>
     fragmentShader: /* glsl */ `
       varying vec3 vO; uniform sampler2D uUnder; uniform vec2 uLure; uniform vec3 uUnderAt, uArena; uniform float uGone; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip; ${way}
       float hB(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
+      // open water, and how much of what lies in it comes through
+      vec4 water(vec2 p, vec3 v, float far){
+        float t = uTime * .022, near = smoothstep(1400., 60., far); vec2 w1 = texture2D(uTilt, p * .0093 + vec2(t, t * .6)).xy - .5, w2 = texture2D(uTilt, p * vec2(.041, .033) - vec2(t * 1.9, t * 1.2)).xy - .5; vec3 N = normalize(vec3((w1 * .75 + w2 * .55) * (.30 + .70 * near), 1.).xzy);
+        float c = max(dot(-v, N), 0.), F = .03 + .90 * pow(1. - c, 5.); vec3 R = reflect(v, N); R.y = abs(R.y); float reef = texture2D(uPage, p * .0019 + .4).r, cr = texture2D(uPage, p * .027 + vec2(t, 0.)).r * .5 + texture2D(uPage, p * .071 - vec2(0., t * 1.4)).r * .5;
+        vec3 day = mix(vec3(.010, .25, .34), vec3(.06, .56, .58), smoothstep(.34, .66, reef)), deep = mix(vec3(.006, .060, .085), day, max(uFree.x, .35)); deep += vec3(.04, .14, .12) * smoothstep(.1, .6, cr) * uFree.x;
+        vec3 k = mix(deep, skyAt(R, 1.5), F); k += vec3(1.9, 1.45, .95) * pow(max(dot(R, TOSUN), 0.), 180.) * uFree.x + vec3(.55, .62, .60) * smoothstep(.60, .72, cr) * .35; float see = .93 * (1. - F) * smoothstep(620., 200., far) * (1. - .4 * smoothstep(.60, .72, cr)); return vec4(k, see);
+      }
       void main(){
         vec2 p = vO.xz; vec3 v = vO - cameraPosition; float far = length(v); v /= far; float cosV = max(-v.y, .001), near = smoothstep(700., 80., far);
         // where the octopus has come up it is broken to pieces, which have jammed
         float rag = (texture2D(uPage, p * .013).r - .5) * 34., hole = uGone > 0. ? smoothstep(uGone, uGone - 5., length(p - uArena.xz) + rag) : 0.; vec2 track = trackAt(p);
+        float wet = 0., rim = 0.; for (int i = 0; i < 4; i++) { vec4 h = uPools[i]; if (h.z <= 0.) continue; float e = h.z - length(p - h.xy) - rag * min(1., h.z / 60.) * .5; wet = max(wet, smoothstep(0., 2.5, e)); rim = max(rim, smoothstep(-16., -1., e)); }
+        if (wet > .995) { vec4 w = water(p, v, far); w.rgb += vec3(.5, .55, .5) * clamp(track.y, 0., 1.) * .5; float s = length(p - uShip.xz), hi = uShip.y - vO.y; w.rgb *= 1. - .35 * smoothstep(7. + hi * .22, 1., s) * smoothstep(60., 4., hi) * uShip.w; gl_FragColor = vec4(hazed(w.rgb, vO), 1. - w.a); return; }
         vec4 a = texture2D(uPage, p * .0017), b = texture2D(uPage, p * .0071 + .3), d = texture2D(uPage, p * .031);
         // swept clean along the way and all over the ring, and under drifts to both sides
         float off = abs(p.x - wayX(p.y)) / 120., open = max(1. - smoothstep(.45, 1.9, off), smoothstep(430., 250., length(p - uArena.xz)));
@@ -371,6 +419,7 @@ export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3) =>
           float t = uTime * .05; vec4 w1 = texture2D(uTilt, p * .023 + vec2(t, t * .7)) - .5, w2 = texture2D(uTilt, p * vec2(.057, .041) - vec2(t * .8, t * 1.3)) - .5; vec3 W = normalize(vec3(w1.xy * .9 + w2.xy * .7, 1.).xzy), Q = reflect(v, W); Q.y = abs(Q.y); float Fw = .05 + .9 * pow(1. - max(dot(-v, W), 0.), 5.), rim = in1 * smoothstep(h.z - 1.5, h.z + 1.5, r + w + 3.);
           vec3 wat = vec3(.004, .022, .030) + pink * .30 + skyAt(Q, 1.) * Fw + vec3(.55, .66, .70) * smoothstep(.2, .9, rim) + vec3(.45, .55, .58) * smoothstep(.62, .74, texture2D(uPage, p * .05 + vec2(uTime * .012, 0.)).r);
           c = mix(c, shut, thin * (1. - on)); c = mix(c, mix(vec3(.52, .62, .67) * (.6 + .6 * d.b), wat, in1), on * smoothstep(h.z * 1.25, h.z * 1.05, r + w)); see = mix(see, .55 * in1 * (1. - Fw) * (1. - rim), max(thin * (1. - on), on * in1)); }
+        if (rim > 0.) { c = mix(c, vec3(.72, .84, .88) * (.7 + .5 * d.b), rim * .8); see *= 1. - rim; if (wet > 0.) { vec4 w = water(p, v, far); c = mix(c, w.rgb, wet); see = mix(see, w.a, wet); } }
         // the ship: its shade, and its light
         float s = length(p - uShip.xz), hi = uShip.y - vO.y; c *= 1. - .5 * smoothstep(7. + hi * .22, 1., s) * smoothstep(60., 4., hi) * uShip.w; c += vec3(.9, .75, .5) * smoothstep(34., 0., s) * smoothstep(34., 2., hi) * .05 * uShip.w;
         gl_FragColor = vec4(hazed(c, vO), 1. - clamp(see, 0., .95));

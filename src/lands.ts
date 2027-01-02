@@ -81,6 +81,8 @@ export interface Land {
   down?(): void;
   /** A roll that this place has a use for. True if it took it. */
   roll?(): boolean;
+  /** Something has the ship in its grip, and a roll gets it out. On a phone the button for that is shared, and rolls only when there is a need. */
+  held?(): boolean;
   /** Keeps the lens out of walls that only this place has. */
   lens?(at: THREE.Vector3): void;
   /** A cut or a slash reaches as far as here. */

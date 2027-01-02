@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, seeded, smooth } from './config';
 import { RING, along, spot } from './icefield';
-import { GL_BELOW, SEA } from './icelook';
+import { GL_BELOW, GL_SHORE, SEA } from './icelook';
 import { noise } from './icework';
 import type { Air } from './icelook';
 import type { Making } from './making';
@@ -218,11 +218,15 @@ export class IceReef {
   private readonly shoals: Shoal[] = Array.from({ length: SHOALS }, () => ({ at: V(0, -1e4), way: V(0, 0, -1), to: V(), wait: 0, scare: 0 }));
   private readonly u = { uAt: { value: Array.from({ length: SHOALS }, () => new THREE.Vector4()) }, uGo: { value: Array.from({ length: SHOALS }, () => new THREE.Vector4()) } };
   private from = -1e9;
+  private side = 0;
   private bed!: THREE.Mesh;
   private readonly life: THREE.Object3D[] = [];
   /** The heads of rock: where each is, how wide and how high, and how it is turned. */
-  private readonly heads: { s: number; x: number; z: number; r: number; h: number; c: number; n: number }[] = [];
+  private readonly heads: { s: number; x: number; z: number; r: number; h: number; c: number; n: number; y?: number }[] = [];
   private readonly q = seeded(5150);
+  /** How high the sand is in the free reef, once there is one (lagoon.ts), and that everybody is out there and may look any way. */
+  private sand: ((x: number, z: number) => number) | null = null;
+  out = false;
 
   constructor(private readonly air: Air) {}
   *raise(): Making<void> {
@@ -230,7 +234,7 @@ export class IceReef {
       made = [head(), staghorn(q), table(q), fan(q), pipes(q), brain()];
     yield;
     made.forEach((g, i) => {
-      const n = i ? 90 : 40,
+      const n = i ? 190 : 70,
         tone = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4),
         mesh = new THREE.InstancedMesh(g, this.skin(i === 0), n);
       g.setAttribute('aTone', tone);
@@ -275,6 +279,39 @@ export class IceReef {
     yield;
     this.root.add((this.bed = this.floor()));
   }
+  /** The rest of it, past the ring, where the sea is shallow and the sun gets down to it: `spots` says where a head stands, how wide and how high. */
+  grow(sand: (x: number, z: number) => number, spots: readonly (readonly [x: number, z: number, r: number, h: number])[]) {
+    const q = seeded(61),
+      o = new THREE.Object3D();
+    this.sand = sand;
+    for (const [x, z, r, h] of spots) {
+      const turn = q() * TAU,
+        s = along(z),
+        y = sand(x, z) - 3 - SEA;
+      o.position.set(x, SEA + y, z);
+      o.rotation.set(0, turn, 0);
+      o.scale.set(r, h, r);
+      o.updateMatrix();
+      const m = o.matrix.clone();
+      this.kinds[0].all.push({ s, m, c: new THREE.Color(0xc4bea4), by: q() });
+      this.heads.push({ s, x, z, r, h, c: Math.cos(turn), n: Math.sin(turn), y });
+      const main = (q() * TONES.length) | 0;
+      for (let i = 0, n = 8 + r * 0.32; i < n; i++) {
+        const b = q() * TAU,
+          u = Math.sqrt(q()) * 0.92,
+          cx = Math.cos(b) * u,
+          cz = Math.sin(b) * u,
+          kind = 1 + ((q() * 5) | 0);
+        o.position.set(cx, rise(cx, cz, u), cz).applyMatrix4(m);
+        const room = SEA - 1.4 - o.position.y;
+        if (room < 2) continue;
+        o.scale.setScalar(Math.min(1.5 + q() * 1.6, room / 5));
+        o.rotation.set((q() - 0.5) * 0.4, q() * TAU, (q() - 0.5) * 0.4);
+        o.updateMatrix();
+        this.kinds[kind].all.push({ s, m: o.matrix.clone(), c: TONES[q() < 0.55 ? main : (q() * TONES.length) | 0], by: q() });
+      }
+    }
+  }
   /** What the light down there does to a thing is the same for all of them: see `sunk`. */
   private skin(rock: boolean) {
     return new THREE.ShaderMaterial({
@@ -283,10 +320,10 @@ export class IceReef {
         attribute float aTip; attribute vec4 aTone; varying vec3 vO, vN; varying vec4 vC; varying float vT; uniform float uTime;
         void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); w.x += sin(uTime * .7 + w.z * .1 + aTone.a * 6.) * aTip * .22; vO = w.xyz; vN = mat3(modelMatrix) * mat3(instanceMatrix) * normal; vC = aTone; vT = aTip; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vO, vN; varying vec4 vC; varying float vT; ${GL_BELOW}
+        varying vec3 vO, vN; varying vec4 vC; varying float vT; ${GL_SHORE}
         void main(){ float g = texture2D(uPage, vO.xz * .05 + vO.y * .03).r; vec3 c = vC.rgb * (.55 + .7 * g);
           ${rock ? 'c = mix(c, vec3(.40, .20, .26), smoothstep(.5, .7, texture2D(uPage, vO.xz * .017).r) * .7);' : 'c = mix(c, vec3(.92, .95, .9), vT * .35);'}
-          float by = woken(vO); gl_FragColor = vec4(sunk(c, vO, normalize(vN), vC.rgb * (${rock ? '.0' : '.05 + .95 * vT'}) * by), 1.); }`,
+          float by = woken(vO); gl_FragColor = vec4(shored(c, vO, normalize(vN), vC.rgb * (${rock ? '.0' : '.05 + .95 * vT'}) * by), 1.); }`,
     });
   }
   private floor() {
@@ -379,18 +416,18 @@ export class IceReef {
 
   /** What swims here has gone into hiding once somebody is down there with the octopus. */
   hush(on: boolean) {
-    for (const o of this.life) o.visible = !on;
+    for (const o of this.life) o.visible = !on || this.out;
   }
   /** How high the bed is somewhere. */
   ground(x: number, z: number) {
     const s = along(z);
-    let y = BED;
+    let y = this.sand && s > RING.s + 260 ? this.sand(x, z) - SEA : BED;
     for (const h of this.heads) {
-      if (Math.abs(h.s - s) > 40) continue;
+      if (Math.abs(h.s - s) > h.r) continue;
       const dx = (x - h.x) / h.r,
         dz = (z - h.z) / h.r,
         u = Math.hypot(dx, dz);
-      if (u < 1) y = Math.max(y, BED + h.h * rise(dx * h.c - dz * h.n, dx * h.n + dz * h.c, u));
+      if (u < 1) y = Math.max(y, (h.y ?? BED) + h.h * rise(dx * h.c - dz * h.n, dx * h.n + dz * h.c, u));
     }
     return SEA + y;
   }
@@ -403,12 +440,14 @@ export class IceReef {
     const s = along(ship.z);
     this.bed.position.x = ship.x;
     this.bed.position.z = ship.z;
-    if (Math.abs(s - this.from) > 24) {
+    const { out } = this;
+    if (Math.abs(s - this.from) > 24 || (out && Math.abs(ship.x - this.side) > 24)) {
       this.from = s;
+      this.side = ship.x;
       for (const k of this.kinds) {
         let n = 0;
         for (const c of k.all) {
-          if (c.s < s - BACK || c.s > s + AHEAD) continue;
+          if (c.s < s - (out ? 420 : BACK) || c.s > s + (out ? 420 : AHEAD) || (out && Math.abs(c.m.elements[12] - ship.x) > 420)) continue;
           if (n >= k.tone.count) break;
           k.mesh.setMatrixAt(n, c.m);
           k.tone.setXYZW(n++, c.c.r, c.c.g, c.c.b, c.by);
@@ -423,7 +462,7 @@ export class IceReef {
       if (h.at.y < 0 || off > 130 || off < -520) {
         // it was left behind: another one, further on
         const on = h.at.y < 0 ? 60 + i * 55 : 300 + q() * 120;
-        spot(s + on, (q() - 0.5) * 150, -4.5 - q() * 6, h.at);
+        spot(s + on, (q() - 0.5) * 150 + (out ? ship.x : 0), -4.5 - q() * 6, h.at);
         h.wait = 0;
         h.scare = 0;
       }
@@ -431,7 +470,7 @@ export class IceReef {
         h.wait = 2.5 + q() * 4;
         const a = q() * TAU;
         h.to.copy(h.at).add(_a.set(Math.cos(a) * 46, 0, Math.sin(a) * 46));
-        h.to.x = clamp(h.to.x, spot(along(h.at.z), 0, 0, _b).x - 90, _b.x + 90);
+        if (!out) h.to.x = clamp(h.to.x, spot(along(h.at.z), 0, 0, _b).x - 90, _b.x + 90);
         h.to.y = SEA - 4.5 - q() * 7;
       }
       let run = 0;

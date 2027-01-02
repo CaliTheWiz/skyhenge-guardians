@@ -280,10 +280,13 @@ export class IceDeep {
   /* ---------- through the ice ---------- */
   /** The crack that is over or under a place, if it is open: for the field, which otherwise keeps ships on their own side of the ice. */
   hole(x: number, z: number, more = 0) {
-    return !!this.near(x, z, more);
+    return !!this.field.thawed || this.field.melted(x, z, more) || !!this.near(x, z, more);
   }
   near(x: number, z: number, more: number) {
-    return this.cracks.find(c => c.open > 0.3 && Math.hypot(c.at.x - x, c.at.z - z) < DEEP.hole - 2.5 + more)?.at ?? null;
+    const c = this.cracks.find(c => c.open > 0.3 && Math.hypot(c.at.x - x, c.at.z - z) < DEEP.hole - 2.5 + more);
+    if (c) return c.at;
+    const h = this.field.air.u.uPools.value.find(h => h.z > 0 && h.z < 60 && Math.hypot(h.x - x, h.y - z) < h.z - 4 + more);
+    return h ? _p.set(h.x, SEA, h.y) : null;
   }
   /** How high the bed is. */
   bed(x: number, z: number) {
@@ -322,7 +325,7 @@ export class IceDeep {
     for (const c of this.cracks) {
       if (c.open) c.open = Math.min(1, c.open + dt * 3.2);
       c.mark.hit = Math.max(0, c.mark.hit - dt * 5);
-      c.mark.alive = going && !c.open && c.at.distanceToSquared(p) < 250 ** 2;
+      c.mark.alive = going && !field.thawed && !c.open && c.at.distanceToSquared(p) < 250 ** 2;
     }
     // the two that are nearest go to the shaders
     const near = [...this.cracks].sort((a, b) => a.at.distanceToSquared(eye) - b.at.distanceToSquared(eye));
@@ -351,7 +354,7 @@ export class IceDeep {
       }
     }
     // colder and colder
-    if (below && going) {
+    if (below && going && field.air.u.uFree.value.x < 0.5) {
       this.cold = Math.min(1, this.cold + dt / DEEP.freeze);
       // it has its steps: one hears the hull draw together, more and more often
       if ((this.ticked -= dt) < 0) {
@@ -365,7 +368,7 @@ export class IceDeep {
       // bubbles, from behind it
       this.bubble += dt * (8 + k.speed * 0.3);
       for (; this.bubble > 1; this.bubble--) fx.spark(p.x + rand(-1.4, 1.4) + _d.x * -3, p.y + rand(-0.7, 0.7), p.z + rand(-1.4, 1.4) + _d.z * -3, rand(-2, 2) - _d.x * 6, rand(3, 9), rand(-2, 2) - _d.z * 6, rand(0.7, 1.7), rand(0.07, 0.2), 0.3, 0.55, 0.62);
-    } else if (!below) {
+    } else if (!below || field.thawed) {
       this.cold = Math.max(0, this.cold - dt / DEEP.thaw);
     }
     const f = this.frost.material.uniforms;

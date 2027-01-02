@@ -493,6 +493,8 @@ export interface Hard {
   readonly mid: THREE.Vector3;
   readonly reach: number;
   readonly vel: THREE.Vector3;
+  /** It is alive, and means nobody harm just now: whoever brushes against it is turned aside, and no more than that. Told by `far`. */
+  readonly mild?: boolean;
   /** How far off it is, and which way is out. */
   far(p: THREE.Vector3): number;
   out(p: THREE.Vector3, to: THREE.Vector3): THREE.Vector3;
