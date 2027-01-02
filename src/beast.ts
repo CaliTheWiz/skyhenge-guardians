@@ -303,13 +303,13 @@ export class Beast {
         _b.set(was[o - 3], was[o - 2], was[o - 1]);
         if (Math.min(_c.distanceToSquared(p), _a.distanceToSquared(p)) > (40 + _a.distanceTo(_c)) ** 2) continue;
         let best = 1e9;
-        for (let n = 0; n < 7; n++) {
-          _e.lerpVectors(_a, _c, n / 6);
-          _f.lerpVectors(_b, _d, n / 6).sub(_e);
+        for (let n = 0; n <= 12; n++) {
+          _e.lerpVectors(_a, _c, n / 12);
+          _f.lerpVectors(_b, _d, n / 12).sub(_e);
           const q = clamp(_g.subVectors(p, _e).dot(_f) / (_f.lengthSq() || 1), 0, 1);
           best = Math.min(best, _g.addScaledVector(_f, -q).length());
         }
-        if (best > THICK * S * (1 - i / BONES) ** 0.78 + 4.5) continue;
+        if (best > THICK * S * (1 - i / BONES) ** 0.78 + 6) continue;
         _g.subVectors(_c, _a);
         if (_g.lengthSq() < 0.01) _g.subVectors(p, k.at);
         if (this.hit(this.doing, _g.setY(_g.y * 0.3).normalize())) r.hard = false;
@@ -567,7 +567,7 @@ export class Beast {
     r.hard = true;
     r.quick = 1.8;
     yield* this.for(0.25, q => {
-      r.el = lerp(1.28, -0.5, q ** 1.7);
+      r.el = lerp(1.28, -0.62, q ** 1.7);
       r.bend = lerp(0.95, 0.42, q);
       this.nod.set(Math.sin(r.az), 0, Math.cos(r.az)).multiplyScalar(0.3 * q);
     });
@@ -577,7 +577,8 @@ export class Beast {
     to.z += Math.cos(r.az) * R * r.long;
     this.spikes.row(from, to, 15, 0.1);
     this.onLand('slam', to, from);
-    yield* this.for(0.1);
+    // (its end comes down a little after the rest of it)
+    yield* this.for(0.2);
     r.hard = false;
     // it is stuck there, by its suckers
     const mine = CROWNED.indexOf(a as 0),
@@ -731,11 +732,12 @@ export class Beast {
       r.hard = true;
       r.quick = 1.8;
     }
-    yield* this.for(0.24, q => set(lerp(1.25, 0.03, q ** 1.5), 0));
+    yield* this.for(0.26, q => set(lerp(1.25, -0.16, q ** 1.5), 0));
     this.onLand('clap', aim, k.at);
+    yield* this.for(0.16);
     for (const r of arms) r.hard = false;
     this.nod.set(0, 0, 0);
-    yield* this.for(0.5, () => this.walk(18));
+    yield* this.for(0.35, () => this.walk(18));
   }
   /** Both of those in front come down at once, and the ice goes up in a ring that runs outward. */
   private *ring(): Run {
@@ -1562,11 +1564,6 @@ export class Beast {
   blown(at: THREE.Vector3, far: number) {
     this.ink.blown(at, far);
     for (const r of this.rocks) if (r.state !== 'none' && r.block.far(at) < far) this.smash(r);
-  }
-  /** One of its own balls of ink has come back, or a bomb has gone off in its face. */
-  stun() {
-    if (!this.on || this.open > 0 || this.held || this.part === 'deep' || this.kraken.up <= 0) return;
-    for (const b of this.blows) this.kraken.reaches[b.arm].hard = false;
   }
   hurt(m: SandMark, n: number) {
     const part: Part = this.arms.includes(m) ? 'ice' : this.sunk.includes(m) ? 'deep' : 'head',

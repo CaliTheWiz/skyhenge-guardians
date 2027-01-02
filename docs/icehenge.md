@@ -59,28 +59,29 @@ rim stays leaning round the arm as a crown, and the hole freezes over when it ha
 `src/kraken.ts` is the body, and lends its arms (`lend`). `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
 
 ## The fight
-`src/octofight.ts` is all of it in order (`stage`: arms, duel, thaw, ride, free) and whatever those do to each other. It builds up to one moment: the octopus comes free and the frozen wave breaks.
+`src/octofight.ts` is what comes after what (`stage`: fight, thaw, ride, free) and what is seen, heard and won. `src/beast.ts` is the octopus: one script for what it does with all of itself (`script`), and one for each arm that
+is busy (`blows`), each a generator that is asked once a frame. That reads in the order in which it happens, and can be stopped anywhere (`cut`).
 
-**Its arms** (`src/fourarms.ts`) come first, in any order, while the octopus lies there sunk to its eyes and looks on. Each has one crystal and its own way, and each way has an answer to it that is quicker than shooting:
-- one **whips**, low or high over the ice, and is slow to get up again;
-- one **throws** bergs that it breaks out of the sea. Shot in its grip, the berg comes down on it and it lies still;
-- one **coils** into a ring with its crystal inside. Flown through, it comes undone;
-- one **hunts** under the ice: one sees the sea bulge and crack where it swims. A bomb on that drives it up, stunned.
+It builds up to one moment: the octopus comes free and the frozen wave breaks. Three parts (`part`), each in another place:
+1. **Over the ice**, four of its arms carry a crystal (`CROWNED`). An arm that has come down beside the ship is stuck there for a moment (`stuck`), and its crystal breaks twice as fast. A free arm is orange with blue rings, strikes at nobody, and lets the
+   sun burn a hole through ink and ice (`src/sunpools.ts`), which is a way down and up later on. It turns so that what is left of them is never all behind it (`aside`).
+2. **Under it.** With the fourth arm gone it comes up round the ship and takes it down (`drag`). Three crystals stand on the reef there, and it hunts in the dark between them. One freezes as anywhere under the ice, so it takes a breath or two up in the sun.
+3. **Over it again**, three crystals in its head, under ink (`head`). They lie open for some seconds after its largest moves, when it is out of breath (`tired`).
 
-An arm that is free takes back its own colour, orange with blue rings, and the sun burns a hole through the ink over that place (`src/sunpools.ts`): a beam, and open water below that one can dive into. So the light comes back by what one does, and
-it is what the next part needs.
-
-**The octopus** (`src/duel.ts`) is covered in ink, and nothing gets at the three crystals in its head through that. The sun burns it off. It circles the ship, and the longer it has had its ink on the further the sun reaches (`since`), so it ends up
-bare for some seconds even if nobody works out why. After the first crystal it makes it night, with only its rings to be seen; after the second it also takes on the look of the ice; then it takes hold of the ship, winds round it and holds it up before
-its eyes until that rolls, which gets every ship out, whatever its own move is (`land.held`, `land.roll`). That is the only thing there that is ever explained, and only to somebody who stays in it.
-
-- **Only a blow that was announced does harm.** An arm that just lies or stands there pushes a ship aside (`mild`, `tame`, `hard`). Without that one lost the hull by flying close, which is what the fight asks for.
-- **Whoever loses the hull keeps what is done**, arms and crystals, and each loss makes the next blow a little weaker and rarer (`mercy`).
-- It never goes further than `ROOM` from the middle and its arms end at `INNER`, or they would stand in the stones. It backs away from a ship that is nearer than about 130 m: any closer, and there is only skin to be seen.
+- **It never stands still.** It walks on arms that are really set down (`haul` in `src/kraken.ts`), goes round the ship more than up to it, and goes off under the ice every few moves to burst out somewhere else. It only looks heavy because its arms come after: each
+  bone is pulled to where it ought to be by a spring (`flow`), softer toward the end, so no pose has to lead to the next.
+- **It is drawn at `BULK` of its size**, so that all of it is in the picture from where one fights it. At full size there was only skin to be seen.
+- **Every blow is announced**, by a shape, a sound and light in the arm that does it, for about a second, longer for the larger ones. Only an arm that strikes does harm (`hard`); one that just stands there pushes a ship aside.
+- **They all follow the ship, and a roll or a boost loses them** for a little more than half a second (`slip`). So flying on is not enough, and the dodge always is. Whoever does it late enough to be brushed by it is paid in Flow.
+- **The night is never just dark**: the octopus shows in rings and eyes, and its rings flare twice before each blow.
+- **Whoever loses the hull keeps what is done**, and each loss makes the next blows a little weaker and rarer (`mercy`).
+- The ship is kept inside the stones while it lasts (`tight`), and the octopus never goes further than `ROOM` from the middle.
+- `tests/octopilot.js` flies it in three grades. They need about four, five and seven minutes, and lose the hull once, twice and five times; keep it near that.
 
 **The thaw** (`thaw`): the void runs out of it from between its eyes, the sky tears open, the ice goes under, it sinks into the water, and then the great wave is seen from far off behind (`src/breaker.ts`). It always gains on a ship, however fast
 that is, or somebody in a hurry would never see it. The view turns to what matters by itself, slower than a thumb, and lets go as soon as one steers (`watch`). Nobody can lose the hull from there on.
-**The ride**: one flies in the hollow of it, past ice that it has picked up, with the octopus in the wall alongside, looking in.
+**The ride**: one flies in the hollow of it, past ice that it has picked up. **The octopus swims ahead in the same hollow and never touches its wall**: water that one can see through cuts anything that stands in it in two. It comes in through the floor and leaves the same way. The
+wave has its own speed, and what a ship does only says where in the hollow it is (`carry`); the view turns no further than `LOOKS`, as behind one there is nothing but the inside of the foam. When it has run out the octopus leaps, in front of whoever comes out (`LEAP`).
 
 **The reef** (`src/lagoon.ts`): sand, islands, and the coral that was asleep under the ice, all awake. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. It has a channel of its own, as it is
 too large for a reef that one can see the bottom of. Two portals on the islands lead home. Flying in again later leads straight there, and a restart freezes it all again.

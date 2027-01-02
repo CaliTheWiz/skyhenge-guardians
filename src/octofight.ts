@@ -434,6 +434,14 @@ export class OctoFight {
       this.at = 0;
     }
   }
+  /** On to where only the last of its crystals are left, `n` of them being gone: for whoever wants to see one part of it. */
+  skip(n: number) {
+    this.kept = this.beast.marks.map((m, i) => (i < n ? 0 : m.hp));
+    for (let i = 0; i < Math.min(n, 4); i++) this.sun(i);
+    this.beast.took = n > 4;
+    this.beast.reset();
+    this.go('fight');
+  }
   /** From when it has broken out. Whoever lost the hull on the way goes on where they were. */
   begin() {
     if (this.stage === 'none') this.go('fight');

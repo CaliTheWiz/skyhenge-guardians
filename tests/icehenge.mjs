@@ -476,7 +476,7 @@ const visit = async ({ browser, url }) => {
   for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
   check(await page.evaluate(() => game.stage === 'away' && game.level === 'icehenge' && game.state === 'PLAYING'), 'it leads to the frozen sea');
   await page.evaluate(teach);
-  const secs = await page.evaluate(() => Math.round(pilot(290, () => game.lands.icehenge.octo.stage === 'arms')));
+  const secs = await page.evaluate(() => Math.round(pilot(290, () => game.lands.icehenge.octo.stage === 'fight')));
   check(secs > 40, `whoever gets to the end of the course is in the fight, after ${secs} s`);
   check(!(await page.evaluate(() => game.lands.icehenge.exits()?.length)), 'and nobody flies out of a fight');
   check(say(await has()) === '[false,false]', 'nothing is won by getting there');
@@ -524,76 +524,190 @@ const fight = async (to, ships) => {
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
 };
-/** Its grip, what is kept when the hull goes, and that what is free stays free. */
+/** What the octopus does, one thing at a time: that it moves, strikes, can be got away from, takes one under and takes hold of one, and what is kept when the hull goes. */
 const grip = async to => {
   const { page, errors } = await open(to, 3);
   const r = await page.evaluate(() => {
     const L = game.lands.icehenge,
-      O = L.octo,
+      { octo: O, kraken: K, field: F } = L,
+      B = O.beast,
       s = game.skiff,
-      o = {},
+      ring = F.ring,
+      o = { blows: {}, dodged: {} },
       fly = (n, f) => {
         for (let i = 0; i < n * 60; i++) {
-          if (f?.(i) === false) return i / 60;
+          if (f?.(i / 60) === false) return i / 60;
           game.tick(1 / 60);
         }
         return -1;
+      },
+      safe = () => void (s.safe = 9),
+      whole = () => void (s.hull = s.st.hull),
+      // the ship hangs somewhere before it while it does one thing, and maybe rolls in time
+      one = (name, args, [x, y, z], secs, roll = -1) => {
+        let hit = 0;
+        const on = s.damage;
+        B.cut();
+        B.shaken = false;
+        K.at.copy(ring);
+        K.rise('haul', 42);
+        fly(1.2, () => (s.pos.set(ring.x + x, ring.y + y, ring.z + z), s.vel.set(0, 0, 0), safe()));
+        s.damage = (...a) => (hit++, on.call(s, ...a));
+        s.safe = s.hurt = 0;
+        B.script = B[name](...args);
+        fly(secs, t => {
+          if (roll < 0 || t < roll) {
+            s.pos.set(ring.x + x, ring.y + y, ring.z + z);
+            s.vel.set(0, 0, 0);
+          } else if (t < roll + 0.02) {
+            s.safe = s.hurt = 0;
+            game.rollBuffer = 0.1;
+          }
+          if (roll < 0) s.safe = 0;
+          whole();
+        });
+        s.damage = on;
+        return hit;
       };
     game.go('icehenge', { late: true });
-    fly(7, () => void (s.safe = 9));
-    o.marks = O.arms.limbs.filter(l => l.mark.hp > 0).length;
-    L.struck(O.arms.limbs[0].mark, 99, 'shot');
-    fly(2, () => void (s.safe = 9));
-    o.left = O.arms.left;
+    fly(7, safe);
+    o.marks = B.left('ice');
+    // it goes about, and not only on the spot
+    let was = K.at.clone(),
+      gone = 0,
+      under = 0;
+    fly(26, () => {
+      safe();
+      gone += Math.min(3, K.at.distanceTo(was));
+      was.copy(K.at);
+      under += K.up <= 0 ? 1 / 60 : 0;
+    });
+    o.moved = [Math.round(gone), +under.toFixed(1)];
+    for (const [name, args, at, secs] of [
+      ['slam', [], [0, 36, 150], 2.2],
+      ['sweep', [], [0, 30, 140], 3],
+      ['stabs', [1], [0, 40, 150], 2],
+      ['clap', [], [0, 36, 140], 2.6],
+      ['ring', [], [0, 14, 120], 3.4],
+      ['rift', [1], [0, 14, 150], 3.6],
+      ['volley', [], [0, 40, 150], 4],
+      ['jet', [], [0, 40, 150], 4.5],
+      ['leap', [false], [0, 30, 150], 3],
+      ['burst', [], [0, 30, 150], 3],
+    ])
+      o.blows[name] = one(name, args, at, secs);
+    for (const [name, args, at, secs, roll] of [
+      ['slam', [], [0, 36, 150], 1.9, 1.0],
+      ['stabs', [1], [0, 40, 150], 1.6, 0.8],
+      ['sweep', [], [0, 30, 140], 1.9, 1.15],
+    ])
+      o.dodged[name] = Math.min(...[0, 0.12, 0.24].map(k => one(name, args, at, secs, roll + k)));
+    L.struck(B.marks[0], 999, 'shot');
+    fly(2, safe);
     L.down();
-    fly(4, () => void (s.safe = 9));
-    o.kept = [O.stage, O.arms.left, s.dead];
-    for (const l of O.arms.limbs) L.struck(l.mark, 99, 'shot');
-    fly(8, () => void (s.safe = 9));
-    o.duel = O.stage;
+    fly(4, safe);
+    o.kept = [O.stage, B.left('ice'), s.dead, K.mine[0]];
+    for (const m of B.marks.slice(0, 4)) L.struck(m, 999, 'shot');
+    fly(9, safe);
+    o.deep = [B.part, F.below, B.marks.slice(4, 7).filter(m => m.alive).length];
+    for (const m of B.marks.slice(4, 7)) L.struck(m, 999, 'shot');
+    fly(3, safe);
+    s.pos.set(ring.x + 40, ring.y + 50, ring.z + 150);
+    F.below = false;
+    fly(7, safe);
     // while there is ink on it nothing gets through that
-    const d = O.duel,
-      m = d.marks[0],
-      hp = m.hp;
-    L.struck(m, 50, 'shot');
-    o.inked = m.hp === hp;
+    o.head = [B.part, B.marks[7].alive, L.struck(B.marks[7], 50, 'shot')];
+    B.cut();
+    B.script = B.tired();
+    fly(1, safe);
+    o.bare = B.marks.slice(7).filter(m => m.alive).length;
     const grab = () => {
-      for (const k of d.marks.slice(0, 2)) k.hp = 0;
-      Object.assign(d, { night: 0, shy: 0, wait: 0, turn: 0, swing: null, open: 0 });
-      s.pos.set(L.field.ring.x + 130, L.field.ring.y + 60, L.field.ring.z + 90);
-      return fly(9, () => {
-        d.since = d.burning = 0;
+      B.cut();
+      K.at.copy(ring);
+      s.pos.set(ring.x, ring.y + 50, ring.z + 130);
+      B.script = B.grab();
+      return fly(5, () => {
         s.safe = 0;
-        s.hull = s.st.hull;
-        s.vel.multiplyScalar(0.9);
-        return !d.held;
+        whole();
+        s.vel.set(0, 0, 0);
+        return !B.held;
       });
     };
     o.grab = +grab().toFixed(1);
     o.early = O.hint;
-    fly(1.5, () => void (d.since = d.burning = 0));
+    s.hull = s.st.hull;
+    fly(1.5);
     o.hint = O.hint;
     o.hurt = s.hull < s.st.hull;
     game.rollBuffer = 0.08;
     fly(0.1);
-    o.free = !d.held;
-    fly(2, () => void (s.safe = 9));
+    o.free = !B.held;
+    fly(2, safe);
     o.again = +grab().toFixed(1);
-    o.thrown = +fly(8, () => ((d.since = d.burning = 0), (s.hull = s.st.hull), d.held > 0)).toFixed(1);
+    o.thrown = +fly(8, () => (whole(), B.held > 0)).toFixed(1);
     return o;
   });
-  check(r.marks === 4 && r.left === 3, `there are four arms, in any order ${say(r)}`);
-  check(r.kept[0] === 'arms' && r.kept[1] === 3 && !r.kept[2], 'an arm that is free stays free when the hull goes');
-  check(r.duel === 'duel' && r.inked, 'then it is the octopus itself, and nothing gets through its ink');
+  check(r.marks === 4 && r.moved[0] > 400 && r.moved[1] > 1, `it has four crystals on its arms, and goes about, over the ice and under it ${say(r.moved)}`);
+  check(Object.values(r.blows).every(n => n > 0), `whoever hangs there is hit by all it does ${say(r.blows)}`);
+  check(Object.values(r.dodged).every(n => n === 0), `and by nothing after a roll in time ${say(r.dodged)}`);
+  check(say(r.kept) === '["fight",3,false,1]', `an arm that is free stays free when the hull goes ${say(r.kept)}`);
+  check(say(r.deep) === '["deep",true,3]', `after its arms it takes one under the ice, where there are three more ${say(r.deep)}`);
+  check(say(r.head) === '["head",false,false]' && r.bare === 3, `then it is its head, which can only be got at when it is out of breath ${say([r.head, r.bare])}`);
   check(r.grab > 0 && r.hurt && !r.early && r.hint, `it takes hold of a ship, and whoever stays in its grip is told what to do: ${r.hint}`);
   check(r.free, 'a roll gets one out of it');
   check(r.again > 0 && r.thrown > 3 && r.thrown < 6, `and whoever does nothing is thrown after ${r.thrown} s`);
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
 };
+/** The great wave: the octopus is whole in it, nobody looks back, and nothing slows it down. */
+const wave = async to => {
+  const { page, errors } = await open(to, 3);
+  const r = await page.evaluate(() => {
+    const L = game.lands.icehenge,
+      { octo: O, kraken: K, field: F } = L,
+      s = game.skiff,
+      ride = back => {
+        const o = { secs: 0, yaw: 0, wall: 1e9, near: 1e9 };
+        game.go('icehenge', { late: true });
+        for (let i = 0; i < 200; i++) game.tick(1 / 60);
+        O.skip(9);
+        O.beast.marks[9].alive = true;
+        L.struck(O.beast.marks[9], 999, 'shot');
+        for (let i = 0; i < 60 * 60 && O.stage !== 'free'; i++) {
+          if (O.stage === 'ride' && back) game.rig.gaze(0.2, 0);
+          if (O.stage === 'ride' && back) s.vel.z = Math.max(s.vel.z, 30);
+          game.tick(1 / 60);
+          if (O.stage !== 'ride') continue;
+          o.secs += 1 / 60;
+          if (O.at < 3.5) continue;
+          o.yaw = Math.max(o.yaw, Math.abs(Math.atan2(Math.sin(game.rig.yaw), Math.cos(game.rig.yaw))));
+          // how far each part of it is from the wall, while it is in there
+          const on = -2400 - K.at.z,
+            c = O.breaker.middle(on, K.at.clone());
+          if (K.at.y > 262) for (let a = 0; a < 8; a++) for (let b = 0; b < 20; b += 3) {
+            const p = K.bone(a, b, K.at.clone());
+            const m = O.breaker.middle(-2400 - p.z, K.at.clone());
+            o.wall = Math.min(o.wall, 58 * Math.min(1, O.breaker.tall) * ((m.y - 240) / 55) - Math.hypot((p.x - m.x) / 1.3, p.y - m.y));
+          }
+          o.near = Math.min(o.near, s.pos.z - K.at.z);
+        }
+        o.stage = O.stage;
+        o.secs = +o.secs.toFixed(1);
+        return o;
+      };
+    return [ride(false), ride(true)];
+  });
+  const [still, back] = r;
+  check(still.stage === 'free' && back.stage === 'free' && Math.abs(still.secs - back.secs) < 1.5, `the wave takes everybody out in the same time, whatever they do ${say(r)}`);
+  check(back.yaw < 0.9, 'and nobody turns round in it');
+  check(still.wall > -4, `the octopus is in the hollow with all of it, ${still.wall.toFixed(1)} m from the wall`);
+  check(still.near > 60, 'and ahead of the ship');
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
 
 /** `ICE_PARTS=grip,fight` runs only those. */
-const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, fight: to => fight(to, FIGHT) };
+const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, wave, fight: to => fight(to, FIGHT) };
 export default async to => {
   await Promise.all((process.env.ICE_PARTS?.split(',') ?? Object.keys(PARTS)).map(k => PARTS[k](to)));
 };

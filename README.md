@@ -217,7 +217,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/icework.ts`, `src/icelook.ts` | The shapes of its ice, and how its sky, sea and ice are drawn |
 | `src/kraken.ts`, `src/stalker.ts`, `src/breakout.ts` | The octopus, what it sends after a ship along the way, and how it breaks out between the stones |
 | `src/tentacles.ts`, `src/icebreak.ts`, `src/shatter.ts` | Its arms, which are all one sees of it until then, the ice that breaks as one comes through, and what becomes of ice that one hits |
-| `src/octofight.ts`, `src/fourarms.ts`, `src/duel.ts`, `src/sunpools.ts` | The fight with it from the first arm to the free reef, its four arms with a mind of their own, the octopus itself, and the holes that the sun burns in its ink and in the ice |
+| `src/octofight.ts`, `src/beast.ts` | The fight with it from when it has broken out to the free reef, and all that the octopus does in it |
+| `src/icespikes.ts`, `src/inkwork.ts`, `src/sunpools.ts` | The points of ice that it drives up, its ink in the air, in the water and on the glass, and the holes that the sun burns in the ice |
 | `src/breaker.ts`, `src/lagoon.ts` | The great wave once it lets go, which one rides out on, and the reef that is left |
 | `src/nautili.ts` | The void nautiluses that keep its crystals, and their ink |
 | `src/icedeep.ts` | Under the ice: the cracks that are shot open, the dark, the crystals and gold down there, and how one freezes |

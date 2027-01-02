@@ -1,7 +1,6 @@
 /* SKYHENGE GUARDIANS / sunpools.ts
    Where the sun comes down through the octopus's ink over Icehenge: a shaft of it that one sees from anywhere, and under it a patch of sea that it has melted, which one can go down
-   into. There is one for each arm that has been freed. The octopus can't bear them (duel.ts), and shuts one for a while by blowing more ink over it. When all of it is over they grow
-   until there is no ice left. */
+   into. There is one for each arm that has been freed. When all of it is over they grow until there is no ice left. */
 import * as THREE from 'three';
 import { damp, smooth } from './config';
 import { GL_AIRY, SEA } from './icelook';

@@ -2137,20 +2137,6 @@ export class AudioEngine {
     this.hiss('lowpass', 2100, 300, 0.24, 0.7 * vol, 3, wet, pan);
     this.tone('sine', 74, 36, 0.7, 0.6 * vol, { attack: 0.004, wet, pan });
   }
-  /** It comes on under the ice: each push of it lifts the sheet and lets it fall. `k` is how near it is. */
-  iceBulge(x: number, z: number, k: number) {
-    if (!this.ctx) return;
-    const { pan, wet } = this.place(x, z);
-    this.tone('sine', 48 + 26 * k, 34, 0.24, 0.7 * k, { attack: 0.01, wet, pan });
-    this.hiss('bandpass', 1500 + 1400 * k, 500, 0.09, 0.3 * k, 6, wet, pan);
-  }
-  /** Sun on ink: it hisses, and boils. `k` is how near it is to going. */
-  inkBoil(x: number, z: number, k: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.hiss('highpass', 2600 + 2600 * k, 5200, 0.22, 0.22 * vol, 0.7, wet, pan);
-    this.tone('sine', rand(240, 420), rand(520, 900), 0.07, 0.16 * vol, { wet, pan });
-  }
   /** All of the light goes. What is left is one's own blood, and somebody else's breath. */
   blackout() {
     if (!this.ctx) return;
@@ -2158,12 +2144,6 @@ export class AudioEngine {
     this.tone('sine', 88, 24, 2.6, 0.8, { attack: 0.01, wet: 0.5 });
     for (let i = 0; i < 6; i++) this.tone('sine', i % 2 ? 41 : 49, 36, 0.3, 0.6, { at: 1.4 + i * (i % 2 ? 0.95 : 1) * 0.9, attack: 0.02, wet: 0.2 });
     for (const at of [2.4, 5.1]) this.hiss('bandpass', 420, 240, 1.7, 0.16, 1.6, 0.8, rand(-0.5, 0.5), at);
-  }
-  /** It goes out of sight: every colour it has, one after another, and then ice. */
-  hideAway(pan: number) {
-    if (!this.ctx) return;
-    [1244, 988, 831, 622, 494, 415].forEach((f, i) => this.tone('sine', f, f * 0.96, 0.5, 0.07, { at: i * 0.07, attack: 0.01, wet: 0.9, pan: pan * (1 - i / 6) }));
-    this.hiss('highpass', 5200, 2400, 0.9, 0.08, 0.6, 0.8, pan);
   }
   /** Caught: suckers, one after another, all round the hull. And out of that again. */
   suckers() {

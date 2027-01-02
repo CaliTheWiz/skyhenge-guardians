@@ -34,8 +34,7 @@ window.octoPilot = grade => {
     warm = false,
     seen = [];
   const ring = F.ring,
-    tell = B.onTell,
-    strike = B.onStrike,
+    { onTell: tell, onStrike: strike } = (B.own ??= { onTell: B.onTell, onStrike: B.onStrike, onHit: B.onHit, onSqueeze: B.onSqueeze, ink: O.ink.onHurt, damage: s.damage.bind(s), down: L.down.bind(L) }),
     away = (from, k = side) => {
       const d = s.pos.clone().sub(from).setY(0).normalize();
       return v(-d.z * k, 0, d.x * k);
@@ -163,15 +162,11 @@ window.octoRun = (grade, most = 400) => {
   if (!r.fly) {
     r.fly = octoPilot(grade);
     let blow = '';
-    const hit = O.beast.onHit,
-      crush = O.beast.onSqueeze,
-      ink = O.ink.onHurt,
+    const { onHit: hit, onSqueeze: crush, ink, damage: on, down } = O.beast.own,
       as = (k, f) => (...a) => ((blow = k ?? a[3]), f(...a), (blow = ''));
     O.beast.onHit = as(null, hit);
     O.beast.onSqueeze = as('grip', crush);
     O.ink.onHurt = as('ink', ink);
-    const on = s.damage.bind(s),
-      down = L.down.bind(L);
     s.damage = (n, ...a) => {
       const was = s.hull,
         ok = on(n, ...a);
