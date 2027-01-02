@@ -1060,16 +1060,19 @@ export class PlayerSkiff {
       const pushed = Math.abs(inp.steer) > FLIGHT.tackAt,
         way = pushed ? -Math.sign(inp.steer) : Math.abs(this.swung) > FLIGHT.tackTurn ? -Math.sign(this.swung) : 0,
         [half, up, down, aside, idle] = FLIGHT.windy;
-      this.tackT += dt;
+      if (way === this.tack) this.tackT += dt;
       this.crackT += dt;
-      if (way && way !== this.tack && (!this.tack || this.crackT > FLIGHT.tackGap)) {
+      if (way && way !== this.tack) {
         if (this.tack) {
-          const k = clamp(this.tackT / FLIGHT.tackHold, 0.25, 1);
+          const [least, full] = FLIGHT.tackHold,
+            k = clamp((this.tackT - least) / (full - least), 0, 1);
           this.spool += FLIGHT.tackWind * k;
-          if (pushed) s = way * (Math.max(0, way * s) + FLIGHT.tackPush[0] * k * this.ease);
+          if (pushed) s = lerp(s, way * (Math.max(0, way * s) + FLIGHT.tackPush[0] * this.ease), k);
           if (wf > 0.2) f += FLIGHT.tackPush[1] * k * this.ease;
-          this.crackT = 0;
-          this.onCrack(k, way);
+          if (k > 0.2) {
+            this.crackT = 0;
+            this.onCrack(k, way);
+          }
         }
         this.tack = way;
         this.tackT = this.swung = 0;
@@ -2348,6 +2351,7 @@ export class SentinelSquad {
       sees: true,
       glance: 0,
       held: null,
+      size: 1,
       puff: 0,
       look: 'orb',
     }));
@@ -2450,6 +2454,7 @@ export class SentinelSquad {
     o.sees = true;
     o.glance = 0;
     o.held = null;
+    o.size = 1;
     o.t = 0;
     return o;
   }
@@ -2518,7 +2523,10 @@ export class SentinelSquad {
         // caught in the Halo's sail: it goes round inside the crescent until the sail lets go
         if (skiff && !skiff.dead && skiff.catchT > 0) {
           o.life = 2;
+          _v1.copy(o.p);
           game.winds.cradle(o.held, 1 - skiff.catchT / skiff.st.rollSafe, o.p, dt);
+          o.v.copy(o.p).sub(_v1).divideScalar(dt);
+          o.size = damp(o.size, 0.42, 14, dt);
           continue;
         }
         // caught by the Needle: it whirls on the end of a line, drawn in or out to the line's length, until the lines let go
@@ -2531,6 +2539,12 @@ export class SentinelSquad {
         o.held = null;
         if (!skiff || skiff.dead) {
           this.fizz(o);
+          continue;
+        }
+        if (skiff.st.trick === 'catch') {
+          o.size = 1;
+          o.v.copy(game.rig.aim).negate(); // with nobody to go for it is blown straight ahead
+          this.deflect(o, skiff, game.winds.share());
           continue;
         }
         this.deflect(o, skiff, game.lock);
@@ -2663,7 +2677,7 @@ export class SentinelSquad {
       const L = SHOTS[o.look],
         mesh = this.orbM[o.look],
         c = mesh.instanceColor!.array,
-        grow = (o.back ? 0.8 : 1) * Math.min(1, o.t * 9) * (o.look === 'disc' ? 1 + 0.16 * Math.sin(o.t * 14) : 1);
+        grow = (o.back ? 0.8 : 1) * o.size * Math.min(1, o.t * 9) * (o.look === 'disc' ? 1 + 0.16 * Math.sin(o.t * 14) : 1);
       live[o.look] = 1;
       if (L.move === 'tumble') _oq.setFromEuler(_oe.set(o.t * L.spin, o.t * L.spin * 0.77, 0));
       else {

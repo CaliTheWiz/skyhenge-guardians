@@ -63,31 +63,36 @@ export default async ({ browser, url }) => {
       }, AT);
       await run(page, 2);
       await shot(page, `effects-${ship}-1-gun`);
+    } else if (gun === 'ring') {
+      // a pair of rings, half turned to the lens, a moment after it left
+      await page.evaluate(at => {
+        const AT = eval(at),
+          F = game.rig.sight(),
+          q = game.winds.pair(9);
+        q.p.copy(AT(17, -2, 4));
+        q.v.copy(F).add({ x: -F.z, y: 0, z: F.x }).multiplyScalar(0.5);
+        q.live = true;
+        q.big = 1.2;
+        q.age = 0.3;
+      }, AT);
+      await run(page, 4);
+      await shot(page, `effects-${ship}-1-gun`);
+      await run(page, 9);
+      await shot(page, `effects-${ship}-1-gun-later`);
+      await page.evaluate(() => game.winds.reset());
     } else {
-      // the ray and the beam are lines, so each is laid across the view
+      // the ray is a line, so it is laid across the view
       await page.evaluate(
-        ([at, gun]) => {
-          const AT = eval(at),
-            salvo = game.bay.salvo,
-            from = AT(16, -9, 3),
-            to = AT(16, 9, 4);
-          if (gun === 'lance') return salvo.ray(from, to, 1);
-          game.sear = () => {}; // or it goes out, because nobody is holding fire
-          salvo.beam.from.copy(from);
-          salvo.beam.to.copy(to);
-          salvo.beam.heat = 0.6;
-          salvo.beam.on = true;
+        at => {
+          const AT = eval(at);
+          game.bay.salvo.ray(AT(16, -9, 3), AT(16, 9, 4), 1);
         },
-        [AT, gun],
+        AT,
       );
       await run(page, 5);
       await shot(page, `effects-${ship}-1-gun`);
       await run(page, 9);
       await shot(page, `effects-${ship}-1-gun-later`);
-      await page.evaluate(() => {
-        delete game.sear;
-        game.bay.salvo.beam.on = false;
-      });
     }
     // the Shard's bomb isn't thrown: it is there at once, from side to side
     if (await page.evaluate(() => game.skiff.st.bomb === 'split')) {
@@ -125,15 +130,16 @@ export default async ({ browser, url }) => {
       await run(page, 26);
       await shot(page, `effects-${ship}-2-bomb`);
       if (ship === 'phantom' || ship === 'orrery' || ship === 'shard') {
-        await page.evaluate(() => {
-          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : 0.7), b.v.set(0, 0, 0));
-        });
+        await page.evaluate(at => {
+          // the whirlwind is as tall as a tower, so it stands further off
+          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'whirl' ? 2.2 : 0.7), b.v.set(0, 0, 0), b.kind === 'whirl' && b.p.copy(eval(at)(70, 0, -8)));
+        }, AT);
         await run(page, 12);
         await shot(page, `effects-${ship}-3-bomb-hanging`);
       }
       await page.evaluate(at => {
         const AT = eval(at);
-        for (const b of game.bay.bombs.items) if (b.life > 0) (b.p.copy(AT(48, 0, 6)), (b.well = 0), game.explode(b));
+        for (const b of game.bay.bombs.items) if (b.life > 0) (b.p.copy(b.kind === 'whirl' ? AT(70, 0, -8) : AT(48, 0, 6)), (b.well = 0), game.explode(b));
       }, AT);
       await run(page, 4);
       await shot(page, `effects-${ship}-4-burst`);
@@ -147,9 +153,15 @@ export default async ({ browser, url }) => {
     await run(page, 5);
     await shot(page, `effects-${ship}-6-space-move`);
     await run(page, 200);
+    // the Halo's is a tunnel for as long as it lasts
+    if (ship === 'orrery') {
+      await page.evaluate(() => game.keys.add('ShiftLeft'));
+      await run(page, 24);
+    }
     await page.evaluate(() => game.skiff.onBoost());
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
+    await page.evaluate(() => game.keys.clear());
   }
   // what the forge makes of the Arrow's, and what the freed bosses lend on another ship, as they are met in play
   for (const [id, hold, wait] of [['boom', 82, 8], ['ram-1', 60, 6], ['ram-2', 82, 10], ['ram-3', 110, 10], ['slip-1', 10, 4], ['slip-2', 60, 6], ['slip-3', 110, 14], ['fire', 0, 100], ['sting', 0, 28]]) {

@@ -310,7 +310,7 @@ const three = async (browser, url) => {
 };
 
 /** What the ships and skins that a new save has yet to win are called, and some of what they can do. */
-const WORDS = ['Hammer', 'Shadow', 'Halo', 'Spark', 'Needle', 'Shard', 'Ringback', 'Nightfin', 'Starscale', 'Glasswing', 'Rubythroat', 'Ninetail'],
+const WORDS = ['Hammer', 'Shadow', 'Halo', 'Spark', 'Needle', 'Shard', 'Ringback', 'Nightfin', 'Moonwing', 'Glasswing', 'Rubythroat', 'Ninetail'],
   /** How any of it is won. */
   HOW = ['beat', 'to win', 'unlock', 'not open'];
 /** And the bosses, and the worlds that aren't open yet. */

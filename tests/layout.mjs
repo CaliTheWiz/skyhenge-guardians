@@ -203,7 +203,7 @@ const tour = async (browser, url, sizes) => {
       const s = game.home.stands[4];
       game.skiff.pos.set(s.at.x, s.at.y, s.at.z + 16);
       game.tick(1 / 60);
-      game.hud.toast('Halo. Swings and spins up speed. Let go and it settles on its own thread', 9000);
+      game.hud.toast('Halo. Swing it from side to side and its sail throws it on, faster each time', 9000);
     });
     await look('home');
     // the forge, with the longest words it has: each step of each ship, one done, one that costs too much

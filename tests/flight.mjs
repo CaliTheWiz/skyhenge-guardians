@@ -225,7 +225,7 @@ export default async ({ browser, url }) => {
     );
     await let_go(1);
 
-    // Halo: a weight on a long thread. It swings across while the view stays put, and every change of speed is eased
+    // Halo: under sail. It slides across while the view stays put, and every swing from side to side throws it on faster
     {
       await fresh(page, 'orrery');
       await open(page);
@@ -239,13 +239,14 @@ export default async ({ browser, url }) => {
               game.elapsed = 0; // the enemies stay asleep
               game.tick(1 / 60);
               const s = game.skiff;
-              log.push({ side: s.side, dip: s.dip, speed: s.speed, spool: s.spool, yaw: game.rig.yaw });
+              log.push({ side: s.side, tack: s.tack, speed: s.speed, spool: s.spool, yaw: game.rig.yaw });
             }
             game.draw();
             return log;
-          }, frames),
-        // the hardest the speed changes from one frame to the next, and the hardest that change itself changes: a jolt
-        jolt = log => Math.max(...log.slice(2).map((q, i) => Math.abs(q.side - 2 * log[i + 1].side + log[i].side)));
+          }, frames);
+      await stick(0, 1, 0);
+      const straight = (await watch(150)).at(-1);
+      await let_go(0);
       await stick(1, 0, 0);
       const right = await watch(90);
       await shot(page, 'flight-orrery-swing');
@@ -253,23 +254,31 @@ export default async ({ browser, url }) => {
       await stick(-1, 0, 0);
       const left = await watch(90),
         all = [...right, ...left],
-        turned = Math.max(...all.map(q => Math.abs(q.yaw - all[0].yaw))),
-        back = left.findIndex(q => q.side < 0);
-      check(right.at(-1).side > 30 && left.at(-1).side < -30, `Halo: the stick swings it across at full speed, both ways (${right.at(-1).side.toFixed(0)} m/s right, then ${(-left.at(-1).side).toFixed(0)} left)`);
+        turned = Math.max(...all.map(q => Math.abs(q.yaw - all[0].yaw)));
+      check(right.at(-1).side > 30 && left.at(-1).side < -30, `Halo: the stick slides it across at full speed, both ways (${right.at(-1).side.toFixed(0)} m/s right, then ${(-left.at(-1).side).toFixed(0)} left)`);
       check(turned < 0.01, `Halo: the view stays where it is aimed all the while (${turned.toFixed(3)} rad)`);
-      check(right[5].side < 9 && jolt(right) < 1.2 && jolt(left) < 1.2, `Halo: it eases into a swing and out of it (${right[5].side.toFixed(0)} m/s after a tenth of a second, never a jolt over ${Math.max(jolt(right), jolt(left)).toFixed(1)})`);
-      check(right.at(-1).dip > 1.2 && back > 5 && left[back].dip < 0.8, `Halo: it hangs lowest in the fast middle of a swing (${right.at(-1).dip.toFixed(1)} m) and rises where it turns back (${left[back].dip.toFixed(1)} m)`);
-      const spun = left.at(-1).spool;
-      let end;
-      for (const x of [1, -1, 1, -1]) {
-        await let_go(0);
-        await stick(x, 0, 0);
-        end = (await watch(45)).at(-1);
-      }
-      check(end.spool > spun + 0.1, `Halo: swinging from side to side winds it up (${spun.toFixed(2)} to ${end.spool.toFixed(2)} in four swings)`);
+      check(right.at(-1).tack === -left.at(-1).tack && right.at(-1).tack, 'Halo: its sail stands on the side it is pushed to');
+      /** Ahead and from side to side, this many frames each way. */
+      const weave = async (n, each) => {
+        await run(page, 200);
+        let end;
+        for (let i = 0; i < n; i++) {
+          await stick(i % 2 ? -0.8 : 0.8, 0.6, 0);
+          end = (await watch(each)).at(-1);
+          await let_go(0);
+        }
+        return end;
+      };
       await let_go(0);
-      const stop = await watch(120);
-      check(stop.at(-1).speed < 3, `Halo: eases to a stop when the stick is let go (${stop.at(-1).speed.toFixed(1)} m/s after two seconds)`);
+      const swung = await weave(6, 40),
+        shaken = await weave(24, 10);
+      check(swung.speed > straight.speed + 6 && swung.spool > 0.8, `Halo: each swing from side to side throws it on faster (${straight.speed.toFixed(0)} m/s flying straight, ${swung.speed.toFixed(0)} after six swings)`);
+      check(shaken.spool < swung.spool - 0.2, `Halo: shaking the stick gets less than swinging it (${shaken.spool.toFixed(2)} of the wind, against ${swung.spool.toFixed(2)})`);
+      await stick(0, 1, 0);
+      await watch(90);
+      await let_go(0);
+      const stop = await watch(210);
+      check(stop.at(-1).speed < 4, `Halo: glides to a stop when the stick is let go (${stop.at(-1).speed.toFixed(1)} m/s after three and a half seconds)`);
     }
 
     // Needle: the stick places it. How far right of where it was is measured in metres, in clear air

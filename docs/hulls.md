@@ -8,7 +8,7 @@ change. `npm test -- effects` stages every attack.
 ## Hulls
 
 - **Every hull has a surface of its own**, painted in code (`src/hulls.ts`): plates and chased lines on the Arrow, a key pattern cut into the
-  Hammer, long threads on the Shadow, rings on the Halo, feathers, scales and shell on the skins, scrolled gold and split stone on enemies. Ships
+  Hammer, long threads on the Shadow, rings on the Halo, feathers and shell on the skins, scrolled gold and split stone on enemies. Ships
   that share one stone texture look alike again, however different their shape.
 - A pattern has to be read from behind the ship on a phone. Lines are few, wide and deep. Fine ones shimmer at a distance and then vanish.
 - They change the light, not the shape. Outlines, hit areas and colours are what they were.

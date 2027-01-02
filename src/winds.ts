@@ -139,18 +139,19 @@ function air(scene: THREE.Object3D, shape: Shape, seed = 0): Air {
         ${FUMES}
         void main(){
           vec2 p=vec2(vS.x*uFlow.x+vS.y*uFlow.z+uT*uFlow.w*step(.5,uForm)+uSeed*5.,vS.y*uFlow.y-uT*uRun);
-          float s=fume(p)*.62+fume(p*2.+7.)*.38, streak=smoothstep(.42,.74,s), thin=thread(p*vec2(1.,.5)+3.);
+          // a streak is pale down its middle and dark along its edges, or it would only show against the night
+          float s=fume(p)*.62+fume(p*2.+7.)*.38, streak=smoothstep(.42,.58,s), core=smoothstep(.52,.66,s), thin=thread(p*vec2(1.,.5)+3.);
           vec3 n=normalize(vN);
           float rim=1.-abs(dot(n,normalize(vV)));
-          float ends=uForm<.5?1.:uForm<1.5?smoothstep(0.,.08,vS.y)*smoothstep(1.,.7,vS.y):uForm<2.5?smoothstep(0.,.2,vS.y)*smoothstep(1.,.55,vS.y)*.42:smoothstep(0.,.5,vS.y)*smoothstep(1.,.86,vS.y);
+          float ends=uForm<.5?1.:uForm<1.5?smoothstep(0.,.08,vS.y)*smoothstep(1.,.7,vS.y):uForm<2.5?smoothstep(.04,.34,vS.y)*smoothstep(1.,.55,vS.y)*.52:smoothstep(0.,.5,vS.y)*smoothstep(1.,.86,vS.y);
           if(uForm>1.5&&uForm<2.5){
             // hoops run down the tunnel, closer together the farther off they are
             float o=fract(pow(vS.y,.7)*7.-uT*2.6); ends*=1.+2.2*smoothstep(.55,.95,o)*smoothstep(1.,.97,o);
           }
-          float a=clamp(streak*(.34+.5*rim)+rim*rim*.3+thin*.22,0.,1.)*uA*ends*vFar;
-          float lit=clamp(.5+.5*n.y*sign(-dot(n,vV))+.25*streak,0.,1.);
-          vec3 dim=uForm>.5&&uForm<1.5?vec3(.1,.3,.36):vec3(.42,.6,.72), c=mix(dim,uForm>.5&&uForm<1.5?vec3(.8,.84,.72):vec3(1.,1.,.9),lit)+vec3(1.1,.68,.16)*thin*.7;
-          gl_FragColor=vec4(c*a,a*(uForm>.5&&uForm<1.5?.96:.8));
+          float a=clamp(streak*((uForm>.5&&uForm<1.5?.56:.34)+.5*rim)+rim*rim*.3+thin*.22,0.,1.)*uA*ends*vFar;
+          float lit=clamp(.5+.5*n.y*sign(-dot(n,vV)),0.,1.);
+          vec3 c=mix(vec3(.1,.27,.34),mix(vec3(.5,.68,.72),uForm>.5&&uForm<1.5?vec3(.9,.92,.78):vec3(1.,1.,.9),lit),core)+vec3(1.1,.68,.16)*thin*.7;
+          gl_FragColor=vec4(c*a,a*.94);
         }`,
     }),
   );
@@ -325,6 +326,8 @@ export class Winds {
   private readonly puffAt = new THREE.Vector3();
   private readonly puffTo = new THREE.Vector3(0, 0, -1);
   private clock = 0;
+  /** How many shots this catch has sent off. */
+  private sent = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -579,12 +582,11 @@ export class Winds {
         // round and up, out at the wall, quicker the lower it is
         this.flung.delete(c);
         c.held = Math.max(c.held, 0.06);
-        const at = clamp(h / tall, 0.06, 0.8),
-          to = at + dt * (c.kind === 'brute' ? 0.16 : 0.34),
+        const to = clamp(h / tall + dt * (c.kind === 'brute' ? 0.14 : 0.3), 0.06, 0.8),
           r = damp(d, girth(to) * big * 1.1, 4, dt);
         if (d < 0.5) _a.set(1, 0, 0);
         _a.normalize().applyAxisAngle(up, -dt * (5.4 - 2.6 * to) * (c.kind === 'brute' ? 0.6 : 1) * smooth(0, 0.5, b.age)).multiplyScalar(r);
-        _b.copy(b.p).add(_a).addScaledVector(up, damp(h, Math.min(0.8, to) * tall, 4, dt));
+        _b.copy(b.p).add(_a).addScaledVector(up, damp(h, to * tall, h / tall > 0.06 && h / tall < 0.8 ? 1e3 : 4, dt));
         if (!w.solid(_b.x, _b.y, _b.z)) c.pos.copy(_b);
       }
       if (!tick) continue;
@@ -667,6 +669,7 @@ export class Winds {
   caught() {
     const g = this.game,
       p = g.skiff.pos;
+    this.sent = 0;
     g.audio.catches();
     g.rig.shake(0.1);
     // the air is drawn in to it from all round
@@ -682,10 +685,23 @@ export class Winds {
   /** Where a shot it holds is: they go round in the crescent, closer and closer. `k` is how far on the catch is. */
   cradle(a: number, k: number, p: THREE.Vector3, dt: number) {
     const s = this.game.skiff,
-      r = lerp(3.4, 1.7, k),
+      r = lerp(4, 2.2, k),
       w = a + k * 11;
     _a.set(Math.cos(w) * r, 2.6 + Math.sin(w) * r, 0.4).applyEuler(s.root.rotation).add(s.pos);
     p.lerp(_a, 1 - Math.exp(-(14 + k * 40) * dt));
+  }
+  /** Who the next shot it lets go of is for: the one aimed at first, and then the others the gust blows toward. */
+  share(): Target | null {
+    const g = this.game,
+      s = g.skiff,
+      dir = g.rig.aim,
+      all = g.targets.filter(c => {
+        if (!c.alive || c === g.lock || c.kind === 'gong' || (c.kind === 'seal' && !g.tunnel.fair(c))) return false;
+        const d = _a.subVectors(c.pos, s.pos).length();
+        return d < 90 && _a.dot(dir) > d * WIND.gustWide;
+      });
+    if (g.lock?.alive) all.unshift(g.lock);
+    return all.length ? all[this.sent++ % all.length] : null;
   }
   /** And lets go: a gust ahead, with what it caught in it. */
   blow() {

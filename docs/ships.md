@@ -12,12 +12,12 @@
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
-  | Halo | A weight on a long thread: sideways swings it across while the view stays where it is aimed. Its speed is on a spring, so nothing starts, stops or turns back sharply, and it sinks into the fast middle of a swing and rises at the ends. Swinging, or flying straight, spins its speed up |
+  | Halo | Under sail: sideways slides it across while the view stays where it is aimed. Each time it swings from one side to the other, by the stick or by a hard turn of the view, the sail cracks over, throws it across and ahead, and holds more of the wind. Flying straight the sail holds half of what it can, and let go it empties |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Hammer, Shadow and
   Halo sped up and slowed down, and the Halo circled only with a target locked. In the hand, only the Arrow
   felt different. So each ship now does something the others don't do at all: the Arrow turns instead of sliding, the Hammer
-  creeps before it goes, the Shadow keeps sliding, the Halo swings like a pendulum.
+  creeps before it goes, the Shadow keeps sliding, the Halo goes fastest when it weaves.
 - **The nose leads the view up and down, it never follows it** (`pose` in `src/entities.ts`; `lead` and `poise` in `FLIGHT`). The camera tips with the
   ship, so all you ever see is the difference between the two. The hull used to go only 85% of the way and a moment late, which on the screen was
   up to 25 degrees the wrong way: the nose sank as you climbed and rose as you dived. Now it goes past the view while that turns, and stays a
@@ -47,13 +47,13 @@
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - **The Halo's sideways push used to circle**: round its target, or the point ahead, with the view turning as it went. That
   made left and right a rotation, and took the aim out of the player's hands. Now only the player turns the view. It is not the
-  Shadow again: the Shadow bends its course round and keeps its speed, where the Halo gives its speed up at the end of each
-  swing and gets it back in the middle.
-- The camera goes down with the Halo as it sinks, all but a tenth (`dipSeen` in `FLIGHT`). With more of the sinking showing,
-  the regular hull spent its swings behind the gauges at the bottom of the screen. The swing shows in how the ship slides
-  across the view instead. Close to the ground it doesn't sink at all.
-- The Halo's boost is slow (50) because its spin adds up to 26 on top, and at 60 a spun-up Halo out-boosted the Arrow.
-  Its build-up is called spinning up, so that it is not confused with the Hammer's engine winding up.
+  Shadow again: the Shadow bends its course round and keeps its speed, where the Halo is thrown across and gains some.
+- What a crack of the sail is worth depends on how long it stood on the other side (`tackHold` in `FLIGHT`), so shaking the stick gets
+  nothing and swinging it does. A push to the side cracks it with a throw; a turn of the view only fills it, so that aiming never moves the ship.
+- The Halo's boost is slow (50) because a full sail adds up to 24 on top, and at 60 a Halo with a full sail out-boosted the Arrow.
+- **The regular Halo is a boat of the air** (`src/sailer.ts`): a keel under a standing crescent of carved stone, open at the top, with a cloth sail
+  stretched in it and a streamer from each horn. It used to be a closed ring. The open top is what you look through at the crosshair. The
+  cloth is worked out afresh for every picture (`src/cloth.ts`): plates on hinges read as a machine, and a sail that only swings has no wind in it.
 - The Shadow's hull was tried at 50 and the pilot lost twice to the Void Titan with thumbs; at 55 it finishes.
 - The Shadow fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
@@ -72,7 +72,7 @@
   pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
 - **The regular Needle is built like a sewing needle** (`src/needle.ts`): a gold point at the bow, and at the stern a tall
   almond-shaped eye of carved stone with a spindle of light turning in it, where another ship has engines. The eye is what
-  tells it apart from behind: narrow and upright, where the Halo's ring is wide and round. The wings sweep back at every
+  tells it apart from behind: narrow and upright, where the Halo's crescent is wide and open at the top. The wings sweep back at every
   chord and curve up. Threads of light from the eye to the wings were tried and dropped: from behind they were wires
   stretched across the ship, and the eye says "needle" without them. It has no ring drives now: only the Arrow does.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
@@ -122,20 +122,14 @@
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
   its own shots returned, and the test pilot loses it every time without that.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
-- **The Halo's skin is Starscale, a star dragon** (`src/starscale.ts`). It was Star Rings, a core hung inside turning rune
-  rings, and then a dragon of some fifteen stiff plates on hinges, each bending a set amount to a steady beat. That still read
-  as a machine. What makes it flow now, and would for any long creature:
-  - **One skin over many bones** (`Yard.pelt`), so there are no plates to see turning.
-  - **The turn is a spring running down the body**, not a delay. Each bone chases the one before and swings a little past.
-    The bones remember which way they pointed in the world, so when the ship turns or rolls the tail is truly left behind.
-  - **It faces where it is going.** Swinging sideways, its chest comes round to the way it slides and its head leads, so you
-    see the whole length of it from the side. Sliding across while pointing ahead looked like a toy on a stick.
-  - **The wave goes up and down as well as sideways**, grows toward the tail, and its beat and width drift, so no two strokes match.
-  - It coils when it brakes, draws out long in a boost, and rears and curls its tail when it hangs still.
-  - Mane, whiskers, fins, tail and legs are short chains of the same springs, and stream out straighter the faster it flies.
-- Starscale keeps the Halo's orbits as a pearl and a moon circling its chest. The beam comes from its mouth (`mouth` on the
-  hull), which moves. It has about a hundred bones and is drawn in five calls, where the old one took about sixty.
-- It must fit an upright phone when it swings right across, which is what sets its length and how far its chest turns.
+- **The Halo's skin is Moonwing, a luna moth** (`src/moth.ts`), which has the sail's work to do with four wings: they stand up and sweep back in a
+  boost, clap together to catch shots and throw open to let them go, and the tails of the hind pair stream as the streamers do. What keeps it from
+  looking stiff, and would for any creature of wings and fur:
+  - **A wing bends along its length and across it**, and its edge comes after its root. A flat wing on a hinge is a fan.
+  - **No two strokes are alike**: the beat drifts, it glides for a while, and it beats harder when the ship is asked for more.
+  - The wings are solid and can be counted at any speed. Drawn as a blur they were gone from the picture.
+  - The fur has a plain material of its own. The carved one drew cracks through it.
+- It must fit an upright phone when it slides right across, which is what sets how wide its wings are.
 - **The Hammer's skin is Ringback, a world turtle.** It was the Horned Beetle. The beetle looked stiff, and weaker than the
   others, because of where the camera sits: you see your ship from behind and a little above, and
   from there the beetle was a closed dome whose wings only came out during a boost. The turtle is a stone sea turtle with

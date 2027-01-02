@@ -66,8 +66,7 @@ export const FLIGHT = {
   // flown straight for long. Straight ahead it only ever gets half way to its best
   tackAt: 0.45, // how far over the stick has to be before the sail follows it...
   tackTurn: 0.55, // ...or how far the view has just been turned, in radians: that swings it too, without the throw to the side
-  tackGap: 0.28, // seconds from one crack to the next at the least
-  tackHold: 0.35, // seconds on one side for a full one, so that shaking the stick gets you little
+  tackHold: [0.25, 0.6], // seconds of being pushed to one side before it is worth anything, and for a full one, so that shaking the stick gets you nothing
   tackPush: [26, 9], // metres a second it throws the ship across and ahead
   tackWind: 0.34, // how much of the wind it can hold one full crack is worth
   windy: [0.45, 0.2, -0.09, -0.12, -0.6], // how full straight flight gets it, and what it gains or loses a second: up to there, above it, sideways, and let go
@@ -247,7 +246,6 @@ export const CFG = {
   ramSpeed: 44, // Vanguard: fast enough to break things with the nose
   hitSpeed: 56, // everyone else, and it costs them hull
   killFuel: 0.34, // Arrow: share of the cell each kill gives back
-  slow: 0.42, // how fast everything else runs while the Halo slows time
   blink: 30, // Shadow: metres jumped
   decoy: 2.6, // seconds the decoy lasts
   lance: 0.72, // seconds to full charge
@@ -548,7 +546,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       relic:
         'M24 9L26 14V27L24 31L22 27V14ZM26.5 15Q36 3 46 5Q45 16 38 21Q35 23 27 21.5ZM21.5 15Q12 3 2 5Q3 16 10 21Q13 23 21 21.5ZM27 23Q35 23 36 27Q35 31 32.5 32Q36 36 33 40Q31 35 29 32Q26.5 28 27 23ZM21 23Q13 23 12 27Q13 31 15.5 32Q12 36 15 40Q17 35 19 32Q21.5 28 21 23Z',
     },
-    say: 'A sail in a stone crescent. Swing from side to side: every time the sail cracks across, it throws you out faster',
+    say: 'A sail in a stone crescent. Each swing from side to side throws you out faster',
     bars: [0.9, 0.64, 0.4],
     kit: [
       ['Wind rings', 'Pairs of rings that fly through each other and knock enemies into things'],

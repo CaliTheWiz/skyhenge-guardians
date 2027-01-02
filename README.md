@@ -93,7 +93,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/yard.ts` | What every hull is built with |
-| `src/redtail.ts`, `src/starscale.ts`, `src/glasswing.ts` | The skins of the Arrow, the Halo and the Spark |
+| `src/redtail.ts`, `src/moth.ts`, `src/glasswing.ts` | The skins of the Arrow, the Halo and the Spark |
+| `src/sailer.ts`, `src/cloth.ts` | The regular Halo's hull, and the cloth of its sail and streamers |
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
@@ -115,7 +116,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/caught.ts` | What a held bomb is going to hit, so that it can be marked |
 | `src/shots.ts` | What enemies throw: the shapes and the fire on them |
 | `src/titan.ts` | The void, stone and gold that the Void Titan, its enemies and its crystals are made of |
-| `src/heavens.ts` | How the little sun and the black hole look |
+| `src/heavens.ts` | How the black hole looks |
+| `src/winds.ts` | The Halo's rings, whirlwind, gust and tunnel: how wind looks and who it throws |
 | `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
 | `src/salvo.ts` | How the seekers' ribbons, the burning rock and the lightning look |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |

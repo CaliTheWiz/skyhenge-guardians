@@ -310,6 +310,8 @@ export interface PlasmaOrb extends PoolableEntity {
   sees: boolean;
   glance: number;
   puff: number;
+  /** Against its plain size: what the Halo's sail holds is drawn small, or it would hide what is ahead. */
+  size: number;
   /** Caught on the Needle's lines or in the Halo's sail and going round there, at this angle. */
   held: number | null;
   /** What it looks like, which says who fired it. */
@@ -686,7 +688,7 @@ export type Throttle = {
   rush: number;
   /** A drift filling up. */
   wound: number;
-  /** The Halo's spin. */
+  /** How much of the wind the Halo's sail holds. */
   spin: number;
 };
 export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: number };

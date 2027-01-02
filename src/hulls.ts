@@ -14,7 +14,7 @@ import { octaves } from './textures';
 
 const N = 384;
 /** The order is the layer each has in the texture. */
-const NAMES = ['worn', 'gilt', 'beaten', 'glass', 'stone', 'swift', 'forge', 'dusk', 'orbit', 'facet', 'weave', 'break', 'plume', 'scute', 'ray', 'scale', 'chitin'] as const;
+const NAMES = ['worn', 'gilt', 'beaten', 'glass', 'stone', 'swift', 'forge', 'dusk', 'orbit', 'facet', 'weave', 'break', 'plume', 'scute', 'ray', 'chitin'] as const;
 export type Hide = (typeof NAMES)[number];
 /** What a painter says of a point: how high it stands and how much is let into it. Whole faces that lean set `tip` as well. */
 const at = { h: 0, a: 0, x: 0, y: 0 };
@@ -181,7 +181,7 @@ const PAINT: Record<Hide, () => Painter> = {
       at.a = Math.max(line(f - 0.86, 0.09) * (hash2(n, 7) > 0.72 ? 1 : 0) * smooth(0.36, 0.5, gate(m * 2, v)), line(p - 0.05, 0.01));
     };
   },
-  /** Halo: glazed white, cut with the rings of a sky chart, gold in the wide ones and at each star. */
+  /** Halo: pale stone, cut with the rings of a sky chart, gold in the wide ones and at each star. */
   orbit() {
     const glaze = field(3, 5, 867, 0.55),
       crack = cells(9, 9, 869),
@@ -298,16 +298,6 @@ const PAINT: Record<Hide, () => Painter> = {
       at.h = 0.4 + Math.max(0, 0.34 - d) * 0.6 + (swell(u, v) - 0.5) * 0.16 + at.a * 0.1;
     };
   },
-  /** Starscale and the Sky Dragon's kin: keeled scales. */
-  scale() {
-    const lay = shingles(8, 10, 1.7, 0.45);
-    return (u, v) => {
-      const s = lay(u, v),
-        x = Math.abs(s.x);
-      at.h = 0.3 + s.y * 0.3 + (1 - x) * 0.16 + line(s.x, 0.16) * 0.12 - smooth(0.13, 0, s.over) * 0.28 + (s.id - 0.5) * 0.14;
-      at.a = line(s.over - 0.13, 0.05) * smooth(0.55, 0.8, s.id);
-    };
-  },
   /** Glasswing: an insect's shell, ridged along its length and pitted between. */
   chitin() {
     const pit = cells(16, 16, 163),
@@ -332,7 +322,6 @@ const LEAN: Partial<Record<Hide, number>> = {
   facet: 3,
   glass: 5,
   plume: 5,
-  scale: 5,
   scute: 5,
 };
 

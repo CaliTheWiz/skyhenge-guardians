@@ -32,23 +32,19 @@ const MEASURE = {
     },
   },
   orrery: {
-    fork: () => {
-      const [a, b, c] = foes(3);
-      a.pos.copy(game.skiff.pos).y += 20;
-      b.pos.copy(a.pos).x += 12;
-      c.pos.copy(b.pos).x += 12;
-      game.heat = 1;
-      return game.leapsOn(a, game.rig.aim).length;
+    hoop: () => {
+      hold(40);
+      return Math.max(...game.winds.pairs.map(q => q.big));
     },
-    burn: () => {
+    spell: () => {
       bomb(70);
       return Math.max(...game.bay.bombs.items.map(b => (b.life > 0 ? b.well : 0)));
     },
-    slow: () => {
+    gale: () => {
       game.keys.add('ShiftLeft');
-      for (let i = 0; i < 40; i++) game.tick(1 / 60);
+      for (let i = 0; i < 50; i++) game.tick(1 / 60);
       game.keys.clear();
-      return -game.tempo;
+      return game.winds.long;
     },
   },
   needle: {
