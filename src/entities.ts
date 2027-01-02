@@ -15,7 +15,6 @@ import {
   rand,
   seeded,
   smooth,
-  spring,
   wrapAngle,
   len,
   PLANE,
@@ -69,7 +68,6 @@ import type {
   RGB,
   ShotLook,
   Skin,
-  SpringState,
   Target,
   TitanCore,
   TitanNode,
@@ -164,7 +162,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: false };
+  readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, sail: 1, tack: 0, brink: 0, shown: false };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -213,15 +211,19 @@ export class PlayerSkiff {
   boostCd = 0;
   /** Seconds since it last began a boost or made its Space move. A blow that is on its way loses it then: see `astern`. */
   dodgeT = 99;
-  /** The Halo's flywheel, 0 to 1. */
+  /** The Halo: how much wind its sail holds, 0 to 1; the side it stands on, -1 left to 1 right, or 0 before it first filled; seconds since it
+      stood there and since it last cracked across; and how far the view has just been turned. */
   spool = 0;
-  /** The Halo: the two halves of its velocity, forward and to the right, each on a spring, and how far it hangs below its
-      own height at this point of the swing: in the last tick, as drawn, and how fast that is changing. */
-  private readonly swingF: SpringState = { x: 0, v: 0 };
-  private readonly swingS: SpringState = { x: 0, v: 0 };
-  dip = 0;
-  dipAt = 0;
-  private dipV = 0;
+  tack = 0;
+  private tackT = 0;
+  private crackT = 9;
+  /** The same for a swing of the stick, and how much wind those have won it that has still to blow in. */
+  private crossT = 9;
+  private won = 0;
+  private swung = 0;
+  /** Seconds its sail is still thrown back, catching shots, and since it last let wind go out of it. */
+  catchT = 0;
+  puffT = 9;
   /** How far the ship itself has turned the view since it was last collected, in radians: the Arrow banking. Left
       is positive. */
   veer = 0;
@@ -238,10 +240,6 @@ export class PlayerSkiff {
   reach = 0;
   private reachT = 0;
   private look = 0;
-  /** The last two seconds, ten samples each: x, y, z, hull. Lets the Halo step back into them. */
-  private readonly past = new Float32Array(20 * 4);
-  private pastN = 0;
-  private pastT = 0;
   smoke = 0;
   flow = 0;
   drift = false;
@@ -336,7 +334,10 @@ export class PlayerSkiff {
   onBoost: () => void = () => {};
   onBulwark: () => void = () => {};
   onBlink: () => void = () => {};
-  onRewind: (path: Float32Array, n: number) => void = () => {};
+  /** The Halo's sail swings across, `k` of a full crack, to the right or the left; is thrown back; and lets go. */
+  onCrack: (k: number, way: number) => void = () => {};
+  onCatch: () => void = () => {};
+  onBlow: () => void = () => {};
   onDart: () => void = () => {};
   /** The Dart is about to go: true if it went at something instead of only hopping. `back` is with the stick pulled toward you. */
   onBolt: (back: boolean) => boolean = () => false;
@@ -695,9 +696,8 @@ export class PlayerSkiff {
     this.boost = this.st.cell;
     this.hull = this.st.hull;
     this.tricks = this.st.tricks;
-    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = this.apart = this.slack = this.plunge = 0;
-    this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
-    this.leadF = this.leadS = this.roamT = this.pastN = this.fireT = 0;
+    this.trickT = this.phaseT = this.parryT = this.slingT = this.catchT = this.rollT = this.burst = this.charge = this.spool = this.tack = this.swung = this.won = this.revs = this.veer = this.apart = this.slack = this.plunge = 0;
+    this.leadF = this.leadS = this.roamT = this.fireT = 0;
     this.lead.set(0, 0, 0);
     this.drift = this.boosting = false;
     this.flash = 1;
@@ -726,18 +726,17 @@ export class PlayerSkiff {
     this.boost = this.st.cell;
     this.hull = this.st.hull;
     this.parryT = 0;
-    this.slingT = 0;
+    this.slingT = this.catchT = 0;
     this.phaseT = 0;
     this.boostCd = 0;
     this.dodgeT = 99;
-    this.spool = 0;
+    this.spool = this.tack = this.swung = this.won = 0;
+    this.crackT = this.crossT = this.puffT = 9;
     this.veer = this.bank = 0;
     this.revs = 0;
-    this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
     this.leadF = this.leadS = this.roamT = this.apart = this.loose = this.slack = this.plunge = 0;
     this.lead.set(0, 0, 0);
     this.reach = this.reachT = 0;
-    this.pastN = 0;
     this.smoke = 0;
     this.flow = 1;
     this.drift = false;
@@ -869,8 +868,12 @@ export class PlayerSkiff {
       this.slingA = 0;
       this.onSling();
     } else if (st.trick === 'swirl') this.onSwirl();
-    else if (st.trick === 'rewind') this.rewind();
-    else if (st.trick === 'dart') {
+    else if (st.trick === 'catch') {
+      this.catchT = st.rollSafe;
+      this.onCatch();
+      // pushed to a side it goes that way, on the wind it has just let out of the sail
+      if (!to && Math.abs(inp.steer) + Math.abs(inp.lift) > 0.4) this.vel.addScaledVector(this.heading(inp), 40);
+    } else if (st.trick === 'dart') {
       if (this.onBolt(to ? to.y < -0.7 : inp.throttle < -0.6 && !inp.plane)) return true;
       // a short hop the way you are steering, up and down included
       if (to) this.leap(_side);
@@ -901,22 +904,6 @@ export class PlayerSkiff {
       down = side * Math.sin(inp.over);
     _v3.set(-S * cp * f - C * across - S * sp * down, sp * f - cp * down + inp.lift, -C * cp * f + S * across - C * sp * down).normalize();
     return this.world.deep?.on ? _v3.applyQuaternion(this.world.deep.orbit.tilt) : _v3;
-  }
-  /** Steps back to where it was two seconds ago, with the hull it had then. */
-  private rewind() {
-    const q = this.past,
-      n = this.pastN,
-      i = (n > 20 ? n % 20 : 0) * 4;
-    this.lure.copy(this.pos);
-    if (n) {
-      this.pos.fromArray(q, i);
-      this.hull = Math.max(this.hull, q[i + 3]);
-    }
-    this.vel.sub(this.hop).multiplyScalar(0.6);
-    this.hop.set(0, 0, 0);
-    this.climb = this.lift = 0;
-    this.onRewind(q, Math.min(n, 20));
-    this.pastN = 0; // those two seconds are spent
   }
   /** Jumps the way you are steering, or straight ahead, stopping short of rock. What stays behind keeps drawing fire. */
   private blink(inp: FlightInput, to: THREE.Vector3 | null) {
@@ -979,7 +966,7 @@ export class PlayerSkiff {
     v.sub(this.gust).sub(this.hop);
     if (deep) deep.into(v);
     this.hop.multiplyScalar(Math.exp(-PLANE.fade * dt));
-    v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
+    v.y -= this.climb + this.lift; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
     let f = -v.x * S * cp + v.y * sp - v.z * C * cp,
       s = v.x * C - v.z * S,
@@ -1070,12 +1057,32 @@ export class PlayerSkiff {
       // sideways used to take the thrust away and the jet sank to a stop in the middle of its turn. Now it holds the
       // speed it has for as long as the stick is pushed any way but back; it still only gains speed from a push forward
       if (!braking) wf = Math.max(wf, Math.min(reach, clamp(len(f, s) / top, 0, 1)));
-    } else if (st.trait === 'flywheel') {
-      // straight flight winds it up, and so does every swing from side to side; turning, stopping and being hit let it run down
-      const turn = Math.abs(wrapAngle(yaw - this.look)) / dt,
-        [ahead, across, slow] = FLIGHT.spin;
-      this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? ahead : ws ? across : slow) - Math.min(turn, 4) * 0.22), 0, 1);
-      top += this.spool * 26;
+    } else if (st.trait === 'sail') {
+      // the sail stands on the side it is pushed to, by the stick or by a turn of the view. Crossing over, it cracks
+      this.swung = clamp(this.swung * Math.exp(-1.4 * dt) + clamp(wrapAngle(yaw - this.look), -8 * dt, 8 * dt), -1, 1);
+      const pushed = Math.abs(inp.steer) > FLIGHT.tackAt,
+        way = pushed ? -Math.sign(inp.steer) : Math.abs(this.swung) > FLIGHT.tackTurn ? -Math.sign(this.swung) : 0,
+        [half, up, down, aside, idle] = FLIGHT.windy;
+      if (way === this.tack) this.tackT += dt;
+      this.crackT += dt;
+      this.crossT += dt;
+      if (way && way !== this.tack) {
+        const [least, full] = FLIGHT.tackHold,
+          k = this.tack ? clamp((this.tackT - least) / (full - least), 0, 1) : 0;
+        if (k > 0.2) {
+          // only the stick earns wind by it. Looking round must never change how fast it flies
+          if (pushed) ((this.won += FLIGHT.tackWind * k), (this.crossT = 0));
+          this.crackT = 0;
+          this.onCrack(pushed ? k : k * 0.4, way);
+        }
+        this.tack = way;
+        this.tackT = this.swung = 0;
+      }
+      // what a swing wins blows in over a second or so, never as a kick
+      const gain = Math.min(this.won, FLIGHT.tackFill * dt);
+      this.won -= gain;
+      this.spool = clamp(this.spool + gain + dt * (wf > 0.5 && this.speed > 18 ? (this.spool < half ? up : down) : ws ? aside : idle), 0, 1);
+      top += this.spool * FLIGHT.windPace;
     } else if (st.trait === 'fall') {
       // the Shard: it falls the way it is pushed, and a fall gathers. Its boost falls at the crosshair whatever the stick
       // says, which then only bends it
@@ -1163,28 +1170,13 @@ export class PlayerSkiff {
       const across = this.leadS * co,
         rise = this.leadS * so;
       this.lead.set(-S * cp * this.leadF + C * across + S * sp * rise, sp * this.leadF + cp * rise, -C * cp * this.leadF - S * across + C * sp * rise);
-    } else if (st.trait === 'flywheel') {
-      // the Halo: a weight on a long thread. Its speed is on a spring and not on a brake, so a push builds, leans over and
-      // dies away, and there is no moment where it starts, stops or turns back sharply. The view is left alone
-      const F = this.swingF,
-        Q = this.swingS,
-        want = len(wf, ws),
-        has = len(f, s),
-        k = this.burst > 0 ? 9 : want ? FLIGHT.swing * (this.drift ? 0.7 : 1) : FLIGHT.settle;
-      F.x = f;
-      Q.x = s;
-      f = spring(F, wf, k, dt);
-      s = spring(Q, ws, k, dt);
-      // swinging from ahead to sideways takes the long way round and not the short cut, which would cost it speed. Straight
-      // across is left to slow and turn back, as a pendulum does
-      const now = len(f, s),
-        keep = Math.min(has, want);
-      if (now > 1 && now < keep) {
-        const q = lerp(1, keep / now, smooth(-0.1, 0.4, (f * wf + s * ws) / (now * want)));
-        f *= q;
-        s *= q;
-      }
-      this.spool = Math.min(1, this.spool + (Math.abs(s - s0) / st.cruise) * FLIGHT.wind * (want ? 1 : 0));
+    } else if (st.trait === 'sail') {
+      // the Halo: it gathers way like a boat, and crosses over quicker than it slides off
+      // (what it loses sideways as it crosses it makes up ahead, or weaving would be one stop after another)
+      const keep = wf > 0 && ws ? Math.sqrt(Math.max(0, wf * wf + ws * ws - s * s)) * smooth(0, 0.5, wf / Math.abs(ws)) : 0,
+        ahead = Math.max(wf, keep);
+      f = damp(f, ahead, this.burst > 0 ? 5 : this.boosting ? st.surge : ahead > wf ? FLIGHT.slide[1] : wf ? st.thrust : st.coast, dt);
+      s = damp(s, ws, this.drift ? st.driftGrip : lerp(FLIGHT.slide[0], this.boosting ? FLIGHT.slide[2] : ws || wf ? FLIGHT.slide[1] : st.coast * 1.6, smooth(0.15, 0.6, this.crossT)), dt);
       u = damp(u, 0, grip, dt);
     } else if (st.trait === 'fall') {
       const k = !wf && !ws ? FLIGHT.halted : this.burst > 0 ? 5 : this.boosting ? st.surge : st.thrust;
@@ -1217,23 +1209,16 @@ export class PlayerSkiff {
     if (strong > 1) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
-    if (st.trait === 'flywheel') {
-      // lowest in the fast middle of a swing and highest where it turns back. It keeps its height close to the ground
-      const was = this.dip,
-        deep = FLIGHT.dip * smooth(5, 14, p.y - this.g) * smooth(0, 1, Math.min(1, Math.abs(s) / st.cruise));
-      this.dip = damp(this.dip, deep, 9, dt);
-      this.dipV = (this.dip - was) / dt;
-    }
     this.accel = damp(this.accel, (f - f0) / dt, 8, dt);
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
-    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel' && st.trait !== 'fall') {
+    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'sail' && st.trait !== 'fall') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80, this.ease > 1 || this.haste > 1 ? f : 0));
     }
     f = Math.min(f, 98 * this.haste);
     [s, u] = [s * co - u * so, u * co + s * so];
     v.x = -S * cp * f + C * s + S * sp * u;
-    v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
+    v.y = sp * f + cp * u + this.climb + this.lift;
     v.z = -C * cp * f - S * s + C * sp * u;
     if (deep) deep.out(v);
     v.add(this.gust).add(this.hop);
@@ -1366,9 +1351,7 @@ export class PlayerSkiff {
   /** The end of every step, wherever it was flown: what the ship's speed is in its own view, and its timers. */
   private after(dt: number, S: number, C: number, sp: number, cp: number) {
     const deep = this.world.deep?.on ? this.world.deep.orbit : null,
-      v = deep ? _v3.copy(this.vel).applyQuaternion(deep.back) : this.vel,
-      p = this.pos,
-      st = this.st;
+      v = deep ? _v3.copy(this.vel).applyQuaternion(deep.back) : this.vel;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
     const side = v.x * C - v.z * S,
       rise = v.x * S * sp + v.y * cp + v.z * C * sp,
@@ -1388,12 +1371,10 @@ export class PlayerSkiff {
     this.rollT = Math.max(0, this.rollT - dt);
     this.rollCd -= dt;
     this.fireT -= dt;
-    if (st.trick === 'rewind' && (this.pastT -= dt) <= 0) {
-      this.pastT = 0.1;
-      const i = (this.pastN % 20) * 4;
-      p.toArray(this.past, i);
-      this.past[i + 3] = this.hull;
-      this.pastN++;
+    this.puffT += dt;
+    if (this.catchT > 0 && (this.catchT -= dt) <= 0) {
+      this.catchT = this.puffT = 0;
+      this.onBlow();
     }
     this.lureT = Math.max(0, this.lureT - dt);
     if (this.lureT > 0) {
@@ -1513,14 +1494,13 @@ export class PlayerSkiff {
   /** Where to draw the hull: the last physics tick plus the unspent slice of time. */
   settle() {
     this.view.copy(this.pos).addScaledVector(this.vel, this.ahead);
-    this.dipAt = this.dip + this.dipV * this.ahead;
     this.viewYaw = this.yaw + this.yawRate * this.ahead + (this.stand?.yaw ?? 0);
   }
   /** Visual pose, thrusters, trail. dt = sim time, so hitstop freezes it too. */
   pose(dt: number) {
     const co = Math.cos(this.over),
       lat = clamp(this.yawRate * co, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4),
-      heel = this.st.trait === 'flywheel', // the Halo leans with how fast it swings, not with the stick, so it is never jerked over
+      heel = this.st.trait === 'sail', // the Halo leans with how fast it slides, not with the stick
       slide = clamp(this.side / this.st.cruise, -1.4, 1.4);
     this.roll = damp(
       this.roll,
@@ -1637,6 +1617,14 @@ export class PlayerSkiff {
     m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
     m.swirl = this.st.trick === 'swirl' && this.parryT > 0 ? damp(m.swirl, 1, 24, dt) : 0; // out in a burst, and back all at once
     m.flung = this.flung;
+    if (heel) {
+      // thrown back to catch shots, dropped for a moment as it crosses over, and fullest just after that
+      m.sail = this.catchT > 0 ? -1.25 : this.crackT < 0.06 ? -1.1 : 1 + 0.45 * Math.exp(-this.crackT * 4) + this.boostVis * 0.5 + 0.7 * Math.exp(-this.puffT * 9);
+      m.tack = this.tack;
+    } else {
+      m.sail = 1;
+      m.tack = 0;
+    }
     m.brink = damp(m.brink, this.brink, 9, dt);
     m.shown = !!this.stand?.shown;
     this.body.flex(m);
@@ -2370,6 +2358,7 @@ export class SentinelSquad {
       sees: true,
       glance: 0,
       held: null,
+      size: 1,
       puff: 0,
       look: 'orb',
     }));
@@ -2472,6 +2461,7 @@ export class SentinelSquad {
     o.sees = true;
     o.glance = 0;
     o.held = null;
+    o.size = 1;
     o.t = 0;
     return o;
   }
@@ -2537,6 +2527,15 @@ export class SentinelSquad {
       o.life -= dt;
       o.t += dt;
       if (o.held !== null) {
+        // caught in the Halo's sail: it goes round inside the crescent until the sail lets go
+        if (skiff && !skiff.dead && skiff.catchT > 0) {
+          o.life = 2;
+          _v1.copy(o.p);
+          game.winds.cradle(o.held, 1 - skiff.catchT / skiff.st.rollSafe, o.p, dt);
+          o.v.copy(o.p).sub(_v1).divideScalar(dt);
+          o.size = damp(o.size, 0.42, 14, dt);
+          continue;
+        }
         // caught by the Needle: it whirls on the end of a line, drawn in or out to the line's length, until the lines let go
         if (skiff && !skiff.dead && skiff.slingT > 0) {
           o.life = 2;
@@ -2547,6 +2546,12 @@ export class SentinelSquad {
         o.held = null;
         if (!skiff || skiff.dead) {
           this.fizz(o);
+          continue;
+        }
+        if (skiff.st.trick === 'catch') {
+          o.size = 1;
+          o.v.copy(game.rig.aim).negate(); // with nobody to go for it is blown straight ahead
+          this.deflect(o, skiff, game.winds.share());
           continue;
         }
         this.deflect(o, skiff, game.lock);
@@ -2625,7 +2630,8 @@ export class SentinelSquad {
         if (skiff.slingT > 0) {
           o.held = game.whirlAngle(o.p) - skiff.slingA;
           o.near = D;
-        } else this.deflect(o, skiff);
+        } else if (skiff.catchT > 0) o.held = rand(TAU);
+        else this.deflect(o, skiff);
         game.parried(o);
         continue;
       }
@@ -2678,7 +2684,7 @@ export class SentinelSquad {
       const L = SHOTS[o.look],
         mesh = this.orbM[o.look],
         c = mesh.instanceColor!.array,
-        grow = (o.back ? 0.8 : 1) * Math.min(1, o.t * 9) * (o.look === 'disc' ? 1 + 0.16 * Math.sin(o.t * 14) : 1);
+        grow = (o.back ? 0.8 : 1) * o.size * Math.min(1, o.t * 9) * (o.look === 'disc' ? 1 + 0.16 * Math.sin(o.t * 14) : 1);
       live[o.look] = 1;
       if (L.move === 'tumble') _oq.setFromEuler(_oe.set(o.t * L.spin, o.t * L.spin * 0.77, 0));
       else {

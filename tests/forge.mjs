@@ -31,26 +31,6 @@ const MEASURE = {
       return d.alive ? 0 : 1;
     },
   },
-  orrery: {
-    fork: () => {
-      const [a, b, c] = foes(3);
-      a.pos.copy(game.skiff.pos).y += 20;
-      b.pos.copy(a.pos).x += 12;
-      c.pos.copy(b.pos).x += 12;
-      game.heat = 1;
-      return game.leapsOn(a, game.rig.aim).length;
-    },
-    burn: () => {
-      bomb(70);
-      return Math.max(...game.bay.bombs.items.map(b => (b.life > 0 ? b.well : 0)));
-    },
-    slow: () => {
-      game.keys.add('ShiftLeft');
-      for (let i = 0; i < 40; i++) game.tick(1 / 60);
-      game.keys.clear();
-      return -game.tempo;
-    },
-  },
   needle: {
     run: () => {
       const was = game.shots;
@@ -707,6 +687,11 @@ async function runes(browser, url) {
   check(
     shadow === ',,,, ,,,pack,first ,,own,pack,first+second hide,1,own,pack,first+second+third hide,1,own,pack,first+second+third ,,,,first+second+third hide,1,own,pack,first+second+third',
     "and so are the Shadow's " + shadow,
+  );
+  const halo = await bought('orrery', ['scoops', 'tempest', 'funnel'], [['bomb', 'twins-1'], ['gun', 'scoop-1'], ['boost', 'front-1'], ['bomb', 'twins-2']]);
+  check(
+    halo === ',,,, ,,twins,,first scoop,1,twins,,first+second scoop,1,twins,front,first+second+third scoop,1,twins,front,first+second+third ,,,,first+second+third scoop,1,twins,front,first+second+third',
+    "and the Halo's " + halo,
   );
   await t.page.evaluate(() => (game.closeForge(), game.trade('vanguard'), game.shop.gain(190 - game.shop.runes), game.openForge()));
   await t.page.tap('.up[data-id="shock"]');

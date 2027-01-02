@@ -55,9 +55,9 @@ export default async ({ browser, url }) => {
       C.come(eye, game.camera.quaternion, 0.6);
       const way = C.pos.clone().sub(eye).normalize();
       out.seen.push(game.world.sight(eye, C.pos) && way.dot(game.rig.sight()) > 0.2);
-      out.rest.push(way);
+      out.rest.push(C.pos.clone());
     }
-    out.apart = Math.min(...out.rest.slice(1).map((w, i) => w.angleTo(out.rest[i])));
+    out.apart = Math.min(...out.rest.slice(1).map((w, i) => w.distanceTo(out.rest[i])));
     delete out.rest;
     // left alone it goes round, clear of everything, and leaves in the end
     const was = C.way.clone(),
@@ -73,7 +73,7 @@ export default async ({ browser, url }) => {
     return out;
   });
   check(r.first === 'away' && r.waits > 20, 'a comet comes by itself, some time after coming in ' + say(r.waits));
-  check(r.seen.every(Boolean) && r.apart > 0.01, 'from where it can be seen, and never the same place twice ' + say([r.seen, r.apart]));
+  check(r.seen.every(Boolean) && r.apart > 1, 'from where it can be seen, and never the same place twice ' + say([r.seen, r.apart]));
   check(r.clear > 150 && r.whale > 200 && r.turn < 0.6, 'it goes round the worlds and the whale, and never turns sharply ' + say([r.clear, r.whale, r.turn]));
   check(r.left > 60 && r.next > 100, 'left alone it goes away again, and there is a while until the next ' + say([r.left, r.next]));
 

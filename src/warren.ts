@@ -56,7 +56,7 @@ interface Wall extends Barrier {
 }
 /** What each of them is, in the order of WALLS: broken rock and basalt by turns, carved stone more often the nearer to the great room, and its own door last. */
 const KINDS: readonly WallKind[] = ['rock', 'basalt', 'basalt', 'rock', 'rock', 'carved', 'basalt', 'rock', 'basalt', 'rock', 'rock', 'carved', 'carved'];
-const REST: HullMotion = { t: 0, dt: 0, pace: 0.45, boost: 0, steer: 0.35, drift: 0, turn: 0.2, rise: 0.05, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: false };
+const REST: HullMotion = { t: 0, dt: 0, pace: 0.45, boost: 0, steer: 0.35, drift: 0, turn: 0.2, rise: 0.05, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, sail: 1, tack: 0, brink: 0, shown: false };
 /** How it comes to the ship: twice round on wide wings, then they shut and it drops on it, as a hawk does. */
 const STOOP: Partial<Manner> = {
   time: 4.2,
@@ -334,7 +334,7 @@ export class Warren {
       v.y = gale;
     }
     const inHall = outOfRoom(p.x, p.y, p.z) < 6 || p.y > -226;
-    k.ease = Math.min(1, (inHall ? 50 : 35) / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0)));
+    k.ease = Math.min(1, (inHall ? 50 : 35) / (k.st.cruise + (k.st.trait === 'sail' ? 12 : 0)));
     let on = 0;
     const pace = v.length();
     for (let i = 0; i < 3; i++) {

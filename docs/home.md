@@ -258,8 +258,8 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` what the Spark's turn into, `src/chain.ts` its Dart, which is the same in every Spark, `src/gloom.ts`, `src/haunt.ts` and `src/prowl.ts` what the Shadow's turn into, and `src/shades.ts` what every Shadow has; `src/fittings.ts` how upgrades
-show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark, and `src/nightworks.ts` and `src/abysswing.ts` for the Shadow. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the held Dive and the powers do in flight, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` what the Arrow's gun, bomb and boost turn into, `src/volts.ts`, `src/dynamo.ts` and `src/tracer.ts` what the Spark's turn into, `src/chain.ts` its Dart, which is the same in every Spark, `src/gloom.ts`, `src/haunt.ts` and `src/prowl.ts` what the Shadow's turn into, `src/shades.ts` what every Shadow has, and `src/scoops.ts`, `src/tempest.ts` and `src/funnel.ts` what the Halo's turn into; `src/fittings.ts` how upgrades
+show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark, `src/nightworks.ts` and `src/abysswing.ts` for the Shadow, and `src/riggings.ts` and `src/mothcourt.ts` for the Halo. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and secrets. Nothing here can be bought with money. Ships are won, not bought;
@@ -271,7 +271,7 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
 - **Every ship's upgrades grow out of one idea that only it has**, and change how you fly it. No two ships share a list, or the same kinds of upgrade with other
   names. A way that only raised a number would be the old kind again.
-- **The Arrow and the Spark have two paths for each of their gun, bomb and boost, with three levels on each** (`PATHS`), and every ship is meant to get there. The Arrow's idea is a hawk: feathers, talons, a flock, a strike,
+- **The Arrow, the Spark, the Shadow and the Halo have two paths for each of their gun, bomb and boost, with three levels on each** (`PATHS`), and every ship is meant to get there. The Arrow's idea is a hawk: feathers, talons, a flock, a strike,
   wings and a dive faster than sound. The held Dive that breaks the sound barrier is in every Arrow for nothing, so the idea is met before anything is bought.
   - The two paths of a kind ask for different flying: one enemy or a crowd, close by or at speed, to attack or to get away.
   - Every level does and looks like the one before it and more, and never takes longer to hit. A level that is a new thing altogether takes away what was just paid for.
@@ -303,6 +303,10 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - **Whatever its boost does is ahead of the ship** (`src/prowl.ts`), because the camera sits behind it and never shows what it leaves. *Silent* gives a boost that nothing can touch a reason to be let go: the cuts are made on the way and burst at
   the end. No more than five are made, one after another, so a long approach is worth more than a tap, and the third level's tears reach whoever was not cut. *Stampede* keeps its runners below and to the sides of the crosshair. When the boost ends they run on for a
   moment and strike, and the charge has to do more than that would have. A new boost soon after the last one counts as the same for what a boss feels (`again`), or tapping it would get round the limit.
+- **The Halo's idea is that its enemies are what it throws.** Its wind carries whoever is light enough and uses them: rings take them along and smash them, a whirlwind hurls rocks, the tunnel fires one enemy at the next, a wall
+  of wind piles them up. So a crowd is worth more to it than one enemy, and on a boss, which wind can't lift, each path has something that hits it straight (the storm ball, the third ring, the rocks, whoever is fired at it, the wave).
+  - Of each pair, one path is for the crowd and one for what stays put. *Squeeze* leaves its rings on a boss's parts, *Storm front* stops shots as the sail does and can be held.
+  - The second whirlwind of *Twins* is not a second bomb: each has a share of the last blast (`share`), or the path would be worth twice the other.
 - **Out of sight has to be seen by whoever flies it.** The hull turns to dark glass with a faint edge, added to the picture so that it hides nothing behind it, and enemies shoot at the place where they lost it (`mark`).
 - **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
 - **A freed boss lends an ability** (`POWERS`), free of charge, which any ship can carry, one at a time. It has a button of its own, with its own cooldown, and takes nothing away from the ship: the bomb
@@ -315,17 +319,21 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   for crowds, and the Scorpion's sting is for one big enemy. The most each can take from the Titan is `fireMost`, and the sting with its venom, which is as much as the biggest bomb. Neither breaks a shackle by itself.
 - **What is bought shows on the ship.** An upgraded ship turns piece by piece into the last form of itself, and is still a ship: nothing on it is borrowed from its guardian, or it would look like a
   lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three stages are its engine, then its wings, then its nose with light besides, whichever kinds bring them. The Spark's are
-  the crystal at its stern, then its vanes coming apart, then rods on its back with lightning from every tip. The Shadow's are its wings on fire, then two crests behind the canopy, then more loose tips with stars coming off the flames.
+  the crystal at its stern, then its vanes coming apart, then rods on its back with lightning from every tip. The Shadow's are its wings on fire, then two crests behind the canopy, then more loose tips with stars coming off the flames. The Halo's are sails at its sides, then its moon made whole with a ring of runes turning round it, then sails at its stern, and with all
+  three a crown of gold rays and a night sky on its main sail.
   Its four blades shut and its stones stand out from the light as the held Dive nears the sound barrier (`HullMotion.brink`), so the ship itself shows how far it is. A piece may take the place of part of the hull (`sheds`). Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
   judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:first+second+third node tests/hulls.mjs` takes their picture.
 - **An upgraded ship has to be known at a glance as the ship it was.** So it starts from the plain hull and keeps its outline: the Spark's four vanes keep their X and their cut, and come apart into stones with
   lightning between them. A new hull in the old colours looked like one of the other ships every time. Lightning between parts that move is strung from where they are each frame (`strung`), or it hangs beside them.
   The Shadow catches fire (`src/nightworks.ts`): black fire with deep space inside it, in place of most of its wings, then two crests and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
   only made it busier, so what it is made of changes instead. The stars are placed by where you look, not by where they are on the ship: they stand still while the flames move over them, which is what makes it a hole and not a pattern.
+- **The Halo sets more sail** (`src/riggings.ts`). The middle of its crescent stays open at every stage, because that is where the crosshair is: everything is added round the outside or below.
+  Its skin (`src/mothcourt.ts`) gets nothing hung on it: ribbons, a veil and a crown only hid the moth. The worn machine is built out instead, and each stage takes the place of a part of it (`sheds`): first the front wings made whole,
+  longer, with gold-rimmed windows where the holes were, then the hind wings and the tails, then a collar of armour and a crest. With all of them its leaf goes dark and fire runs out along the veins. The windows also let you see past wings this large.
 - Long crystal in the Spark's green reads as leaves. On its skin the barbs and horns are gold, and only the small lights on them are green.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
 - Everything here is off in the tutorial, which teaches the plain ship.
-- **The other four ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
+- **The other three ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
   is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
   A new ship needs paths of its own in `PATHS`. Read each number through `up`, never from `CFG`.
 - **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a

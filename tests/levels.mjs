@@ -2,10 +2,10 @@
    And that whatever is won is flown at once: a ship, a skin, an upgrade. */
 import { check, openGame } from './lib.mjs';
 
-const LAID = { interceptor: ['plume', 'flock', 'ram'], dragonfly: ['tree', 'zip', 'zigzag'], phantom: ['hide', 'own', 'silent'] },
-  OLD = { vanguard: ['pellets', 'shock', 'ram'], orrery: ['fork', 'burn', 'slow'], needle: ['run', 'seam', 'line'], shard: ['cuts', 'gap', 'slam'] },
+const LAID = { interceptor: ['plume', 'flock', 'ram'], dragonfly: ['tree', 'zip', 'zigzag'], phantom: ['hide', 'own', 'silent'], orrery: ['scoop', 'rocks', 'cannon'] },
+  OLD = { vanguard: ['pellets', 'shock', 'ram'], needle: ['run', 'seam', 'line'], shard: ['cuts', 'gap', 'slam'] },
   // these steps make for more damage by themselves
-  MORE = ['pellets', 'shock', 'burn', 'run', 'seam'];
+  MORE = ['pellets', 'shock', 'run', 'seam'];
 
 const setup = () => {
     /** This ship in a fresh run, with all three of its upgrades at this level. */
@@ -15,7 +15,7 @@ const setup = () => {
       shop.steps.clear();
       shop.arms.clear();
       shop.laid.clear();
-      if (['interceptor', 'dragonfly', 'phantom'].includes(ship)) ['gun', 'bomb', 'boost'].forEach((kind, i) => { for (let l = 1; l <= n; l++) shop.take(ship, kind, ids[i], l); });
+      if (['interceptor', 'dragonfly', 'phantom', 'orrery'].includes(ship)) ['gun', 'bomb', 'boost'].forEach((kind, i) => { for (let l = 1; l <= n; l++) shop.take(ship, kind, ids[i], l); });
       else for (const id of ids) for (let l = 1; l <= n; l++) shop.buy(id);
       game.pick(ship);
       game.start(true);

@@ -61,16 +61,19 @@ export const FLIGHT = {
   airbrake: 3.2, // pulling back
   carve: 1.7, // radians a second the way it is going swings toward the stick, with the stick right over
   slip: 1.7, // how much further than other ships it slides off the middle of the screen, so the glide can be seen
-  // Halo, a weight on a long thread: a sideways push swings it across while the view stays where it is aimed. Every change
-  // of speed eases in and eases out, it sinks into the fast middle of a swing and rises at the ends, and swinging from side
-  // to side winds it up. It never turns the view
-  swing: 7, // how eagerly it answers the stick, per second. Pushes build up and die away; nothing starts or stops at once
-  settle: 4.2, // the same once the stick is let go: it eases to a stop in about a second
-  dip: 1.7, // metres it hangs lower at full speed sideways than at the end of a swing
-  dipSeen: 0.1, // share of that the camera leaves showing: any more and the hull sinks behind the gauges
+  // Halo, a boat under sail: it slides to the side it is pushed and its sail fills on that side. Pushed over to the other side, the
+  // sail swings across with a crack and holds more wind afterwards, so that it is quickest when it is never flown straight for long.
+  // Straight ahead it only ever gets half way to its best. It used to be thrown across and ahead at each crack, also when only the
+  // view was turned, which felt like a boost going off by itself: now nothing it does changes its speed at once
+  tackAt: 0.45, // how far over the stick has to be before the sail follows it...
+  tackTurn: 0.55, // ...or how far the view has just been turned, in radians: the sail swings with that too, but wins nothing by it
+  tackHold: [0.25, 0.6], // seconds of being pushed to one side before it is worth anything, and for a full one, so that shaking the stick gets you nothing
+  tackWind: 0.34, // how much of the wind it can hold one full crack is worth...
+  tackFill: 0.4, // ...and how much of that blows in a second
+  windy: [0.45, 0.2, -0.09, -0.12, -0.6], // how full straight flight gets it, and what it gains or loses a second: up to there, above it, sideways, and let go
+  windPace: 24, // metres a second faster with all of it
+  slide: [6, 4.6, 7], // how firmly it goes where it is pushed sideways: as it crosses over, otherwise, and in a boost
   sweep: 1.1, // how much further than other ships it moves off the middle of the screen
-  wind: 0.1, // how much of its spin one ship's-speed of sideways change is worth: a full swing across is two
-  spin: [0.24, -0.12, -0.6], // spin gained or lost a second: flying straight, swinging, and otherwise
   heel: 0.2, // how far its bow swings toward the way it is sliding, in radians
   // Needle: the stick places it. It keeps a station and sits as far from it as the stick is held, so a flick is a dart
   // out and letting go is a dart home. A push that is held moves the station too, and that is how it travels
@@ -244,9 +247,6 @@ export const CFG = {
   ramSpeed: 44, // Vanguard: fast enough to break things with the nose
   hitSpeed: 56, // everyone else, and it costs them hull
   killFuel: 0.34, // Arrow: share of the cell each kill gives back
-  sunTime: 4.5, // seconds a little sun burns
-  sunReach: 110, // the sunbeam's length
-  slow: 0.42, // how fast everything else runs while the Halo slows time
   blink: 30, // Shadow: metres jumped
   decoy: 2.6, // seconds the decoy lasts
   lance: 0.72, // seconds to full charge
@@ -541,28 +541,27 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   },
   orrery: {
     name: 'Halo',
-    relic: 'Starscale',
+    relic: 'Leafwing',
     glyph: {
-      craft:
-        'M24 0L27 9V11A17 11 0 0 1 27 32V36L24 40L21 36V32A17 11 0 0 1 21 11V9ZM21 15A12.5 7.4 0 0 0 21 28ZM27 15V28A12.5 7.4 0 0 0 27 15Z',
+      craft: 'M24 0L27 7L26 34L24 40L22 34L21 7ZM24 8A15 13 0 1 0 39 21A13 11 0 1 1 24 8ZM29 12Q37 21 29 31Q32 21 29 12Z',
       relic:
-        'M21.6 4.4L21 6.2L15.1 2.7L17.2 5.7L13.9 7.3L18.5 8.2L21 9L24.2 14.2L17 19.3L23.8 17.8L18.3 23.2L16.7 25.6L16.3 28.4L17.5 30.9L19.4 32.8L25.8 37L24.1 39.5L27 38.4L29.8 39.5L27 35.2L26.4 36L21.1 30.9L19.8 29.2L19.6 28L21.2 26L27.8 20.8L29.7 18.5L30.6 15.6L37.6 17.2L29.6 11.5L28.3 8.8L34.8 7.4L31.5 5.7L33.5 2.7L27.6 6.2L27 4.4L24.3 0.2Z',
+        'M24 9L26 14V27L24 31L22 27V14ZM26.5 15Q36 3 46 5Q45 16 38 21Q35 23 27 21.5ZM21.5 15Q12 3 2 5Q3 16 10 21Q13 23 21 21.5ZM27 23Q35 23 36 27Q35 31 32.5 32Q36 36 33 40Q31 35 29 32Q26.5 28 27 23ZM21 23Q13 23 12 27Q13 31 15.5 32Q12 36 15 40Q17 35 19 32Q21.5 28 21 23Z',
     },
-    say: 'A hull in a stone ring. It swings from side to side in long smooth arcs, and swinging spins it up',
-    bars: [0.85, 0.64, 0.4],
+    say: 'A sail in a stone crescent. Each swing from side to side throws you out faster',
+    bars: [0.9, 0.64, 0.4],
     kit: [
-      ['Sunbeam', 'A steady ray that burns hotter the longer it stays on one target'],
-      ['Little sun', 'Hangs where you throw it and burns everything near it'],
-      ['Rewind', 'Back to where you were two seconds ago, hull and all'],
-      ['Slow time', 'Enemies and their shots drop to under half speed; you do not'],
+      ['Wind rings', 'Pairs of rings that fly through each other and knock enemies into things'],
+      ['Whirlwind', 'Picks up everybody near it, then hurls them'],
+      ['Catch', 'The sail catches their shots and blows them back'],
+      ['Gale', 'A tunnel of wind ahead of you that sweeps the way clear'],
     ],
-    trait: 'flywheel',
+    trait: 'sail',
     thrust: 2,
     surge: 2.6,
     coast: 1.1,
     ways: [0.55, 1, 0.6],
     glow: [0.55, 1.35, 3.2],
-    trail: { craft: [0xf0ebe4, 0x2f4fa8], relic: [0x2a4fb8, 0xcbb4ff] },
+    trail: { craft: [0xf0ebe4, 0x2f6fb8], relic: [0xc4eec4, 0xd98aa0] },
     hue: '99 174 255',
     cruise: 36,
     boost: 50,
@@ -571,25 +570,25 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     driftGrip: 3.4,
     hull: 140,
     cell: 1.1,
-    gun: 'sun',
-    fireGap: 0.1,
-    overGap: 0.065,
-    reach: 0,
-    dmg: 1.05,
+    gun: 'ring',
+    fireGap: 0.42,
+    overGap: 0.28,
+    reach: 0.74,
+    dmg: 6.5,
     bolt: [1, 1],
-    bomb: 'sun',
-    bombName: 'Sun',
+    bomb: 'whirl',
+    bombName: 'Whirl',
     bombCool: 16,
-    trick: 'rewind',
-    trickName: 'Rewind',
+    trick: 'catch',
+    trickName: 'Catch',
     tricks: 1,
-    trickCool: 4.5,
-    drive: 'time',
-    driveName: 'Slow',
+    trickCool: 2.6,
+    drive: 'gale',
+    driveName: 'Gale',
     rollSafe: 0.5,
     rollWindow: 0.5,
     parry: 10,
-    tint: [3.6, 2.5, 1],
+    tint: [2.2, 2.1, 1.5],
   },
   dragonfly: {
     name: 'Spark',

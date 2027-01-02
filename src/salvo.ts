@@ -3,7 +3,7 @@
      Arrow   eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
      Hammer  a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava
      Spark   forked lightning, in flight, out of the sky and from enemy to enemy
-   and what the guns draw with the same ribbons: the Shadow's ray, the Halo's sunbeam, and what follows each bolt.
+   and what the guns draw with the same ribbons: the Shadow's ray, and what follows each bolt.
    When each of them happens is in ordnance.ts and GameManager. The two bombs that hang in the air are in heavens.ts.
 
    Every line on screen is one draw, and so is every tongue of fire. Both are laid over the picture so that they darken
@@ -407,8 +407,6 @@ export class Salvo {
   private rays: Ray[] = [];
   private cuts: Cut[] = [];
   private t = 0;
-  /** The Halo's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
-  readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0, forks: Array.from({ length: 3 }, () => new THREE.Vector3()), forked: 0 };
   /** Draws lines that live elsewhere: what follows the cannons' bolts. */
   also: (r: Ribbons) => void = () => {};
 
@@ -426,8 +424,6 @@ export class Salvo {
     this.splinters = [];
     this.rays = [];
     this.cuts = [];
-    this.beam.on = false;
-    this.beam.forked = 0;
   }
 
   /* lightning */
@@ -574,46 +570,6 @@ export class Salvo {
         R.to(p.x, p.y, p.z, 0.1 + 0.22 * q.k * (1 - k), 1.7, 0.5, 3.2, 0.3, (1 - k) ** 1.5 * (0.35 + 0.65 * q.k));
       });
     }
-    const b = this.beam;
-    if (!b.on) return;
-    // white gold, with pulses running down it, and two strands of flame wound round it that tighten as it gets hotter
-    const far = Math.max(1, b.from.distanceTo(b.to)),
-      n = 22,
-      w = 0.17 + b.heat * 0.26,
-      r = 2.3 + b.heat * 0.9;
-    this.rod(b.from, b.to, n, 3, f => {
-      const beat = 0.85 + 0.4 * Math.max(0, Math.sin(f * far * 0.42 - this.t * 34)) ** 3;
-      R.to(_a.x, _a.y, _a.z, w * beat * 2.8, r, r * 0.6, 0.16 + b.heat * 0.4, 0.9, 1);
-    });
-    const m = Math.min(56, Math.round(far * 1.1) + 6);
-    this.twist(b.from, b.to, m, (i, side, p, u, v) => {
-      const f = i / m,
-        a = side + f * far * (0.24 + b.heat * 0.16) - this.t * 13,
-        out = (w * 2 + 0.3) * Math.sin(Math.min(1, f * 9) * 1.57) * (1 - f * 0.7); // they close on what it burns
-      p.addScaledVector(u, Math.cos(a) * out).addScaledVector(v, Math.sin(a) * out);
-      R.to(p.x, p.y, p.z, 0.22 + b.heat * 0.08, 2.3, 0.33, 0, 0.1, Math.min(1, 0.25 + f * 5));
-    });
-    // where it leaps on: a loop of fire climbs off what it burns and comes down on the next, as they do off the sun
-    let last = b.to;
-    for (let k = 0; k < b.forked; k++) {
-      const next = b.forks[k],
-        tall = 1.5 + last.distanceTo(next) * 0.28;
-      for (const [wide, hot] of [[1.5, 0.75], [0.5, 1]] as const) {
-        R.start();
-        for (let i = 0; i <= 14; i++) {
-          const f = i / 14,
-            shake = Math.sin(f * 19 - this.t * 26 + k) * 0.3 * Math.sin(f * Math.PI);
-          _a.copy(last).lerp(next, f);
-          R.to(_a.x + shake, _a.y + Math.sin(f * Math.PI) * tall + shake, _a.z, wide * (1 - f * 0.45) * (0.8 + 0.2 * Math.sin(f * 30 - this.t * 40)), 2.6, 0.5 + hot * 0.9, hot > 0.9 ? 0.5 : 0.04, 0.7, hot);
-        }
-        R.end();
-      }
-      last = next;
-    }
-  }
-  /** Where the sunbeam lands: it burns, and the hotter it is the higher. */
-  scald(p: THREE.Vector3, heat: number) {
-    this.fire.add(p.x + rand(-0.4, 0.4), p.y + rand(-0.3, 0.3), p.z + rand(-0.4, 0.4), rand(-3, 3), rand(3, 9), rand(-3, 3), rand(0.2, 0.42), 0.3 + heat * 0.4, 0.8 + heat * 1.1, 1.05);
   }
 
   /* lava */

@@ -5,9 +5,10 @@ import { check, openGame } from './lib.mjs';
 const ARMS = {
   interceptor: { quills: ['plume', 'claw'], swoop: ['flock', 'strike'], stoop: ['ram', 'slip'] },
   phantom: { gloom: ['hide', 'rise'], haunt: ['own', 'bait'], prowl: ['silent', 'pack'] },
+  orrery: { scoops: ['scoop', 'squeeze'], tempest: ['rocks', 'twins'], funnel: ['cannon', 'front'] },
   dragonfly: { volts: ['tree', 'blitz'], dynamo: ['zip', 'charge'], tracer: ['zigzag', 'fuse'] },
 };
-const KIND = { quills: 'gun', gloom: 'gun', volts: 'gun', swoop: 'bomb', haunt: 'bomb', dynamo: 'bomb', stoop: 'boost', prowl: 'boost', tracer: 'boost' };
+const KIND = { quills: 'gun', gloom: 'gun', scoops: 'gun', volts: 'gun', swoop: 'bomb', haunt: 'bomb', tempest: 'bomb', dynamo: 'bomb', stoop: 'boost', prowl: 'boost', funnel: 'boost', tracer: 'boost' };
 const ALL = [];
 for (const [ship, files] of Object.entries(ARMS)) for (const [file, ways] of Object.entries(files)) for (const way of ways) for (const level of [1, 2, 3]) ALL.push({ ship, kind: KIND[file], file, way, level });
 for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard']) for (const kind of ['gun', 'bomb', 'boost']) ALL.push({ ship, kind });
@@ -17,7 +18,7 @@ const stage = () => {
   /** What is drawn of the ship's own doings now, by name, leaving out what is not there. */
   window.left = () => {
     const g = game,
-      { kindling: k, umbra: u, swoop, quills } = g.ways,
+      { kindling: k, umbra: u, swoop, quills, scoops, tempest, funnel } = g.ways,
       { salvo } = g.bay,
       out = {
         lines: salvo.ribbons.n,
@@ -30,6 +31,10 @@ const stage = () => {
         dark: u.n + u.twins.count,
         quills: quills.all.filter(q => q.live).length,
         birds: swoop.birds.filter(b => b.live).length,
+        rings: g.winds.pairs.filter(q => q.life > 0).length + [...scoops.balls, ...scoops.bands].filter(m => m.shown).length,
+        tunnels: g.winds.tubes.filter(t => t.long > 0).length,
+        walls: [funnel.wall, funnel.wave].filter(m => m.shown).length,
+        rocks: tempest.rocks.filter(r => r.life > 0).length + (tempest.great.fly >= 0 ? 1 : 0),
       };
     return Object.fromEntries(Object.entries(out).filter(([, n]) => n));
   };
@@ -45,7 +50,7 @@ const stage = () => {
       for (const o of g.drones.orbs.items) o.life = 0;
     };
     alone();
-    for (const f of ['quills', 'swoop', 'stoop', 'gloom', 'haunt', 'prowl', 'volts', 'dynamo', 'tracer']) g.ways[f].fit(f === file ? { way, level } : null);
+    for (const f of ['quills', 'swoop', 'stoop', 'gloom', 'haunt', 'prowl', 'volts', 'dynamo', 'tracer', 'scoops', 'tempest', 'funnel']) g.ways[f].fit(f === file ? { way, level } : null);
     if (ship === 'phantom') g.ways.umbra.light();
     for (let i = 0; i < 20; i++) g.tick(1 / 60);
     const s = g.skiff;

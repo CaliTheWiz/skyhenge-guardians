@@ -71,7 +71,9 @@ import { Turntable } from './turntable';
 import { VoidTitan } from './warden';
 import { BOMBS, BombBay, seamStep } from './ordnance';
 import { FoePack } from './foes';
-import type { BlackHole, LittleSun } from './heavens';
+import type { BlackHole } from './heavens';
+import { Winds } from './winds';
+import type { Twister } from './winds';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
@@ -329,13 +331,10 @@ export class CameraRig {
       P = this.eye,
       L = this.look,
       // the Needle darts about its station, and the lens stays nearer the station than the ship, so the darts show
-      // and the Halo sinks and rises as it swings: the lens goes with nearly all of that, or its hull hides behind the gauges
       p =
         k.st.trait === 'station'
           ? _station.copy(k.view).addScaledVector(k.lead, -FLIGHT.seen)
-          : k.st.trait === 'flywheel'
-            ? _station.copy(k.view).setY(k.view.y + k.dipAt * FLIGHT.dipSeen)
-            : k.view;
+          : k.view;
     this.clock += rdt;
     this.dt = sdt;
     const speed = Math.max(0, k.fwd),
@@ -343,7 +342,7 @@ export class CameraRig {
     this.ease(s.roll, k.roll * C.rollShare, C.rollW);
     this.ease(s.lag, clamp(k.accel * C.lag, C.lagMin, C.lagMax), C.lagW); // boost lag: thrust stretches the arm, braking squeezes it
     this.ease(s.arm, C.arm + k.boostVis * C.armBoost + k.driftVis * C.armDrift, C.armW);
-    const slip = k.st.trait === 'glide' ? FLIGHT.slip : k.st.trait === 'flywheel' ? FLIGHT.sweep : 1; // the Shadow's long slides show, and the Halo's swings
+    const slip = k.st.trait === 'glide' ? FLIGHT.slip : k.st.trait === 'sail' ? FLIGHT.sweep : 1; // the Shadow's long slides show, and the Halo's swings
     this.ease(s.lead, clamp(k.side * C.sway * slip, -C.swayMax * slip, C.swayMax * slip), C.swayW); // the skiff leads a strafe or climb and the lens catches up
     this.ease(s.y, clamp(k.rise * C.sway, -C.swayMax * 0.7, C.swayMax * 0.7), C.swayW);
     this.ease(s.dip, smooth(C.dipFrom, C.dipTo, speed) * low * C.dip, C.dipW); // ground rush: fast and low pulls the lens toward the deck
@@ -574,7 +573,7 @@ export class GameManager {
   warden: VoidTitan;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   hitstop = 0;
-  /** How much of a black hole (x) and a little sun (y) is in view, eased so neither pops as it passes behind rock. */
+  /** How much of a black hole (x) and a whirlwind (y) is in view, eased so neither pops as it passes behind rock. */
   readonly seen = new THREE.Vector2();
   hurtFx = 0;
   hud: Hud;
@@ -621,9 +620,6 @@ export class GameManager {
   lavaToll = 0;
   private lavaLast = false;
   haze = 0;
-  /** The sunbeam's heat, and what it is on. */
-  heat = 0;
-  heatOn: Target | null = null;
   /** Darts stuck in each target. */
   private stings = new WeakMap<Target, number>();
   /** Points of a live wake. */
@@ -631,8 +627,6 @@ export class GameManager {
   private readonly wakeAt = new THREE.Vector3();
   private wakeI = 0;
   private wakeTick = 0;
-  /** How fast the enemies' clock runs. */
-  tempo = 1;
   lanceK = 0;
   lanceHold = 0;
   /** Seconds until the next free bomb, seconds until another may follow, and charges in store. */
@@ -677,6 +671,7 @@ export class GameManager {
   runes!: Runes;
   /** What the choices at the forge, and what bosses lend, do in flight. */
   ways!: Ways;
+  winds!: Winds;
   runesRun = 0;
   private runeN = 0;
   menu!: Menu;
@@ -847,7 +842,9 @@ export class GameManager {
       this.world.airways.onDive = () => this.find('crater');
     }
     if (this.world.chimneys) this.world.chimneys.onBlow = v => this.ventBlown(v);
-    this.skiff.onRewind = (path, n) => this.rewound(path, n);
+    this.skiff.onCrack = (k, way) => this.winds.crack(k, way);
+    this.skiff.onCatch = () => this.winds.caught();
+    this.skiff.onBlow = () => this.winds.blow();
     this.skiff.onSling = () => this.sling();
     this.skiff.onSnap = (k, plunged) => this.snapped(k, plunged);
     this.skiff.onSwirl = () => this.swirled();
@@ -918,10 +915,10 @@ export class GameManager {
               this.fx.puff(p.x - fx * back - fz * sx * out, p.y - 1.2, p.z - fz * back + fx * sx * out, -fz * sx * rand(5, 9) - fx * 4 + v.x * 0.4, rand(1, 4), fx * sx * rand(5, 9) - fz * 4 + v.z * 0.4, rand(0.8, 1.4), rand(1.6, 2.4) + i * 0.12, 0.8, 0.66, 0.5);
               if (i % 2 === 0) this.fx.shard(p.x - fx * back - fz * sx * out, p.y - 1, p.z - fz * back + fx * sx * out, -fz * sx * rand(8, 16) - fx * rand(4, 12), rand(5, 11), fx * sx * rand(8, 16) - fz * rand(4, 12), rand(0.5, 0.9), rand(0.25, 0.5), 0.5, 0.42, 0.32);
             }
-        } else if (st.drive === 'time') {
-          // time slows inside a great sphere, and the air ripples
-          this.fx.shock(p.x, p.y, p.z, 44, 0.9, lit[1].r, lit[1].g, lit[1].b, false);
-          this.wave(p, 0.9);
+        } else if (st.drive === 'gale') {
+          // no light at the stern at all: everything happens ahead of it, where the wind opens its tunnel (winds.ts)
+          this.rig.punch(5);
+          this.wave(p, 0.5);
         } else if (st.drive === 'plunge') {
           // the way down opens: jagged holes torn in the air one after another, and it drops through all of them
           this.rig.punch(5);
@@ -1019,6 +1016,7 @@ export class GameManager {
     this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, over: 0, slip: 0, boost: false, fire: false, analog: false, plane: false };
     this.helm = new Helm(this);
     this.bay.ways = this.ways = new Ways(this.scene, this);
+    this.bay.winds = this.winds = new Winds(this.scene, this);
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -1306,7 +1304,7 @@ export class GameManager {
             uv-=q/L/vec2(uAsp,1.)*a*uLens.w;
             pit=(1.-smoothstep(E*1.45,E*1.7,L))*clamp(uLens.w,0.,1.);
           }
-          if(uHaze.w>.001){ // a little sun: the hot air round it shimmers
+          if(uHaze.w>.001){ // a whirlwind: the air round it shimmers
             vec2 q=(vUv-uHaze.xy)*vec2(uAsp,1.)/uHaze.z;
             float L=dot(q,q), k=1.-L;
             // strongest in the air just off its edge (the ball itself is the inner third), rising, and gone by the rim
@@ -2093,6 +2091,7 @@ export class GameManager {
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
     this.ways?.reset();
+    this.winds?.reset();
     this.cuts.clear();
     this.sky.t = 9;
     this.bombT = this.bombGap = this.bombBuffer = this.powerT = this.powerBuffer = 0;
@@ -2103,9 +2102,7 @@ export class GameManager {
     this.crystals.wake(2);
     this.drones.reset();
     this.foes.reset();
-    this.lanceK = this.lanceHold = this.heat = 0;
-    this.heatOn = null;
-    this.tempo = 1;
+    this.lanceK = this.lanceHold = 0;
     this.stings = new WeakMap();
     for (const w of this.wakes) w.life = 0;
     this.hazards.reset();
@@ -2589,9 +2586,7 @@ export class GameManager {
     if (this.home.on) this.home.carve(this.steps());
     keepShip(k);
     this.skiff.board();
-    this.heat = this.lanceK = this.lanceHold = 0;
-    this.heatOn = null;
-    this.bay.salvo.beam.on = false; // only a Halo would put it out
+    this.lanceK = this.lanceHold = 0;
     this.bombT = 0;
     this.rollBuffer = this.bombBuffer = 0;
     // two hoops of light close on the new hull from either end and leave as sparks
@@ -3300,7 +3295,7 @@ export class GameManager {
   /** The last cut the Shard made in the picture: where, how far, how old, for how long and how deep. */
   private readonly sky = { p: new THREE.Vector3(), d: new THREE.Vector3(1, 0, 0), t: 9 };
   private readonly flaw = { p: new THREE.Vector3(), r: 1, t: 9, dur: 1, k: 0 };
-  /** Tells the grade pass where a black hole or a little sun is on screen, so the picture bends round the one and the
+  /** Tells the grade pass where a black hole or a whirlwind is on screen, so the picture bends round the one and the
       air shimmers round the other. Neither shows through rock. */
   bend(rdt: number) {
     const f = this.grade.uniforms,
@@ -3309,10 +3304,10 @@ export class GameManager {
       lens = f.uLens.value as THREE.Vector4,
       haze = f.uHaze.value as THREE.Vector4;
     let hole: BlackHole | null = null,
-      sun: LittleSun | null = null;
+      whirl: Twister | null = null;
     for (const b of this.bay.bombs.items) {
       if (b.hole && b.hole.lens !== 0 && (!hole || Math.abs(b.hole.lens) > Math.abs(hole.lens))) hole = b.hole;
-      if (b.sun && b.sun.haze > 0 && (!sun || b.sun.haze > sun.haze)) sun = b.sun;
+      if (b.whirl && b.whirl.haze > 0 && (!whirl || b.whirl.haze > whirl.haze)) whirl = b.whirl;
     }
     const see = (p: THREE.Vector3, r: number, out: THREE.Vector4) => {
       const D = cam.position.distanceTo(p);
@@ -3323,8 +3318,8 @@ export class GameManager {
     };
     this.seen.x = hole ? damp(this.seen.x, see(hole.pos, hole.r, lens), 18, rdt) : 0;
     lens.w = hole ? hole.lens * this.seen.x * (CALM && hole.lens < 0 ? 0 : 1) : 0;
-    this.seen.y = sun ? damp(this.seen.y, see(sun.pos, sun.reach, haze), 18, rdt) : 0;
-    haze.w = sun && !CALM ? sun.haze * this.seen.y : 0;
+    this.seen.y = whirl ? damp(this.seen.y, see(whirl.pos, whirl.reach, haze), 18, rdt) : 0;
+    haze.w = whirl && !CALM ? whirl.haze * this.seen.y : 0;
     // the sky cut in two by the Shard's bomb, or failing that a smaller cut of its own that is still closing
     const w = f.uFlaw.value as THREE.Vector4,
       cuts = f.uCuts.value as THREE.Vector2,
@@ -3606,11 +3601,12 @@ export class GameManager {
     const s = this.skiff;
     s.bubble.hit(o.p.x, o.p.y, o.p.z);
     this.audio.parry();
-    this.hitstop = CFG.hitstop;
-    this.rig.shake(0.2);
-    this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 1, 3.4, 3);
-    this.fx.flash(o.p.x, o.p.y, o.p.z, 8, 0.16, 0.8, 2.6, 2.3);
-    this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 8, 0.3, ...s.st.glow, false);
+    const sail = s.st.trick === 'catch'; // it takes in many at once, and that many flashes would hide it
+    if (!sail) this.hitstop = CFG.hitstop;
+    this.rig.shake(sail ? 0.05 : 0.2);
+    if (!sail) this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 1, 3.4, 3);
+    this.fx.flash(o.p.x, o.p.y, o.p.z, sail ? 2.5 : 8, 0.16, 0.8, 2.6, 2.3);
+    if (!sail) this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 8, 0.3, ...s.st.glow, false);
     this.addFlow(1, 'PARRY DEFLECT!');
     this.earn(200);
   }
@@ -3832,22 +3828,6 @@ export class GameManager {
     this.audio.slung();
     this.fx.flash(o.p.x, o.p.y, o.p.z, 4, 0.12, 1, 3, 2.4);
   }
-  /** The Halo's Space move. Where the Shadow's blink draws a straight line, this lights the path it really flew, and
-      lands on a clock face: flat rings, one inside the next. */
-  rewound(path: Float32Array, n: number) {
-    const { lure, pos } = this.skiff,
-      [r, g, b] = this.skiff.st.glow;
-    this.audio.rewind();
-    for (let i = 0; i < n; i++)
-      for (let k = 0; k < 3; k++)
-        this.fx.spark(path[i * 4] + rand(-0.7, 0.7), path[i * 4 + 1] + rand(-0.7, 0.7), path[i * 4 + 2] + rand(-0.7, 0.7), 0, 0, 0, rand(0.5, 0.9), 0.15, 3.6, 2.5, 1, 0, 0);
-    this.fx.shock(pos.x, pos.y, pos.z, 5, 0.45, 3.6, 2.5, 1);
-    this.fx.shock(pos.x, pos.y, pos.z, 9, 0.55, r, g, b);
-    this.fx.shock(pos.x, pos.y, pos.z, 13, 0.65, 3.6, 2.5, 1);
-    this.fx.shock(lure.x, lure.y, lure.z, 6, 0.3, r, g, b);
-    this.fx.flash(pos.x, pos.y, pos.z, 7, 0.2, 3.6, 2.5, 1);
-    this.rig.shake(0.12);
-  }
   blinked() {
     const { lure, pos } = this.skiff,
       [r, g, b] = this.skiff.st.glow;
@@ -3983,7 +3963,7 @@ export class GameManager {
     return out.sub(m).normalize();
   }
   /** How far a shot goes that would go `usual` far: all the way to what is aimed at, if that is one that can be aimed at from far off. */
-  private carries(from: THREE.Vector3, usual: number) {
+  carries(from: THREE.Vector3, usual: number) {
     const t = this.lock,
       far = usual * (this.land?.sight ?? 1);
     return t && farOf(t) ? Math.max(far, t.pos.distanceTo(from) + 20) : far;
@@ -4130,79 +4110,6 @@ export class GameManager {
       this.ways.volts.stingers.fired(s.gun);
     } else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
     else if (!this.ways.quills.arm || this.below) this.audio.pew();
-  }
-  /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
-  sear(dt: number) {
-    const s = this.skiff,
-      b = this.bay.salvo.beam;
-    if (!this.inp.fire || s.dead) {
-      this.heat = Math.max(0, this.heat - dt * 1.6);
-      b.on = false;
-      return;
-    }
-    if (this.lock !== this.heatOn) {
-      this.heatOn = this.lock;
-      this.heat *= 0.35;
-    }
-    this.heat = clamp(this.heat + (this.lock ? dt / 1.7 : -dt * 0.6), 0, 1);
-    const from = _from.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5),
-      dir = this.aimFrom(from, _dir);
-    const reach = this.carries(from, CFG.sunReach);
-    let L = this.world.span(from, dir, reach),
-      hit: Target | null = null;
-    for (const c of this.targets) {
-      if (!c.alive) continue;
-      const q = clamp(_v1.copy(c.pos).sub(from).dot(dir), 0, L);
-      if (_v1.copy(from).addScaledVector(dir, q).distanceToSquared(c.pos) > (Math.sqrt(reachOf(c)) + 0.35) ** 2) continue;
-      hit = c;
-      L = q;
-    }
-    const x = from.x + dir.x * L,
-      y = from.y + dir.y * L,
-      z = from.z + dir.z * L;
-    b.on = true;
-    b.heat = this.heat;
-    b.from.copy(from);
-    b.to.set(x, y, z);
-    const next = this.leapsOn(hit, dir);
-    if ((hit || L < reach - 1) && Math.random() < dt * (14 + this.heat * 26)) this.bay.salvo.scald(b.to, this.heat);
-    if (s.fireT > 0) return;
-    s.fireT = this.over ? s.st.overGap : s.st.fireGap;
-    this.shots++;
-    this.audio.sear(this.heat);
-    this.fx.flash(from.x, from.y, from.z, 1.6, 0.1, 2.6, 1.6, 0.6);
-    if (hit) {
-      this.hits++;
-      this.shotDir.copy(dir);
-      this.smite(hit, x, y, z, -dir.x, -dir.z, s.st.dmg * (0.55 + this.heat * 1.35) * this.might('gun', hit));
-      for (const c of next) if (c.alive) this.smite(c, c.pos.x, c.pos.y, c.pos.z, -dir.x, -dir.z, s.st.dmg * this.heat * this.might('gun', c));
-    } else if (L < reach - 1) this.fx.hit(x, y, z, -dir.x, -dir.z, 3, 1.8, 0.6);
-    const near = (p: THREE.Vector3, r: number) => {
-      const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
-      return _v1.copy(from).addScaledVector(dir, q).distanceToSquared(p) < r * r;
-    };
-    for (const q of this.bay.barrels) if (q.alive && near(q.p, 1.5)) this.bay.light(q, 0.05);
-    for (const h of this.bay.shells) if (h.hp > 0 && near(h.p, 3.2)) this.chip(h, 1);
-  }
-  /** Upgraded, a sunbeam that is hot enough goes on from what it burns to the nearest thing beside it, and so on. */
-  private leapsOn(from: Target | null, dir: THREE.Vector3) {
-    const b = this.bay.salvo.beam,
-      met: Target[] = [];
-    b.forked = 0;
-    if (!from || this.heat < 0.55) return met;
-    for (let last = from, n = this.up('fork'); met.length < n; ) {
-      let best: Target | null = null,
-        near = 26 * 26;
-      for (const c of this.targets) {
-        const d = c.alive && c.kind !== 'seal' && c.kind !== 'sand' && c !== from && !met.includes(c) ? c.pos.distanceToSquared(last.pos) : near;
-        if (d < near) ((near = d), (best = c));
-      }
-      if (!best || !this.world.sight(last.pos, best.pos)) break;
-      b.forks[b.forked++].copy(best.pos);
-      if (Math.random() < 0.3) this.bay.salvo.scald(_v1.copy(best.pos).addScaledVector(dir, -1), this.heat * 0.7);
-      met.push((last = best));
-    }
-    return met;
   }
   /** The Shard's gun. Its shots do not fly: each opens on what is aimed at, however far off and whatever is between, and always
       on the side that isn't guarded. Things standing close to that are cut as well. */
@@ -4579,7 +4486,7 @@ export class GameManager {
       { x, y, z } = _nose;
     this.fx.flash(x, y, z, (kind === 'siege' ? 8 : 5) + n * 0.3, 0.16, r, g, b);
     // each leaves the ship its own way: the siege bomb in a cloud of smoke with a real kick, the vortex pulling light in after
-    // it, the sun through a flat ring, the storm spitting sparks, the swarm in a quick shell
+    // it, the whirlwind trailing leaves, the storm spitting sparks, the swarm in a quick shell
     if (kind === 'siege')
       for (let i = 0; i < 10; i++) this.fx.puff(x, y, z, _aim.x * 8 + rand(-7, 7), rand(-2, 6), _aim.z * 8 + rand(-7, 7), rand(0.6, 1.1), rand(1.2, 2.4), 0.3, 0.16, 0.1);
     else if (kind === 'well')
@@ -4587,7 +4494,8 @@ export class GameManager {
         const a = rand(TAU);
         this.fx.spark(x + Math.cos(a) * 5, y + rand(-3, 3), z + Math.sin(a) * 5, -Math.cos(a) * 22 + _aim.x * 30, 0, -Math.sin(a) * 22 + _aim.z * 30, 0.25, 0.1, r, g, b, 0, 0);
       }
-    else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
+    else if (kind === 'whirl')
+      for (let i = 0; i < 16; i++) this.fx.spark(x, y, z, _aim.x * 30 + rand(-18, 18), _aim.y * 30 + rand(-18, 18), _aim.z * 30 + rand(-18, 18), rand(0.3, 0.6), rand(0.1, 0.2), r, g * 0.8, b * 0.4, 6, 2.5);
     else if (kind === 'seam')
       for (let i = 0; i < 12; i++) this.fx.spark(x, y, z, _aim.x * i * 9, _aim.y * i * 9, _aim.z * i * 9, 0.16, 0.14, r, g, b, 0, 0);
     else if (kind === 'split') this.bay.salvo.tear(_nose, _aim, 2.2, 0, 0.26);
@@ -4609,8 +4517,10 @@ export class GameManager {
         continue;
       }
       if (b.well > 0) {
-        if (b.kind === 'sun') this.shine(b, dt);
-        else this.drag(b, dt);
+        if (b.kind === 'whirl') {
+          this.winds.turn(b, dt);
+          if (b.well <= 0 && b.life > 0) this.explode(b);
+        } else this.drag(b, dt);
         continue;
       }
       this.bay.fly(b, dt);
@@ -4620,7 +4530,7 @@ export class GameManager {
         continue;
       }
       const { x, y, z } = b.p;
-      let hit = b.life <= 0 || (b.kind === 'sun' && b.age > 0.9 && !(b.home && b.t?.alive)) || w.solid(x, y - 0.8, z) || w.inGate(x, y, z, 0.6);
+      let hit = b.life <= 0 || (b.kind === 'whirl' && b.age > 0.9 && !(b.home && b.t?.alive)) || w.solid(x, y - 0.8, z) || w.inGate(x, y, z, 0.6);
       if (!hit)
         for (const c of this.targets)
           if (c.alive && c.pos.distanceToSquared(b.p) < (Math.sqrt(reachOf(c)) + 1) ** 2) {
@@ -4633,15 +4543,13 @@ export class GameManager {
             hit = true;
             break;
           }
-      if (hit && (b.kind === 'well' || b.kind === 'sun')) {
-        b.well = b.kind === 'sun' ? this.up('burn') : CFG.wellTime + CFG.wellLonger * b.n;
+      if (hit && b.kind === 'whirl') this.winds.land(b);
+      else if (hit && b.kind === 'well') {
+        b.well = CFG.wellTime + CFG.wellLonger * b.n;
         b.life = 9;
         b.v.set(0, 0, 0);
-        if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
-        else {
-          this.audio.well(x, z, b.well);
-          this.ways.haunt.opened(b);
-        }
+        this.audio.well(x, z, b.well);
+        this.ways.haunt.opened(b);
       } else if (hit && !(b.kind === 'swarm' && this.ways.swoop.open(b))) this.explode(b);
     }
   }
@@ -4853,49 +4761,6 @@ export class GameManager {
     );
     if (b.well <= 0) this.explode(b);
   }
-  /** The Halo's little sun: burns everything close to it until it goes out with a bang. */
-  shine(b: Bomb, dt: number) {
-    const R = 21 * wider(b.n),
-      p = b.p,
-      was = b.well;
-    b.well -= dt;
-    b.age += dt;
-    const a = rand(TAU),
-      u = rand(-1, 1),
-      h = Math.sqrt(1 - u * u),
-      r = b.sun?.r ?? 3;
-    this.fx.spark(
-      p.x + Math.cos(a) * h * r,
-      p.y + u * r,
-      p.z + Math.sin(a) * h * r,
-      Math.cos(a) * h * 26,
-      u * 26,
-      Math.sin(a) * h * 26,
-      rand(0.4, 0.8),
-      rand(0.14, 0.34),
-      4,
-      2.1,
-      0.5,
-      0,
-      1,
-    );
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < 13 * wider(b.n)) this.drones.fizz(o);
-    if (Math.floor(was / 0.3) !== Math.floor(b.well / 0.3)) {
-      this.fx.shock(p.x, p.y, p.z, R * 0.6, 0.4, 0.5, 0.22, 0.05, false); // faint and well inside its reach: it comes three times a second
-      this.fx.light(p.x, p.y, p.z, 0xffb45a, 240, 0.45); // each burn lights the stone round it
-      b.sun?.flare();
-      for (const c of this.targets) {
-        if (!c.alive || c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0) > R) continue;
-        // what it burns catches: flames stand up off it
-        for (let i = 0; i < 5; i++) this.fx.spark(c.pos.x + rand(-1.2, 1.2), c.pos.y + rand(-1, 1), c.pos.z + rand(-1.2, 1.2), rand(-2, 2), rand(5, 13), rand(-2, 2), rand(0.3, 0.6), rand(0.14, 0.26), 4.4, rand(1, 2.4), 0.3, -4, 1.5);
-        this.shotDir.copy(c.pos).sub(p).normalize();
-        this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 5 * (1 + 0.1 * b.n) : 2.6 * harder(b.n));
-      }
-      for (const q of this.bay.barrels) if (q.alive && q.p.distanceTo(p) < R) this.bay.light(q, 0.1);
-      for (const q of this.bay.shells) if (q.hp > 0 && q.p.distanceTo(p) < R) this.chip(q, 2);
-    }
-    if (b.well <= 0) this.explode(b);
-  }
   /** The Spark's storm: from where it lands to the nearest enemy, then the nearest to that, and so on. */
   chain(from: THREE.Vector3, size: number) {
     const done = new Set<Target>(),
@@ -4927,12 +4792,14 @@ export class GameManager {
     this.bay.douse(b, true);
     const big = wider(b.n),
       R = blastOf(b.kind, b.n),
-      p = b.p;
+      p = b.p,
+      half = b.kind === 'whirl' ? this.ways.tempest.share(b) : 1,
+      thrown = b.kind === 'whirl' ? this.winds.hurl(b) : undefined;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
     this.audio.bombBurst(p.x, p.z, b.kind, b.n);
     this.land?.blown?.(p, R);
-    this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
+    this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)) * half, b.n, thrown);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
     if (b.kind === 'well') this.ways.haunt.shut(p, b.n);
@@ -4950,15 +4817,15 @@ export class GameManager {
       this.hitstop = CFG.hitstop;
     });
   }
-  /** Everything inside a blast is hit at once: shields go, crystals and enemies break, barrels catch, and the Void Titan feels it. */
-  detonate(p: THREE.Vector3, push: THREE.Vector3, R: number, core: number, coreDamage: number, n = 0) {
+  /** Everything inside a blast is hit at once, but for `spared`: shields go, crystals and enemies break, barrels catch, and the Void Titan feels it. */
+  detonate(p: THREE.Vector3, push: THREE.Vector3, R: number, core: number, coreDamage: number, n = 0, spared?: ReadonlySet<Target>) {
     const near = p.distanceTo(this.skiff.pos);
     this.wave(p, 1.3 + n * 0.12);
     this.rig.shake(clamp(1.1 - near / 110, 0.3, 0.8) + n * 0.05);
     this.rig.punch(5 + n);
     let broke = 0;
     for (const c of this.targets) {
-      if (!c.alive) continue;
+      if (!c.alive || spared?.has(c)) continue;
       _aim.copy(c.pos).sub(p);
       const d = _aim.length() - (c.kind === 'core' ? c.rad : 0);
       if (d > R) continue;
@@ -5413,10 +5280,7 @@ export class GameManager {
       if (this.flowT <= 0 && this.flowPts > 0)
         this.flowPts = Math.max(0, this.flowPts - CFG.flowDrain * dt * (1 + this.flowPts * 0.12));
     }
-    // the Halo's boost: everything but the skiff and its own shots runs slow
-    this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : 1, 9, dt);
-    const h = STEP,
-      them = dt * this.tempo;
+    const h = STEP;
     this.acc = s.dead ? 0 : this.acc + dt;
     s.slipped(this.inp);
     while (this.acc >= h) {
@@ -5438,11 +5302,12 @@ export class GameManager {
         this.hazards.contacts(s, this);
         if ((this.home.on || this.home.sealed) && playing) this.portals();
       }
-      this.drones.step(h * this.tempo, playing ? s : null, this);
+      this.drones.step(h, playing ? s : null, this);
       this.stepBolts(h);
       this.stepBombs(h);
       this.stepMissiles(h);
       this.ways.step(h);
+      this.winds.step(h);
       this.stepBarrels(h);
       if (s.dead) break;
     }
@@ -5469,12 +5334,12 @@ export class GameManager {
     s.settle(); // draw between ticks by carrying the leftover time forward
     this.crystals.update(dt);
     const seen = playing && this.elapsed > 2.5;
-    this.drones.update(them, s, seen);
-    this.foes.update(them, s, seen, this);
-    this.hazards.update(them);
-    this.warden.update(them, s, this, playing);
+    this.drones.update(dt, s, seen);
+    this.foes.update(dt, s, seen, this);
+    this.hazards.update(dt);
+    this.warden.update(dt, s, this, playing);
     this.inTunnel(dt);
-    this.keeper.update(them, s, this, playing && !this.sighted);
+    this.keeper.update(dt, s, this, playing && !this.sighted);
     this.runes.update(dt, s, p => this.runeIn(p));
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
     this.bay.update(dt, this.acc, TIME.value, this.skiff.pos);
@@ -5541,11 +5406,11 @@ export class GameManager {
       this.aim();
       this.hunt(dt);
       if (s.st.gun === 'lance') this.charge(dt);
-      else if (s.st.gun === 'sun') this.sear(dt);
+      else if (s.st.gun === 'ring') this.winds.fire();
       else if (s.st.gun === 'cut') this.reach();
       else if (this.inp.fire) this.shoot();
       this.bomb();
-    } else this.bay.salvo.beam.on = false;
+    }
     this.ways.update(dt, playing);
     this.liveWake(dt);
     if (alive && !s.dead) {
@@ -5583,7 +5448,7 @@ export class GameManager {
       this.furnishT = 0.4;
       this.furnish();
     }
-    this.land?.update(dt, them, playing);
+    this.land?.update(dt, dt, playing);
     if (!this.home.on && this.homeward.update(dt, this.exits(), s) && this.flying && !s.dead) this.going = 'home';
     if (!this.home.on && (this.home.seen || this.home.sealed)) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
@@ -6230,6 +6095,7 @@ export class GameManager {
     if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
     this.ways.paint(this.acc);
+    this.winds.paint(sdt, this.acc);
     this.cuts.update(sdt);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {

@@ -6,6 +6,7 @@
              in a file for each of its gun, bomb and boost: gloom.ts, haunt.ts and prowl.ts
      Spark   Its Dart strikes what it is aimed at, and the next, and the next. That is in every Spark, in chain.ts, and the rest again in a file
              for each of its gun, bomb and boost: volts.ts, dynamo.ts and tracer.ts
+     Halo    Its wind is in winds.ts, and the rest again in a file for each of its gun, bomb and boost: scoops.ts, tempest.ts and funnel.ts
      Any     power   fire     the Sky Dragon's breath: for crowds
                      sting    the Scorpion's tail, which comes out of the stern for one stab with venom in it: for one big thing
              They have a button of their own, and change nothing else about the ship
@@ -27,6 +28,9 @@ import { Prowl } from './prowl';
 import { Umbra } from './umbra';
 import { Veil } from './veil';
 import { Chain } from './chain';
+import { Scoops } from './scoops';
+import { Tempest } from './tempest';
+import { Funnel } from './funnel';
 import { BLOW, Tail, VENOM } from './tail';
 import type { GameManager } from './main';
 import type { Target } from './types';
@@ -140,6 +144,9 @@ export class Ways {
   readonly gloom: Gloom;
   readonly haunt: Haunt;
   readonly prowl: Prowl;
+  readonly scoops: Scoops;
+  readonly tempest: Tempest;
+  readonly funnel: Funnel;
   private readonly kindling: Kindling;
 
   constructor(
@@ -162,13 +169,17 @@ export class Ways {
     this.haunt = new Haunt(game, this.umbra, this.veil);
     this.prowl = new Prowl(game, this.umbra, this.veil);
     this.shades = new Shades(game, this.umbra);
+    this.scoops = new Scoops(scene, game);
+    this.tempest = new Tempest(scene, game);
+    this.funnel = new Funnel(scene, game);
   }
   /** Takes over what the forge has given the ship's gun, bomb and boost. */
   fit() {
     const { shop, ship } = this.game,
       arrow = ship === 'interceptor' ? ship : null,
       spark = ship === 'dragonfly' ? ship : null,
-      shadow = ship === 'phantom' ? ship : null;
+      shadow = ship === 'phantom' ? ship : null,
+      halo = ship === 'orrery' ? ship : null;
     this.quills.fit(arrow && shop.arm(arrow, 'gun'));
     this.swoop.fit(arrow && shop.arm(arrow, 'bomb'));
     this.stoop.fit(arrow && shop.arm(arrow, 'boost'));
@@ -179,6 +190,9 @@ export class Ways {
     this.gloom.fit(shadow && shop.arm(shadow, 'gun'));
     this.haunt.fit(shadow && shop.arm(shadow, 'bomb'));
     this.prowl.fit(shadow && shop.arm(shadow, 'boost'));
+    this.scoops.fit(halo && shop.arm(halo, 'gun'));
+    this.tempest.fit(halo && shop.arm(halo, 'bomb'));
+    this.funnel.fit(halo && shop.arm(halo, 'boost'));
   }
   /** A freed boss has lent something, and its button is there. */
   get lent() {
@@ -195,6 +209,9 @@ export class Ways {
     this.gloom.clear();
     this.haunt.clear();
     this.prowl.clear();
+    this.scoops.clear();
+    this.tempest.clear();
+    this.funnel.clear();
     this.veil.clear();
     this.umbra.clear();
     this.swoop.clear();
@@ -594,6 +611,7 @@ export class Ways {
   step(dt: number) {
     this.swoop.step(dt);
     this.stoop.step();
+    this.tempest.step(dt);
   }
   /** What the Shadow's black fire and the Arrow's upgrades look like now. `ahead` is the unspent part of a step. */
   paint(ahead: number) {
@@ -621,6 +639,8 @@ export class Ways {
     this.gloom.update(dt, playing);
     this.haunt.update(dt, playing);
     this.prowl.update(dt, playing);
+    this.scoops.update(dt, playing);
+    this.tempest.update(dt);
     this.veil.update(dt, playing);
     this.umbra.update(dt);
     this.swoop.update(dt);

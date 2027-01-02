@@ -16,12 +16,12 @@
   | Arrow | Long bolts, each with a tail and two strands of light wound round it, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
   | Hammer | Tongues of fire out of the barrels and lumps of shot that leave white hot and cool to dull red, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
   | Shadow | A black line in a violet sheath that shuts at once and leaves two threads fraying apart, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
-  | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Halo | Pairs of rings of spinning air with grit racing round them, that fly through one another, one drawing itself small as the other opens, `blowRings`. A hit bursts them in a hoop of torn air, and what they hit is knocked away and breaks on what it meets, `smash` | A small whirlwind lying on its side, drilling along. Where it lands it stands up, tall and hollow with a ragged mouth, walks to them and carries them round and up with a cloud of leaves, `whirlHum` | It is torn apart and everybody in it is hurled out, leaves last | The sail is thrown back, air winds in to it from all round and shots go round in the crescent, `catches`. Then they are blown off in a cone of wind, `blowsBack` | A tunnel of rushing air from the bow into the distance, with lengths of it racing down the walls, that bends after the view, `gale` |
   | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
-  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` with `src/featherwork.ts` and `src/kindling.ts`, `src/volts.ts` with `src/stingers.ts`, `src/dynamo.ts` and `src/tracer.ts` with `src/levin.ts`, `src/chain.ts`, `src/shades.ts`, `src/gloom.ts`, `src/haunt.ts` and `src/prowl.ts` with `src/umbra.ts` and `src/veil.ts`, `src/tail.ts`):
+  What the forge can turn the Arrow's, the Spark's, the Shadow's and the Halo's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts`, `src/swoop.ts` and `src/stoop.ts` with `src/featherwork.ts` and `src/kindling.ts`, `src/volts.ts` with `src/stingers.ts`, `src/dynamo.ts` and `src/tracer.ts` with `src/levin.ts`, `src/chain.ts`, `src/shades.ts`, `src/gloom.ts`, `src/haunt.ts` and `src/prowl.ts` with `src/umbra.ts` and `src/veil.ts`, `src/scoops.ts`, `src/tempest.ts` and `src/funnel.ts` with `src/vapour.ts`, `src/tail.ts`):
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
@@ -44,6 +44,12 @@
   | Bomb: one spot | A rope of three braided cords of fire, thrown out in a high bow with the seekers riding on it | Small blows on one spot, each harder, and the last sets it all off | `hammered`, a step higher each |
   | Bomb: two ropes | The same rope twice, one round each side like a pair of claws. They pull tight in two loops round what they hit, with a strand out to everybody they drag in | Blows from both sides, then petals and a ring, and fire thrown out along both ropes | `unleashed` past each ear, `tied`, `hammered`, `landed` |
   | Bomb: great hawk | Both ropes, and a hawk of fire that goes over the top between them, folds its wings and gets there when they do | It stands on its prey with open wings while they strike, throws back everything round it, beats them twice and is gone | As two ropes, with a deep cry |
+  | Gun: swept along, snowball, storm ball | A ring with arms like a hurricane's, and whoever it hits going round inside it. Then it grows with each, turns green and draws streaks in from the sides. Then a dark storm rolls in the middle of it, lit gold at its edge | It lets them fly, or the storm bursts in two rings of air that cross | `scoops`, a note higher for each, `stormBursts` |
+  | Gun: tight fit, three and pop, catching | A plaited ring of sand-coloured strands that shuts on whoever it hits and turns there, each of three lying another way round | They blow off, or the third snaps with a hoop of air and gold grit, or it throws plaits of its own at the others | `tightens`, a step higher each, `snaps` |
+  | Bomb: full of rocks, rock thrower, the big one | A whirlwind brown with earth and full of turning rocks. Then it throws them one after another. Then a boulder as big as a house hangs in its mouth | The rocks fly out at whoever is near. The boulder is heaved over and breaks in chips, dust and a ring of air | `rocksUp`, `hurls`, `heaves`, `boulder` |
+  | Bomb: two of them, after you, monster | Two whirlwinds that waltz round one another, then lean after the aim, then run together into one that is twice as tall, with a crown of cloud turning on it, lit gold from below | They tear apart as the plain one does | `twins`, `whirlsMeet` |
+  | Boost: sucked in, cannonball, three barrels | The tunnel with bands of gold wound down it like the rifling of a barrel, and enemies tumbling along it. Then a narrow one on each side as well | They are shot out with a ring of air at the mouth, and trail cloud to whoever they are fired at | `swallows`, `fires` |
+  | Boost: wall of wind, pile up, let it roll | A curved wall of air pushed ahead, thick at its rim and thin in the middle, so the crosshair shows. Then it grows, with everybody it met stuck to it | It fades as the boost ends, or rolls on by itself, wider and wider | `frontRises`, `frontRolls` |
   | Gun: jump, fork, branches | Thick green lightning with a white heart from the enemy that was hit to the next, relaid many times a second and held while the hits go on. Then two arms, then a tree whose twigs reach on into the air | Green sparks that drip from each one it finds | `forked`, a note higher for each |
   | Gun: zap through, there and back, five times | One bolt from the ship in at the front and out at the far side, ending in a point. Then one back through, then a star of five, drawn by a small dragonfly made of the same lines | The dragonfly hangs still for a blink and is gone upward | `zapped`, a step higher each time through |
   | Bomb: back again, faster and faster, little dragonfly | The Storm's chain lights up again leg by leg, from its far end, then there and back at a growing pace. Last, a small dragonfly runs at the head of it and goes on to hunt with a trail behind it | It looks about, here and there, and is gone straight up | `zipped`, a step higher as it goes on |
@@ -117,20 +123,25 @@
   ends. The Dragon's fire is `src/dragonfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/embers.ts`, beside sparks,
   smoke and debris. What all fire and smoke is torn out of is in [hulls.md](hulls.md). Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
-  The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
+  The black hole is drawn in `src/heavens.ts` and all of the Halo's wind in `src/vapour.ts`; the ribbons, fire, lava and lightning of the other three
   in `src/salvo.ts`.
-- **The sun and the black hole were rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
+- **The black hole was rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
   damage and timing are as they were. What was learned on the way:
-  - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow, and
-    the hanging sun changed 11 to 16% of a phone's screen from 52 m, its burst a third. Now the hanging sun is about 1 to 4%, the
-    hole about 1%, and the bursts stay under 7%. The glow, rays and bending count as much as the ball. Close by, both are drawn smaller so
-    they never fill the view (`SUN_LOOKS` and `HOLE_LOOKS` in `src/heavens.ts`).
-  - **Keep big bright things just under the glow threshold.** The sun was first drawn far brighter, and the glow pass
-    flooded the whole view: up close there was only white, and from 60 m no ball at all. Dimmer, it looks hotter.
-  - A thing that glows needs a darker edge than its own halo, or it melts into this game's bright sky. The sun reddens toward its
-    edge, and the sky dims a little round both.
+  - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow. Now the
+    hole changes about 1% of a phone's screen from 52 m, and the bursts stay under 7%. The glow, rays and bending count as much as the ball. Close by, it is
+    drawn smaller so that it never fills the view (`HOLE_LOOKS` in `src/heavens.ts`).
+  - **Keep big bright things just under the glow threshold.** Brighter, the glow pass floods the whole view: up close there is only white, and from
+    60 m nothing with a shape.
+  - A thing that glows needs a darker edge than its own halo, or it melts into this game's bright sky, so the sky dims a little round it.
   - The bending and the shimmer are a few lines in the grade pass, worked out from where the thing is on screen. They cost
     nothing when neither is in view, and are hidden when rock is in the way. With reduced motion on, the shimmer is off.
+- **Wind is air with a depth to it** (`src/vapour.ts`). Each ring, whirlwind, tunnel, burst and wall is a box that its shader looks into in steps, adding up how thick the turning air is on
+  the way and how much sun gets to it, so it has a near and a far side, hollows in shade and a bright edge. Grit, leaves and short streaks race in it and show how fast it goes. What was learned:
+  - Streaks of noise on closed sheets read as smoke with no light on it, and bands of torn silk, which came next, as ribbons of cloth: flat, and the same from every side. What makes it air is depth, shade and no outline.
+  - It takes the colours of the light where it is (`LIGHT`): the sun on one side, the sky and the ground on the other. In one fixed white it looked pasted on. Only the hue is taken, never the brightness.
+  - Few steps are enough (`STEPS`) when each ray starts a little further in than its neighbours, and somewhere else in every picture. Standing still in a picture that offset is a pattern of dots.
+  - What is torn up says which wind it is: brown with the ground it tore up, green and dark as a storm, gold where it is pressed hard. A level adds some of that, and more grit, so it is known from far off.
+  - The tunnel is three lit walls one inside the other and not a box, since the ship looks down the middle of it: a box there is fog over the crosshair. No hoops in it either, they look like the rings one flies through.
 - **The other three bombs followed in the same style**, under the same rule about seeing the fight behind them. They used to end in
   glowing spheres as wide as their reach; the Hammer's changed 23% of a phone's screen from 52 m and now changes 3%.
   - **Light alone vanishes against this game's bright sky.** Ribbons and fire are laid over the picture so that they darken it a
@@ -140,13 +151,12 @@
   - A ribbon has a least and a greatest width on screen. Without the first it breaks up far off; without the second one that
     passes the camera covers everything.
   - Lightning flares three times in a fifth of a second. With reduced motion on it strikes once and fades.
-- **The guns came last**, drawn with the same ribbons and fire (`BoltPool.trails` in `src/world.ts` for what follows a bolt, `ray` and
-  `beam` in `src/salvo.ts`).
-  - The Shadow's ray and the Halo's beam were solid cylinders bright enough that the glow pass laid a haze over most of the
-    screen on every shot. Now they are lines with a shape: you can see what you are shooting at.
+- **The guns came last**, drawn with the same ribbons and fire (`BoltPool.trails` in `src/world.ts` for what follows a bolt, `ray`
+  in `src/salvo.ts`).
+  - The Shadow's ray was a solid cylinder bright enough that the glow pass laid a haze over most of the
+    screen on every shot. Now it is a line with a shape: you can see what you are shooting at.
   - **Judge a gun from behind the ship first.** A line fired away from the camera is seen almost end on, so an effect that is
-    bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
-    narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
+    bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
   - **The Arrow's upgraded guns are lit and torn, not flat.** Their first shapes were plain coloured polygons with one thin ribbon each, and looked like
     paper beside everything else. Now each says what it is made of, corner by corner, and one shader (`forged`) does the barbs, the hammered gold and
@@ -217,7 +227,7 @@
   | Arrow | A jet turbine: a low hum over rushing air | The hum climbs, a little behind the throttle | A gulp of air, then it lights | A deep, rolling roar under the hum | Two pops and the turbine running down |
   | Hammer | Millstones turning over: one low, steady rumble | It gets heavier, with a soft push inside it | A latch and three blows closing up | Stone teeth grinding over the rumble | One last blow, and steam |
   | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
-  | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
+  | Halo | Wind in a sail over low stone pipes, in slow breaths | The breaths come quicker and the cloth flaps | A rising gust as the tunnel opens, `gale` | The air drops to a deep rush and every pipe sounds at once | The wind drops and the sail flaps twice |
   | Spark | The warm hum of a charged coil, fluttering | Pitch jumps at once, as the ship does | A soft snap, the charge climbing | The hum opens out and shivers | It fades in soft puffs, further and further apart |
   | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
   | Shard | A low, soft breath of air that keeps dropping out, never in a beat. No note in it, and nearly silent when slow | The gaps come and go, louder with speed | One soft drop and three gusts | The same wind, nearer, with more of it missing | The wind drops and three stones find their places |
@@ -269,7 +279,7 @@
   seam or in the cut, and between whom the seekers will be shared. It follows the rules in `main.ts`, and `held` checks that what was marked
   is what gets hit. The lean of the Shard's cut is settled before the throw for that reason.
 - **How big it is shows in three places**: a ring growing out of the crosshair, the button filling, and the bomb itself gathering in front of the
-  nose, each ship's out of its own stuff (`gather` in `src/ordnance.ts`): the boulder, the black ball, the little sun, a knot of lightning, a wheel of seekers, a
+  nose, each ship's out of its own stuff (`gather` in `src/ordnance.ts`): the boulder, the black ball, a little whirlwind, a knot of lightning, a wheel of seekers, a
   stack of crosses, a crack in the air. At full size the ring turns white and beats, the button says MAX, and there is a chord. The
   crosshair has to carry it, because on a phone the thumb covers the button.
 - **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
@@ -279,7 +289,7 @@
   | Swarm | Three more seekers, in rings that open wider. When a target is gone they go after the next one |
   | Siege | A bigger boulder, and one more eruption in a ring round the crater |
   | Vortex | A bright stream winding into the hole, longer pulling, and one more ring let go along taller jets |
-  | Sun | A planet circling it, which goes out as a small star |
+  | Whirl | Wider and taller, so that it draws in and carries more at once |
   | Storm | One more bolt from the sky round the first, and two more jumps |
   | Seam | Two more stitches, and crosses that open out like a horn |
 

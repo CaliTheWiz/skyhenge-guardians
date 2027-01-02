@@ -8,7 +8,7 @@
   | Arrow | Redtail | `interceptor` | Kestrel. Its skin: Stone Falcon |
   | Hammer | Ringback | `vanguard` | Scarab. Its skin: World Turtle, and Horned Beetle before that |
   | Shadow | Nightfin | `phantom` | Manta. Its skin: Obsidian Ray |
-  | Halo | Starscale | `orrery` | Orrery. Its skin: Star Dragon, and Star Rings before that |
+  | Halo | Leafwing | `orrery` | Orrery. Its skin: Star Rings, Star Dragon, Starscale, and Moonwing after that |
   | Spark | Glasswing | `dragonfly` | Dragonfly. Its skin had a different body until 2026-12-27 |
   | Needle | Rubythroat | `needle` | |
   | Shard | Ninetail, a nine-tailed fox | `shard` | |
