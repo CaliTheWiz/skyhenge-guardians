@@ -3601,11 +3601,12 @@ export class GameManager {
     const s = this.skiff;
     s.bubble.hit(o.p.x, o.p.y, o.p.z);
     this.audio.parry();
-    this.hitstop = CFG.hitstop;
-    this.rig.shake(0.2);
-    this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 1, 3.4, 3);
-    this.fx.flash(o.p.x, o.p.y, o.p.z, 8, 0.16, 0.8, 2.6, 2.3);
-    this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 8, 0.3, ...s.st.glow, false);
+    const sail = s.st.trick === 'catch'; // it takes in many at once, and that many flashes would hide it
+    if (!sail) this.hitstop = CFG.hitstop;
+    this.rig.shake(sail ? 0.05 : 0.2);
+    if (!sail) this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, 1, 3.4, 3);
+    this.fx.flash(o.p.x, o.p.y, o.p.z, sail ? 2.5 : 8, 0.16, 0.8, 2.6, 2.3);
+    if (!sail) this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 8, 0.3, ...s.st.glow, false);
     this.addFlow(1, 'PARRY DEFLECT!');
     this.earn(200);
   }
@@ -4518,7 +4519,7 @@ export class GameManager {
       if (b.well > 0) {
         if (b.kind === 'whirl') {
           this.winds.turn(b, dt);
-          if (b.well <= 0) this.explode(b);
+          if (b.well <= 0 && b.life > 0) this.explode(b);
         } else this.drag(b, dt);
         continue;
       }
@@ -4792,12 +4793,13 @@ export class GameManager {
     const big = wider(b.n),
       R = blastOf(b.kind, b.n),
       p = b.p,
+      half = b.kind === 'whirl' ? this.ways.tempest.share(b) : 1,
       thrown = b.kind === 'whirl' ? this.winds.hurl(b) : undefined;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
     this.audio.bombBurst(p.x, p.z, b.kind, b.n);
     this.land?.blown?.(p, R);
-    this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n, thrown);
+    this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)) * half, b.n, thrown);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
     if (b.kind === 'well') this.ways.haunt.shut(p, b.n);

@@ -66,7 +66,7 @@ export function caught(g: GameManager, t: Target, n: number, out: Target[]) {
   } else if (kind === 'swarm')
     add(c => _to.subVectors(c.pos, from).length() < 120 && _to.normalize().dot(aim) > 0.7 && g.world.sight(from, c.pos), talon ? marks(talon, n) : shared(n, CFG.missiles + CFG.missilesMore * n));
   else if (kind === 'siege') add(within(blastOf(kind, n)));
-  else if (kind === 'whirl') add(within(WIND.far * wider(n)));
+  else if (kind === 'whirl') add(within(WIND.far * g.ways.tempest.wide(n)));
   else if (kind === 'well') {
     const near = within(blastOf(kind, n)),
       { haunt } = g.ways,

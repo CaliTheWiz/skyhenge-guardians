@@ -56,6 +56,7 @@
 - **The regular Halo is a boat of the air** (`src/sailer.ts`): a keel under a standing crescent of carved stone, open at the top, with a cloth sail
   stretched in it and a streamer from each horn. It used to be a closed ring. The open top is what you look through at the crosshair. The
   cloth is worked out afresh for every picture (`src/cloth.ts`): plates on hinges read as a machine, and a sail that only swings has no wind in it.
+  What it and the moth wear as they are upgraded is in [home.md](home.md).
   Its grids are small and it finds which way it faces from its neighbours: with finer ones and three.js's own way the moth cost nearly twice the code of any other ship.
 - The Shadow's hull was tried at 50 and the pilot lost twice to the Void Titan with thumbs; at 55 it finishes.
 - The Shadow fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a

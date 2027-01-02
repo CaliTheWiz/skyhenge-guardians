@@ -209,6 +209,8 @@ export interface Bomb extends PoolableEntity {
   n: number;
   /** Seconds left of a singularity's pull or a whirlwind's turning; 0 while the bomb is still flying. */
   well: number;
+  /** How old it was when its whirlwind stood up. */
+  stood: number;
   readonly core: Prop;
   /** The Hammer's siege bomb is a burning rock, not a ball of light. Made the first time this bomb is one. */
   rock: Meteor | null;

@@ -1267,6 +1267,114 @@ export class AudioEngine {
     this.hiss('lowpass', 2200, 260, 0.24, 0.5 * vol, 0.8, wet, pan);
     for (let i = 0; i < 4; i++) this.tone('triangle', rand(500, 1100), rand(200, 360), 0.05, 0.1 * vol, { at: 0.03 + i * rand(0.03, 0.06), attack: 0.001, wet, pan });
   }
+  /** A pair of rings closes round somebody and takes them along: a gulp of air, higher with each. */
+  scoops(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = 1.12 ** n;
+    this.tone('sine', 120 * k, 260 * k, 0.16, 0.34 * vol, { attack: 0.02, pan });
+    this.hiss('bandpass', 420 * k, 1500 * k, 0.2, 0.34 * vol, 1.8, wet, pan);
+  }
+  /** The storm in a pair of rings lets go: a clap with the air rushing out after it. */
+  stormBursts(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 170, 36, 0.42, 0.62 * vol, { attack: 0.002, pan });
+    this.hiss('bandpass', 1900, 300, 0.12, 0.5 * vol, 0.8, wet, pan);
+    this.hiss('bandpass', 380, 1500, 0.5, 0.3 * vol, 1.6, wet + 0.2, pan, 0.05);
+  }
+  /** A ring draws tight round somebody: a strap pulled through a buckle, tighter each time. */
+  tightens(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 4; i++) this.hiss('bandpass', 700 + n * 220 + i * 130, 560 + n * 220 + i * 130, 0.035, 0.26 * vol, 3.4, wet, pan, i * 0.04);
+    this.tone('triangle', 130 * 1.25 ** n, 196 * 1.25 ** n, 0.2, 0.2 * vol, { attack: 0.03, pan });
+  }
+  /** And the third one snaps shut. */
+  snaps(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', 2600, 1300, 0.045, 0.6 * vol, 0.8, wet, pan);
+    this.tone('triangle', 520, 64, 0.2, 0.5 * vol, { attack: 0.001, pan });
+    this.tone('sine', 110, 34, 0.36, 0.55 * vol, { at: 0.02, attack: 0.002, pan });
+  }
+  /** Rocks are torn out of the ground and up into a whirlwind: they knock against one another as they go round. */
+  rocksUp(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('lowpass', 300, 900, 0.6, 0.5 * vol, 0.8, wet, pan);
+    for (let i = 0; i < 14; i++) this.tone('triangle', rand(150, 420), rand(70, 140), 0.07, 0.17 * vol, { at: 0.1 + i * 0.19 + rand(0, 0.1), attack: 0.001, wet, pan: clamp(pan + Math.sin(i * 1.7) * 0.6, -1, 1) });
+  }
+  /** One of them is slung out. */
+  hurls(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 360, 1100, 0.18, 0.3 * vol, 1.3, wet, pan);
+    this.tone('sine', 90, 150, 0.12, 0.22 * vol, { attack: 0.02, pan });
+  }
+  /** The great one leaves: a groan of stone. */
+  heaves(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sawtooth', 44, 78, 0.7, 0.2 * vol, { attack: 0.12, wet: wet + 0.2, pan });
+    this.hiss('bandpass', 240, 1000, 0.74, 0.42 * vol, 1.1, wet, pan);
+  }
+  /** And lands: the ground takes it, and what breaks off comes rattling down. */
+  boulder(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 92, 22, 1, 0.95 * vol, { attack: 0.002, pan });
+    this.tone('triangle', 160, 40, 0.3, 0.5 * vol, { attack: 0.001, wet, pan });
+    this.hiss('lowpass', 2400, 160, 0.7, 0.8 * vol, 0.7, wet + 0.2, pan);
+    for (let i = 0; i < 9; i++) this.tone('triangle', rand(260, 700), rand(100, 200), 0.06, 0.13 * vol, { at: 0.2 + i * rand(0.05, 0.1), attack: 0.001, wet, pan });
+  }
+  /** Two whirlwinds stand up where one was meant to: the same rush twice, one on each side of the head, a step apart. */
+  twins(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    [-1, 1].forEach((side, i) => {
+      const to = clamp(pan + side * 0.6, -1, 1);
+      this.hiss('bandpass', 300 + i * 110, 900 + i * 300, 0.5, 0.36 * vol, 1.8, wet, to, i * 0.11);
+      this.tone('sine', 98 * (1 + i / 3), 147 * (1 + i / 3), 0.5, 0.26 * vol, { at: i * 0.11, attack: 0.1, pan: to });
+    });
+  }
+  /** They run together: both slide to one note, and it is a deep one. */
+  whirlsMeet(x: number, z: number, dur: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 196, 41, 0.6, 0.5 * vol, { attack: 0.02, pan });
+    this.tone('sine', 130, 41, 0.6, 0.5 * vol, { attack: 0.02, pan });
+    this.hiss('lowpass', 1600, 300, 0.5, 0.7 * vol, 0.7, wet + 0.2, pan);
+    this.tone('sine', 41, 49, dur, 0.4 * vol, { at: 0.4, attack: 0.3, pan });
+  }
+  /** Somebody goes down the tunnel: a cork drawn into a bottle. */
+  swallows(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol } = this.place(x, z);
+    this.tone('sine', 620, 150, 0.16, 0.34 * vol, { attack: 0.004, pan });
+    this.hiss('bandpass', 1900, 500, 0.24, 0.3 * vol, 2.6, 0.2, pan);
+  }
+  /** And is fired out of the end of it. */
+  fires(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 240, 46, 0.22, 0.6 * vol, { attack: 0.001, pan });
+    this.hiss('lowpass', 1500, 400, 0.14, 0.6 * vol, 1, wet, pan);
+    this.hiss('bandpass', 900, 2600, 0.3, 0.2 * vol, 2, wet, pan, 0.06);
+  }
+  /** The wall of wind stands up ahead: a swell, like surf a long way out. */
+  frontRises() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 200, 1100, 0.7, 0.4, 0.8, 0.3);
+    this.tone('sine', 58, 87, 0.8, 0.3, { attack: 0.3, wet: 0.2 });
+  }
+  /** Let go: the wave breaks, and runs away from you. */
+  frontRolls() {
+    if (!this.ctx) return;
+    this.tone('sine', 120, 34, 0.9, 0.6, { attack: 0.01 });
+    this.hiss('lowpass', 2600, 500, 0.35, 0.55, 0.7, 0.2);
+    this.hiss('bandpass', 1300, 240, 1.6, 0.36, 0.9, 0.4, 0, 0.12);
+  }
   /** The sail swings across and fills: cloth cracking, and the mast taking it. */
   crackSail(k: number) {
     if (!this.ctx) return;

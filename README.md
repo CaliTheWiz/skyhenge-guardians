@@ -117,7 +117,11 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/shots.ts` | What enemies throw: the shapes and the fire on them |
 | `src/titan.ts` | The void, stone and gold that the Void Titan, its enemies and its crystals are made of |
 | `src/heavens.ts` | How the black hole looks |
-| `src/winds.ts` | The Halo's rings, whirlwind, gust and tunnel: how wind looks and who it throws |
+| `src/winds.ts` | The Halo's rings, whirlwind, gust and tunnel, and who they throw |
+| `src/vapour.ts` | How wind looks: moving air with a depth to it, lit by the sun and sky of the place, and the grit that races in it |
+| `src/scoops.ts` | The Halo's gun as it is upgraded: rings that carry enemies off and grow into a storm, or that stay on them and tighten |
+| `src/tempest.ts` | The Halo's bomb as it is upgraded: a whirlwind full of rocks it throws, up to a boulder, or two that chase the aim and become one giant |
+| `src/funnel.ts` | The Halo's boost as it is upgraded: a tunnel that sucks enemies in and fires them, or a wall of wind that is pushed ahead and let go |
 | `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
 | `src/salvo.ts` | How the seekers' ribbons, the burning rock and the lightning look |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
@@ -188,7 +192,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/swoop.ts` | The Arrow's bomb as it is upgraded: seekers that each take an enemy of their own, swallows that stay up, hawks, a rope, two ropes that tie down and drag in, and the great hawk between them |
 | `src/kindling.ts` | The fire, sparks and loose feathers that gun and bomb share, in one set of draws |
 | `src/featherwork.ts` | What gun and bomb are made of: barbed vanes, hammered gold, horn and split stone, the bands of fire behind them, and the air torn open by the rake |
-| `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts`, `src/sparkworks.ts`, `src/stormwing.ts`, `src/nightworks.ts`, `src/abysswing.ts` | How upgrades show on a ship, and what the Arrow, the Spark and the Shadow wear, each with its skin's |
+| `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts`, `src/sparkworks.ts`, `src/stormwing.ts`, `src/nightworks.ts`, `src/abysswing.ts`, `src/riggings.ts`, `src/mothcourt.ts` | How upgrades show on a ship, and what the Arrow, the Spark, the Shadow and the Halo wear, each with its skin's |
 | `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it, and `src/engrave.ts` where it is a groove in the stone and gives no light |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |

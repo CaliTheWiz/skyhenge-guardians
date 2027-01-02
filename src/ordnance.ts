@@ -130,6 +130,7 @@ export class BombBay {
       kind: 'siege',
       n: 0,
       well: 0,
+      stood: 0,
       core: prop(cores, CORE),
       rock: null,
       most: CFG.seamMost,
@@ -281,7 +282,7 @@ export class BombBay {
     b.v.copy(dir).multiplyScalar(CFG.bombSpeed * (kind === 'siege' ? 0.74 : kind === 'whirl' ? 0.8 : kind === 'seam' ? 1.1 : 1) + (kind === 'seam' ? 0 : extra));
     b.kind = kind;
     b.core.tint.copy(BOMBS[kind].core);
-    b.well = b.laid = b.blown = 0;
+    b.well = b.laid = b.blown = b.stood = 0;
     b.pull = -1;
     b.most = this.up('seam') + CFG.seamMore * n;
     b.along.copy(dir);
@@ -297,6 +298,7 @@ export class BombBay {
     if (kind === 'whirl') (b.whirl ??= this.whirls.pop() ?? this.whirl()).begin();
     else if (kind === 'siege') b.rock ??= this.meteors.pop() ?? this.meteor();
     else if (kind === 'well') (b.hole ??= this.holes.pop() ?? this.hole()).begin();
+    return b;
   }
   /** Puts a bomb out. With `burst` its whirlwind or black hole plays out its ending; without, it is simply gone. */
   douse(b: Bomb, burst = false) {

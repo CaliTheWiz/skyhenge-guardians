@@ -15,13 +15,13 @@ const WHITE = 0xffffff,
   STONE = 0xcfc4b2,
   INK = 0x1f4f5c,
   GOLD = 0xd8a848,
-  /** The crescent: how far its stones stand from its middle, half the gap at the top in radians, and how many there are. */
-  ROUND = 2.75,
-  GAP = 0.74,
   STONES = 15;
+/** The crescent: how far its stones stand from its middle, and half the gap at the top in radians. */
+export const ROUND = 2.75,
+  GAP = 0.74;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** Where on the circle a share `u` of the way from the left horn to the right one is, and how thick the crescent is there. */
-const at = (u: number) => -Math.PI / 2 + (u - 0.5) * (TAU - GAP * 2),
+export const at = (u: number) => -Math.PI / 2 + (u - 0.5) * (TAU - GAP * 2),
   thick = (u: number) => 0.1 + 0.62 * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.85);
 
 /** The sail: cream that runs down into jade, seamed in gold, with the moon in its phases across it. */
@@ -202,5 +202,5 @@ export function sailer(mats: HullMaterials): Hull {
     }
   });
   // its outline is the sail's as well
-  return { ...hull, holo: [...hull.holo, [sail.mesh.geometry.clone(), sail.mesh.matrixWorld.clone()]] };
+  return { ...hull, holo: [...hull.holo, [sail.mesh.geometry.clone(), sail.mesh.matrixWorld.clone()]], joints: { core: moon, tail: y.group, sail: sail.mesh } };
 }

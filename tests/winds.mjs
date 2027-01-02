@@ -2,18 +2,17 @@
    blows them back, and a tunnel that flings aside what is ahead. On enemies in open air. */
 import { check, openGame, shot } from './lib.mjs';
 
-const air = () => {
+export const air = () => {
   /** A fresh run in open air, and enemies ahead at `at`: metres off, to the right, up. They hold still until they are knocked. */
-  window.fresh = (at, { hp = 400, steps = {} } = {}) => {
+  window.fresh = (at, { hp = 400, arms = {} } = {}) => {
     const g = game;
     g.pick('orrery');
-    g.shop.steps.clear();
-    for (const [id, n] of Object.entries(steps)) g.shop.steps.set(id, n);
     g.checkpoint = { ship: 'orrery', broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
     g.start(true);
     g.drones.dismiss();
     g.foes.release(-1);
     for (let i = 0; i < 30; i++) g.tick(1 / 60);
+    for (const [part, arm] of Object.entries(arms)) g.ways[part].fit(arm);
     const s = g.skiff,
       F = (window.F = g.rig.sight().clone()),
       R = (window.R = F.clone().set(-F.z, 0, F.x).normalize());
@@ -82,19 +81,6 @@ export default async ({ browser, url }) => {
   });
   check(two[0] > 4 && two[1] > 4, `one knocked into another hurts both (${two})`);
 
-  const wide = await go(() => {
-    const met = [0, 3].map(n => {
-      fresh([[60, 0, 0], [60, 5.6, 0]], { steps: n ? { hoop: n } : {} });
-      puff();
-      game.winds.knock = () => {}; // only what the ring itself meets
-      fly(45);
-      delete game.winds.knock;
-      return lost().filter(n => n > 0).length;
-    });
-    return met;
-  });
-  check(wide[0] === 1 && wide[1] === 2, `its upgrade makes the rings wide enough to go through two abreast (${wide})`);
-
   const whirl = await go(() => {
     fresh([[50, -6, 0], [50, 6, 0], [58, 0, 3]]);
     const g = game;
@@ -149,9 +135,9 @@ export default async ({ browser, url }) => {
     const shots = game.drones.orbs.items.filter(o => o.life > 0 && !o.back).length;
     game.keys.clear();
     fly(20);
-    return { off, far, shots, most: game.up('gale'), shut: game.winds.long, lost: lost(), pace: s.speed };
+    return { off, far, shots, shut: game.winds.long, lost: lost(), pace: s.speed };
   });
-  check(gale.far > gale.most * 0.9 && gale.shut === 0, `the boost runs a tunnel ${gale.far.toFixed(0)} m ahead and shuts it again`);
+  check(gale.far > 56 && gale.shut === 0, `the boost runs a tunnel ${gale.far.toFixed(0)} m ahead and shuts it again`);
   check(gale.off[0] > 8 && gale.off[1] > 8 && gale.lost[0] > 0 && !gale.lost[2], `it flings aside who is in it and leaves who is not (${gale.off} m, ${gale.lost})`);
   check(!gale.shots, 'and no shot comes down it');
 

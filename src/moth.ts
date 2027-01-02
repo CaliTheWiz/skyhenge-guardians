@@ -10,8 +10,8 @@ import { Yard, blade, rod, sides, toward } from './yard';
 import { Cloth, painted, sailcloth } from './cloth';
 import type { Hull, HullMaterials } from './types';
 
+export const FUR = [0xfffaf0, 0xf3ead8, 0xffffff, 0xe6f2dc];
 const WHITE = 0xffffff,
-  FUR = [0xfffaf0, 0xf3ead8, 0xffffff, 0xe6f2dc],
   /** The body's five parts, from the chest back: where each is and how thick. */
   PARTS = [[-1.5, 0.5], [-0.6, 0.72], [0.35, 0.6], [1.05, 0.48], [1.7, 0.34]] as const, // prettier-ignore
   LINKS = 24,
@@ -111,7 +111,7 @@ const hindAt = (s: number, f: number): [number, number] => {
 };
 
 /** Fur is drawn plainly: the worn edges that suit carved stone make blades this thin look cracked. */
-const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+export const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
 
 export function moonwing(mats: HullMaterials): Hull {
   const y = new Yard(mats, 'plume'),
@@ -268,5 +268,5 @@ export function moonwing(mats: HullMaterials): Hull {
     head.position.y = 0.12 - 0.07 * Math.sin(beat) * amp;
     horns.forEach((g, i) => g.rotation.set(0.1 * Math.sin(m.t * 3 + i) + m.boost * 0.7 + m.pace * 0.15, 0, 0.06 * Math.sin(m.t * 2.3 + i * 2)));
   });
-  return { ...hull, holo: [...hull.holo, ...wings.flatMap(w => [w.fore, w.hind].map(c => [c.mesh.geometry.clone(), c.mesh.matrixWorld.clone()] as const))] };
+  return { ...hull, holo: [...hull.holo, ...wings.flatMap(w => [w.fore, w.hind].map(c => [c.mesh.geometry.clone(), c.mesh.matrixWorld.clone()] as const))], joints: { tail: y.group, core: body[0], head, wings: wings.map(w => w.fore.mesh), fores: wings.map(w => w.hind.mesh) } };
 }

@@ -7,13 +7,12 @@
    Who is thrown is only ever light enough to throw: turrets, crystals and bosses stay where they are and are hurt instead. What is thrown
    flies until it meets rock or one of its own, and breaks on that.
 
-   All of it is bands of torn silk, lit like the sail is and burning gold where they tear, laid into another shape by one short shader: wind then
-   costs one program, and what is between the bands costs a phone nothing and can be seen through. */
+   What the air itself looks like is in vapour.ts. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wider, harder } from './config';
-import { FUME, FUMES } from './fumes';
 import type { GameManager } from './main';
 import type { Bomb, Target } from './types';
+import { GOLD, Gust, LIGHT, STORM, PIPE, STANDS, TALL, girth, grit, lightOf, pipe } from './vapour';
 
 export const WIND = {
   // the rings
@@ -26,13 +25,14 @@ export const WIND = {
   crash: 7, // what it costs to meet rock, or one of its own, which pays the same
   heavy: 0.34, // how much of a throw a brute takes
   // the whirlwind
-  tall: 40,
+  tall: TALL,
   far: 22, // metres from its middle that it draws them in, at its plain size
   walk: 15, // metres a second it goes after them
   sees: 70,
   every: 0.3,
   burns: [1.4, 2.6, 5], // each of those: what it carries, what is too heavy to carry, and the Titan's core
   hurl: 66,
+  stands: 3, // seconds
   landing: 8, // what coming down costs one that met nothing
   // the gust as the sail lets go
   gust: 46,
@@ -40,9 +40,9 @@ export const WIND = {
   gustHit: 5,
   // the tunnel
   front: 170, // metres a second its far end runs out
-  tube: [5, 0.06], // metres to its side at the bow, and more for every metre on
   sweep: 46,
   sweepHit: 5,
+  long: 62,
 } as const;
 
 const _a = new THREE.Vector3(),
@@ -50,180 +50,11 @@ const _a = new THREE.Vector3(),
   _c = new THREE.Vector3(),
   _d = new THREE.Vector3(),
   _e = new THREE.Vector3(),
-  _w = new THREE.Color(1, 1, 1),
   _q = new THREE.Quaternion(),
   Y = new THREE.Vector3(0, 1, 0),
   Z = new THREE.Vector3(0, 0, -1);
 
 /* ---------------- how it looks ---------------- */
-/** How a whirlwind stands: how wide it is `h` of the way up. Written twice, here and in the shader, which also sways its middle. */
-const girth = (h: number) => 1.6 + 13 * h ** 1.5;
-const STANDS = `
-  float girth(float h){ return 1.6+13.*pow(max(h,0.),1.5); }
-  vec3 sway(float h,float t){ return vec3(sin(t*2.1-h*3.2)*(1.+2.6*h),0.,cos(t*1.7-h*2.7)*(1.+2.*h)); }`;
-
-/** The light where it blows, for silk takes its colours from it as the sail does. Set for every picture. */
-const LIGHT = { uSun: { value: new THREE.Vector3(0.42, 0.78, 0.46) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(1, 1, 1) }, uLandC: { value: new THREE.Color(1, 1, 1) } };
-/** What wind is made of: bands of silk, each a strip of points that one short shader lays where it belongs, and the gold hoops some of them
-    run round. For each shape: its number there, how many bands, how many hoops, and how many points along one. */
-type Shape = 'ring' | 'whirl' | 'tunnel' | 'gust' | 'burst' | 'catch';
-const SHAPES: Record<Shape, readonly [number, number, number, number]> = {
-  ring: [0, 6, 1, 20], // six blades of silk wrapped round a hoop of hot gold, slanted like a turbine's, each with a tail that whips out behind
-  whirl: [1, 4, 0, 72], // standing on y: bands that climb round and round, with gaps to see through
-  tunnel: [2, 13, 0, 56], // along -z: five long bands that wind away from the bow, and thin lengths that race down between them
-  gust: [3, 11, 0, 20], // along -z: a flower thrown open, its petals curling back at the tips
-  burst: [4, 9, 1, 14], // across z: what a hit leaves. They spring out from it and whip round
-  catch: [5, 7, 0, 26], // across z: arms drawn in to the middle from all round
-};
-const strips = new Map<Shape, THREE.InstancedBufferGeometry>();
-function strip(shape: Shape) {
-  let g = strips.get(shape);
-  if (!g) {
-    const [, bands, hoops, long] = SHAPES[shape],
-      plain = new THREE.PlaneGeometry(1, 1, 4, long),
-      r = seeded(31 + shape.length);
-    g = new THREE.InstancedBufferGeometry();
-    g.index = plain.index;
-    g.setAttribute('position', plain.attributes.position);
-    g.setAttribute('uv', plain.attributes.uv);
-    // how far round it starts, whether it is a hoop, and two numbers of its own
-    const q = new Float32Array((bands + hoops) * 4);
-    if (shape === 'tunnel') for (let i = 0; i < bands; i++) q.set(i < 5 ? [i / 5, 0, r(), r()] : [(i - 5) / (bands - 5), 0.25, r(), r()], i * 4);
-    else for (let i = 0; i < bands + hoops; i++) q.set([i < bands ? i / bands : (i - bands) / hoops, +(i >= bands), r(), r()], i * 4);
-    g.setAttribute('aI', new THREE.InstancedBufferAttribute(q, 4));
-    strips.set(shape, g);
-  }
-  return g;
-}
-type Air = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-function air(scene: THREE.Object3D, shape: Shape, seed = 0): Air {
-  const m = new THREE.Mesh(
-    strip(shape),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      side: THREE.DoubleSide,
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: {
-        uFume: FUME,
-        ...LIGHT,
-        uForm: { value: SHAPES[shape][0] },
-        uT: { value: seed * 7 },
-        uA: { value: 1 },
-        uSeed: { value: seed },
-        uLong: { value: 1 },
-        uBend: { value: new THREE.Vector3() },
-      },
-      // `u` runs along a band from its tail to its head, and `v` across it
-      vertexShader: `
-        attribute vec4 aI;
-        uniform float uForm,uT,uSeed,uLong;
-        uniform vec3 uBend;
-        varying vec2 vS;
-        varying vec3 vN,vW;
-        varying vec4 vI;
-        varying float vFar,vEnd;
-        ${STANDS}
-        float pipe(float h){ return ${WIND.tube[0].toFixed(1)}+6.*pow(1.-min(h*3.,1.),2.)+h*uLong*${WIND.tube[1].toFixed(3)}; }
-        vec3 at(float u,float v){
-          float i=aI.x*6.28318, w=v-.5, turn=fract(uSeed)<.25?1.:-1.;
-          if(aI.y>.5){
-            // a hoop: u goes round it and v round the wire
-            float a=u*6.28318, b=v*6.28318, R=1., t=.06;
-            vec3 o=vec3(0.);
-            if(uForm>3.5){ R=.25+.95*sqrt(uLong); t=.05*(1.-uLong); }
-            else R=1.+.03*sin(a*3.-uT*8.+uSeed);
-            return o+vec3(cos(a)*(R+cos(b)*t),sin(a)*(R+cos(b)*t),sin(b)*t);
-          }
-          float slim=pow(max(sin(3.14159*min(u*.92+.04,1.)),0.),.6);
-          if(uForm<.5){
-            float peel=pow(1.-u,2.5), a=turn*(i+1.15*u-1.1*peel+uT*5.+w*.95*(.3+.7*slim)), b=.35+u*4.9, r=.31+.34*peel;
-            return vec3(cos(a)*(1.+cos(b)*r),sin(a)*(1.+cos(b)*r),sin(b)*r*1.25+1.1*peel);
-          }
-          if(uForm<1.5){
-            float h=clamp(u*1.04-.02+w*(.035+.1*u)*min(u*7.,1.),0.,1.2), a=i-u*(9.2+uSeed*2.)+uT*(4.4+uSeed*2.4);
-            float r=girth(h)*(1.-.42*uSeed)*(1.+.05*sin(a*2.+uT*5.)-w*.16*(.3+u))+5.*smoothstep(.86,1.,u)*(1.-uSeed);
-            return sway(h,uT)+vec3(cos(a)*r,h*${WIND.tall.toFixed(1)},-sin(a)*r);
-          }
-          if(uForm<2.5){
-            bool thin=aI.y>.1;
-            float h=thin?clamp(pow(fract(uT*(.9+.5*aI.z)+aI.w),1.3)*.95+(u-.5)*.2,0.,1.):u, a=i+h*(4.6+aI.z)-uT*5.+w*(thin?.1:.66-.4*h)*(.35+.65*slim);
-            float r=pipe(h)*(thin?.86:1.+.05*sin(h*9.-uT*7.+aI.z*6.)+.1*w);
-            return vec3(cos(a)*r,sin(a)*r,4.-h*uLong)+uBend*h*h;
-          }
-          if(uForm<3.5){
-            float c=smoothstep(.5,1.,u), z=uLong*(.12+.88*u-.34*c*c)*(.7+.3*aI.z), a=i+u*1.3+c*.5+uT*1.5+w*.6*pow(max(1.-pow(u,2.6),0.),.7);
-            float r=.7+z*.5*(.55+.45*u)+c*c*uLong*.16+.06*z*sin(w*6.+u*4.);
-            return vec3(cos(a)*r,sin(a)*r,-z);
-          }
-          if(uForm<4.5){
-            float k=uLong, r=(.15+1.35*sqrt(k))*(1.-(1.-u)*.72*(1.-k*.5))*(.75+.4*aI.z), a=turn*(i+u*1.15*(.4+k)+k*.7)+w*.62*slim*(1.1-.6*u);
-            return vec3(cos(a)*r,sin(a)*r,r*r*.34+w*.25*slim);
-          }
-          float r=mix(1.1,1.,uLong)+(6.4-4.*uLong)*pow(1.-u,1.3)*(.7+.5*aI.z), a=i-(1.-u)*2.5-uT*9.+w*.5*slim;
-          return vec3(cos(a)*r,sin(a)*r,-(1.-u)*2.6*(1.-uLong)+w*.5*slim);
-        }
-        void main(){
-          vS=vec2(uv.y,uv.x);
-          vI=aI;
-          vec3 p=at(vS.x,vS.y), e=at(vS.x+.01,vS.y)-p, w=at(vS.x,vS.y+.02)-p, n=cross(e,w);
-          n/=max(length(n),1e-6);
-          vN=normalize(mat3(modelMatrix)*n);
-          vec4 q=modelMatrix*vec4(p,1.), mv=viewMatrix*q;
-          vW=normalize(cameraPosition-q.xyz);
-          vFar=smoothstep(3.,13.,-mv.z); // it thins away right in front of the lens
-          vEnd=1.;
-          if(uForm>1.5&&uForm<2.5){
-            float h=aI.y>.1?pow(fract(uT*(.9+.5*aI.z)+aI.w),1.3):vS.x;
-            vEnd=smoothstep(.03,.22,h)*smoothstep(.92,.4,h);
-          }
-          gl_Position=projectionMatrix*mv;
-        }`,
-      fragmentShader: `
-        uniform float uForm,uT,uA,uSeed;
-        uniform vec3 uSun,uSunC,uSkyC,uLandC;
-        varying vec2 vS;
-        varying vec3 vN,vW;
-        varying vec4 vI;
-        varying float vFar,vEnd;
-        ${FUMES}
-        void main(){
-          float on=uA*vFar*vEnd;
-          if(vI.y>.5){
-            float a=min(on*1.4,1.);
-            if(a<.03) discard;
-            gl_FragColor=vec4(vec3(2.1,1.25,.34)*(.75+.5*fume(vec2(vS.x*16.,uT*3.)))*a,a);
-            return;
-          }
-          // it is torn: most at its tail, and all of it as it goes. What is left at a tear burns gold
-          float edge=1.-abs(vS.y*2.-1.), ends=smoothstep(0.,.3,vS.x)*smoothstep(1.,.9,vS.x);
-          float far=uForm<.5?4.:uForm<1.5?22.:uForm<2.5?16.:5.;
-          vec2 p=vec2(vS.x*far-uT*1.5+vI.z*11.,vS.y*2.2+vI.w*7.+uSeed*3.);
-          float tear=fume(p*1.3)*(uForm<.5?.6:1.), left=min(edge*1.5,1.)*(.35+.65*ends)*mix(.5,1.,ends)+.28-tear*(.62+.25*(1.-vS.x))-(1.-on)*.95;
-          if(left<0.) discard;
-          float hot=smoothstep(uForm<.5?.07:.1,.0,left);
-          // silk: fine threads along it, a sheen across them, and light through it from behind
-          float thr=fume(vec2(vS.x*far*.4-uT*.6+vI.w*5.,vS.y*15.+vI.z*9.)), fold=fume(vec2(vS.x*far*.5-uT,vS.y*2.+vI.z*5.));
-          vec3 n=normalize(vN), v=normalize(vW);
-          n=normalize(n+(fold-.5)*.9*vec3(.6,.5,-.6));
-          if(dot(n,v)<0.) n=-n;
-          float sun=dot(n,uSun), lit=max(sun,0.), back=max(-sun,0.), rim=pow(1.-max(dot(n,v),0.),3.), shine=pow(max(dot(n,normalize(uSun+v)),0.),26.);
-          vec3 silk=mix(vec3(.1,.5,.46),vec3(.78,1.,.84),smoothstep(.25,.75,thr*.6+fold*.5)), sky=mix(uLandC,uSkyC,n.y*.5+.5);
-          vec3 c=silk*(sky*.55+uSunC*lit*.9)+silk*silk*uSunC*back*.55+uSkyC*rim*.45+uSunC*shine*.8;
-          c=mix(c,vec3(2.3,1.22,.3),hot*.92);
-          float a=smoothstep(0.,.03,left)*(uForm>1.5&&uForm<2.5?.8:uForm>.5&&uForm<1.5?.86:.95);
-          gl_FragColor=vec4(c*a,a);
-        }`,
-    }),
-  );
-  m.frustumCulled = false;
-  m.renderOrder = 3;
-  m.visible = false;
-  scene.add(m);
-  return m;
-}
-
 /** Leaves of gold, jade and rose, carried round in a whirlwind and then let go. All of it is worked out on the graphics card. */
 const LEAVES = 110;
 let leafy: THREE.InstancedBufferGeometry | null = null;
@@ -283,7 +114,8 @@ function leaves(scene: THREE.Object3D) {
 /** A whirlwind: at the nose and in the air a small one lying along the way it goes, and where it lands it stands up. */
 export class Twister {
   private readonly g = new THREE.Group();
-  private readonly walls: readonly Air[];
+  private readonly wall: Gust;
+  private readonly crown: Gust;
   private readonly leaf: ReturnType<typeof leaves>;
   /** Where its foot is, and how the air round it shimmers: see `bend` in main.ts. */
   readonly pos = new THREE.Vector3();
@@ -293,11 +125,14 @@ export class Twister {
   private gone = -1;
   t = rand(40);
   constructor(scene: THREE.Scene) {
-    this.walls = [air(this.g, 'whirl', 0), air(this.g, 'whirl', 1)];
+    this.wall = new Gust(this.g, 'whirl');
+    this.crown = new Gust(this.g, 'ring', 3);
+    this.crown.make = 1.25;
+    this.crown.put(new THREE.Vector3(0, TALL * 0.86, 0), new THREE.Quaternion().setFromUnitVectors(Z, Y), 15);
     this.leaf = leaves(this.g);
     this.g.visible = false;
     // its parts are shown and hidden together, so that their shaders are built with everything else while the game loads
-    for (const m of [...this.walls, this.leaf]) m.visible = true;
+    this.wall.shown = this.leaf.visible = true;
     scene.add(this.g);
   }
   begin() {
@@ -323,11 +158,21 @@ export class Twister {
     this.haze = k * 0.8;
     this.reach = 13 * big;
   }
+  private a = 1;
   private show(a: number, leaf: number) {
+    this.a = a;
+    this.crown.set(this.t * 0.35, a);
     this.g.visible = true;
-    this.walls[0].material.uniforms.uA.value = a;
-    this.walls[1].material.uniforms.uA.value = a;
+    this.wall.set(this.t, a);
     this.leaf.material.uniforms.uK.value = leaf;
+  }
+  /** How much power is in it, what the air in it is dyed, and whether a storm turns round its mouth. */
+  dress(might: number, tint: readonly [number, number, number], crown: boolean) {
+    this.wall.might = might;
+    this.crown.might = might * 0.7;
+    this.wall.tint(tint);
+    this.crown.tint(tint);
+    this.crown.shown = crown;
   }
   /** It lets go: its walls fly apart, and its leaves with them. */
   die() {
@@ -340,14 +185,15 @@ export class Twister {
   update(dt: number) {
     if (!this.live) return;
     this.t += dt;
-    for (const m of this.walls) m.material.uniforms.uT.value = this.t;
+    this.wall.set(this.t, this.a);
+    this.crown.set(this.t * 0.35, this.a);
     this.leaf.material.uniforms.uT.value = this.t;
     if (this.gone < 0) return;
     this.gone += dt;
     if (this.gone > 1.1) return this.hide();
     const k = smooth(0, 0.45, this.gone);
     this.leaf.material.uniforms.uGone.value = this.gone;
-    this.walls.forEach(m => (m.material.uniforms.uA.value = 1 - k));
+    this.a = 1 - k;
     this.g.scale.x = this.g.scale.z *= 1 + dt * 2.2 * (1 - k);
     this.haze = (1 - k) * 0.8;
   }
@@ -355,8 +201,14 @@ export class Twister {
 
 /* ---------------- what it does ---------------- */
 /** A pair of rings on its way. */
-interface Pair {
-  readonly rings: readonly [Air, Air];
+export interface Pair {
+  readonly rings: readonly [Gust, Gust];
+  /** How many of them are left, and how the gun makes it look: how much power is in it, and what burns in it. */
+  left: number;
+  might: number;
+  make: number;
+  tint: readonly [number, number, number];
+  glow: readonly [number, number, number];
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
   t: Target | null;
@@ -377,25 +229,81 @@ interface Flung {
 /** What wind can carry. */
 export const light = (c: Target): c is Extract<Target, { kind: 'drone' | 'flanker' | 'turret' | 'brute' }> => c.kind === 'drone' || c.kind === 'flanker' || c.kind === 'brute';
 
+/** One tunnel: how far it reaches now, how much of it shows, and the way it runs. */
+export class Tube {
+  private readonly wall: ReturnType<typeof pipe>;
+  private readonly flecks: ReturnType<typeof grit>;
+  private shown = 0;
+  private reach = 1;
+  private readonly late = new THREE.Vector3(0, 0, -1);
+  readonly aim = new THREE.Vector3(0, 0, -1);
+  long = 0;
+  might = 0;
+  /** How many bands wind down it, and how wide it is to a plain one. */
+  rifled = 0;
+  wide = 1;
+  tint: readonly [number, number, number] = STORM[0];
+  /** How far to the ship's side it begins. */
+  aside = 0;
+  constructor(scene: THREE.Scene, n: number, walls = 3) {
+    this.wall = pipe(scene, walls);
+    this.flecks = grit(scene, 'pipe', 0, n);
+  }
+  hide() {
+    this.long = this.shown = 0;
+    this.wall.visible = this.flecks.visible = false;
+  }
+  /** It bends after the view, as a hose does. */
+  paint(dt: number, clock: number, from: THREE.Vector3, open: boolean) {
+    const { wall, flecks, aim, late } = this;
+    this.shown = damp(this.shown, open ? 1 : 0, open ? 9 : 7, dt);
+    wall.visible = flecks.visible = this.shown > 0.02;
+    if (!wall.visible) {
+      this.reach = 1;
+      late.copy(aim);
+      return;
+    }
+    late.lerp(aim, 1 - Math.exp(-6 * dt)).normalize();
+    if (late.dot(aim) < 0.5) late.copy(aim);
+    if (open) this.reach = damp(this.reach, this.long, 20, dt);
+    _q.setFromUnitVectors(Z, aim);
+    wall.material.uniforms.uRifle.value = this.rifled;
+    wall.material.uniforms.uTint.value.setRGB(...this.tint);
+    for (const m of [wall, flecks]) {
+      const u = m.material.uniforms;
+      m.position.copy(from).addScaledVector(_e.set(-aim.z, 0, aim.x), this.aside);
+      m.quaternion.copy(_q);
+      u.uLong.value = this.reach;
+      u.uA.value = this.shown;
+      u.uT.value = clock;
+      u.uMight.value = this.might;
+      u.uWide.value = this.wide;
+    }
+    _q.invert();
+    wall.material.uniforms.uBend.value.copy(late).sub(aim).multiplyScalar(this.reach * 0.8).applyQuaternion(_q);
+    flecks.material.uniforms.uBend.value.copy(wall.material.uniforms.uBend.value);
+  }
+}
+
 export class Winds {
   private readonly pairs: Pair[];
   private next = 0;
   private readonly flung = new Map<Target, Flung>();
   /** The tunnel: how far it reaches now, how much of it shows, and who it has already met. */
-  private readonly tunnel: Air;
-  private long = 0;
-  private shown = 0;
-  private readonly along = new THREE.Vector3(0, 0, -1);
+  private readonly tubes: readonly Tube[];
+  get long() {
+    return this.tubes[0].long;
+  }
   private readonly swept = new Set<Target>();
-  private readonly puff: Air;
+  private readonly puff: Gust;
   private puffT = 9;
   private readonly puffAt = new THREE.Vector3();
   private readonly puffTo = new THREE.Vector3(0, 0, -1);
   private clock = 0;
   /** What a hit leaves: where, how wide, and how long ago. */
-  private readonly bursts: { readonly m: Air; readonly v: THREE.Vector3; t: number; time: number; wide: number }[];
+  private readonly bursts: { readonly m: Gust; readonly p: THREE.Vector3; readonly q: THREE.Quaternion; readonly v: THREE.Vector3; t: number; time: number; wide: number }[];
   private nextBurst = 0;
-  private readonly arms: Air;
+  private readonly arms: Gust;
   /** How many shots this catch has sent off. */
   private sent = 0;
 
@@ -403,8 +311,8 @@ export class Winds {
     scene: THREE.Scene,
     private readonly game: GameManager,
   ) {
-    this.pairs = Array.from({ length: 7 }, (_, i) => ({
-      rings: [air(scene, 'ring', i), air(scene, 'ring', i + 0.5)],
+    this.pairs = Array.from({ length: 11 }, (_, i) => ({
+      rings: [new Gust(scene, 'ring', i), new Gust(scene, 'ring', i + 0.5)],
       p: new THREE.Vector3(),
       v: new THREE.Vector3(),
       t: null,
@@ -412,21 +320,26 @@ export class Winds {
       life: 0,
       spent: -1,
       big: 1,
+      left: 2,
+      might: 0,
+      make: 0,
+      tint: STORM[0],
+      glow: GOLD,
       met: new Set<Target>(),
     }));
-    this.tunnel = air(scene, 'tunnel');
-    this.puff = air(scene, 'gust');
-    this.bursts = Array.from({ length: 6 }, (_, i) => ({ m: air(scene, 'burst', i * 0.5), v: new THREE.Vector3(), t: 9, time: 1, wide: 1 }));
-    this.arms = air(scene, 'catch');
+    this.tubes = [new Tube(scene, 110), new Tube(scene, 40, 2), new Tube(scene, 40, 2)];
+    this.puff = new Gust(scene, 'gust');
+    this.bursts = Array.from({ length: 6 }, (_, i) => ({ m: new Gust(scene, 'burst', i), p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(), t: 9, time: 1, wide: 1 }));
+    this.arms = new Gust(scene, 'draw');
   }
   reset() {
     for (const q of this.pairs) this.stop(q);
     this.flung.clear();
     this.swept.clear();
-    this.long = this.shown = 0;
+    for (const t of this.tubes) t.hide();
     this.puffT = 9;
-    this.tunnel.visible = this.puff.visible = this.arms.visible = false;
-    for (const b of this.bursts) ((b.t = 9), (b.m.visible = false));
+    this.puff.shown = this.arms.shown = false;
+    for (const b of this.bursts) ((b.t = 9), (b.m.shown = false));
   }
   /** Bands spring out at `p`, flat on to `way`, which is where what hit came along. */
   burst(p: THREE.Vector3, way: THREE.Vector3, wide: number, time = 0.38, drift = 0) {
@@ -436,27 +349,40 @@ export class Winds {
     b.time = time;
     b.wide = wide;
     b.v.copy(way).multiplyScalar(drift);
-    b.m.position.copy(p);
-    b.m.quaternion.setFromUnitVectors(Z, _e.copy(way).normalize());
+    b.p.copy(p);
+    b.q.setFromUnitVectors(Z, _e.copy(way).normalize());
     for (let i = 0; i < 16; i++) {
       const a = rand(TAU),
         v = (rand(3, 7) * wide) / time / 3;
-      _e.set(Math.cos(a) - Math.sin(a) * 0.5, Math.sin(a) + Math.cos(a) * 0.5, rand(-0.5, 0.4)).applyQuaternion(b.m.quaternion);
+      _e.set(Math.cos(a) - Math.sin(a) * 0.5, Math.sin(a) + Math.cos(a) * 0.5, rand(-0.5, 0.4)).applyQuaternion(b.q);
       fx.spark(p.x, p.y, p.z, _e.x * v, _e.y * v, _e.z * v, rand(0.35, 0.8), rand(0.08, 0.2), 2.6, 1.5, 0.4, 4, 2.4);
     }
   }
-  private stop(q: Pair) {
+  stop(q: Pair) {
+    if (q.life > 0) this.game.ways.scoops.gone(q);
     q.life = 0;
     q.spent = -1;
     q.met.clear();
-    for (const r of q.rings) r.visible = false;
+    for (const r of q.rings) r.shown = false;
   }
   private pair(life: number) {
     const q = this.pairs[(this.next = (this.next + 1) % this.pairs.length)];
     this.stop(q);
     q.age = 0;
     q.life = life;
+    q.left = 2;
+    q.big = 1;
+    this.game.ways.scoops.dress(q);
     return q;
+  }
+  /** One ring by itself, from `p` to somebody. */
+  lone(p: THREE.Vector3, t: Target, met: readonly Target[]) {
+    const q = this.pair(1.1);
+    q.p.copy(p);
+    q.v.copy(t.pos).sub(p).setLength(WIND.pace * 0.8);
+    q.t = t;
+    q.left = 1;
+    for (const c of met) q.met.add(c);
   }
 
   /* the gun */
@@ -477,7 +403,6 @@ export class Winds {
     q.p.copy(from);
     q.v.copy(dir).multiplyScalar(pace);
     q.t = g.lock;
-    q.big = g.up('hoop');
     g.audio.blowRings();
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * TAU,
@@ -495,7 +420,10 @@ export class Winds {
       return;
     }
     q.age += dt;
-    if (q.age >= q.life) return this.stop(q);
+    if (q.age >= q.life) {
+      g.ways.scoops.ends(q, _d.copy(q.v).normalize(), false);
+      return this.stop(q);
+    }
     const pace = q.v.length();
     if (q.t?.alive && !q.met.has(q.t)) {
       _a.copy(q.t.pos);
@@ -514,13 +442,17 @@ export class Winds {
       q.met.add(c);
       g.hits++;
       _b.lerp(c.pos, 0.6);
-      this.knock(c, u, WIND.knock);
+      const { scoops } = g.ways;
+      if (!scoops.holds(c)) this.knock(c, u, WIND.knock);
       g.shotDir.copy(u);
       g.smite(c, _b.x, _b.y, _b.z, -u.x, -u.z, g.skiff.st.dmg * g.might('gun', c));
       g.audio.ringHit(c.pos.x, c.pos.z);
       this.burst(_b, u, 2.6 + R * 0.7, 0.38, 14);
+      scoops.met(q, c, u);
+      if (q.life <= 0) return;
     }
     q.p.addScaledVector(u, go);
+    g.ways.scoops.carry(q, u, R, dt);
     for (const b of g.bay.barrels) if (b.alive && b.p.distanceTo(q.p) < R + 1) g.bay.light(b, 0.03);
     for (const h of g.bay.shells)
       if (h.hp > 0 && h.p.distanceTo(q.p) < R + 2.5) {
@@ -531,6 +463,7 @@ export class Winds {
       rock = w.solid(x, y, z) || w.inGate(x, y, z);
     if (!rock && !w.colliders.some(c => y < c.top && y > c.low && (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r * 0.72)) return;
     q.spent = 0;
+    g.ways.scoops.ends(q, u, true);
     this.burst(_a.copy(q.p).addScaledVector(u, -1), u, R * 1.9, 0.42);
     if (rock) {
       w.realm?.on && w.realm.chip?.(x, y, z);
@@ -543,7 +476,7 @@ export class Winds {
       g.fx.puff(x - u.x, y - u.y, z - u.z, _c.x * 13, _c.y * 13, _c.z * 13, rand(0.35, 0.6), rand(0.7, 1.3), 0.82, 0.78, 0.7);
     }
   }
-  private radius(q: Pair) {
+  radius(q: Pair) {
     return lerp(WIND.wide[0], WIND.wide[1], Math.min(1, q.age / 0.74)) * q.big;
   }
 
@@ -597,7 +530,7 @@ export class Winds {
       }
     }
   }
-  private hurt(c: Target, way: THREE.Vector3, dmg: number) {
+  hurt(c: Target, way: THREE.Vector3, dmg: number) {
     const g = this.game,
       { x, y, z } = c.pos;
     if (!c.alive) return;
@@ -605,7 +538,7 @@ export class Winds {
     g.smite(c, x, y, z, -g.shotDir.x, -g.shotDir.z, dmg);
   }
   /** Something meets something at speed. */
-  private crash(c: Target, at: THREE.Vector3, f: Flung) {
+  crash(c: Target, at: THREE.Vector3, f: { readonly v: THREE.Vector3; readonly crash: number }) {
     const g = this.game,
       { x, y, z } = at;
     g.audio.smash(x, z);
@@ -619,7 +552,8 @@ export class Winds {
   /** It has landed: where it is going to stand. */
   land(b: Bomb) {
     const g = this.game;
-    b.well = g.up('spell');
+    b.well = WIND.stands;
+    b.stood = b.age;
     b.life = 9;
     b.v.set(0, 0, 0);
     b.along.set(0, 0, 0); // which way it walks
@@ -629,16 +563,21 @@ export class Winds {
     if (!deep && b.p.y - floor < 40) b.p.y = floor;
     else b.p.addScaledVector(this.up(_a), -WIND.tall * 0.45 * wider(b.n));
     g.audio.whirlHum(b.p.x, b.p.z, b.well);
+    g.ways.tempest.landed(b, this.up(_a).clone());
   }
   private up(o: THREE.Vector3) {
     const { deep } = this.game.world;
     return deep?.on ? o.copy(Y).applyQuaternion(deep.orbit.tilt) : o.copy(Y);
   }
+  private size(b: Bomb) {
+    return wider(b.n) * this.game.ways.tempest.size(b);
+  }
   /** One slice of a whirlwind that stands. Until it goes, `b.p` is its foot. */
   turn(b: Bomb, dt: number) {
     const g = this.game,
       w = g.world,
-      big = wider(b.n),
+      { tempest } = g.ways,
+      big = this.size(b),
       was = b.well,
       R = WIND.far * big,
       up = this.up(_d),
@@ -653,9 +592,14 @@ export class Winds {
       const d = c.alive && !(c.kind === 'seal' && !g.tunnel.fair(c)) ? c.pos.distanceToSquared(b.p) : nd;
       if (d < nd && d > (R * 0.6) ** 2) ((nd = d), (near = c));
     }
-    if (near) _a.copy(near.pos).sub(b.p).addScaledVector(up, -_a.dot(up)).setLength(WIND.walk);
-    else _a.set(0, 0, 0);
-    b.along.lerp(_a, 1 - Math.exp(-2.5 * dt));
+    if (tempest.walk(b, near, up, _e, dt)) b.along.copy(_e);
+    else {
+      if (near) _a.copy(near.pos).sub(b.p).addScaledVector(up, -_a.dot(up)).setLength(WIND.walk);
+      else _a.set(0, 0, 0);
+      b.along.lerp(_a, 1 - Math.exp(-2.5 * dt));
+    }
+    if (b.life <= 0) return;
+    tempest.turn(b, dt);
     _b.copy(b.p).addScaledVector(b.along, dt);
     const floor = deep ? 0 : w.ground(_b.x, _b.z, b.p.y + 6);
     if (!deep && Math.abs(floor - b.p.y) < 5) _b.y = damp(b.p.y, floor, 8, dt);
@@ -709,10 +653,11 @@ export class Winds {
   /** It goes: everybody it carried is thrown out, and its middle is where the blast is. Returns them. */
   hurl(b: Bomb) {
     const g = this.game,
-      big = wider(b.n),
+      big = this.size(b),
       tall = this.tall(b, big),
       up = this.up(new THREE.Vector3()),
       out = new Set<Target>();
+    g.ways.tempest.hurled(b);
     for (const c of g.targets)
       if (c.alive && light(c) && this.within(b, c.pos, WIND.far * big, tall + 6)) {
         out.add(c);
@@ -728,10 +673,12 @@ export class Winds {
   }
   /** How a bomb of this kind stands in the picture. */
   paintWhirl(b: Bomb, whirl: Twister, ahead: number) {
-    const big = wider(b.n);
+    const big = this.size(b);
+    const { tempest } = this.game.ways;
+    whirl.dress(tempest.might(b), tempest.tint(b), tempest.size(b) > 1);
     if (b.well <= 0) return whirl.fly(_d.copy(b.p).addScaledVector(b.v, ahead), b.v, 5.5 * smooth(0, 0.25, b.age) * (1 + b.n * 0.14));
     const { deep } = this.game.world;
-    whirl.stand(b.p, deep?.on ? deep.orbit.tilt : _q.identity(), smooth(0, 0.45, this.game.up('spell') - b.well), big, this.tall(b, big) / (WIND.tall * big));
+    whirl.stand(b.p, deep?.on ? deep.orbit.tilt : _q.identity(), smooth(0, 0.45, b.age - b.stood), big, this.tall(b, big) / (WIND.tall * big));
   }
 
   /* the sail */
@@ -810,35 +757,45 @@ export class Winds {
   }
 
   /* the boost */
+  /** The ways a tunnel runs: ahead, and with the upgrade for it one more to each side. */
   private stepTunnel(dt: number) {
     const g = this.game,
       s = g.skiff,
+      { funnel } = g.ways,
       on = s.st.drive === 'gale' && s.boosting && !s.dead;
+    funnel.step(dt, on);
     if (!on) {
-      this.long = 0;
+      for (const t of this.tubes) t.long = 0;
       if (this.swept.size) this.swept.clear();
       return;
     }
-    const dir = _d.copy(g.rig.aim),
-      most = g.up('gale');
-    this.long = Math.min(g.world.span(s.pos, dir, most), this.long + WIND.front * dt);
-    const inside = (p: THREE.Vector3, r: number) => {
-      const on = _a.subVectors(p, s.pos).dot(dir);
-      // `_a` is then how far to the side of the middle it is
-      return on > -2 && on < this.long && _a.addScaledVector(dir, -on).length() < WIND.tube[0] + on * WIND.tube[1] + r;
-    };
-    for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && inside(o.p, 0)) g.drones.fizz(o);
-    for (const c of g.targets) {
-      if (!c.alive || this.swept.has(c) || (c.kind === 'seal' && !g.tunnel.fair(c)) || !inside(c.pos, Math.sqrt(g.reachOf(c)) * 0.6)) continue;
-      this.swept.add(c);
-      if (_a.lengthSq() < 0.25) _a.set(-dir.z, 0.4, dir.x);
-      _a.normalize().addScaledVector(dir, 0.35).normalize();
-      _b.copy(_a);
-      this.knock(c, _b, WIND.sweep);
-      this.hurt(c, _b, WIND.sweepHit);
-      g.audio.ringHit(c.pos.x, c.pos.z);
-    }
-    for (const b of g.bay.barrels) if (b.alive && inside(b.p, 0) && b.p.distanceTo(s.pos) > 14) g.bay.light(b, 0.05);
+    this.tubes.forEach((t, i) => {
+      if (i && !funnel.barrels) {
+        t.long = 0;
+        return;
+      }
+      const dir = funnel.along(i, t.aim),
+        most = WIND.long * (i ? 0.8 : 1);
+      t.long = Math.min(g.world.span(s.pos, dir, most), t.long + WIND.front * dt);
+      const inside = (p: THREE.Vector3, r: number) => {
+        const on = _a.subVectors(p, s.pos).addScaledVector(_e.set(-dir.z, 0, dir.x), -t.aside).dot(dir);
+        // `_a` is then how far to the side of the middle it is
+        return on > -2 && on < t.long && _a.addScaledVector(dir, -on).length() < (PIPE.wide + on * PIPE.more) * t.wide + r;
+      };
+      for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && inside(o.p, 0)) g.drones.fizz(o);
+      for (const c of g.targets) {
+        if (!c.alive || this.swept.has(c) || (c.kind === 'seal' && !g.tunnel.fair(c)) || !inside(c.pos, Math.sqrt(g.reachOf(c)) * 0.6)) continue;
+        this.swept.add(c);
+        if (_a.lengthSq() < 0.25) _a.set(-dir.z, 0.4, dir.x);
+        _a.normalize().addScaledVector(dir, 0.35).normalize();
+        _b.copy(_a);
+        g.audio.ringHit(c.pos.x, c.pos.z);
+        if (funnel.swallow(c, t, i)) continue;
+        this.knock(c, _b, WIND.sweep);
+        this.hurt(c, _b, WIND.sweepHit);
+      }
+      for (const b of g.bay.barrels) if (b.alive && inside(b.p, 0) && b.p.distanceTo(s.pos) > 14) g.bay.light(b, 0.05);
+    });
   }
   /** One slice of the world. */
   step(dt: number) {
@@ -851,13 +808,18 @@ export class Winds {
     const s = this.game.skiff,
       fx = this.game.fx;
     this.clock += dt;
-    const { sun, hemi } = this.game.world,
-      // only the hue of the light, with a little white in it: how bright it is swings far more than an attack may
-      hue = (o: THREE.Color, c: THREE.Color, white: number) => o.copy(c).multiplyScalar(1 / Math.max(0.05, c.r, c.g, c.b)).lerp(_w, white);
-    LIGHT.uSun.value.copy(sun.position).sub(sun.target.position).normalize();
-    hue(LIGHT.uSunC.value, sun.color, 0.6);
-    hue(LIGHT.uSkyC.value, hemi.color, 0.5);
-    hue(LIGHT.uLandC.value, hemi.groundColor, 0.25);
+    if (s.dead) {
+      // nothing is stepped once the ship is lost: what is in the air blows on, and out
+      for (const t of this.tubes) t.long = 0;
+      for (const q of this.pairs) {
+        if (q.life <= 0) continue;
+        q.age += dt;
+        if (q.spent >= 0) q.spent += dt;
+        else q.p.addScaledVector(q.v, dt);
+        if (q.age >= q.life || q.spent > 0.3) this.stop(q);
+      }
+    }
+    lightOf(this.game.world.sun, this.game.world.hemi);
     for (const q of this.pairs) {
       if (q.life <= 0) continue;
       const u = _d.copy(q.v).normalize(),
@@ -866,15 +828,17 @@ export class Winds {
         a = smooth(0, 0.06, q.age) * smooth(q.life, q.life - 0.16, q.age) * (1 - gone);
       _q.setFromUnitVectors(Z, u);
       q.rings.forEach((m, i) => {
-        m.visible = true;
+        m.shown = i < q.left;
+        if (!m.shown) return;
         // they take turns: one draws itself small and slips through the other, which opens to let it
         const w = q.age * 10.5 + i * Math.PI;
-        m.position.copy(q.p).addScaledVector(q.v, q.spent < 0 ? ahead : 0);
-        m.position.addScaledVector(u, Math.sin(w) * 1.5 * R * 0.6);
-        m.quaternion.copy(_q);
-        m.scale.setScalar(R * (1 + 0.3 * Math.cos(w)) * (1 + gone * 1.3));
-        m.material.uniforms.uA.value = a;
-        m.material.uniforms.uT.value = this.clock;
+        _a.copy(q.p).addScaledVector(q.v, q.spent < 0 ? ahead : 0).addScaledVector(u, Math.sin(w) * 1.5 * R * 0.6);
+        m.put(_a, _q, R * (1 + 0.3 * Math.cos(w)) * (1 + gone * 1.3));
+        m.set(this.clock, a);
+        m.might = q.might;
+        m.glow(q.glow);
+        m.make = q.make;
+        m.tint(q.tint);
       });
       if (q.spent < 0 && dt) {
         const t = rand(TAU);
@@ -882,64 +846,43 @@ export class Winds {
         fx.spark(_a.x, _a.y, _a.z, q.v.x * 0.25, q.v.y * 0.25, q.v.z * 0.25, rand(0.2, 0.4), 0.1, 2.6, 1.9, 0.7, 2, 2);
       }
     }
-    // the tunnel bends after the view, as a hose does
-    const open = this.long > 1 && !s.dead;
-    this.shown = damp(this.shown, open ? 1 : 0, open ? 9 : 7, dt);
-    const t = this.tunnel,
-      u = t.material.uniforms;
-    t.visible = this.shown > 0.02;
-    if (t.visible) {
-      const aim = this.game.rig.aim;
-      this.along.lerp(aim, 1 - Math.exp(-6 * dt)).normalize();
-      if (this.along.dot(aim) < 0.5) this.along.copy(aim);
-      if (open) u.uLong.value = damp(u.uLong.value, this.long, 20, dt);
-      t.position.copy(s.view);
-      t.quaternion.setFromUnitVectors(Z, aim);
-      u.uBend.value.copy(this.along).sub(aim).multiplyScalar(u.uLong.value * 0.8).applyQuaternion(_q.copy(t.quaternion).invert());
-      u.uA.value = this.shown;
-      u.uT.value = this.clock;
-      if (open && dt)
-        for (let i = 0; i < 2; i++) {
-          // flecks of gold go down it, round and round
-          const a = rand(TAU),
-            on = rand(4, this.long * 0.6),
-            r = WIND.tube[0] + on * WIND.tube[1];
-          _a.set(Math.cos(a), Math.sin(a), 0);
-          _b.set(-_a.y * 26, _a.x * 26, -80).applyQuaternion(t.quaternion);
-          _a.multiplyScalar(r).setZ(-on).applyQuaternion(t.quaternion).add(s.view);
-          fx.spark(_a.x, _a.y, _a.z, _b.x + s.vel.x, _b.y + s.vel.y, _b.z + s.vel.z, 0.35, 0.12, 2.4, 1.8, 0.7, 0, 0.5);
-        }
-    } else u.uLong.value = 1;
+    this.tubes.forEach((t, i) => this.game.ways.funnel.dress(t, i));
+    this.tubes.forEach(t => t.paint(dt, this.clock, s.view, t.long > 1 && !s.dead));
+    const long = this.long;
+    if (long > 1 && !s.dead && dt) {
+      // flecks of gold go down it, round and round
+      const a = rand(TAU),
+        on = rand(4, long * 0.6),
+        r = PIPE.wide + on * PIPE.more;
+      _q.setFromUnitVectors(Z, this.tubes[0].aim);
+      _a.set(Math.cos(a), Math.sin(a), 0);
+      _b.set(-_a.y * 26, _a.x * 26, -80).applyQuaternion(_q);
+      _a.multiplyScalar(r).setZ(-on).applyQuaternion(_q).add(s.view);
+      fx.spark(_a.x, _a.y, _a.z, _b.x + s.vel.x, _b.y + s.vel.y, _b.z + s.vel.z, 0.35, 0.12, 2.4, 1.8, 0.7, 0, 0.5);
+    }
+    this.game.ways.scoops.paint(this.pairs, ahead);
+    this.game.ways.tempest.paint(dt);
+    this.game.ways.funnel.paint(dt, ahead);
     for (const b of this.bursts) {
       const k = (b.t += dt) / b.time;
-      b.m.visible = k < 1;
+      b.m.shown = k < 1;
       if (k >= 1) continue;
-      b.m.position.addScaledVector(b.v, dt);
-      b.m.scale.setScalar(b.wide);
-      b.m.material.uniforms.uLong.value = 1 - (1 - k) ** 2.4;
-      b.m.material.uniforms.uA.value = 1 - k ** 1.6;
-      b.m.material.uniforms.uT.value = this.clock;
+      b.m.put(b.p.addScaledVector(b.v, dt), b.q, b.wide);
+      b.m.set(this.clock, 1 - k ** 1.6, 1 - (1 - k) ** 2);
     }
     // while the sail is thrown back, arms of wind are drawn in to it from all round
     const held = s.catchT > 0 && !s.dead ? 1 - s.catchT / s.st.rollSafe : -1,
       c = this.arms;
-    c.visible = held >= 0;
-    if (c.visible) {
-      c.position.set(0, 2.4, -0.6).applyEuler(s.root.rotation).add(s.view);
-      c.quaternion.copy(s.root.quaternion);
-      c.material.uniforms.uLong.value = held;
-      c.material.uniforms.uA.value = smooth(0, 0.2, held) * smooth(1, 0.82, held);
-      c.material.uniforms.uT.value = this.clock;
+    c.shown = held >= 0;
+    if (c.shown) {
+      c.put(_a.set(0, 2.4, -0.6).applyEuler(s.root.rotation).add(s.view), s.root.quaternion, 1);
+      c.set(this.clock, smooth(0, 0.2, held) * smooth(1, 0.82, held), held);
     }
-    const g = this.puff,
-      k = (this.puffT += dt) / 0.5;
-    g.visible = k < 1;
-    if (g.visible) {
-      g.position.copy(this.puffAt);
-      g.quaternion.setFromUnitVectors(Z, this.puffTo);
-      g.material.uniforms.uLong.value = 2 + WIND.gust * (1 - (1 - k) ** 2);
-      g.material.uniforms.uA.value = 1 - k ** 1.5;
-      g.material.uniforms.uT.value = this.clock;
+    const k = (this.puffT += dt) / 0.6;
+    this.puff.shown = k < 1;
+    if (this.puff.shown) {
+      this.puff.put(this.puffAt, _q.setFromUnitVectors(Z, this.puffTo), WIND.gust + 2);
+      this.puff.set(this.clock, 1 - k ** 2, 1 - (1 - k) ** 2);
     }
   }
 }

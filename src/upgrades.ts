@@ -1,8 +1,8 @@
 /* SKYHENGE GUARDIANS / upgrades.ts
    Runes, and what they pay for: upgrades to each ship, all of them to what only that ship has.
-   The Arrow, the Spark and the Shadow have two paths for each of their gun, bomb and boost, with three levels on each (`PATHS`): quills.ts, swoop.ts
-   and stoop.ts for the Arrow, volts.ts, dynamo.ts and tracer.ts for the Spark, gloom.ts, haunt.ts and prowl.ts for the Shadow. Whatever is owned is
-   swapped freely.
+   The Arrow, the Spark, the Shadow and the Halo have two paths for each of their gun, bomb and boost, with three levels on each (`PATHS`):
+   quills.ts, swoop.ts and stoop.ts for the Arrow, volts.ts, dynamo.ts and tracer.ts for the Spark, gloom.ts, haunt.ts and prowl.ts for the Shadow,
+   scoops.ts, tempest.ts and funnel.ts for the Halo. Whatever is owned is swapped freely.
    The other ships still have the oldest kind (`UPGRADES`), whose numbers are here; what each one does with its number is in GameManager, beside
    the thing it changes. Every ship is meant to get paths in the end.
    Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing, and its button
@@ -26,11 +26,6 @@ export const UPGRADES = {
     pellets: { name: 'Packed shells', line: 'The scatter cannon throws more pellets', ...counted([7, 8, 9, 10], n => `${n} pellets`) },
     shock: { name: 'Aftershock', line: 'The Siege bomb goes off a second time', at: [0, 0.5, 0.65, 0.8], says: ['One blast', 'Half the size', 'Two thirds the size', 'Nearly the same size'] },
     ram: { name: 'Bigger Ram', line: 'A wider plate hits more and guards your sides', at: [1, 1.3, 1.6, 2], says: ['Plain plate', '30% wider', '60% wider', 'Twice as wide'] },
-  },
-  orrery: {
-    hoop: { name: 'Wider rings', line: 'The wind rings grow bigger and go through more at once', at: [1, 1.25, 1.5, 1.8], says: ['Plain rings', '25% wider', '50% wider', '80% wider'] },
-    spell: { name: 'Lasting whirlwind', line: 'The whirlwind stands for longer', ...counted([3, 3.6, 4.2, 5], n => `${n} seconds`) },
-    gale: { name: 'Longer tunnel', line: 'The tunnel of wind reaches further ahead', ...counted([62, 76, 92, 110], n => `${n} meters`) },
   },
   needle: {
     run: { name: 'Longer runs', line: 'More needles in every run', ...counted([CFG.stitchRun, 6, 7, 8], n => `${n} needles`) },
@@ -60,7 +55,7 @@ const OF: readonly Kind[] = ['gun', 'bomb', 'boost'];
 export const EACH = 0.2;
 export const EACH_BOSS = 0.05;
 /** Steps of the oldest kind that make for more damage by themselves, and get nothing on top. */
-const MORE: readonly UpgradeId[] = ['pellets', 'shock', 'spell', 'run', 'seam'];
+const MORE: readonly UpgradeId[] = ['pellets', 'shock', 'run', 'seam'];
 
 /** Runes for each step of an upgrade. One world pays about 200, which is meant to buy one or two of anything here. */
 export const PRICE = [80, 110, 150] as const;
@@ -248,6 +243,62 @@ export const PATHS = {
       },
     },
   },
+  orrery: {
+    gun: {
+      scoop: {
+        name: 'Sweep up',
+        levels: [
+          { name: 'Swept along', line: 'Your rings carry off whoever they hit and smash them' },
+          { name: 'Snowball', line: 'They grow with each enemy and suck in the ones nearby' },
+          { name: 'Storm ball', line: 'Then they burst and throw everyone apart' },
+        ],
+      },
+      squeeze: {
+        name: 'Squeeze',
+        levels: [
+          { name: 'Tight fit', line: 'A ring stays on whoever it hits, and squeezes' },
+          { name: 'Three and pop', line: 'The third ring on an enemy snaps shut with a bang' },
+          { name: 'Catching', line: 'And throws new rings onto everyone nearby' },
+        ],
+      },
+    },
+    bomb: {
+      rocks: {
+        name: 'Rock storm',
+        levels: [
+          { name: 'Full of rocks', line: 'Rocks whirl in it and fly at enemies when it ends' },
+          { name: 'Rock thrower', line: 'It throws them at enemies all the while' },
+          { name: 'The big one', line: 'It ends by dropping a giant rock on what you aim at' },
+        ],
+      },
+      twins: {
+        name: 'Twins',
+        levels: [
+          { name: 'Two of them', line: 'Two whirlwinds that circle each other' },
+          { name: 'After you', line: 'They chase whatever you aim at' },
+          { name: 'Monster', line: 'Then they crash together into one giant' },
+        ],
+      },
+    },
+    boost: {
+      cannon: {
+        name: 'Wind cannon',
+        levels: [
+          { name: 'Sucked in', line: 'The tunnel swallows enemies and fires them out the end' },
+          { name: 'Cannonball', line: 'They are fired at the next enemy, and it hurts both' },
+          { name: 'Three barrels', line: 'Two more tunnels open beside it' },
+        ],
+      },
+      front: {
+        name: 'Storm front',
+        levels: [
+          { name: 'Wall of wind', line: 'A wall of wind ahead of you stops shots and shoves enemies' },
+          { name: 'Pile up', line: 'It grows while you boost and carries enemies along' },
+          { name: 'Let it roll', line: 'Let go of boost and it rolls on over everyone ahead' },
+        ],
+      },
+    },
+  },
 } as const satisfies Partial<Record<ChassisId, Record<Kind, Record<string, Path>>>>;
 /** The ships that have paths. */
 export type Laid = keyof typeof PATHS;
@@ -280,7 +331,9 @@ export const POWERS = {
 export type PowerId = keyof typeof POWERS;
 export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 /** Upgrades there used to be. What a save spent on them comes back as runes. */
-const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy', 'fork', 'burn', 'slow'];
+const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy'];
+/** And those sold at today's prices. */
+const LATE = ['fork', 'burn', 'slow'];
 /** Ways a ship had before it had paths. They were paid for by `OPENS`, and come back as runes too. */
 const LEFT: Partial<Record<ChassisId, readonly string[]>> = {
   interceptor: ['through', 'shave', 'ring', 'wake', 'loaded', 'great'],
@@ -338,6 +391,10 @@ export class Workshop {
     for (const id of GONE) {
       const n = s[id];
       if (n === 1 || n === 2 || n === 3) for (let i = 0; i < n; i++) back += PAID[i];
+    }
+    for (const id of LATE) {
+      const n = s[id];
+      if (n === 1 || n === 2 || n === 3) for (let i = 0; i < n; i++) back += PRICE[i];
     }
     const part = (q: unknown) => (typeof q === 'object' && q !== null ? q : {}) as Record<string, unknown>,
       w = part(d.ways),

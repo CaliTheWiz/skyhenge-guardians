@@ -6,7 +6,9 @@
 import * as THREE from 'three';
 import { ABYSSWING } from './abysswing';
 import { CROSSED } from './arrowworks';
+import { MOTHCOURT } from './mothcourt';
 import { NIGHTFIRE } from './nightworks';
+import { FULLSAIL } from './riggings';
 import { OPENED } from './sparkworks';
 import { STORMWING } from './stormwing';
 import { SUNHAWK } from './sunhawk';
@@ -28,7 +30,7 @@ export type Suit = Partial<Readonly<Record<Stage | 'whole', readonly Piece[]>>> 
 };
 
 /** By ship and look. The ships that are not here have none of this yet. */
-const SUITS: Readonly<Record<string, Suit>> = { 'interceptor-craft': CROSSED, 'interceptor-relic': SUNHAWK, 'phantom-craft': NIGHTFIRE, 'phantom-relic': ABYSSWING, 'dragonfly-craft': OPENED, 'dragonfly-relic': STORMWING };
+const SUITS: Readonly<Record<string, Suit>> = { 'orrery-craft': FULLSAIL, 'orrery-relic': MOTHCOURT, 'interceptor-craft': CROSSED, 'interceptor-relic': SUNHAWK, 'phantom-craft': NIGHTFIRE, 'phantom-relic': ABYSSWING, 'dragonfly-craft': OPENED, 'dragonfly-relic': STORMWING };
 interface Worn {
   readonly meshes: readonly THREE.Object3D[];
   readonly flex: readonly ((m: HullMotion) => void)[];
