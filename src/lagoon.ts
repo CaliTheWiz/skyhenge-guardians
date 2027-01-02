@@ -11,6 +11,7 @@ import { GL_SHORE, SEA } from './icelook';
 import { bend } from './breaker';
 import { noise } from './icework';
 import { Caverns } from './caverns';
+import { Cays } from './cays';
 import { Corals } from './corals';
 import { Fishes } from './fishes';
 import type { Icefield } from './icefield';
@@ -157,6 +158,7 @@ export class Lagoon {
   private readonly corals: Corals;
   readonly fishes: Fishes;
   private readonly caverns: Caverns;
+  private readonly cays: Cays;
   private fresh = true;
 
   constructor(
@@ -167,8 +169,9 @@ export class Lagoon {
     this.corals = new Corals(field.air);
     this.fishes = new Fishes(field.air);
     this.caverns = new Caverns(field, this.corals);
+    this.cays = new Cays(field.air);
   }
-  *raise(): Making<void> {
+  *raise(keep: readonly { readonly x: number; readonly z: number }[]): Making<void> {
     if (!ready) {
       for (let j = 0; j <= NS; j++) {
         for (let i = 0; i <= NX; i++) {
@@ -200,7 +203,8 @@ export class Lagoon {
     yield* this.caverns.raise(this.cut());
     yield* this.corals.raise();
     yield* this.fishes.raise();
-    this.root.add(this.blue(), this.shafts(), this.corals.root, this.fishes.root, this.caverns.root);
+    yield* this.cays.raise(keep);
+    this.root.add(this.blue(), this.shafts(), this.corals.root, this.fishes.root, this.caverns.root, this.cays.root);
   }
   /** Every frame that it is there. */
   update(dt: number, lens: THREE.PerspectiveCamera, ship: PlayerSkiff, below: boolean, rich: number) {
@@ -208,6 +212,7 @@ export class Lagoon {
     lens.getWorldDirection(_w);
     this.corals.update(lens.position, _w, below, Math.atan(up * Math.hypot(1, lens.aspect)), rich, this.fresh ? 400 : 9);
     this.fishes.update(dt, lens.position, _w, ship.pos, ship.vel, this.corals.homes, this.fresh);
+    this.cays.update(lens.position);
     this.fresh = false;
   }
   /** The floor in square pieces, each with all of its places for near by, and a few of them for further off. A skirt hangs from the edges, so that no gap shows between the two. */

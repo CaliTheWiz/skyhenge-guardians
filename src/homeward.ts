@@ -28,6 +28,8 @@ export interface Exit {
   readonly yaw: number;
   /** What the piece of home round it lies on. */
   readonly bed?: Bed;
+  /** It is there, but nobody can see it from where they are, as through deep water. */
+  readonly hid?: () => boolean;
 }
 /** How big it is next to the rings at home, and so how far its opening and its stones reach from the middle, in metres. */
 const SIZE = 0.8,
@@ -150,12 +152,13 @@ export class Homeward {
     } else if (next) this.up = Math.min(1, this.up + dt / RISE);
     this.fresh = false;
     const { at, up } = this;
-    root.visible = !!at && up > 0;
-    if (!at?.bed || !up) this.altar.hide();
+    const hid = !!at?.hid?.();
+    root.visible = !!at && up > 0 && !hid;
+    if (!at?.bed || !up || hid) this.altar.hide();
     if (!at) return false;
     const d = far(at),
       grown = 1 - (1 - up) ** 3;
-    if (at.bed && up) {
+    if (at.bed && up && !hid) {
       this.altar.update(dt, up, TIME.value, d, fx);
       this.altar.keep(skiff);
     }

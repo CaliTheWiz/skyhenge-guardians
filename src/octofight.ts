@@ -23,6 +23,7 @@ import { gemMaterial } from './titan';
 import { PAY } from './upgrades';
 import type { Blow, Part } from './beast';
 import type { Breakout } from './breakout';
+import type { Exit } from './homeward';
 import type { Icefield } from './icefield';
 import type { IceReef } from './icereef';
 import type { IceWave } from './icewave';
@@ -53,6 +54,8 @@ export interface Lent {
   readonly reef: IceReef;
   readonly wave: IceWave;
   readonly finale: Breakout;
+  /** Where the rings home stand once it is over. */
+  readonly ways: readonly Exit[];
   hit(way: THREE.Vector3, much: number, push: number): void;
   spray(p: THREE.Vector3, n: number, wide: number, up: number): void;
   /** What only the frozen sea has, seen or not. */
@@ -96,12 +99,21 @@ export class OctoFight {
     this.beast = new Beast(field, kraken, to.finale, this.spikes, this.ink);
     this.breaker = new Breaker(field.air);
     this.lagoon = new Lagoon(field, to.reef);
-    this.lagoon.fishes.onSplash = (at, k) => to.spray(at, 1 + Math.round(5 * k), 2.5 * k, 9 + 8 * k);
+    // what leaps out of the free sea: drops, and only a little mist
+    this.lagoon.fishes.onSplash = ({ x, z }, k) => {
+      const { fx } = this.game;
+      for (let i = 0; i < 4 + 22 * k; i++) {
+        const a = rand(TAU),
+          r = rand(0.5, 1) * (0.6 + 1.6 * k);
+        fx.spark(x + Math.cos(a) * r, SEA + 0.4, z + Math.sin(a) * r, Math.cos(a) * r * 3, rand(4, 7 + 9 * k), Math.sin(a) * r * 3, rand(0.5, 1.1), rand(0.06, 0.15), 1.1, 1.6, 1.7, 34, 0.5);
+      }
+      for (let i = 0; i < 3 * k; i++) fx.puff(x, SEA + 0.6, z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.4, 0.8), rand(0.8, 1.7), 0.5, 0.62, 0.66);
+    };
     this.wire();
   }
   *raise(): Making<void> {
     const { field } = this.to;
-    yield* this.lagoon.raise();
+    yield* this.lagoon.raise(this.to.ways);
     this.crowned = new Crowned(field.root, 10, 3, aired(field.air), '-iced', gemMaterial());
     field.root.add(this.spikes.mesh, this.ink.root, this.ink.glass, this.pools.root, this.breaker.root, this.lagoon.root);
     yield;

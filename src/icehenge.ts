@@ -98,7 +98,7 @@ export class Icehenge implements Land {
     this.first = { x: a.x, y: a.y, z: a.z, yaw: -0.5, bed: BED };
     // on the sand of two islands, one of them ahead of where the wave lets go
     const dry = { soil: 0xf0dfae, ground: sand };
-    this.ways = [[-210, 8500, 0.1], [60, 9170, 0]].map(([x, along, yaw]) => ({ x, y: sand(x, START - along) + FOOT, z: START - along, yaw, bed: dry }));
+    this.ways = [[-210, 8500, 0.1], [60, 9170, 0]].map(([x, along, yaw]) => ({ x, y: sand(x, START - along) + FOOT, z: START - along, yaw, bed: dry, hid: () => this.field.below && Math.hypot(game.skiff.pos.x - x, game.skiff.pos.z - START + along) > 240 }));
   }
   static *make(game: GameManager): Making<Icehenge> {
     const land = new Icehenge(game);
@@ -156,6 +156,7 @@ export class Icehenge implements Land {
       reef: this.reef,
       wave: this.wave,
       finale: this.finale,
+      ways: this.ways,
       hit: (way, much, push) => this.hit(way, much, push),
       spray: (p, n, wide, up) => this.spray(p, n, wide, up),
       frozen: on => {
