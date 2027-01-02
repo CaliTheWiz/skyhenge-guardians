@@ -328,8 +328,8 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   The Shadow catches fire (`src/nightworks.ts`): black fire with deep space inside it, in place of most of its wings, then two crests and more loose tips of the same. Pieces hung on the whole hull (a cloak, a hood, blades)
   only made it busier, so what it is made of changes instead. The stars are placed by where you look, not by where they are on the ship: they stand still while the flames move over them, which is what makes it a hole and not a pattern.
 - **The Halo sets more sail** (`src/riggings.ts`). The middle of its crescent stays open at every stage, because that is where the crosshair is: everything is added round the outside or below.
-  Its skin's pieces (`src/mothcourt.ts`) read the wings' own points in every picture and follow them a little late, so ribbons and veil come off the edge of a wing wherever it is in its stroke. A veil that streamed straight back could
-  not be seen from behind: it spreads to the sides and hangs.
+  Its skin (`src/mothcourt.ts`) gets nothing hung on it: ribbons, a veil and a crown only hid the moth. The worn machine is built out instead, and each stage takes the place of a part of it (`sheds`): first the front wings made whole,
+  longer, with gold-rimmed windows where the holes were, then the hind wings and the tails, then a collar of armour and a crest. With all of them its leaf goes dark and fire runs out along the veins. The windows also let you see past wings this large.
 - Long crystal in the Spark's green reads as leaves. On its skin the barbs and horns are gold, and only the small lights on them are green.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
 - Everything here is off in the tutorial, which teaches the plain ship.

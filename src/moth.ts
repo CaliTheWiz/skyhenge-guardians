@@ -1,272 +1,230 @@
 /* SKYHENGE GUARDIANS / moth.ts
-   Moonwing, the Halo's relic skin: a moon moth. Only a skin: nothing here changes how the ship flies, shoots or gets hit.
-   The wings are sheets that are bent afresh for every picture (cloth.ts), so a stroke runs out along them and the hind pair follows
-   the fore pair. It beats a few heavy strokes and then sails, never twice the same. Each eye on the wings is a moon in its phases, and the
-   two long tails hang on chains of springs. */
+   Leafwing, the Halo's relic skin: a moth built like a flying machine, as old as the islands. Only a skin: nothing here changes how the
+   ship flies, shoots or gets hit.
+   Its wings are beaten leaf on fans of dark ribs (leafwork.ts), set in gold collars at the shoulder, worn full of holes, with embers still
+   alight in them. It beats slowly and heavily and then sails, and a boost folds the fans back rib over rib. The body is bark and bronze in
+   jointed rings with light between them, and two tails stream behind it that end in sickles of the same leaf. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, seeded, smooth } from './config';
+import { bend, frame, leaf, onRib, spar, spot, swayOf } from './leafwork';
 import { GeoBatch, M } from './world';
-import { Yard, blade, rod, sides, toward } from './yard';
-import { Cloth, painted, sailcloth } from './cloth';
+import { Yard, along, blade, rod, sides } from './yard';
+import type { Plan, Sway } from './leafwork';
 import type { Hull, HullMaterials } from './types';
 
-export const FUR = [0xfffaf0, 0xf3ead8, 0xffffff, 0xe6f2dc];
-const WHITE = 0xffffff,
-  /** The body's five parts, from the chest back: where each is and how thick. */
-  PARTS = [[-1.5, 0.5], [-0.6, 0.72], [0.35, 0.6], [1.05, 0.48], [1.7, 0.34]] as const, // prettier-ignore
-  LINKS = 24,
-  LINK = 0.235,
-  SPAN = 5.3;
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const WORN = 0.8,
+  WHITE = 0xffffff,
+  V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const IRON = 0x3a2a1a,
+  GILT = 0xd9a441,
+  BARK = [0xa85c24, 0xc47a2c, 0x6b3a18, 0xd99a3e, 0x8a9638];
 
-/** One wing. Across the picture is out along the wing, and down it is from the leading edge back. */
-const pattern = (hind: boolean) =>
-  painted(1024, 1024, c => {
-    const g = c.createLinearGradient(0, 0, 1024, 0);
-    g.addColorStop(0, '#f6fbe6');
-    g.addColorStop(0.25, '#c9f0c0');
-    g.addColorStop(0.75, '#9fe3b4');
-    g.addColorStop(1, '#86d6b6');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 1024, 1024);
-    const r = seeded(hind ? 7 : 3);
-    for (let i = 0; i < 1400; i++) {
-      c.fillStyle = `rgba(${r() < 0.5 ? '255,255,240' : '70,160,130'},${0.05 + r() * 0.06})`;
-      c.fillRect(r() * 1024, r() * 1024, 20 + r() * 60, 2 + r() * 4);
-    }
-    c.lineCap = 'round';
-    for (let i = 0; i < 9; i++) {
-      const e = 110 + i * 112;
-      c.strokeStyle = 'rgba(190,140,50,.9)';
-      c.lineWidth = 9 - i * 0.3;
-      c.beginPath();
-      c.moveTo(0, 190 + i * 22);
-      c.bezierCurveTo(300, 200 + i * 40, 600, e * 0.9 + 40, 1024, e);
-      c.stroke();
-    }
-    for (const [x, w, hue] of [[905, 18, '#d98aa0'], [935, 9, '#7c3a66'], [855, 7, 'rgba(60,140,120,.6)']] as const) { // prettier-ignore
-      c.strokeStyle = hue;
-      c.lineWidth = w;
-      c.beginPath();
-      for (let i = 0; i <= 40; i++) c.lineTo(x + Math.sin(i * 1.05) * 13 - ((i / 40 - 0.5) * 2) ** 2 * 40, (i / 40) * 1024);
-      c.stroke();
-    }
-    if (!hind) {
-      const l = c.createLinearGradient(0, 0, 0, 120);
-      l.addColorStop(0, '#6b2b56');
-      l.addColorStop(0.55, '#b85a80');
-      l.addColorStop(1, 'rgba(216,140,160,0)');
-      c.fillStyle = l;
-      c.fillRect(0, 0, 1024, 120);
-      c.fillStyle = '#c98a2c';
-      c.fillRect(0, 74, 1024, 9);
-    }
-    const X = hind ? 500 : 560,
-      Y = hind ? 520 : 400,
-      S = hind ? 84 : 96,
-      disc = (x: number, rx: number, ry: number, hue: string) => {
-        c.fillStyle = hue;
-        c.beginPath();
-        c.ellipse(x, Y, rx, ry, 0, 0, TAU);
-        c.fill();
-      };
-    for (const [k, hue] of [[1.5, '#7c3a66'], [1.36, '#e9b558'], [1.14, '#24465e'], [0.94, '#fff6d4']] as const) disc(X, S * k, S * k * 1.15, hue); // prettier-ignore
-    disc(X + S * 0.42, S * 0.78, S * 0.98, '#24465e');
-    c.strokeStyle = '#fff0c0';
-    c.lineWidth = 6;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU;
-      c.beginPath();
-      c.moveTo(X + Math.cos(a) * S * 1.18, Y + Math.sin(a) * S * 1.36);
-      c.lineTo(X + Math.cos(a) * S * 1.31, Y + Math.sin(a) * S * 1.5);
-      c.stroke();
-    }
-  });
-const streak = () =>
-  painted(128, 512, c => {
-    const g = c.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0, '#9fe3b4');
-    g.addColorStop(0.5, '#b8ecc0');
-    g.addColorStop(0.8, '#e6b6bc');
-    g.addColorStop(1, '#a8527c');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 128, 512);
-    c.fillStyle = '#7c3a66';
-    c.fillRect(0, 0, 9, 512);
-    c.fillRect(119, 0, 9, 512);
-    c.fillStyle = '#c98a2c';
-    c.fillRect(60, 0, 8, 512);
-  });
-
-/* The outlines in the wing's own plane, x out and z back: `s` from the root to the tip, `f` from the leading edge to the trailing one. */
-const foreAt = (s: number, f: number): [number, number] => {
-  const lead = -0.5 - 2.15 * Math.sin(s * 1.62) + 0.95 * s ** 5,
-    trail = 0.55 + 0.55 * Math.sin(s * 2.4) - 1.1 * s ** 2.2 - s ** 9;
-  return [SPAN * s * (1 - 0.121 * (f - 0.15) ** 2 * s) + 0.07 * Math.sin(f * 22) * smooth(0.8, 1, s), lerp(lead, trail, f)];
+export const FORE: Plan = {
+  ribs: [
+    [[2.0, -2.5], [6.7, -2.6], [7.2, 2.7]],
+    [[2.2, -1.85], [5.5, -1.5], [6.1, 2.4]],
+    [[2.1, -1.3], [4.6, -0.8], [5.3, 1.4]],
+    [[1.8, -0.7], [3.8, 0.0], [4.5, 1.9]],
+    [[1.5, -0.2], [3.0, 0.7], [3.7, 2.1]],
+    [[1.1, 0.2], [2.3, 1.2], [2.8, 2.5]],
+    [[0.7, 0.5], [1.5, 1.4], [1.8, 2.4]],
+  ], // prettier-ignore
+  worn: true,
+  embers: [[0.1, 0.56, 1.5, 0.52, -0.05], [0.06, 0.93, 0.5, 0.3, 1.3]], // prettier-ignore
+  seed: 11,
+  torn: 0.1,
 };
-const hindAt = (s: number, f: number): [number, number] => {
-  const a = lerp(-0.25, 1.38, f),
-    r = s * (3.15 + 0.75 * Math.exp(-(((f - 0.72) / 0.2) ** 2)) - 0.5 * f + 0.05 * Math.sin(f * 30) * s);
-  return [0.1 + Math.cos(a) * r, 0.3 + Math.sin(a) * r];
+export const HIND: Plan = {
+  ribs: [
+    [[1.6, 0.2], [3.6, 0.9], [4.1, 2.8]],
+    [[1.3, 0.6], [2.7, 1.7], [3.3, 3.4]],
+    [[0.9, 0.9], [1.9, 2.2], [2.3, 3.9]],
+    [[0.5, 1.0], [1.1, 2.4], [1.4, 4.2]],
+    [[0.2, 0.9], [0.4, 2.0], [0.5, 3.3]],
+  ], // prettier-ignore
+  worn: true,
+  embers: [[0.9, 0.7, 1.0, 0.36, 1.4]], // prettier-ignore
+  seed: 23,
+  torn: 0.1,
 };
+export const TAIL: Plan = {
+  ribs: [
+    [[-1.0, 2.0], [4.4, 2.4], [0.5, 5.6]],
+    [[-1.0, 1.95], [3.3, 2.4], [1.2, 4.6]],
+    [[-1.0, 1.9], [2.2, 2.3], [0.9, 3.5]],
+  ], // prettier-ignore
+  worn: true,
+  embers: [[0.06, 0.72, 0.8, 0.24, 1.25]], // prettier-ignore
+  seed: 31,
+  torn: 0.06,
+};
+/** Which rib of the hind wing its tail hangs on, and how far out. */
+const ROOT = [0.94, 0.9] as const;
 
-/** Fur is drawn plainly: the worn edges that suit carved stone make blades this thin look cracked. */
-export const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+/** What moves a moth, for the wings it grows later (mothcourt.ts). */
+export interface Limbs {
+  readonly fore: Sway;
+  readonly hind: Sway;
+  readonly tails: readonly Sway[];
+  lit: number;
+  /** The plan the tails hang on. */
+  hung: Plan;
+}
+const LIMBS = new WeakMap<THREE.Object3D, Limbs>();
+export const limbsOf = (h: Hull) => LIMBS.get(h.group);
 
-export function moonwing(mats: HullMaterials): Hull {
-  const y = new Yard(mats, 'plume'),
-    q = seeded(4),
-    tuft = (b: Parameters<typeof blade>[0], p: THREE.Vector3, d: THREE.Vector3, long: number, wide: number) =>
-      blade(b, long, wide, 0.04, FUR[(q() * 4) | 0], toward(p.x, p.y, p.z, d.x, d.y, d.z), 0.05, 0.4),
-    coat = (to: THREE.Object3D, build: (b: GeoBatch) => void) => {
-      const b = new GeoBatch(null);
-      build(b);
-      const m = new THREE.Mesh(b.build(), fur);
-      m.castShadow = true;
-      to.add(m);
-    };
-  const body = PARTS.map(([z, R], i) => {
-    const g = y.hinge(0, 0, z),
-      chest = i < 2;
-    y.piece(g, b => {
-      b.paint.add(new THREE.IcosahedronGeometry(R, 2), M(0, 0, 0.1, 0, 0, 0, 1, 0.92, chest ? 1.15 : 1.05), chest ? 0xfff6e6 : 0xf6ecd6);
-      if (!chest) b.gold.add(new THREE.TorusGeometry(R * 0.98, 0.035, 5, 22), M(0, 0, 0.28), WHITE);
-      else for (const k of sides) b.glow.add(new THREE.IcosahedronGeometry(0.07, 1), M(k * R * 0.8, R * 0.42, 0.3), WHITE);
-    }, chest ? ['paint'] : []);
-    coat(g, b => {
-      for (let j = 0; j < (chest ? 130 : 46); j++) {
-        const a = q() * TAU,
-          e = (q() - 0.35) * 1.5,
-          d = V(Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)),
-          p = d.clone().multiplyScalar(R * 0.86);
-        tuft(b, V(p.x, p.y * 0.92, p.z + 0.1), V(d.x * 0.62, d.y * 0.62, 0.85 + d.z * 0.3), (chest ? 0.55 : 0.34) + q() * 0.3, 0.16);
-      }
+/** One wing: its leaf, its ribs with a knuckle on each, and a stud where each meets the hem. */
+export function wing(p: Plan, u: Sway, side: number, gold = false, heavy = 1) {
+  const g = new THREE.Group(),
+    b = new GeoBatch(seeded(p.seed)),
+    n = p.ribs.length - 1;
+  g.add(leaf(p, u, side));
+  for (let i = 0; i <= n; i++) {
+    const f = i / n,
+      lead = i === 0;
+    spar(b, p, f, (lead ? 0.125 : 0.075) * heavy, lead ? 0.05 : 0.024, gold ? 0x8a5d22 : IRON, gold ? 0xffd677 : lead ? 0xc08a3a : 0x86632f);
+    for (const s of lead ? [0.2, 0.42, 0.64, 0.84] : [0.34, 0.66]) {
+      const r = (lead ? 0.17 : 0.105) * heavy * (1.12 - s * 0.45);
+      b.add(new THREE.CylinderGeometry(r, r, r * 1.5, 7).rotateX(Math.PI / 2), onRib(p, s, f), GILT, { jitter: 0.12 });
+      b.add(new THREE.CylinderGeometry(r * 1.22, r * 1.22, r * 0.4, 7).rotateX(Math.PI / 2), onRib(p, s, f), IRON);
+    }
+    if (!lead) blade(b, 0.26 * heavy, 0.12, 0.05, GILT, onRib(p, 0.97, f), 0.02, 0.3);
+  }
+  g.add(frame(b, u, side));
+  return g;
+}
+
+export function leafwing(mats: HullMaterials): Hull {
+  const y = new Yard(mats, 'worn'),
+    // the wings are drawn larger than they are worn, and the whole fan of them is scaled to the hull
+    fan = y.hinge(),
+    fore = swayOf(V(0.5, 0.42, -0.95).divideScalar(WORN), 0.46, 0.06),
+    hind = swayOf(V(0.42, 0.22, 0.2).divideScalar(WORN), 0.42, 0.05),
+    tails = sides.map(() => swayOf(V(), 0.3, 0)),
+    limbs: Limbs = { fore, hind, tails, lit: 0, hung: HIND };
+  for (const t of tails) t.uFlow.value.set(1, 0, 0);
+
+  /* ---- the body: a sheaf of bark, ring by ring ---- */
+  const RINGS = [[-1.25, 0.56, 1.2], [-0.25, 0.6, 1.0], [0.6, 0.47, 0.72], [1.2, 0.38, 0.64], [1.74, 0.29, 0.58], [2.22, 0.2, 0.6]] as const, // prettier-ignore
+    body = RINGS.map(([z, R, long], i) => {
+      const g = y.hinge(0, 0, z);
+      y.piece(g, b => {
+        // each ring is a bell that the next one goes into, with a line of light in the joint
+        b.glow.add(new THREE.TorusGeometry(R * 0.8, 0.035, 5, 22), M(0, 0, long * 0.57), WHITE);
+        b.paint.add(new THREE.SphereGeometry(R * 0.8, 16, 8), M(0, 0, long * 0.34), BARK[2]);
+        b.paint.add(new THREE.CylinderGeometry(R * 0.98, R * 0.74, long * 1.12, 20, 3, true).rotateX(Math.PI / 2), M(0, 0, -long * 0.06), BARK[2]);
+        // and long slats of bark laid along it side by side, the one down its back the longest
+        for (let j = 0, many = 14 - i; j < many; j++) {
+          const a = (j / many) * TAU + Math.PI / 2,
+            d = V(Math.cos(a), Math.sin(a), 0);
+          blade(b.paint, long * (j ? 1.16 + 0.1 * (j % 2) : 1.5), ((TAU * R) / many) * (j ? 1.05 : 1.5), 0.075, j ? BARK[j % 2] : BARK[4], along(d.clone().multiplyScalar(R * 0.73).setZ(-long * 0.56), V(d.x * R * 0.3, d.y * R * 0.3, long)).multiply(new THREE.Matrix4().makeRotationZ(a - Math.PI / 2)), 0, 0.55); // prettier-ignore
+        }
+        b.gold.add(new THREE.TorusGeometry(R * 0.97, 0.055, 6, 22), M(0, 0, long * 0.48), WHITE);
+      }, i < 3 ? ['paint'] : []);
+      return g;
     });
-    return g;
-  });
-  const head = y.hinge(0, 0.1, -2.25);
+  for (const k of sides) {
+    // the shoulders: a toothed collar that every rib of a fan comes out of, and the pin it turns on
+    y.piece(y.group, b => {
+      for (const [u, R] of [[fore, 0.36], [hind, 0.27]] as const) { // prettier-ignore
+        const { x, y: up, z } = u.uHub.value.clone().multiplyScalar(WORN);
+        b.gold.add(new THREE.TorusGeometry(R, 0.085, 7, 22).rotateX(Math.PI / 2), M(k * x, up, z, 0.25, 0, k * 0.3), WHITE);
+        b.paint.add(new THREE.CylinderGeometry(R * 0.86, R * 0.95, 0.2, 14), M(k * x, up - 0.02, z, 0.25, 0, k * 0.3), 0x3a2a1a);
+        for (let j = 0; j < 12; j++) {
+          const a = (j / 12) * TAU;
+          b.gold.add(new THREE.BoxGeometry(0.1, 0.13, 0.1), M(k * x, up, z, 0.25, 0, k * 0.3).multiply(M(Math.cos(a) * R * 1.22, 0, Math.sin(a) * R * 1.22, 0, -a)), WHITE);
+        }
+        b.gem.add(new THREE.IcosahedronGeometry(R * 0.46, 1), M(k * x, up + 0.1, z, 0.25, 0, k * 0.3, 1, 0.6, 1), WHITE);
+      }
+    }, []);
+    y.vent(k, 0.09, 0, 2.45, 0.42);
+  }
+  const head = y.hinge(0, 0.1, -2.0);
   y.piece(head, b => {
-    b.paint.add(new THREE.IcosahedronGeometry(0.38, 2), M(), 0xfff3df);
+    b.paint.add(new THREE.IcosahedronGeometry(0.36, 1), M(0, 0, -0.1, 0, 0, 0, 1, 0.9, 1.1), 0x4a3524);
+    for (let j = 0; j < 9; j++) {
+      const a = ((j - 4) / 9) * 2.6 + Math.PI / 2;
+      blade(b.paint, 0.85, 0.2, 0.07, BARK[j % 5], along(V(Math.cos(a) * 0.26, Math.sin(a) * 0.24, -0.3), V(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 1)).multiply(new THREE.Matrix4().makeRotationZ(a - Math.PI / 2)), 0.05);
+    }
     for (const k of sides) {
-      b.gem.add(new THREE.IcosahedronGeometry(0.2, 2), M(k * 0.27, 0.04, -0.2), WHITE);
-      b.gold.add(new THREE.TorusGeometry(0.2, 0.03, 5, 18), M(k * 0.25, 0.04, -0.14, 0, k * 0.9), WHITE);
+      b.gem.add(new THREE.IcosahedronGeometry(0.19, 2), M(k * 0.27, 0.03, -0.28), WHITE);
+      b.gold.add(new THREE.TorusGeometry(0.19, 0.04, 6, 18), M(k * 0.25, 0.03, -0.22, 0, k * 0.9), WHITE);
+      blade(b.gold, 0.4, 0.12, 0.07, WHITE, along(V(k * 0.1, -0.14, -0.4), V(k * -0.1, -0.4, -1)), 0);
     }
-  });
-  coat(head, b => {
-    for (let j = 0; j < 40; j++) {
-      const a = q() * TAU,
-        d = V(Math.cos(a), Math.sin(a), 0.9);
-      tuft(b, V(d.x * 0.28, d.y * 0.28, 0.05), d, 0.5, 0.14);
-    }
-  });
-  // combed antennae of gold
+  }, ['paint']);
   const horns = sides.map(k => {
-    const g = y.hinge(k * 0.16, 0.28, -0.22, head),
-      at = (t: number) => V(k * (0.1 + t * 1.25), 0.25 + t * 0.95 - t * t * 0.25, -0.1 - t + t * t * 0.55);
+    const g = y.hinge(k * 0.15, 0.24, -0.3, head);
     y.piece(g, b => {
-      for (let i = 1, p = at(0); i <= 14; i++) {
-        const t = i / 14,
-          c = at(t),
-          long = 0.62 * Math.sin(Math.min(1, 0.12 + t * 0.95) * Math.PI),
-          d = c.clone().sub(p).normalize(),
-          s = d.clone().cross(V(0, 0.3, 1)).normalize();
-        rod(b.gold, p, c, 0.045, 0.035, 5);
-        if (long > 0.03) for (const e of sides) blade(b.gold, long, 0.07, 0.03, WHITE, toward(c.x, c.y, c.z, s.x * e + d.x * 0.5, s.y * e + d.y * 0.5, s.z * e + d.z * 0.5 + 0.2), 0, 0.3);
+      let p = V();
+      for (let i = 1; i <= 5; i++) {
+        const t = i / 5,
+          c = V(k * (0.62 * t + 0.14 * t * t), 0.5 * t - 0.12 * t * t, -0.95 * t + 0.35 * t * t);
+        rod(b.gold, p, c, 0.055 - t * 0.02, 0.05 - t * 0.02, 6);
+        b.gold.add(new THREE.IcosahedronGeometry(0.06, 0), M(c.x, c.y, c.z), WHITE);
         p = c;
       }
-    });
+      b.gem.add(new THREE.OctahedronGeometry(0.11, 0), M(p.x, p.y, p.z, 0, 0, 0, 1, 1, 1.5), WHITE);
+    }, []);
     return g;
   });
-  for (const k of sides) y.vent(k, 0.07, 0, 1.9, 0.36);
-  const fm = sailcloth(pattern(false), 0.95),
-    hm = sailcloth(pattern(true), 0.95),
-    tm = sailcloth(streak(), 0.9),
-    wings = sides.map(k => ({
-      k,
-      fore: new Cloth(20, 11, fm, y.group),
-      hind: new Cloth(15, 11, hm, y.group),
-      tail: new Cloth(2, 34, tm, y.group, false),
-      chain: Array.from({ length: LINKS }, () => V()),
-    })),
-    o = V(),
-    want = V();
-  // `beat` counts the stroke up, so that a change of pace never throws the wings to another place in it
-  let beat = 0,
-    glide = 0,
+
+  const put = (p: Plan, us: readonly Sway[], gold = false, heavy = 1) => sides.map((k, i) => fan.add(wing(p, us[i], k, gold, heavy)).children.at(-1)!),
+    fores = put(FORE, [fore, fore]),
+    hinds = put(HIND, [hind, hind]),
+    ends = put(TAIL, tails, false, 0.7),
+    at = V();
+  fan.scale.setScalar(WORN);
+  let glide = 0,
     lean = 0,
-    cup = 0,
-    fresh = true;
+    fold = 0,
+    trail = 0,
+    cup = 0;
   const hull = y.done([0, 0.1, -2.9], m => {
-    const dt = m.dt,
+    const { dt } = m,
       heave = clamp(1 - m.sail, 0, 1), // a tack is one hard stroke, and so is catching shots
-      row = Math.max(heave, smooth(-0.35, 0.25, Math.sin(m.t * 1.15) + 0.45 * Math.sin(m.t * 2.3 + 1)) * (1 - m.boost * 0.8));
-    glide = damp(glide, row, heave ? 14 : 5, dt);
-    cup = damp(cup, clamp(-m.sail, 0, 1), 12, dt);
-    lean = damp(lean, m.turn * 0.4 - m.side * 0.8, 6, dt);
-    beat += dt * lerp(5, 17.5, glide);
-    const amp = lerp(0.14, 1, glide),
-      rest = 0.24 - m.boost * 0.1 + cup * 0.35,
-      sweep = m.boost * 0.55,
-      cs = Math.cos(sweep),
-      sn = Math.sin(sweep);
-    for (const { k, fore, hind, tail, chain } of wings) {
-      const put = (x: number, z: number, lag: number, o: THREE.Vector3, root: number, tw: number) => {
-        const r = x / SPAN,
-          w = beat - lag - r * 1.25 - Math.max(0, z) * 0.12,
-          a = rest + amp * (0.66 * Math.sin(w) + 0.14 * Math.sin(w * 2 + 0.6)) + k * lean * -0.24 + r * r * 0.12,
-          X = x * cs,
-          up = Math.sin(a);
-        o.set(k * (0.3 + X * Math.cos(a)), 0.3 + X * up + tw * (0.5 - z * 0.34) * Math.min(1, x) * 0.55, root + z + x * sn + up * 0.15 * x);
-      };
-      fore.lay((s, t, o) => {
-        const [x, z] = foreAt(s, t);
-        put(x, z, 0, o, -0.7, 0.55 + 0.25 * Math.cos(beat - s) * amp);
-      });
-      const hindOf = (x: number, z: number, s: number, o: THREE.Vector3) => {
-        put(x, z, 0.55, o, 0.25, 0.4 + 0.2 * Math.cos(beat - 0.6 - s) * amp);
-        o.y -= 0.12;
-      };
-      hind.lay((s, t, o) => {
-        const [x, z] = hindAt(s, t);
-        hindOf(x, z, s, o);
-      });
-      // the long tails: each link follows the one before it, a little late
-      const [hx, hz] = hindAt(1, 0.72);
-      hindOf(hx * 0.93, hz * 0.93, 1, o);
-      chain[0].copy(o);
-      for (let i = 1; i < LINKS; i++) {
-        const b = chain[i - 1],
-          e = chain[i],
-          f = i / LINKS;
-        want
-          .set(k * (0.05 * Math.sin(beat * 0.35 - i * 0.28) + 0.1 * Math.exp(-i * 0.2)) + lean * 0.14 * f, -0.03 + 0.09 * Math.sin(beat * 0.5 - i * 0.36) * (1 - m.boost * 0.6) - m.rise * 0.05 - 0.05 * f, 1)
-          .normalize()
-          .multiplyScalar(LINK)
-          .add(b);
-        if (fresh || !dt) e.copy(want);
-        else e.lerp(want, 1 - Math.exp(-(26 - i * 0.55) * dt));
-        e.sub(b);
-        e.multiplyScalar(LINK / Math.max(e.length(), 1e-3)).add(b);
-      }
-      tail.lay((s, t, o) => {
-        const f = t * (LINKS - 1),
-          i = Math.min(LINKS - 2, Math.floor(f)),
-          twist = Math.sin(beat * 0.3 - t * 4 + k) * 1.1 * t,
-          w = (s - 0.5) * (0.62 - 0.36 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) + 0.42 * Math.exp(-(((t - 0.86) / 0.11) ** 2))) * (t > 0.96 ? (1 - t) * 20 + 0.15 : 1);
-        o.copy(chain[i]).lerp(chain[i + 1], f - i);
-        o.x += Math.cos(twist) * w;
-        o.y += Math.sin(twist) * w;
-      });
+      row = Math.max(heave, smooth(-0.25, 0.45, Math.sin(m.t * 0.62) + 0.4 * Math.sin(m.t * 1.37 + 1)) * (1 - m.boost));
+    glide = damp(glide, row, heave ? 8 : 2.2, dt);
+    cup = damp(cup, clamp(-m.sail, 0, 1), 10, dt);
+    lean = damp(lean, m.turn * 0.4 - m.side * 0.8, 5, dt);
+    trail = damp(trail, lean, 2.2, dt);
+    fold = damp(fold, m.boost, 5, dt);
+    // `uBeat` counts the stroke up, so that a change of pace never throws the wings to another place in it
+    fore.uBeat.value += dt * lerp(1.5, 4.6, glide);
+    hind.uBeat.value = fore.uBeat.value - 0.55;
+    for (const u of [fore, hind]) {
+      u.uAmp.value = lerp(0.16, 0.92, glide) * (1 - fold * 0.7);
+      u.uFold.value = fold * 0.78 - cup * 0.25;
+      u.uLean.value = lean;
+      u.uLit.value = limbs.lit;
     }
-    fresh = false;
+    fore.uRest.value = 0.5 - fold * 0.22 + cup * 0.3;
+    hind.uRest.value = 0.3 - fold * 0.12 + cup * 0.2;
+    tails.forEach((u, i) => {
+      const [x, z] = spot(limbs.hung, ROOT[0], ROOT[1]);
+      bend(hind, 1, x, 0, z, at);
+      // what leans one wing down lifts the other, so each side has its own
+      bend(hind, sides[i], x, 0, z, u.uHub.value);
+      u.uHub.value.x = Math.abs(u.uHub.value.x);
+      u.uBeat.value = hind.uBeat.value - 1.1;
+      u.uTilt.value = lerp(0.34, 0.12, fold) + m.rise * 0.05;
+      u.uFlow.value.set(1, lerp(0.05, 0.1, glide) * (1 - fold * 0.4), trail * 0.035);
+      u.uLit.value = limbs.lit;
+    });
+    // whatever it wears says so again in every picture (mothcourt.ts)
+    limbs.lit = 0;
+    limbs.hung = HIND;
+    const w = fore.uBeat.value - 0.4,
+      amp = fore.uAmp.value;
     body.forEach((g, i) => {
-      g.position.y = -0.08 * Math.sin(beat) * amp * (i < 2 ? 1 : 1 - i * 0.5) - Math.max(0, i - 1) * 0.1;
-      g.position.x = lean * 0.12 * Math.max(0, i - 1);
-      g.rotation.x = 0.04 * i;
+      g.position.y = -0.11 * Math.sin(w) * amp * (1 - i * 0.28) - Math.max(0, i - 1) ** 1.5 * 0.05;
+      g.position.x = lean * 0.09 * Math.max(0, i - 1);
+      g.rotation.set(0.05 * Math.max(0, i - 1) + 0.03 * Math.sin(w - i * 0.5) * amp, lean * -0.07 * i, 0);
     });
     head.rotation.set(m.rise * 0.3, lean * 0.3, 0);
-    head.position.y = 0.12 - 0.07 * Math.sin(beat) * amp;
-    horns.forEach((g, i) => g.rotation.set(0.1 * Math.sin(m.t * 3 + i) + m.boost * 0.7 + m.pace * 0.15, 0, 0.06 * Math.sin(m.t * 2.3 + i * 2)));
+    head.position.y = 0.1 - 0.09 * Math.sin(w) * amp;
+    horns.forEach((g, i) => g.rotation.set(0.07 * Math.sin(m.t * 1.7 + i) + fold * 0.6 + m.pace * 0.1, 0, 0.05 * Math.sin(m.t * 1.3 + i * 2)));
   });
-  return { ...hull, holo: [...hull.holo, ...wings.flatMap(w => [w.fore, w.hind].map(c => [c.mesh.geometry.clone(), c.mesh.matrixWorld.clone()] as const))], joints: { tail: y.group, core: body[0], head, wings: wings.map(w => w.fore.mesh), fores: wings.map(w => w.hind.mesh) } };
+  LIMBS.set(y.group, limbs);
+  const all = [...fores, ...hinds, ...ends].flatMap(g => g.children as THREE.Mesh[]);
+  return { ...hull, holo: [...hull.holo, ...all.map(o => [o.geometry, o.matrixWorld.clone()] as const)], joints: { tail: y.group, core: body[0], head, wings: fores, fores: hinds, arms: ends, hands: [body[1]] } };
 }

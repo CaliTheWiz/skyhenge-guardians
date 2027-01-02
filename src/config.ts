@@ -541,7 +541,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   },
   orrery: {
     name: 'Halo',
-    relic: 'Moonwing',
+    relic: 'Leafwing',
     glyph: {
       craft: 'M24 0L27 7L26 34L24 40L22 34L21 7ZM24 8A15 13 0 1 0 39 21A13 11 0 1 1 24 8ZM29 12Q37 21 29 31Q32 21 29 12Z',
       relic:

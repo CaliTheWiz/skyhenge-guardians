@@ -56,8 +56,8 @@
 - **The regular Halo is a boat of the air** (`src/sailer.ts`): a keel under a standing crescent of carved stone, open at the top, with a cloth sail
   stretched in it and a streamer from each horn. It used to be a closed ring. The open top is what you look through at the crosshair. The
   cloth is worked out afresh for every picture (`src/cloth.ts`): plates on hinges read as a machine, and a sail that only swings has no wind in it.
-  What it and the moth wear as they are upgraded is in [home.md](home.md).
-  Its grids are small and it finds which way it faces from its neighbours: with finer ones and three.js's own way the moth cost nearly twice the code of any other ship.
+  What it and its skin wear as they are upgraded is in [home.md](home.md).
+  Its grids are small and it finds which way it faces from its neighbours: with finer ones and three.js's own way a ship of cloth cost nearly twice the code of any other.
 - The Shadow's hull was tried at 50 and the pilot lost twice to the Void Titan with thumbs; at 55 it finishes.
 - The Shadow fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
@@ -126,13 +126,13 @@
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
   its own shots returned, and the test pilot loses it every time without that.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
-- **The Halo's skin is Moonwing, a luna moth** (`src/moth.ts`), which has the sail's work to do with four wings: they stand up and sweep back in a
-  boost, clap together to catch shots and throw open to let them go, and the tails of the hind pair stream as the streamers do. What keeps it from
-  looking stiff, and would for any creature of wings and fur:
-  - **A wing bends along its length and across it**, and its edge comes after its root. A flat wing on a hinge is a fan.
-  - **No two strokes are alike**: the beat drifts, it glides for a while, and it beats harder when the ship is asked for more.
-  - The wings are solid and can be counted at any speed. Drawn as a blur they were gone from the picture.
-  - The fur has a plain material of its own. The carved one drew cracks through it.
+- **The Halo's skin is Leafwing, a moth built like a flying machine** (`src/moth.ts`): beaten leaf on fans of metal ribs, worn full of holes, on a body of jointed rings. It has the sail's work to do with four wings:
+  they fold back rib over rib in a boost, and a tack or a catch is one hard stroke. The first moth was pale, furred and quick, and next to the carved falcon, turtle and ray it was only an animal. What makes a creature look made, and still alive:
+  - **Every part shows how it works**: the ribs of a wing come out of one toothed collar at the shoulder, with a knuckle on each, and the leaf is stretched between them.
+  - **A wing bends along its length and across it**, and its edge comes after its root. A flat wing on a hinge is a fan. The shader bends it (`src/leafwork.ts`), ribs and all by one rule, so it costs no code each frame however fine it is. `bend` is the
+    same rule in code, for the one thing that hangs on a wing: change both.
+  - **Large and slow**: under one stroke a second, a few heavy ones and then a long sail, and no two alike. A quick beat made it small.
+  - The holes are cut out of the picture itself (`alphaTest`), and its shadow has them too.
 - It must fit an upright phone when it slides right across, which is what sets how wide its wings are.
 - **The Hammer's skin is Ringback, a world turtle.** It was the Horned Beetle. The beetle looked stiff, and weaker than the
   others, because of where the camera sits: you see your ship from behind and a little above, and

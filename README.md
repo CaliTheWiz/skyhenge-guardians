@@ -94,6 +94,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/yard.ts` | What every hull is built with |
 | `src/redtail.ts`, `src/moth.ts`, `src/glasswing.ts` | The skins of the Arrow, the Halo and the Spark |
+| `src/leafwork.ts` | Wings of painted leaf on metal ribs, bent in the shader, for the Halo's skin |
 | `src/sailer.ts`, `src/cloth.ts` | The regular Halo's hull, and the cloth of its sail and streamers |
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
