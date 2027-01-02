@@ -49,6 +49,10 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['ice2', 'Icehenge, past its first gate'],
     ['ice3', 'Icehenge, past its second gate'],
     ['ring', 'Icehenge, where the octopus breaks out'],
+    ['arms', "Icehenge, the octopus's four arms"],
+    ['octo', 'Icehenge, the octopus itself'],
+    ['thaw', 'Icehenge, one crystal left, then the great wave'],
+    ['reef', 'Icehenge set free: the reef'],
   ],
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
@@ -260,9 +264,23 @@ const after = () => {
           go(home.clone().set(home.x + 620, home.y + 60, home.z + 560), home);
         }
       }
+      else if (['arms', 'octo', 'thaw', 'reef'].includes(at)) {
+        await g.fetch('icehenge');
+        g.go('icehenge', at === 'reef' ? { free: true } : { late: true });
+        if (at === 'arms' || at === 'reef') return;
+        const L = g.lands.icehenge,
+          { octo } = L,
+          wait = setInterval(() => {
+            if (g.land !== L) return clearInterval(wait);
+            if (octo.stage === 'arms') for (const l of octo.arms.limbs) l.free < 0 && L.struck(l.mark, 1e4, 'shot');
+            if (octo.stage !== 'duel') return;
+            clearInterval(wait);
+            if (at === 'thaw') octo.duel.marks.forEach((m, i) => (m.hp = i < 2 ? 0 : 12));
+          }, 200);
+      }
       else if (['ice', 'ice2', 'ice3', 'ring'].includes(at)) {
         await g.fetch('icehenge');
-        g.go('icehenge');
+        g.go('icehenge', { again: true });
         const L = g.lands.icehenge,
           from = { ice2: 1, ice3: 2, ring: 3 }[at];
         if (!from) return;

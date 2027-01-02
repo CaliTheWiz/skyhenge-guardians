@@ -322,8 +322,8 @@ export class IceReef {
       fragmentShader: /* glsl */ `
         varying vec3 vO, vN; varying vec4 vC; varying float vT; ${GL_SHORE}
         void main(){ float g = texture2D(uPage, vO.xz * .05 + vO.y * .03).r; vec3 c = vC.rgb * (.55 + .7 * g);
-          ${rock ? 'c = mix(c, vec3(.40, .20, .26), smoothstep(.5, .7, texture2D(uPage, vO.xz * .017).r) * .7);' : 'c = mix(c, vec3(.92, .95, .9), vT * .35);'}
-          float by = woken(vO); gl_FragColor = vec4(shored(c, vO, normalize(vN), vC.rgb * (${rock ? '.0' : '.05 + .95 * vT'}) * by), 1.); }`,
+          ${rock ? 'c = mix(c, vec3(.40, .20, .26), smoothstep(.5, .7, texture2D(uPage, vO.xz * .017).r) * .7);' : 'c = mix(c, vec3(.92, .95, .9), vT * mix(.35, .10, uFree.x));'}
+          float by = woken(vO); gl_FragColor = vec4(shored(c, vO, normalize(vN), vC.rgb * (${rock ? '.0' : '.05 + .95 * vT'}) * by * mix(1., .10, uFree.x)), 1.); }`,
     });
   }
   private floor() {

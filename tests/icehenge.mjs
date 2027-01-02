@@ -1,9 +1,13 @@
 /* Icehenge's course: a pilot with a pair of thumbs gets from the first ice to the octopus in every ship, the gates hold until their crystals are gone, nothing that moves comes
-   without a word, the octopus is seen in glimpses, whoever loses the hull goes on from the last stop, and under the ice one freezes, but not before there was time to get out. */
-import { check, homeward, openGame, run, shot } from './lib.mjs';
+   without a word, the octopus is seen in glimpses, whoever loses the hull goes on from the last stop, and under the ice one freezes, but not before there was time to get out.
+   Then the octopus: it can be freed by somebody who is so so at it, what is won is kept, and that wins the Hammer. */
+import path from 'node:path';
+import { check, homeward, openGame, ROOT, run, shot } from './lib.mjs';
 
 const say = o => JSON.stringify(o),
-  SHIPS = (process.env.ICE_SHIPS ?? 'interceptor,vanguard,phantom,orrery,dragonfly,needle,shard').split(',');
+  SHIPS = (process.env.ICE_SHIPS ?? 'interceptor,vanguard,phantom,orrery,dragonfly,needle,shard').split(','),
+  /** Who fights the octopus: the slowest of them, and one that is flown by nearly everybody. */
+  FIGHT = (process.env.ICE_FIGHT ?? 'interceptor,vanguard').split(',');
 
 /** The pilot. It sees what is there a tenth of a second late, turns no faster than a thumb, and shoots at what the game aims at. */
 export const teach = () => {
@@ -443,7 +447,7 @@ const rules = async to => {
   await page.close();
 };
 
-/** In through its portal at home and out again past the octopus, with a save that has come so far. Nothing is won there yet, so the save stays as it was. */
+/** In through its portal at home, past the octopus, and home again with what it gives, with a save that has come so far. */
 const visit = async ({ browser, url }) => {
   const won = (...beaten) => `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'dragonfly', 'phantom'], beaten })}')`,
     /** Flies at its portal from in front of it, and says where that led. */
@@ -466,38 +470,130 @@ const visit = async ({ browser, url }) => {
   check(!shut.open && !shut.in, `its portal is shut until Starhenge is free ${say(shut)}`);
   await early.context.close();
   const { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, before: won('skyhenge', 'sandhenge', 'starhenge') }),
-    kept = () => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('skyhenge-levels')))),
-    before = await kept(),
+    has = () => page.evaluate(() => [game.progress.done('icehenge'), game.progress.has('vanguard')]),
     open = await knock(page);
   check(open.open && open.in, `and open from then on ${say(open)}`);
   for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
   check(await page.evaluate(() => game.stage === 'away' && game.level === 'icehenge' && game.state === 'PLAYING'), 'it leads to the frozen sea');
   await page.evaluate(teach);
-  const r = await page.evaluate(() => {
-    const L = game.lands.icehenge,
-      o = { secs: Math.round(pilot(290, () => L.finale.over)) };
-    // whoever just flies on comes to it, and sees it ahead from the moment the octopus is out
-    const at = L.exits().at(-1),
-      s = game.skiff;
-    o.ahead = Math.round(s.pos.z - at.z);
-    o.room = Math.round(L.field.ice.gap(s.pos.clone().set(at.x, at.y, at.z), 60));
-    o.more = Math.round(pilot(60, () => game.passage.on));
-    o.through = game.passage.on;
-    return o;
-  });
-  check(r.secs > 40 && r.ahead > 200 && r.ahead < 700 && r.room > 34, `where the course ends there is a way home ahead, with room around it ${say(r)}`);
-  check(r.through && r.more < 40, `and whoever flies on gets into it, ${r.more} s later`);
-  for (let i = 0; i < 400 && (await page.evaluate(() => game.passage.on)); i++) await run(page, 15);
-  check(await page.evaluate(() => game.stage === 'home' && game.state === 'PLAYING'), 'it leads home');
-  const after = await kept();
-  check(after === before, `nothing is won there yet: the save is as it was ${before === after ? '' : before + ' / ' + after}`);
+  const secs = await page.evaluate(() => Math.round(pilot(290, () => game.lands.icehenge.octo.stage === 'arms')));
+  check(secs > 40, `whoever gets to the end of the course is in the fight, after ${secs} s`);
+  check(!(await page.evaluate(() => game.lands.icehenge.exits()?.length)), 'and nobody flies out of a fight');
+  check(say(await has()) === '[false,false]', 'nothing is won by getting there');
+  await page.addScriptTag({ path: path.join(ROOT, 'tests/octopilot.js') });
+  let r;
+  for (let t = 0; t < 420 && r?.stage !== 'free'; t += 30) r = await page.evaluate(() => octoRun('good', 30));
+  check(r.stage === 'free', `the octopus is freed ${say(r)}`);
+  await run(page, 360);
+  check(say(await has()) === '[true,true]' && (await page.evaluate(() => game.ship === 'vanguard')), 'that wins the Hammer, which is flown at once');
+  check(await homeward(page), 'and from the reef a portal leads home');
   await page.reload();
   await page.waitForFunction(() => window.game?.state === 'TITLE');
-  check((await kept()) === before && (await page.evaluate(() => !game.progress.done('icehenge') && !game.progress.has('vanguard') && !game.progress.fox && !game.progress.pieces.length)), 'and so it is when the game is opened again');
+  check(say(await has()) === '[true,true]', 'it is all still so when the game is opened again');
+  const again = await page.evaluate(async () => {
+    await game.fetch('icehenge');
+    game.go('icehenge', {});
+    for (let i = 0; i < 60; i++) game.tick(1 / 60);
+    const L = game.lands.icehenge,
+      free = L.octo.stage;
+    game.go('icehenge', L.restart());
+    for (let i = 0; i < 60; i++) game.tick(1 / 60);
+    return [free, L.octo.stage, Math.round(L.field.s) < 120, L.field.gates.every(g => g.broke < 0)];
+  });
+  check(say(again) === '["free","none",true,true]', `it stays a reef, and starting it over freezes it again ${say(again)}`);
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
 };
 
+/** The fight, the thaw and the way out, with somebody who is so so at it, and what each of them has to do. */
+const fight = async (to, ships) => {
+  const { page, errors } = await open(to, 3);
+  await page.addScriptTag({ path: path.join(ROOT, 'tests/octopilot.js') });
+  for (const ship of ships) {
+    await page.evaluate(ship => {
+      octoLog = null;
+      game.pick(ship, true);
+      game.go('icehenge', { late: true });
+    }, ship);
+    let r;
+    for (let t = 0; t < 540 && r?.stage !== 'free'; t += 30) r = await page.evaluate(() => octoRun('average', 30));
+    const secs = Object.values(r.secs).reduce((a, b) => a + b, 0);
+    check(r.stage === 'free', `the ${ship} frees the octopus ${say(r)}`);
+    check(secs > 90 && secs < 540 && r.deaths < 5, `in ${secs} s, with ${r.deaths} hulls lost`);
+  }
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+/** Its grip, what is kept when the hull goes, and that what is free stays free. */
+const grip = async to => {
+  const { page, errors } = await open(to, 3);
+  const r = await page.evaluate(() => {
+    const L = game.lands.icehenge,
+      O = L.octo,
+      s = game.skiff,
+      o = {},
+      fly = (n, f) => {
+        for (let i = 0; i < n * 60; i++) {
+          if (f?.(i) === false) return i / 60;
+          game.tick(1 / 60);
+        }
+        return -1;
+      };
+    game.go('icehenge', { late: true });
+    fly(7, () => void (s.safe = 9));
+    o.marks = O.arms.limbs.filter(l => l.mark.hp > 0).length;
+    L.struck(O.arms.limbs[0].mark, 99, 'shot');
+    fly(2, () => void (s.safe = 9));
+    o.left = O.arms.left;
+    L.down();
+    fly(4, () => void (s.safe = 9));
+    o.kept = [O.stage, O.arms.left, s.dead];
+    for (const l of O.arms.limbs) L.struck(l.mark, 99, 'shot');
+    fly(8, () => void (s.safe = 9));
+    o.duel = O.stage;
+    // while there is ink on it nothing gets through that
+    const d = O.duel,
+      m = d.marks[0],
+      hp = m.hp;
+    L.struck(m, 50, 'shot');
+    o.inked = m.hp === hp;
+    const grab = () => {
+      for (const k of d.marks.slice(0, 2)) k.hp = 0;
+      Object.assign(d, { night: 0, shy: 0, wait: 0, turn: 0, swing: null, open: 0 });
+      s.pos.set(L.field.ring.x + 130, L.field.ring.y + 60, L.field.ring.z + 90);
+      return fly(9, () => {
+        d.since = d.burning = 0;
+        s.safe = 0;
+        s.hull = s.st.hull;
+        s.vel.multiplyScalar(0.9);
+        return !d.held;
+      });
+    };
+    o.grab = +grab().toFixed(1);
+    o.early = O.hint;
+    fly(1.5, () => void (d.since = d.burning = 0));
+    o.hint = O.hint;
+    o.hurt = s.hull < s.st.hull;
+    game.rollBuffer = 0.08;
+    fly(0.1);
+    o.free = !d.held;
+    fly(2, () => void (s.safe = 9));
+    o.again = +grab().toFixed(1);
+    o.thrown = +fly(8, () => ((d.since = d.burning = 0), (s.hull = s.st.hull), d.held > 0)).toFixed(1);
+    return o;
+  });
+  check(r.marks === 4 && r.left === 3, `there are four arms, in any order ${say(r)}`);
+  check(r.kept[0] === 'arms' && r.kept[1] === 3 && !r.kept[2], 'an arm that is free stays free when the hull goes');
+  check(r.duel === 'duel' && r.inked, 'then it is the octopus itself, and nothing gets through its ink');
+  check(r.grab > 0 && r.hurt && !r.early && r.hint, `it takes hold of a ship, and whoever stays in its grip is told what to do: ${r.hint}`);
+  check(r.free, 'a roll gets one out of it');
+  check(r.again > 0 && r.thrown > 3 && r.thrown < 6, `and whoever does nothing is thrown after ${r.thrown} s`);
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
+/** `ICE_PARTS=grip,fight` runs only those. */
+const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, fight: to => fight(to, FIGHT) };
 export default async to => {
-  await Promise.all([...[0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i))), rules(to), places(to), visit(to)]);
+  await Promise.all((process.env.ICE_PARTS?.split(',') ?? Object.keys(PARTS)).map(k => PARTS[k](to)));
 };

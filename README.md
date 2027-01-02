@@ -213,10 +213,12 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/comet.ts`, `src/comettail.ts`, `src/iceheart.ts` | The comet that comes by there now and then: how it flies, carries whoever is in its tail, sheds ice and is shot open, the tail itself, and its head of ice and carved stone with what flies off that |
 | `src/belly.ts`, `src/gut.ts`, `src/heart.ts`, `src/shaft.ts`, `src/spindles.ts` | The inside of it: the hall and its gates, the flesh it is made of, the room with the heart, the way up and out, and what spins the webs |
 | `src/mends.ts` | The rings on its body and round its heart that mend a ship |
-| `src/icehenge.ts`, `src/icefield.ts` | Icehenge, of which the course is there and the fight is not yet: the world from end to end, and the course over its frozen sea with all that moves there |
+| `src/icehenge.ts`, `src/icefield.ts` | Icehenge: the world from end to end, and the course over its frozen sea with all that moves there |
 | `src/icework.ts`, `src/icelook.ts` | The shapes of its ice, and how its sky, sea and ice are drawn |
 | `src/kraken.ts`, `src/stalker.ts`, `src/breakout.ts` | The octopus, what it sends after a ship along the way, and how it breaks out between the stones |
 | `src/tentacles.ts`, `src/icebreak.ts`, `src/shatter.ts` | Its arms, which are all one sees of it until then, the ice that breaks as one comes through, and what becomes of ice that one hits |
+| `src/octofight.ts`, `src/fourarms.ts`, `src/duel.ts`, `src/sunpools.ts` | The fight with it from the first arm to the free reef, its four arms with a mind of their own, the octopus itself, and the holes that the sun burns in its ink and in the ice |
+| `src/breaker.ts`, `src/lagoon.ts` | The great wave once it lets go, which one rides out on, and the reef that is left |
 | `src/nautili.ts` | The void nautiluses that keep its crystals, and their ink |
 | `src/icedeep.ts` | Under the ice: the cracks that are shot open, the dark, the crystals and gold down there, and how one freezes |
 | `src/icereef.ts`, `src/icecoral.ts`, `src/icewave.ts`, `src/icestones.ts`, `src/icefall.ts` | What is there besides: the reef asleep below, its corals that stand in the ice, the great wave that froze as it broke, the stone turtles and markers, and the icicles and snow that come down |

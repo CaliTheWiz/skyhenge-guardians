@@ -4,11 +4,10 @@ The fourth world: a reef under a sea that froze over as it was, in the middle of
 **It is a reef and not the far north.** No polar animals, no icebergs adrift, no open water: whatever is there was a reef, and the cold is the octopus's. It is a hard place to be in, with a
 blizzard that never stops, and nothing in it is pretty for its own sake.
 
-**Only its first part is built**: the course over the ice up to where the octopus breaks out. It can be visited all the same: its portal opens once Starhenge is free, like any other. Past the octopus stands the way home (`last` in
-`src/icehenge.ts`), ahead of whoever just flies on. **Nothing may call `beat('icehenge')`, and it stays out of `HUNG`, until there is a fight**, so a save doesn't know that anybody was there: it has neither the Hammer nor a piece of the
-mirror from it, and the next portal stays shut. Once the fight is there, everybody has it still before them. The `icehenge` test goes in and out by the portals and compares the save.
+It is played from end to end: the course over the ice, the fight with the octopus between the stones, the thaw, and the ride out on the great wave into a reef that one can go on flying about in. Freeing the octopus wins the Hammer
+(`game.cleared('icehenge')` in `src/octofight.ts`). **It stays out of `HUNG` until its piece of the mirror really hangs there.** Its Hammer still has the older, smaller set of power-ups.
 
-`game.go('icehenge')` in a test build goes there, and so does the preview's list of places.
+`game.go('icehenge')` in a test build goes there, `game.go('icehenge', { late: true })` straight to the fight, `{ free: true }` to the reef, and so does the preview's list of places.
 
 `src/icehenge.ts` is the world as `Land` asks for it, `src/icefield.ts` the place and everything in it that moves or stops a ship, `src/icework.ts` the shapes of the ice, `src/icelook.ts` its
 sky, sea and ice as they are drawn.
@@ -59,6 +58,35 @@ rim stays leaning round the arm as a crown, and the hole freezes over when it ha
 
 `src/kraken.ts` is the body, and lends its arms (`lend`). `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
 
+## The fight
+`src/octofight.ts` is all of it in order (`stage`: arms, duel, thaw, ride, free) and whatever those do to each other. It builds up to one moment: the octopus comes free and the frozen wave breaks.
+
+**Its arms** (`src/fourarms.ts`) come first, in any order, while the octopus lies there sunk to its eyes and looks on. Each has one crystal and its own way, and each way has an answer to it that is quicker than shooting:
+- one **whips**, low or high over the ice, and is slow to get up again;
+- one **throws** bergs that it breaks out of the sea. Shot in its grip, the berg comes down on it and it lies still;
+- one **coils** into a ring with its crystal inside. Flown through, it comes undone;
+- one **hunts** under the ice: one sees the sea bulge and crack where it swims. A bomb on that drives it up, stunned.
+
+An arm that is free takes back its own colour, orange with blue rings, and the sun burns a hole through the ink over that place (`src/sunpools.ts`): a beam, and open water below that one can dive into. So the light comes back by what one does, and
+it is what the next part needs.
+
+**The octopus** (`src/duel.ts`) is covered in ink, and nothing gets at the three crystals in its head through that. The sun burns it off. It circles the ship, and the longer it has had its ink on the further the sun reaches (`since`), so it ends up
+bare for some seconds even if nobody works out why. After the first crystal it makes it night, with only its rings to be seen; after the second it also takes on the look of the ice; then it takes hold of the ship, winds round it and holds it up before
+its eyes until that rolls, which gets every ship out, whatever its own move is (`land.held`, `land.roll`). That is the only thing there that is ever explained, and only to somebody who stays in it.
+
+- **Only a blow that was announced does harm.** An arm that just lies or stands there pushes a ship aside (`mild`, `tame`, `hard`). Without that one lost the hull by flying close, which is what the fight asks for.
+- **Whoever loses the hull keeps what is done**, arms and crystals, and each loss makes the next blow a little weaker and rarer (`mercy`).
+- It never goes further than `ROOM` from the middle and its arms end at `INNER`, or they would stand in the stones. It backs away from a ship that is nearer than about 130 m: any closer, and there is only skin to be seen.
+
+**The thaw** (`thaw`): the void runs out of it from between its eyes, the sky tears open, the ice goes under, it sinks into the water, and then the great wave is seen from far off behind (`src/breaker.ts`). It always gains on a ship, however fast
+that is, or somebody in a hurry would never see it. The view turns to what matters by itself, slower than a thumb, and lets go as soon as one steers (`watch`). Nobody can lose the hull from there on.
+**The ride**: one flies in the hollow of it, past ice that it has picked up, with the octopus in the wall alongside, looking in.
+
+**The reef** (`src/lagoon.ts`): sand, islands, and the coral that was asleep under the ice, all awake. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. It has a channel of its own, as it is
+too large for a reef that one can see the bottom of. Two portals on the islands lead home. Flying in again later leads straight there, and a restart freezes it all again.
+
+`tests/octopilot.js` plays the fight badly, so so or well, and never cheats. With the Arrow that took 6, 4 and 3 minutes, and 3, 1 and 0 hulls. Ask it again after changing any number there.
+
 ## What keeps the crystals
 `src/nautili.ts`: void nautiluses that swim backwards by jets. They swell before they throw a ball of ink, which hangs in the air as a stain to fly round. Rolled through, it is torn up and a ball is thrown
 back. Ink opens up close to the lens, as a screen full of black is nothing one can fly in.
@@ -73,7 +101,7 @@ back. Ink opens up close to the lens, as a screen full of black is nothing one c
 - **Icicles and snow** (`src/icefall.ts`) come down from arches and waves as a ship goes under, or when it shoots them. They do no harm.
 
 ## What it costs
-About 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
+The fight, the thaw and the reef draw less than the course does: 90 to 140 draws, and at most half a million triangles. About 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
 thing like that too. The near shape of a coral has ten thousand, so it is only used within 50 m, and under the ice within 24.
 
 ## To look at it

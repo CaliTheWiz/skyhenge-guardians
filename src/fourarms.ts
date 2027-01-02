@@ -7,7 +7,7 @@
      hunt    stays under the ice, comes after the ship there, and goes for it from right below
    An arm whose crystal is gone is the octopus's own again, with the colours it is meant to have, and goes home. Over where it was the sun comes in (sunpools.ts). */
 import * as THREE from 'three';
-import { TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
+import { TAU, clamp, damp, lerp, smooth, wrapAngle } from './config';
 import { THROWN } from './icefield';
 import { SEA } from './icelook';
 import { TELL } from './tentacles';
@@ -565,4 +565,3 @@ const _a = V(),
   _e1 = V(),
   _q = new THREE.Quaternion(),
   _e = new THREE.Euler();
-void rand;
