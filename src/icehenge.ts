@@ -550,7 +550,7 @@ export class Icehenge implements Land {
     this.tried.length = 0;
   }
   private rehearse() {
-    if (!this.unseen.length || this.field.s > 2500 || this.kraken.up > 0 || this.limbs.busy) return;
+    if (!this.unseen.length || this.field.s > RING.s - 600 || this.kraken.up > 0 || this.limbs.busy) return;
     const try1 = (o: THREE.Object3D) => {
       this.tried.push([o, o.visible, o.frustumCulled]);
       Object.assign(o, { visible: true, frustumCulled: false });

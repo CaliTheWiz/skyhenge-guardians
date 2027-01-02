@@ -59,7 +59,7 @@ rim stays leaning round the arm as a crown, and the hole freezes over when it ha
 `src/kraken.ts` is the body, and lends its arms (`lend`). `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
 `src/entrance.ts` is what the octopus does by that clock (`WHEN`): it knocks three times, five arms come through in ways of their own and go back, and then it bursts out turning, flies over the hole, lands beyond it, sets its arms down one by one, shakes the sea off and
 roars. **No two arms have the same moment or speed in any of that**: with all of them in one pose it looked like a figure on a lift, however high it jumped. Nobody gets nearer than `HOLD` until it is out.
-**What is first seen there is drawn once at the far end of the course** (`unseen`, `rehearse` in `src/icehenge.ts`), one piece a frame and hidden by the snow. Otherwise a phone stands still for a quarter of a second just as it bursts out.
+**What is first seen there is drawn once long before that** (`unseen`, `rehearse` in `src/icehenge.ts`), one piece a frame and hidden by the snow. Otherwise a phone stands still for a quarter of a second just as it bursts out.
 
 ## The fight
 `src/octofight.ts` is what comes after what (`stage`: fight, thaw, ride, free) and what is seen, heard and won. `src/beast.ts` is the octopus: one script for what it does with all of itself (`script`), and one for each arm that
