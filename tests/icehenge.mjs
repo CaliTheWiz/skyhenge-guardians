@@ -706,8 +706,106 @@ const wave = async to => {
   await page.close();
 };
 
+/** The free reef: deep and shallow, with its ways kept open, and full wherever one flies. */
+const reef = async to => {
+  const { page, errors } = await open(to, 7);
+  const r = await page.evaluate(() => {
+    game.go('icehenge', { free: true });
+    const L = game.lands.icehenge,
+      { field: F, reef, kraken: K, octo: O } = L,
+      { fishes, corals, caverns } = O.lagoon,
+      s = game.skiff,
+      deep = (x, along) => 240 - reef.ground(x, -2400 - along),
+      o = { dry: 0, flat: 0, mid: 0, far: 0 };
+    for (let i = 0; i < 60; i++) game.tick(1 / 60);
+    for (let x = -700; x <= 700; x += 20)
+      for (let a = 5900; a < 9400; a += 20) {
+        const d = deep(x, a);
+        o[d < 0 ? 'dry' : d < 14 ? 'flat' : d < 60 ? 'mid' : 'far']++;
+      }
+    // along the octopus's own round
+    o.round = 1e9;
+    for (let i = 0; i < 1800; i++) {
+      game.tick(1 / 60);
+      s.hull = s.st.hull;
+      if (i % 10 === 0) o.round = Math.min(o.round, 240 - reef.ground(K.at.x, K.at.z));
+    }
+    // a flight through it under water, from place to place, as high over the floor as anybody would
+    const kinds = new Set(),
+      plants = new Set();
+    o.least = 1e9;
+    o.in = 1e9;
+    o.hurt = 0;
+    o.calls = o.tris = 0;
+    for (const [x, a, yaw] of [
+      [-300, 6400, 0],
+      [-430, 7500, 0.3],
+      [330, 7200, -0.5],
+      [100, 8300, 0.4],
+    ]) {
+      F.below = true;
+      s.pos.set(x, Math.min(232, 240 - deep(x, a) + 10), -2400 - a);
+      for (let i = 0; i < 480; i++) {
+        const f = [-Math.sin(yaw), -Math.cos(yaw)],
+          y = Math.min(233, Math.max(reef.ground(s.pos.x, s.pos.z), reef.ground(s.pos.x + f[0] * 35, s.pos.z + f[1] * 35)) + 9);
+        s.yaw = game.rig.yaw = game.inp.yaw = yaw;
+        game.rig.pitch = game.inp.pitch = Math.max(-0.5, Math.min(0.5, (y - s.pos.y) * 0.03));
+        s.vel.set(f[0] * 45, (y - s.pos.y) * 1.6, f[1] * 45);
+        game.tick(1 / 60);
+        o.in = Math.min(o.in, s.pos.y - reef.ground(s.pos.x, s.pos.z));
+        if (i < 120 || i % 30) continue;
+        let n = 0;
+        for (const k of fishes.all)
+          for (const h of k.schools)
+            if (h.at.distanceTo(s.pos) < 130) {
+              n++;
+              kinds.add(k.kind.id);
+            }
+        o.least = Math.min(o.least, n);
+        corals.near.forEach((k, j) => k.g.instanceCount && plants.add(j));
+        const { calls, triangles } = (game.renderer ?? game.gl).info.render;
+        o.calls = Math.max(o.calls, calls);
+        o.tris = Math.max(o.tris, triangles);
+      }
+      o.hurt += s.st.hull - s.hull;
+      s.hull = s.st.hull;
+    }
+    o.kinds = kinds.size;
+    o.plants = plants.size;
+    o.cold = L.deep.cold;
+    // one of its rocks, flown at from either side and from above
+    o.rocks = caverns.blocks.length;
+    o.inside = 0;
+    for (const b of caverns.blocks.slice(0, 8))
+      for (const [dx, dz] of [
+        [1, 0.2],
+        [-0.3, 1],
+      ]) {
+        const at = s.pos.clone().set(b.at.x, Math.min(230, b.at.y + 12), b.at.z);
+        s.pos.set(at.x + dx * 70, Math.max(at.y, reef.ground(at.x + dx * 70, at.z + dz * 70) + 6), at.z + dz * 70);
+        for (let i = 0; i < 150; i++) {
+          s.vel.copy(at).sub(s.pos).setLength(40);
+          s.safe = 0;
+          s.hull = s.st.hull;
+          game.tick(1 / 60);
+          if (b.far(s.pos) < -1.5) o.inside++;
+        }
+      }
+    return o;
+  });
+  check(r.dry > 60 && r.flat > 900 && r.mid > 2500 && r.far > 500, `some of it stands out of the sea, and most is from just under it to deep down ${say(r)}`);
+  check(r.round > 20, `the octopus has water under it all the way round, ${Math.round(r.round)} m at least`);
+  check(r.in > 0.5, 'the floor is never flown through');
+  check(r.least >= 8 && r.kinds >= 14, `there are never fewer than ${r.least} shoals about, and ${r.kinds} kinds of animals on one flight`);
+  check(r.plants >= 11, `and ${r.plants} kinds of coral and grass`);
+  check(!(r.cold > 0), 'nobody freezes in it');
+  check(r.rocks > 15 && !r.inside, `its ${r.rocks} rocks stop a ship ${r.inside}`);
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+
 /** `ICE_PARTS=grip,fight` runs only those. */
-const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, wave, fight: to => fight(to, FIGHT) };
+const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, wave, reef, fight: to => fight(to, FIGHT) };
 export default async to => {
   await Promise.all((process.env.ICE_PARTS?.split(',') ?? Object.keys(PARTS)).map(k => PARTS[k](to)));
 };

@@ -74,7 +74,7 @@ const KINDS: readonly Kind[] = [
   { id: 'shark', long: 13, body: { high: 0.17, wide: 0.15, fore: 0.36, tail: [0.22, 0.34, 0.5], back: [0.4, 0.55, 0.15, 0.1], under: [0.72, 0.8, 0.05, 0.05], side: 0.24, fine: true }, coat: 'shark', hues: [0x5c6c74, 0xf0f4f0, 0x0c1014], way: 'lone', where: 'wall', many: [5, 1], span: [0, 0, 0], lift: 14, pace: [13, 34] },
   { id: 'giant', long: 62, body: { high: 0.19, wide: 0.2, fore: 0.3, blunt: 0.55, tail: [0.2, 0.32, 0.45], back: [0.52, 0.64, 0.09, 0.08], under: [0.72, 0.78, 0.04, 0.04], side: 0.2, fine: true }, coat: 'spots', hues: [0x2c4a64, 0xe8f6ff, 0xd8e4e8], way: 'lone', where: 'open', many: [1, 1], span: [0, 0, 0], lift: 45, pace: [9, 12] },
   { id: 'dolphin', long: 9, body: { high: 0.2, wide: 0.18, fore: 0.38, blunt: 0.25, tail: [0.13, 0.34, 0.5], back: [0.42, 0.6, 0.12, 0.12], side: 0.16, flat: true, fine: true }, coat: 'shark', hues: [0x5c7488, 0xf0f6f8, 0x4c6070], way: 'leap', where: 'top', many: [1, 5], span: [24, 0, 20], lift: 0, pace: [36, 60] },
-  { id: 'flier', long: 1.9, body: { high: 0.17, wide: 0.13, tail: [0.24, 0.3, 0.8], side: 0.5 }, coat: 'plain', hues: [0x2c6cc8, 0xf0fbff, 0xb8ecff], way: 'skim', where: 'top', many: [2, 34], span: [15, 0, 20], lift: 0, pace: [44, 44] },
+  { id: 'flier', long: 2.8, body: { high: 0.17, wide: 0.13, tail: [0.24, 0.3, 0.8], side: 0.5 }, coat: 'plain', hues: [0x2c6cc8, 0xf0fbff, 0xb8ecff], way: 'skim', where: 'top', many: [3, 34], span: [17, 0, 24], lift: 0, pace: [44, 44] },
 ];
 
 /** A fish that looks along -z and is 1 long. `aTip` is 1 out on its fins and nought on its body. */
@@ -173,12 +173,14 @@ export class Fishes {
         by = new Float32Array(n * 4),
         who = new Float32Array(n),
         q = seeded(kind.id.length * 77 + n);
-      for (let i = 0; i < n; i++) {
+      // every school has the same places in it, so that those in the picture can be drawn and the rest left out
+      for (let i = fish; i < n; i++) who[i] = Math.floor(i / fish);
+      for (let i = 0; i < fish; i++) {
         // thicker in the middle than at the edges
         const r = () => (q() + q() - 1) * 1.2;
         by.set(kind.way === 'whirl' ? [q() * 2 - 1, (i / n) * 2 - 1, q() * 2 - 1, q()] : [r(), r(), r(), q()], i * 4);
-        who[i] = Math.floor(i / fish);
       }
+      for (let i = 1; i < schools; i++) by.copyWithin(i * fish * 4, 0, fish * 4);
       const g = shape(kind.body, kind.long < 2.2 && fish > 20),
         at = Array.from({ length: MOST }, () => new THREE.Vector4(0, -1e4, 0, 0)),
         go = Array.from({ length: MOST }, () => new THREE.Vector4(0, 0, -1, 0));
@@ -248,19 +250,19 @@ export class Fishes {
       vertexShader: /* glsl */ `
         attribute float aTip, aWho; attribute vec4 aBy; uniform vec4 uAt[${MOST}], uGo[${MOST}], uSpan, uHow; uniform float uTime; varying vec3 vO, vN, vP; varying float vT, vB;
         void main(){
-          int i = int(aWho + .5); vec4 at = uAt[i], go = uGo[i]; float w = aBy.w, big = uSpan.w * (.78 + .44 * fract(w * 7.3)), way = uHow.x, t = uTime, scare = at.w; vec3 f = normalize(go.xyz), c; if (uSpan.x <= 0.) big = uSpan.w * (.85 + .3 * fract(aWho * .37));
+          int i = int(aWho + .5); vec4 at = uAt[i], go = uGo[i], by = aBy; float id = floor(at.w / 4.); by.xz *= vec2(mod(id, 2.) < .5 ? 1. : -1., mod(id, 4.) < 1.5 ? 1. : -1.); float w = by.w, big = uSpan.w * (.78 + .44 * fract(w * 7.3)), way = uHow.x, t = uTime + id * 3.7, scare = at.w - id * 4.; vec3 f = normalize(go.xyz), c; if (uSpan.x <= 0.) big = uSpan.w * (.85 + .3 * fract(id * .37));
           vec3 side = normalize(vec3(-f.z, 0., f.x) + vec3(1e-5, 0., 0.));
           if (way < .5) { // stands over its place, and each looks where it likes, into the current for the most part
-            c = aBy.xyz * uSpan.xyz * (1. - .35 * scare); c += vec3(sin(t * .7 + w * 40.), .5 * sin(t * .9 + w * 71.), cos(t * .6 + w * 53.)) * uSpan.xyz * .16; c.y -= scare * uSpan.y * .8; float a = sin(t * .31 + w * 60.) * 1.1 + (w - .5) * 1.2; f = normalize(f + side * a * (1. - scare) + vec3(0., .25 * sin(t * .8 + w * 31.), 0.) + vec3(aBy.x, -.2, aBy.z) * scare * 1.6);
+            c = by.xyz * uSpan.xyz * (1. - .35 * scare); c += vec3(sin(t * .7 + w * 40.), .5 * sin(t * .9 + w * 71.), cos(t * .6 + w * 53.)) * uSpan.xyz * .16; c.y -= scare * uSpan.y * .8; float a = sin(t * .31 + w * 60.) * 1.1 + (w - .5) * 1.2; f = normalize(f + side * a * (1. - scare) + vec3(0., .25 * sin(t * .8 + w * 31.), 0.) + vec3(by.x, -.2, by.z) * scare * 1.6);
           } else if (way < 1.5) { // one behind the other, in a ribbon that winds
-            float z = aBy.z * uSpan.z, s = sin(z * .11 - t * .9) * uSpan.x * .55; c = side * (aBy.x * uSpan.x * (1. + 1.2 * scare) + s) + vec3(0., aBy.y * uSpan.y + sin(z * .07 - t * .6) * uSpan.y * .5, 0.) + f * z; f = normalize(f + side * -cos(z * .11 - t * .9) * uSpan.x * .06 + vec3(aBy.x, aBy.y, aBy.z) * scare * .7);
+            float z = by.z * uSpan.z, s = sin(z * .11 - t * .9) * uSpan.x * .55; c = side * (by.x * uSpan.x * (1. + 1.2 * scare) + s) + vec3(0., by.y * uSpan.y + sin(z * .07 - t * .6) * uSpan.y * .5, 0.) + f * z; f = normalize(f + side * -cos(z * .11 - t * .9) * uSpan.x * .06 + vec3(by.x, by.y, by.z) * scare * .7);
           } else if (way < 2.5) { // round and round, in a tower that is narrow in the middle
-            float y = aBy.y, r = uSpan.x * (.62 + .38 * y * y) * (.84 + .22 * aBy.z) * (1. + .35 * scare), a = aBy.x * 3.1416 + t * (.9 + .5 * scare) * 9. / (r + 8.) + y * 1.3; c = vec3(cos(a) * r, y * uSpan.y + sin(t * .4 + a) * 1.6, sin(a) * r); f = normalize(vec3(-sin(a), .10 * cos(t * .4 + a), cos(a)));
+            float y = by.y, r = uSpan.x * (.62 + .38 * y * y) * (.84 + .22 * by.z) * (1. + .35 * scare), a = by.x * 3.1416 + t * (.9 + .5 * scare) * 9. / (r + 8.) + y * 1.3; c = vec3(cos(a) * r, y * uSpan.y + sin(t * .4 + a) * 1.6, sin(a) * r); f = normalize(vec3(-sin(a), .10 * cos(t * .4 + a), cos(a)));
           } else if (way < 3.5) { c = vec3(0.);
           } else if (way < 4.5) { // over the water and under it again
-            float u = fract(t * .42 + w * 3.7), l = .46, a = (u - l * .5) / (l * .5), y = u < l ? (1. - a * a) * 7.5 : -6. * sin((u - l) / (1. - l) * 3.1416); c = side * aBy.x * uSpan.x + vec3(0., y - 1.5, 0.) + f * aBy.z * uSpan.z; f = normalize(f + vec3(0., u < l ? -a * .75 : -cos((u - l) / (1. - l) * 3.1416) * .8, 0.));
+            float u = fract(t * .42 + w * 3.7), l = .46, a = (u - l * .5) / (l * .5), y = u < l ? (1. - a * a) * 7.5 : -6. * sin((u - l) / (1. - l) * 3.1416); c = side * by.x * uSpan.x + vec3(0., y - 1.5, 0.) + f * by.z * uSpan.z; f = normalize(f + vec3(0., u < l ? -a * .75 : -cos((u - l) / (1. - l) * 3.1416) * .8, 0.));
           } else { // out of the sea in one burst, on spread fins, and back
-            float u = (go.w - abs(aBy.z) * .55) / (1.9 + w * .9); c = side * aBy.x * uSpan.x * (1. + .6 * u) + f * aBy.z * uSpan.z + vec3(0., u > 0. && u < 1. ? (1.2 + 4.2 * w) * sin(3.1416 * u) - .4 : -400., 0.); f = normalize(f + vec3(0., cos(3.1416 * clamp(u, 0., 1.)) * .22, 0.) + side * aBy.x * .25); }
+            float u = (go.w - abs(by.z) * .55) / (1.9 + w * .9); c = side * by.x * uSpan.x * (1. + .6 * u) + f * by.z * uSpan.z + vec3(0., u > 0. && u < 1. ? (1.2 + 4.2 * w) * sin(3.1416 * u) - .4 : -400., 0.); f = normalize(f + vec3(0., cos(3.1416 * clamp(u, 0., 1.)) * .22, 0.) + side * by.x * .25); }
           if (way < 3.5) big *= smoothstep(0., 1.6, go.w); // one that has only just turned up comes out of the blue bit by bit
           side = normalize(vec3(-f.z, 0., f.x) + vec3(1e-5, 0., 0.)); vec3 up = cross(side, f);
           vec3 p = position, n = normal; float beat = t * (way > 3.5 ? 9. : 26. / (uSpan.w + 1.6) * (1. + .8 * scare)) + w * 40., k = (p.z + .42) * (p.z + .42), b = sin(beat - p.z * 4.6) * (.055 + .16 * k) * (way > 4.5 ? .2 : 1.);
@@ -341,26 +343,31 @@ export class Fishes {
     const bed = sand(x, z);
     return clamp(bed + k.lift * (0.7 + 0.6 * this.q()), bed + 3, Math.max(bed + 3, SEA - 3 - k.span[1] * 0.6));
   }
-  update(dt: number, eye: THREE.Vector3, way: THREE.Vector3, ship: THREE.Vector3, speed: THREE.Vector3, homes: readonly THREE.Vector3[], first: boolean) {
+  update(dt: number, lens: THREE.PerspectiveCamera, way: THREE.Vector3, ship: THREE.Vector3, speed: THREE.Vector3, homes: readonly THREE.Vector3[], first: boolean) {
     const { q } = this,
-      pace = speed.length();
+      pace = speed.length(),
+      eye = lens.position;
+    _view.setFromProjectionMatrix(_m.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse));
     for (const { kind: k, schools, at, go, mesh } of this.all) {
-      let any = false;
+      let n = 0;
+      // how far its fish are from the middle of a school, at most
+      _ball.radius = 1.5 * Math.hypot(...k.span) + 2 * k.long + 8;
       schools.forEach((h, i) => {
         if (k.where === 'home') {
           const o = homes[i];
-          at[i].set(o?.x ?? 0, o ? o.y + k.lift : -1e4, o?.z ?? 0, o ? smooth(24, 9, o.distanceTo(ship)) : 0);
-          go[i].set(Math.sin(i * 2.1), 0, Math.cos(i * 2.1), 9);
-          any ||= !!o;
+          if (!o || !_view.intersectsSphere(_ball.set(o, _ball.radius))) return;
+          at[n].set(o.x, o.y + k.lift, o.z, smooth(24, 9, o.distanceTo(ship)) + i * 4);
+          go[n++].set(Math.sin(i * 2.1), 0, Math.cos(i * 2.1), 9);
           return;
         }
         if (k.where === 'top') this.over(dt, k, h, eye, ship, speed, pace);
         else this.swim(dt, k, h, eye, way, ship, pace, first, q);
-        at[i].set(h.at.x, h.at.y, h.at.z, h.scare);
-        go[i].set(h.way.x, h.way.y, h.way.z, h.t);
-        any ||= h.at.y > 0 && h.at.distanceToSquared(eye) < 420 ** 2;
+        if (h.at.y < 0 || h.at.distanceToSquared(eye) > 420 ** 2 || !_view.intersectsSphere(_ball.set(h.at, _ball.radius))) return;
+        at[n].set(h.at.x, h.at.y, h.at.z, h.scare + i * 4);
+        go[n++].set(h.way.x, h.way.y, h.way.z, h.t);
       });
-      mesh.visible = any;
+      mesh.visible = n > 0;
+      mesh.count = n * k.many[1];
     }
   }
   private swim(dt: number, k: Kind, h: School, eye: THREE.Vector3, way: THREE.Vector3, ship: THREE.Vector3, pace: number, first: boolean, q: () => number) {
@@ -471,4 +478,7 @@ export class Fishes {
 const UP = V(0, 1, 0),
   _a = V(),
   _b = V(),
-  _c = V();
+  _c = V(),
+  _m = new THREE.Matrix4(),
+  _view = new THREE.Frustum(),
+  _ball = new THREE.Sphere();

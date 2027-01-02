@@ -83,8 +83,14 @@ that is, or somebody in a hurry would never see it. The view turns to what matte
 **The ride**: one flies in the hollow of it, past ice that it has picked up. **The octopus swims ahead in the same hollow and never touches its wall**: water that one can see through cuts anything that stands in it in two. It comes in through the floor and leaves the same way. The
 wave has its own speed, and what a ship does only says where in the hollow it is (`carry`); the view turns no further than `LOOKS`, as behind one there is nothing but the inside of the foam. When it has run out the octopus leaps, in front of whoever comes out (`LEAP`).
 
-**The reef** (`src/lagoon.ts`): sand, islands, and the coral that was asleep under the ice, all awake. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. It has a channel of its own, as it is
-too large for a reef that one can see the bottom of. Two portals on the islands lead home. Flying in again later leads straight there, and a restart freezes it all again.
+**The reef**: a barrier reef, far more of it under the water than over it. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. Two portals on the islands lead home. Flying in again later leads straight there, and a restart freezes it all again.
+- **The floor is one function** (`raise` in `src/lagoon.ts`), baked into a table, and everything asks that table (`sand`, `reefy`): the ship, the plants, the fish, the sea's own colour and surf. An outer wall that falls away into blue, a back reef with channels and sand between, a
+  blue hole, a jelly basin, and flats and islands that stand out of the sea. Two ways through it stay open: the wave's, where a ship comes down out of the ride, and the octopus's own round (`ROUND`), as it is too large for a reef one can see the bottom of.
+- **Corals** (`src/corals.ts`) are planted in squares as a ship comes near, by what the place is: depth, slope, sand or reef. Each square stands in three degrees, and from afar only as lumps in the same colours. What is soft bends away from a ship, clams shut, eels draw in.
+- **Fish** (`src/fishes.ts`): the computer's own chip moves the schools, and the graphics chip each fish in one. A school that is left behind comes up again ahead of the ship, in a place that suits its kind, and grows in from nothing so that none is seen to appear. That way few schools fill a reef
+  of four kilometres. No mantas and no sea turtles: they are ship guardians, who live nowhere in the worlds.
+- **Arches, tunnels, pillars and the drowned ring** (`src/caverns.ts`) are the only things down there that stop a ship, next to the floor.
+- **Nobody freezes or runs out of air in it.** The freeze meter belongs to the ice.
 
 `tests/octopilot.js` plays the fight badly, so so or well, and never cheats. With the Arrow that took 6, 4 and 3 minutes, and 3, 1 and 0 hulls. Ask it again after changing any number there.
 
@@ -102,7 +108,7 @@ back. Ink opens up close to the lens, as a screen full of black is nothing one c
 - **Icicles and snow** (`src/icefall.ts`) come down from arches and waves as a ship goes under, or when it shoots them. They do no harm.
 
 ## What it costs
-The fight, the thaw and the reef draw less than the course does: 90 to 140 draws, and at most half a million triangles. About 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
+The fight and the thaw draw less than the course does: 90 to 140 draws, and at most half a million triangles. The free reef takes 180 to 210 draws and @@. About 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
 thing like that too. The near shape of a coral has ten thousand, so it is only used within 50 m, and under the ice within 24.
 
 ## To look at it

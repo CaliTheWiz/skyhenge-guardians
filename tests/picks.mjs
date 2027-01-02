@@ -41,7 +41,7 @@ export const TESTS = {
   captive: { s: 90, of: 'wells hollows captive joining pools sand gorge progress skins glasswing' },
   mirror: { s: 150, of: 'mirror robbed ripple stray progress gorge ruins wastes' },
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
-  icehenge: { s: 150, of: 'icehenge octofight beast icespikes inkwork sunpools breaker lagoon icefield icelook icework icereef icecoral icewave icedeep icestones icefall stalker tentacles icebreak shatter kraken nautili breakout crowned furrows lands homeward' },
+  icehenge: { s: 150, of: 'icehenge octofight beast icespikes inkwork sunpools breaker lagoon corals fishes caverns cays icefield icelook icework icereef icecoral icewave icedeep icestones icefall stalker tentacles icebreak shatter kraken nautili breakout crowned furrows lands homeward' },
   star: { s: 90, of: 'starhenge deep orbit orbs air stream pikes guards henges icering sunrock joining wake lands leviathan whale swim hunt mends belly gut heart shaft spindles feast sunder spout wreck crowned awake garden eddies shed soil scatter grove verge tors cascades petals lodes blight globe starfall frolic' },
   comet: { s: 90, of: 'comet comettail iceheart starhenge orbit deep whale runes upgrades' },
   awake: { s: 100, of: 'awake garden eddies shed bow soil scatter grove verge tors cascades petals lodes blight guards homeward globe starfall frolic starhenge deep orbit orbs air whale swim leviathan hunt spout henges' },

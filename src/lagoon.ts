@@ -211,7 +211,7 @@ export class Lagoon {
     const up = Math.tan((lens.fov * Math.PI) / 360) / lens.zoom;
     lens.getWorldDirection(_w);
     this.corals.update(lens.position, _w, below, Math.atan(up * Math.hypot(1, lens.aspect)), rich, this.fresh ? 400 : 9);
-    this.fishes.update(dt, lens.position, _w, ship.pos, ship.vel, this.corals.homes, this.fresh);
+    this.fishes.update(dt, lens, _w, ship.pos, ship.vel, this.corals.homes, this.fresh);
     this.cays.update(lens.position);
     this.fresh = false;
   }
