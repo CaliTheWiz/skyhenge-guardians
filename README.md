@@ -220,7 +220,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/entrance.ts`, `src/icerings.ts` | What the octopus does as it bursts out of the ice, and the rings that mend and speed up a ship in the fight |
 | `src/octofight.ts`, `src/beast.ts` | The fight with it from when it has broken out to the free reef, and all that the octopus does in it |
 | `src/icespikes.ts`, `src/inkwork.ts`, `src/sunpools.ts` | The points of ice that it drives up, its ink in the air, in the water and on the glass, and the holes that the sun burns in the ice |
-| `src/breaker.ts` | The great wave once it lets go, which one rides out on |
+| `src/breaker.ts`, `src/splash.ts` | The great wave once it lets go, which one rides out on, and the splash of whatever leaps or dives |
 | `src/lagoon.ts`, `src/corals.ts`, `src/fishes.ts`, `src/caverns.ts`, `src/cays.ts` | The free reef: its floor from the outer wall to the blue hole and how deep the sea is, what grows on it, what swims, leaps and drifts there, the arches, tunnels and drowned stones, and the palms on its islands |
 | `src/nautili.ts` | The void nautiluses that keep its crystals, and their ink |
 | `src/icedeep.ts` | Under the ice: the cracks that are shot open, the dark, the crystals and gold down there, and how one freezes |

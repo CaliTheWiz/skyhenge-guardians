@@ -176,11 +176,12 @@ export class Kraken implements Hard {
   pose: Pose = 'rise';
   /** How high it is held over the sea, unless it stands where it broke out. */
   high = 0;
-  /** Which way its mantle is to point, and how fast it turns to whoever it looks at. */
+  /** Which way its mantle is to point. */
   readonly lean = V(0, 1, 0);
-  nimble = 1;
-  /** How far it turns aside from whoever it looks at, to have another side of it toward them. */
-  veer = 0;
+  /** Which way it is to face, or null for whoever it looks at, and how fast it may turn there. Its eyes follow somebody long before the rest of it does. */
+  facing: number | null = null;
+  spin = 0.5;
+  private turning = 0;
   /** Which arms it holds up, like snakes: how far each is, and is to be. */
   readonly lift = new Float32Array(ARMS);
   readonly perk = new Float32Array(ARMS);
@@ -188,10 +189,10 @@ export class Kraken implements Hard {
   readonly go = V();
   /** It has set an arm down somewhere. */
   onStep: (at: THREE.Vector3, far: number) => void = () => {};
-  private readonly tilt = V(0, 1, 0);
+  readonly tilt = V(0, 1, 0);
   private readonly tilting = V();
   /** How far the top of its mantle hangs behind, and how far it is swollen. */
-  private readonly soft = new THREE.Vector4();
+  private readonly soft = new THREE.Vector4(0, 0, 0, 0);
   private readonly softV = V();
   private readonly wasGo = V();
   swell = 0;
@@ -199,6 +200,8 @@ export class Kraken implements Hard {
   /** Where its bones are, in the world, and how fast they go. */
   private readonly x = new Float32Array(BONES * ARMS * 3);
   private readonly dx = new Float32Array(BONES * ARMS * 3);
+  /** Which way its suckers look at each bone, in the world. */
+  private readonly nx = new Float32Array(BONES * ARMS * 3);
   private limp = true;
   mild = false;
   private count(n: number) {
@@ -253,12 +256,14 @@ export class Kraken implements Hard {
       uniforms = { ...air.u, ...u },
       bodyM = new THREE.ShaderMaterial({
         uniforms,
-        vertexShader: 'attribute vec2 aIce; varying vec3 vP, vL, vN, vO; varying float vA; uniform vec4 uSoft; void main(){ vec3 p = position; float k = smoothstep(74., 190., p.y); p.xz += uSoft.xy * k * k; p = mix(p, vec3(0., 124., -44.) + (p - vec3(0., 124., -44.)) * vec3(1. + uSoft.z, 1. - uSoft.z * .7, 1. + uSoft.z), smoothstep(70., 110., p.y)); vec4 w = modelMatrix * vec4(p, 1.); vP = position; vL = normal; vN = mat3(modelMatrix) * normal; vO = w.xyz; vA = aIce.x; gl_Position = projectionMatrix * viewMatrix * w; }',
+        // (it is open below, where its arms come out, and one can look in there when it swims)
+        side: THREE.DoubleSide,
+        vertexShader: 'attribute vec2 aIce; varying vec3 vP, vL, vN, vO; varying float vA; uniform vec4 uSoft; void main(){ vec3 p = position; float k = smoothstep(74., 190., p.y); p.xz += uSoft.xy * k * k; p.xz *= 1. - .30 * uSoft.w * smoothstep(34., -44., p.y); p = mix(p, vec3(0., 124., -44.) + (p - vec3(0., 124., -44.)) * vec3(1. + uSoft.z, 1. - uSoft.z * .7, 1. + uSoft.z), smoothstep(70., 110., p.y)); vec4 w = modelMatrix * vec4(p, 1.); vP = position; vL = normal; vN = mat3(modelMatrix) * normal; vO = w.xyz; vA = aIce.x; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
           varying vec3 vP, vL, vN, vO; varying float vA; uniform float uFreed; ${GL_AIRY} ${GL_SKIN}
           vec4 laid(vec3 w, float s){ return texture2D(uPage, vP.zy * s) * w.x + texture2D(uPage, vP.xz * s + .37) * w.y + texture2D(uPage, vP.xy * s + .71) * w.z; }
           void main(){ vec3 w = pow(abs(vL), vec3(4.)); w /= w.x + w.y + w.z; vec4 a = laid(w, .0105), b = laid(w, .031); vec2 t = (texture2D(uTilt, vP.zy * .031) * w.x + texture2D(uTilt, vP.xy * .031 + .71) * (w.y + w.z)).xy - .5;
-            vec3 V = normalize(cameraPosition - vO), N = normalize(vN); N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); float free = smoothstep(uFreed + 8., uFreed - 8., length(vP - vec3(0., 92., 26.)) + (a.r - .5) * 40.); vec2 q = w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.zy + 7.3 : vP.xz + 31.; gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.), free, q * .062, 0.), vO), 1.); }`,
+            vec3 V = normalize(cameraPosition - vO), N = normalize(vN); if (!gl_FrontFacing) N = -N; N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); float free = smoothstep(uFreed + 8., uFreed - 8., length(vP - vec3(0., 92., 26.)) + (a.r - .5) * 40.); vec2 q = w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.zy + 7.3 : vP.xz + 31.; gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.), free, q * .062, 0.), vO), 1.); }`,
       });
     this.parts.push(new THREE.Mesh(body.shapes[0], bodyM));
     root.add(this.parts[0]);
@@ -477,8 +482,10 @@ export class Kraken implements Hard {
     this.bulk = BULK;
     this.pose = 'rise';
     this.high = this.swell = 0;
-    this.nimble = 1;
-    this.veer = 0;
+    this.facing = null;
+    this.sunk = 0;
+    this.spin = 0.5;
+    this.turning = 0;
     this.lift.fill(0);
     this.perk.fill(0);
     this.go.set(0, 0, 0);
@@ -611,6 +618,8 @@ export class Kraken implements Hard {
     softV.x += _a.x * 1.1 - (soft.x * 34 + softV.x * 5) * dt;
     softV.z += _a.z * 1.1 - (soft.y * 34 + softV.z * 5) * dt;
     softV.y += ((this.swell + 0.035 * Math.sin(TIME.value * 2.1) - soft.z) * 46 - softV.y * 7) * dt;
+    // its hem is drawn in round its arms while it swims
+    soft.w = damp(soft.w, this.loose ? 1 : 0, 3, dt);
     softV.clampLength(0, 400);
     soft.x = clamp(soft.x + softV.x * dt, -60, 60);
     soft.y = clamp(soft.y + softV.z * dt, -60, 60);
@@ -661,7 +670,7 @@ export class Kraken implements Hard {
       } else if (f.t >= 1) {
         const off = f.at.distanceTo(_to);
         // never two next to each other, unless it is in a great hurry
-        if (off > 120 * S || (off > 40 * S && feet[(a + 1) % ARMS].t >= 1 && feet[(a + ARMS - 1) % ARMS].t >= 1)) {
+        if (off > 88 * S || (off > 32 * S && feet[(a + 1) % ARMS].t >= 1 && feet[(a + ARMS - 1) % ARMS].t >= 1)) {
           f.from.copy(f.at);
           f.t = 0;
         }
@@ -676,7 +685,7 @@ export class Kraken implements Hard {
         if (f.t >= 1 && lift < 0.4) this.onStep(f.at, pace);
       }
       // down to where it is set, and its end lies on the ice there, curled
-      const F = _foot.copy(f.at).setY(SEA + 5 * S + hop),
+      const F = _foot.copy(f.at).setY(SEA + 5 * S + hop - this.sunk),
         knee = 62 + 10 * Math.sin(t * 1.3 + a * 2.1);
       _c1.copy(_from).addScaledVector(out, 46 * S).setY(_from.y + knee * S);
       _c2.copy(F).addScaledVector(out, -6 * S).setY(F.y + 74 * S);
@@ -688,7 +697,7 @@ export class Kraken implements Hard {
       _way.subVectors(see, _from).setY(0).normalize();
       const at = Math.atan2(_way.x, _way.z),
         from = Math.atan2(out.x, out.z),
-        off = clamp(wrapAngle(at - from), -1.9, 1.9);
+        off = clamp(wrapAngle(at - from), -0.95, 0.95);
       for (let i = 0; i < BONES; i++) {
         const u = i / (BONES - 1);
         if (i <= FOOT) {
@@ -700,7 +709,7 @@ export class Kraken implements Hard {
           az += turn * (0.7 + 0.13 * (i - FOOT));
           _lie.x += Math.sin(az) * seg;
           _lie.z += Math.cos(az) * seg;
-          _lie.y = Math.max(SEA + 2, _lie.y - seg * 0.6 * (hop > 0 ? 0.3 : 1)) + (hop > 0 ? hop * 0.1 : Math.max(0, Math.sin(t * 1.9 - i * 0.9 + a)) * 2.4 * S);
+          _lie.y = Math.max(SEA + 2 - this.sunk, _lie.y - seg * 0.6 * (hop > 0 ? 0.3 : 1)) + (hop > 0 ? hop * 0.1 : Math.max(0, Math.sin(t * 1.9 - i * 0.9 + a)) * 2.4 * S);
           _p.copy(_lie);
           _q.set(0, -1, 0);
         }
@@ -744,6 +753,8 @@ export class Kraken implements Hard {
   }
   /** How fast it goes up. */
   climb = 0;
+  /** How far its arms hang under where the ice was, once there is none to stand on. */
+  sunk = 0;
   /** One that is held out some way, bent in a plane that stands upright. */
   private held(a: number) {
     const r = this.reaches[a],
@@ -757,7 +768,7 @@ export class Kraken implements Hard {
       off = wrapAngle(r.az - from);
     for (let i = 0; i < BONES; i++) {
       const u = i / (BONES - 1),
-        az = from + off * smooth(0, 0.16, u),
+        az = from + off * smooth(0, 0.16 + 0.1 * Math.abs(off), u),
         el = _p.y <= SEA + 4.2 * S ? Math.max(0, r.el + r.bend * u * u) : r.el + r.bend * u * u,
         o = (a * BONES + i) * 4,
         h = o + ARMS * BONES * 4;
@@ -780,7 +791,7 @@ export class Kraken implements Hard {
       seg = (LONG / (BONES - 1)) * this.bulk,
       steps = Math.max(1, Math.ceil(dt / 0.0085)),
       h = dt / steps,
-      dry = this.pose === 'haul' && !this.loose;
+      dry = this.pose === 'haul' && !this.loose && !this.sunk;
     _back.copy(M).invert();
     for (let a = 0; a < ARMS; a++) {
       const r = this.reaches[a],
@@ -804,16 +815,27 @@ export class Kraken implements Hard {
               x[n + j] += dx[n + j] * h;
             }
           // as long as it is, and no longer
-          const q = n - 3,
-            ex = x[n] - x[q],
-            ey = x[n + 1] - x[q + 1],
-            ez = x[n + 2] - x[q + 2],
-            l = Math.hypot(ex, ey, ez) || 1,
-            k = clamp(l, seg * 0.45, seg * 1.05) / l;
-          if (k !== 1 && this.pose !== 'rise') {
-            x[n] = x[q] + ex * k;
-            x[n + 1] = x[q + 1] + ey * k;
-            x[n + 2] = x[q + 2] + ez * k;
+          const q = n - 3;
+          _d.set(x[n] - x[q], x[n + 1] - x[q + 1], x[n + 2] - x[q + 2]);
+          const l = _d.length() || 1,
+            k = clamp(l, seg * (r.k > 0 && !r.line ? 0.45 : 0.8), seg * 1.05);
+          if (this.pose !== 'rise') {
+            // and it bends like an arm, in an arc, and never like something with joints
+            _d.divideScalar(l);
+            _t.set(x[q] - x[q - 3], x[q + 1] - x[q - 2], x[q + 2] - x[q - 1]).normalize();
+            const bent = _d.angleTo(_t),
+              most = lerp(0.42, 0.72, u);
+            if (bent > most) {
+              _n.crossVectors(_t, _d);
+              if (_n.lengthSq() < 1e-6) _n.crossVectors(_t, Math.abs(_t.y) < 0.8 ? UP : _p.set(1, 0, 0));
+              _d.copy(_t).applyAxisAngle(_n.normalize(), most);
+            }
+            if (bent > most || k !== l)
+              for (let j = 0; j < 3; j++) {
+                const to = x[q + j] + _d.getComponent(j) * k;
+                dx[n + j] += clamp((to - x[n + j]) / dt, -60, 60) * 0.3;
+                x[n + j] = to;
+              }
           }
           const rest = SEA + (THICK * (1 - u) ** 0.78 + 0.7) * this.bulk * 0.55;
           if (dry && u > 0.2 && x[n + 1] < rest) {
@@ -827,8 +849,50 @@ export class Kraken implements Hard {
         data[o + 2] = _p.z;
         data[o + ARMS * BONES * 4 + 3] = r.hot * smooth(u - 0.25, u, r.hot * 1.25);
       }
+      this.roll(a, dt);
     }
     this.limp = false;
+  }
+  /** Which way its suckers look: where they are meant to, as far as an arm lets itself be twisted from one bone to the next. */
+  private roll(a: number, dt: number) {
+    const { x, nx, data } = this,
+      M = this.root.matrixWorld,
+      soon = this.limp || dt <= 0 ? 1 : 1 - Math.exp(-9 * dt);
+    for (let i = 0; i < BONES; i++) {
+      const n = (a * BONES + i) * 3,
+        h = ((ARMS + a) * BONES + i) * 4,
+        c = Math.max(0, i - 1) + a * BONES,
+        e = Math.min(BONES - 1, i + 1) + a * BONES;
+      _t.set(x[e * 3] - x[c * 3], x[e * 3 + 1] - x[c * 3 + 1], x[e * 3 + 2] - x[c * 3 + 2]).normalize();
+      _up.set(data[h], data[h + 1], data[h + 2]).transformDirection(M);
+      _n.set(nx[n], nx[n + 1], nx[n + 2]);
+      if (this.limp || _n.lengthSq() < 0.5) _n.copy(_up);
+      _n.addScaledVector(_t, -_n.dot(_t));
+      if (_n.lengthSq() < 1e-4) _n.copy(i ? _c2 : UP).addScaledVector(_t, -(i ? _c2 : UP).dot(_t));
+      _n.normalize();
+      // (where they are meant to look along the arm there is nothing to go by)
+      _up.addScaledVector(_t, -_up.dot(_t));
+      const sure = smooth(0.15, 0.6, _up.length());
+      if (sure > 0) _n.applyAxisAngle(_t, about(_n, _up, _t) * sure * soon);
+      if (i) {
+        _c1.copy(_c2).addScaledVector(_t, -_c2.dot(_t)).normalize();
+        const off = about(_c1, _n, _t);
+        if (Math.abs(off) > 0.3) _n.copy(_c1).applyAxisAngle(_t, 0.3 * Math.sign(off));
+      }
+      _c2.copy(_n);
+      _n.toArray(nx, n);
+      _n.transformDirection(_back).toArray(data, h);
+    }
+  }
+  /** Whatever it is in moves on by so much, with all of it. */
+  borne(by: THREE.Vector3) {
+    this.at.add(by);
+    for (const p of [this.x, this.were])
+      for (let n = 0; n < p.length; n += 3) {
+        p[n] += by.x;
+        p[n + 1] += by.y;
+        p[n + 2] += by.z;
+      }
   }
   /** Swimming: its arms close together behind it, opening and closing with each stroke. In its own space. */
   private trailing(t: number) {
@@ -839,9 +903,9 @@ export class Kraken implements Hard {
       for (let i = 0; i < BONES; i++) {
         const u = i / (BONES - 1),
           open = 0.5 - 0.5 * Math.cos((((this.stroke - u * 0.3 + 10) % 1) ** 0.7) * TAU),
-          r = 30 * (1 - 0.55 * u) + 58 * open * smooth(0, 0.4, u) * (1 - 0.5 * u),
+          r = lerp(36, 14, u) + 58 * open * smooth(0.06, 0.45, u) * (1 - 0.5 * u),
           w = Math.sin(t * 1.9 - u * 5 + a * 1.7) * 13 * u;
-        _p.set(ex * r + ez * w, -14 - u * LONG * (0.92 - 0.14 * open), ez * r - ex * w);
+        _p.set(ex * r + ez * w, -12 - u * LONG * (0.92 - 0.14 * open), ez * r - ex * w);
         _b.set(-ex, 0, -ez);
         this.put(a, i, _p, _b, this.mine[a]);
       }
@@ -946,8 +1010,10 @@ export class Kraken implements Hard {
       this.root.visible = !this.away;
       const k = smooth(0, 1, this.up),
         low = smooth(0, 1, this.low),
-        to = Math.atan2(see.x - this.at.x, see.z - this.at.z) + this.veer;
-      this.yaw += clamp(wrapAngle(to - this.yaw) * 0.9 * this.nimble, -0.5 * this.nimble, 0.5 * this.nimble) * dt;
+        to = this.facing ?? Math.atan2(see.x - this.at.x, see.z - this.at.z);
+      // (it is heavy: it gets under way, and comes to rest)
+      this.turning = damp(this.turning, clamp(wrapAngle(to - this.yaw) * 1.5, -this.spin, this.spin), 3.2, dt);
+      this.yaw += this.turning * dt;
       this.root.position.set(this.at.x, SEA - 205 * (1 - k) - 52 * low + 9 * Math.sin(Math.min(this.up, 1) * Math.PI) + Math.sin(t * 0.8) * 2.6, this.at.z);
       this.root.rotation.set(0.05 * Math.sin(t * 0.53) + 0.06 * k - 0.52 * low, this.yaw, 0.045 * Math.sin(t * 0.41 + 1), 'YXZ');
       // it breathes
@@ -1090,10 +1156,16 @@ export class Kraken implements Hard {
     gl.setRenderTarget(was);
   }
 }
+/** How far round `t` it is from one to the other. */
+const about = (from: THREE.Vector3, to: THREE.Vector3, t: THREE.Vector3) => {
+  _turn.crossVectors(from, to);
+  return Math.atan2(_turn.dot(t), from.dot(to));
+};
 /** From which bone on an arm winds round what it has got, and which one is set down. */
 const HUG = 12,
   FOOT = 12;
-const _back = new THREE.Matrix4(),
+const _turn = V(),
+  _back = new THREE.Matrix4(),
   _from = V(),
   _to = V(),
   _out = V(),

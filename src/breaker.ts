@@ -61,6 +61,8 @@ export class Breaker {
   private side = 0;
   private wet = 0;
   private readonly u: Record<'uFront' | 'uSide' | 'uTall', { value: number }> = { uFront: { value: 0 }, uSide: { value: 0 }, uTall: { value: 0 } };
+  /** Whoever swims in the water of it: where, and how much of that one sees through the wall. */
+  readonly within = new THREE.Vector4();
   /** The ship touches its wall; the roof has come down on it; and it runs out. */
   onSkim: (at: THREE.Vector3, n: THREE.Vector3) => void = () => {};
   onCrash: () => void = () => {};
@@ -86,15 +88,18 @@ export class Breaker {
           b = a + n;
         idx.push(a, a + 1, b, a + 1, b + 1, b);
       }
+    // (from in there its outer side is drawn first, as that is what is seen through the inner one)
+    const far = idx.filter((_, k) => idx[k - (k % 6)] % n > IN);
+    const near = idx.filter((_, k) => idx[k - (k % 6)] % n <= IN);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
+    g.setIndex([...far, ...near]);
     const m = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         transparent: true,
-        uniforms: { ...this.air.u, ...this.u },
+        uniforms: { ...this.air.u, ...this.u, uIn: { value: this.within } },
         vertexShader: /* glsl */ `
           ${GL_CROSS} varying vec3 vO, vN; varying vec4 vW;
           void main(){
@@ -102,7 +107,9 @@ export class Breaker {
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
           }`,
         fragmentShader: /* glsl */ `
-          varying vec3 vO, vN; varying vec4 vW; ${GL_AIRY} uniform sampler2D uPage, uTilt; uniform float uTime, uFront;
+          varying vec3 vO, vN; varying vec4 vW; ${GL_AIRY} uniform sampler2D uPage, uTilt; uniform float uTime, uFront; uniform vec4 uIn;
+          // how near to what swims in the wall one looks past it: its body, and its arms behind that
+          float past(vec3 d){ float m = 0.; for (int i = 0; i < 4; i++) { vec3 o = uIn.xyz + vec3(0., 0., -18. + 38. * float(i)) - cameraPosition; float along = dot(o, d); m = max(m, smoothstep(50. - 5. * float(i), 20., length(o - d * along)) * smoothstep(0., 30., along)); } return m; }
           void main(){
             vec3 N = normalize(vN), V = normalize(cameraPosition - vO); if (dot(N, V) < 0.) N = -N; float j = vW.y, in1 = vW.z, s = vW.x, u = s - uFront;
             // water that is drawn up the wall, in streaks, and runs back along it
@@ -115,6 +122,8 @@ export class Breaker {
             // foam: along the lip, in threads on the wall, at its foot, and all of it where it falls in
             float fall = smoothstep(46., -30., u + (st - .5) * 60.), lip = smoothstep(.90, 1., in1 > .5 ? j : 1. - j) , foot = smoothstep(.12, .0, in1 > .5 ? j : 1. - j); float foam = clamp(max(max(smoothstep(.30, .9, lip + (fine - .5) * 1.1) , fall * (.55 + .9 * fine)), max(web * smoothstep(.45, .65, st) * .22, smoothstep(.35, .8, foot + (fine - .5)))), 0., 1.);
             c = mix(c, vec3(.80, .92, .95) * (.62 + .5 * fine) + vec3(.35, .22, .08) * sunlit, foam); float a = mix(mix(.98, .86, thin * in1), 1., max(foam, F)); a *= smoothstep(.0, .06, vW.w);
+            // it is seen through the water it swims in, a shade bluer, with threads of foam going by over it
+            if (uIn.w > 0. && in1 > .5) { float m = past(-V) * uIn.w * (1. - fall); c = mix(c, mix(c * .8, vec3(.03, .30, .36), .4) + vec3(.5, .62, .6) * smoothstep(.62, .78, fine) * .5, m); a = mix(a, .30 + .5 * smoothstep(.62, .80, fine) + .5 * lip, m); }
             gl_FragColor = vec4(hazed(c, vO), a);
           }`,
       }),
@@ -154,6 +163,11 @@ export class Breaker {
   middle(s: number, to: THREE.Vector3) {
     const c = this.cross(s);
     return to.set(c.x, c.y, START - s);
+  }
+  /** Somewhere in the water of its wall, on the side where that is thick: `a` is how far round and `deep` how far in. */
+  wall(s: number, a: number, deep: number, to: THREE.Vector3) {
+    const c = this.cross(s);
+    return to.set(c.x + Math.cos(a) * (c.r + deep * c.k) * WIDE, c.y + Math.sin(a) * (c.r + deep * c.k), START - s);
   }
   /** `going` is whether the ship is there to be carried. */
   update(dt: number, ship: PlayerSkiff, going: boolean) {

@@ -121,6 +121,8 @@
   | The Void Octopus | Lunge, under the ice | Its eyes and rings light up in the dark, twice | It comes past like a torpedo, clouds of ink behind it | `lungeCall`, `lunge` |
   | The Void Octopus | Grip | One arm comes feeling after the ship, slower than that flies | It winds round the ship, suckers in, and holds it up before its eyes; a roll slips out, and in the end it throws | `coilTight`, `suckers`; `slipOut` |
   | The Void Octopus | Out of breath | After its largest moves | Its ink runs off in steam, it sags, its crystals lie open | `pant`, `inkTorn` |
+  | The Void Octopus | Runs up | It ducks and its rings light up, for half a second | It comes at the ship on its arms, and stops within their reach | `crouch` |
+  | The free octopus | Leap and dive | It sinks, drawing itself together | A crown of clear water with a torn white edge, a column out of the middle, a swell that runs off with foam in it, and a small one for each arm | `icePlunge` |
 
   Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 

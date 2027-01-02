@@ -162,7 +162,7 @@ export class Entrance {
     k.go.set(0, 0, 0);
     k.rise('trail', -170);
     k.yaw = Math.atan2(-this.way.x, -this.way.z) - 2.6;
-    k.nimble = 0;
+    k.spin = 0;
     k.shown = 0;
     k.lids = 1;
     this.slammed = 0;
@@ -195,7 +195,7 @@ export class Entrance {
       k.pose = 'haul';
       k.go.set(0, 0, 0);
       k.climb = 0;
-      k.nimble = 2.4;
+      k.spin = 0.9;
       this.onLand(k.at);
     }
     const shake = smooth(FLY.shake, FLY.shake + 0.12, u) * smooth(FLY.stand + 0.1, FLY.stand - 0.25, u),

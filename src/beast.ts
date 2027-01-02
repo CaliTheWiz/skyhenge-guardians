@@ -25,16 +25,16 @@ import type { SandMark } from './types';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type Run = Generator<undefined, void, void>;
 export type Part = 'ice' | 'deep' | 'head';
-export type Blow = 'slam' | 'sweep' | 'stab' | 'clap' | 'ring' | 'rift' | 'throw' | 'volley' | 'jet' | 'whirl' | 'leap' | 'burst' | 'grab' | 'lunge' | 'night';
+export type Blow = 'slam' | 'sweep' | 'stab' | 'clap' | 'ring' | 'rift' | 'throw' | 'volley' | 'jet' | 'whirl' | 'leap' | 'burst' | 'grab' | 'lunge' | 'night' | 'rush';
 export const BEAST = {
   /** Hits that the crystals on its arms, under the ice and in its head take, and how large they are. */
   arm: { hp: 46, size: 2.5 },
   sunk: { hp: 30, size: 3.2 },
   head: { hp: 64, size: 2.9 },
   /** Seconds that its head is bare. */
-  bare: 8.5,
+  bare: 10.5,
   /** What each blow costs. */
-  hurt: { slam: 17, sweep: 15, stab: 14, clap: 17, ring: 13, rift: 12, throw: 14, volley: 0, jet: 0, whirl: 15, leap: 20, burst: 20, grab: 0, lunge: 17, night: 0 } as Record<Blow, number>,
+  hurt: { slam: 17, sweep: 15, stab: 14, clap: 17, ring: 13, rift: 12, throw: 14, volley: 0, jet: 0, whirl: 15, leap: 20, burst: 20, grab: 0, lunge: 17, night: 0, rush: 0 } as Record<Blow, number>,
   /** What an arm's own crystal takes when that arm is parried. */
   parried: 6,
   squeeze: 5,
@@ -58,6 +58,8 @@ const SEATS: readonly (readonly [from: THREE.Vector3, to: THREE.Vector3])[] = [
   [V(-70, 122, 60), V(-12, 104, -14)],
   [V(70, 122, 60), V(12, 104, -14)],
 ];
+/** How near the ship it comes for what its arms do. */
+const REACH = 126;
 /** Seconds from when a blow strikes until it is where the ship is, for those that come all at once. */
 const LANDS: Partial<Record<Blow, number>> = { slam: 0.17, sweep: 0.3, stab: 0.11, clap: 0.2, ring: 0.24 };
 /** How long before that an arm stops following the ship. */
@@ -113,8 +115,6 @@ export class Beast {
   private readonly due: { t: number; blind: number; win: number }[] = [];
   private readonly soon: Threat = { tti: 9, win: 0 };
   private side = 1;
-  private sideT = 4;
-  private near = 150;
   private tall = 0;
   private slow = 1;
   private readonly nod = V();
@@ -203,7 +203,6 @@ export class Beast {
       k.pose = 'haul';
       k.high = 0;
     }
-    k.nimble = 2.4;
     this.script = null;
   }
   reset() {
@@ -224,6 +223,8 @@ export class Beast {
     this.dragged = this.seen = false;
     this.slow = 1;
     this.tall = 0;
+    this.after = false;
+    this.postT = 0;
     this.nod.set(0, 0, 0);
     this.kraken.swell = 0;
     for (const r of this.kraken.reaches) {
@@ -283,6 +284,7 @@ export class Beast {
     for (const m of this.marks) m.hit = Math.max(0, m.hit - dt * 5);
     for (const r of k.reaches) if (!this.blows.some(b => k.reaches[b.arm] === r)) this.ease(r, dt);
     this.soon.tti = 9;
+    if (k.up > 0 && !k.loose) this.mind(dt);
     if (going) {
       this.script ??= this.main();
       if (this.script.next().done) this.script = this.main();
@@ -430,15 +432,14 @@ export class Beast {
     yield* this.part === 'ice' ? this.onIce() : this.last();
   }
   private *onIce(): Run {
-    const freed = 4 - this.left('ice'),
-      far = this.away() > R + 20;
+    const freed = 4 - this.left('ice');
     if (this.t < 2) yield* this.rest(1.6);
     if (++this.stay > 3 + (freed ? 0 : 1)) {
       this.stay = 0;
       yield* this.hunt(freed > 1);
       return;
     }
-    yield* this.rest([1.25, 1, 0.8, 0.65][freed]);
+    yield* this.rest([2.1, 1.8, 1.5, 1.3][freed]);
     // what it can do gets more with each arm it loses
     const close: readonly (() => Run)[] = [
         () => this.slam(),
@@ -450,33 +451,39 @@ export class Beast {
         ...(freed > 2 ? [() => this.jet(), () => this.slams(3)] : []),
       ],
       long: readonly (() => Run)[] = [() => this.volley(), () => this.heave(), () => this.rift(1 + Math.min(2, freed)), ...(freed > 1 ? [() => this.jet()] : [])],
-      all = far ? long : close;
-    yield* all[this.turn++ % all.length]();
+      n = this.turn++;
+    // every third comes from where it is. For the others it has to get to the ship first, and if it doesn't it is one of those after all
+    if (n % 3 !== 2) yield* this.close();
+    if (n % 3 === 2 || this.away() > R - 4) yield* long[((n / 3) | 0) % long.length]();
+    else yield* close[(n - ((n / 3) | 0)) % close.length]();
+    this.leave();
   }
   /** Its head: three parts, each of which ends with something large that leaves it out of breath. */
   private *last(): Run {
     const broke = 3 - this.left('head'),
-      far = () => this.away() > R + 20,
+      far = () => this.away() > R - 4,
       one = function* (this: Beast, a: () => Run, b: () => Run): Run {
+        if (a !== b) yield* this.close();
         yield* (far() ? b : a)();
-        yield* this.rest([0.9, 0.7, 0.55][broke]);
+        this.leave();
+        yield* this.rest([1.9, 1.6, 1.3][broke]);
       }.bind(this);
     if (broke === 0) {
       yield* one(() => this.stabs(3), () => this.heave());
-      yield* one(() => this.volley(), () => this.volley());
+      yield* this.volley();
+      yield* this.rest(1.2);
       yield* one(() => this.slams(2), () => this.rift(3));
       yield* this.leap(false);
-      yield* this.leap(false);
     } else if (broke === 1) {
-      yield* one(() => this.jet(), () => this.jet());
+      yield* this.jet();
+      yield* this.rest(1);
       yield* one(() => this.clap(), () => this.rift(3));
       yield* this.blackout(3);
     } else {
       yield* one(() => this.whirl(), () => this.volley());
       yield* this.leap(true);
       yield* this.hunt(true);
-      yield* one(() => this.grab(), () => this.heave());
-      yield* one(() => this.slams(3), () => this.rift(3));
+      yield* one(() => this.grab(), () => this.rift(3));
       yield* this.blackout(2);
     }
     yield* this.tired();
@@ -494,30 +501,34 @@ export class Beast {
       yield;
     }
   }
-  /** On its arms after the ship, for a while. */
+  /** About its own ways, for a while. */
   private *rest(secs: number): Run {
-    secs *= this.calm;
+    // (at its back one has more time)
+    secs *= this.calm * (this.behind() > 1.7 ? 1.5 : 1);
     yield* this.for(secs, () => this.walk());
   }
-  /** Round whoever it is after, and not only up to them, hauling itself on in pulls. `pace` is how fast it may be. */
+  /** On its arms over the ice, hauling itself on in pulls. `pace` is how fast it may be. Left to itself it keeps away from the ship and goes about its own ways (`post`), and only while it is `after` it does it come close. */
   private walk(pace = 42) {
     const { kraken: k, dt, ship, field } = this,
       p = ship.pos,
       { ring } = field,
-      far = this.away();
+      far = this.away(),
+      // (and nobody runs off in the middle of a blow)
+      on = this.after || this.blows.length > 0;
     k.pose = 'haul';
     k.climb = 0;
-    if ((this.sideT -= dt) < 0) {
-      this.sideT = rand(4, 9);
-      this.side = -this.side;
-      this.near = rand(132, 168);
+    if (on) {
+      const a = Math.atan2(k.at.x - p.x, k.at.z - p.z) + this.side * 0.35;
+      _a.set(p.x + Math.sin(a) * REACH, 0, p.z + Math.cos(a) * REACH).sub(ring).setY(0);
+      _a.clampLength(0, ROOM).add(ring);
+    } else {
+      if ((this.postT -= dt) < 0 || Math.hypot(p.x - this.post.x, p.z - this.post.z) < 120) this.settle();
+      _a.copy(this.post);
+      if (pace > 20 && far < 130) pace = Math.max(pace, 62);
     }
-    const a = Math.atan2(k.at.x - p.x, k.at.z - p.z) + this.side * 0.6;
-    _a.set(p.x + Math.sin(a) * this.near, 0, p.z + Math.cos(a) * this.near).sub(ring).setY(0);
-    _a.clampLength(0, ROOM).add(ring).sub(k.at).setY(0);
+    _a.sub(k.at).setY(0);
     const d = _a.length(),
-      hurry = smooth(170, 230, far),
-      v = lerp(pace, 78, hurry) * smooth(2, 46, d) * (0.72 + 0.4 * Math.sin(this.t * 3.4)) * this.slow;
+      v = (on ? lerp(pace, Math.max(pace, 78), smooth(170, 230, far)) : pace) * smooth(2, 46, d) * (0.72 + 0.4 * Math.sin(this.t * 3.4)) * this.slow;
     _a.multiplyScalar(v / Math.max(d, 1));
     k.go.x = damp(k.go.x, _a.x, 2.6, dt);
     k.go.z = damp(k.go.z, _a.z, 2.6, dt);
@@ -526,18 +537,93 @@ export class Beast {
     if (_b.length() > ROOM) k.at.copy(ring).add(_b.setLength(ROOM)).setY(SEA);
     k.high = damp(k.high, TALL + this.tall + 4 * Math.sin(this.t * 3.4 + 1) * smooth(0, 30, k.go.length()) + 3 * Math.sin(this.t * 1.3), 4, dt);
     k.lean.copy(UP).addScaledVector(k.go, 0.006).add(this.nod);
-    k.veer = damp(k.veer, this.aside(), 1.5, dt);
     this.perks(dt);
   }
-  /** What is left of its crystals is never all behind it: it turns so far that the nearest is on the side of the ship. */
-  private aside() {
-    if (this.part !== 'ice') return 0;
-    let least = 9;
-    CROWNED.forEach((a, i) => {
-      const by = wrapAngle(this.kraken.grows(a) - this.kraken.yaw);
-      if (this.arms[i].hp > 0 && Math.abs(by) < Math.abs(least)) least = by;
+  /** It is going for the ship. */
+  private after = false;
+  private readonly post = V();
+  private postT = 0;
+  /** Somewhere else to be: far from the ship, and not past it. */
+  private settle() {
+    const { kraken: k, ship } = this,
+      { ring } = this.field,
+      p = ship.pos;
+    this.postT = rand(3.5, 7);
+    let best = -1e9;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + rand(0.5),
+        r = rand(50, ROOM);
+      _b.set(ring.x + Math.sin(a) * r, SEA, ring.z + Math.cos(a) * r);
+      const n = Math.min(250, Math.hypot(_b.x - p.x, _b.z - p.z)) - 0.3 * _b.distanceTo(k.at) - (_c.addVectors(_b, k.at).multiplyScalar(0.5).sub(p).setY(0).length() < 90 ? 120 : 0) + rand(0, 40);
+      if (n > best) {
+        best = n;
+        this.post.copy(_b);
+      }
+    }
+  }
+  /** Which way the ship is from it, and how far round from where it faces. */
+  private bearing() {
+    return Math.atan2(this.ship.pos.x - this.kraken.at.x, this.ship.pos.z - this.kraken.at.z);
+  }
+  private behind() {
+    return Math.abs(wrapAngle(this.bearing() - this.kraken.yaw));
+  }
+  /** When it next looks where the ship is, and how long it has had it at its back. */
+  private lookT = 0;
+  private backT = 0;
+  /** It doesn't turn with the ship. Now and then it looks where that has got to and turns there, in its own time, or where it is going itself; somebody at its back it notices after a while. */
+  private mind(dt: number) {
+    const { kraken: k } = this;
+    k.facing ??= k.yaw;
+    this.backT = this.open <= 0 && this.behind() > 1.7 ? this.backT + dt : 0;
+    this.lookT -= dt;
+    if (this.lookT > 0 && this.backT < this.slowly) return;
+    const back = this.backT > 0;
+    this.lookT = rand(3, 8);
+    this.slowly = rand(3, 5.5);
+    this.backT = 0;
+    k.spin = back ? rand(0.5, 0.95) : rand(0.18, 0.6);
+    k.facing = !back && !this.after && k.go.length() > 15 && Math.random() < 0.35 ? Math.atan2(k.go.x, k.go.z) : this.bearing() + rand(-0.45, 0.45);
+  }
+  private slowly = 3;
+  /** It turns to the ship, for what it can only do in front of itself. */
+  private front(spin = 1.3) {
+    const { kraken: k } = this;
+    k.facing = this.bearing();
+    k.spin = spin;
+    this.lookT = Math.max(this.lookT, 1.5);
+    this.backT = 0;
+  }
+  /** It closes in: it ducks, its rings light up, and then it comes, as fast as it can for a moment. Whoever is quick is not caught up with. */
+  private *close(): Run {
+    const { kraken: k } = this;
+    if (this.away() < REACH + 15) return void (this.after = true);
+    this.onTell('rush', k.at, 0.55);
+    // (it runs to any side as well as forward, and only now and then turns to the ship for it)
+    const turn = Math.random() < 0.35,
+      way = this.bearing();
+    yield* this.for(0.55, q => {
+      if (turn) this.front(1.1);
+      this.tall = -20 * smooth(0, 0.7, q);
+      this.rings = 1.3 * q;
+      this.nod.set(Math.sin(way), 0, Math.cos(way)).multiplyScalar(-0.25 * q);
+      this.walk(6);
     });
-    return least > 4 || Math.abs(least) < 0.8 ? 0 : Math.sign(least) * 0.6 - least;
+    this.after = true;
+    yield* this.for(2.1, (q, t) => {
+      if (turn) this.front(0.8);
+      this.tall = -12 * (1 - q);
+      this.rings = 1.3 * (1 - q);
+      this.nod.multiplyScalar(Math.exp(-5 * this.dt));
+      this.walk(104);
+      return t > 0.3 && this.away() < REACH + 12;
+    });
+    this.tall = this.rings = 0;
+  }
+  /** And lets one be again. */
+  private leave() {
+    this.after = false;
+    this.settle();
   }
   /** Two or three of its arms are up and look for the ship: the ones that are nearest to it, and not always the same. */
   private perks(dt: number) {
@@ -586,9 +672,14 @@ export class Beast {
     }
     if (on) aim.lerp(_h.copy(s.pos).addScaledVector(s.vel, ahead), 1 - Math.exp(-rate * this.dt));
   }
+  /** Which way an arm has to be held so that it comes down on `q`. It first goes out the way it grows, and turns from there (`held` in kraken.ts), which puts it a little to that side. */
   private toward(a: number, q: THREE.Vector3) {
-    this.kraken.bone(a, 0, _h);
-    return Math.atan2(q.x - _h.x, q.z - _h.z);
+    const k = this.kraken;
+    k.bone(a, 0, _h);
+    const az = Math.atan2(q.x - _h.x, q.z - _h.z),
+      off = wrapAngle(az - k.grows(a)),
+      turn = R * (0.08 + 0.05 * Math.abs(off));
+    return az + Math.atan2(turn * Math.sin(off), Math.max(60, Math.hypot(q.x - _h.x, q.z - _h.z) - turn));
   }
   private room(a: number, az: number) {
     return roomFor(this.kraken, a, az, this.field.ring);
@@ -643,6 +734,8 @@ export class Beast {
     r.hard = true;
     r.quick = 1.8;
     yield* this.for(0.25, q => {
+      // (to where it has aimed, however it is moving itself)
+      r.az += clamp(wrapAngle(this.toward(a, aim) - r.az), -2.8 * this.dt, 2.8 * this.dt);
       r.el = lerp(1.28, -0.62, q ** 1.7);
       r.bend = lerp(0.95, 0.42, q);
       this.nod.set(Math.sin(r.az), 0, Math.cos(r.az)).multiplyScalar(0.3 * q);
@@ -1054,6 +1147,7 @@ export class Beast {
       const wind = 1.1;
       this.onTell('volley', k.at, wind);
       yield* this.for(wind, q => {
+        this.front();
         k.swell = 0.34 * q + 0.03 * Math.sin(q * 50) * q;
         this.rings = 0.7 * q;
         this.nod.subVectors(k.at, ship.pos).setY(0).normalize().multiplyScalar(0.35 * q);
@@ -1084,6 +1178,7 @@ export class Beast {
       side = Math.random() < 0.5 ? -1 : 1;
     this.onTell('jet', k.at, wind);
     yield* this.for(wind, q => {
+      this.front();
       k.swell = 0.4 * q + 0.04 * Math.sin(q * 60) * q;
       this.rings = q;
       this.nod.subVectors(k.at, ship.pos).setY(0).normalize().multiplyScalar(0.4 * q);
@@ -1096,6 +1191,7 @@ export class Beast {
     this.onStrike('jet', from);
     yield* this.for(2.5, q => {
       this.spout(from);
+      this.front(0.7);
       const T = from.distanceTo(ship.pos) / JET;
       if (!this.slip) want.copy(ship.pos).addScaledVector(ship.vel, T * 0.55).addScaledVector(UP, 8 * T * T).sub(from).normalize();
       const a = turn.angleTo(want);
@@ -1164,6 +1260,9 @@ export class Beast {
     const { kraken: k, ship } = this;
     this.open = BEAST.bare;
     this.night = false;
+    // it has turned to the ship with the last of its breath, and stays like that
+    this.front(1.5);
+    this.lookT = BEAST.bare;
     this.onBare();
     let pant = 0;
     while (this.open > 0) {

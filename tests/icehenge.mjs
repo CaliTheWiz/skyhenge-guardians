@@ -551,6 +551,8 @@ const grip = async to => {
         B.shaken = false;
         K.at.copy(ring);
         K.rise('haul', 42);
+        // (it has run up to the ship, as it does before each of those)
+        B.after = true;
         fly(1.2, () => (s.pos.set(ring.x + x, ring.y + y, ring.z + z), s.vel.set(0, 0, 0), safe()));
         s.damage = (...a) => (hit++, on.call(s, ...a));
         s.safe = s.hurt = 0;
@@ -724,6 +726,7 @@ const arena = async to => {
       B.shaken = false;
       K.at.copy(ring);
       K.rise('haul', 42);
+      B.after = true;
       fly(1.2, () => (s.pos.set(ring.x, ring.y + y, ring.z + z), s.vel.set(0, 0, 0), safe()));
       s.safe = s.hurt = 0;
       s.damage = (...a) => (hit < 0 && (hit = now), on.call(s, ...a));
@@ -821,40 +824,132 @@ const arena = async to => {
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
 };
-/** The great wave: the octopus is whole in it, nobody looks back, and nothing slows it down. */
+/** How it carries itself in its fight: it does not turn with whoever flies round it, keeps away between its attacks and comes close for them, and its arms bend like arms. */
+const bearing = async to => {
+  const { page, errors } = await open(to, 11);
+  const r = await page.evaluate(() => {
+    game.go('icehenge', { late: true });
+    const L = game.lands.icehenge,
+      { octo: O, kraken: K } = L,
+      B = O.beast,
+      s = game.skiff,
+      o = { off: 0, back: 0, n: 0, close: 0, apart: 0, apartN: 0, rushes: 0, bend: 0, twist: 0, longest: 0 },
+      v = () => s.pos.clone(),
+      P = Array.from({ length: 20 }, v),
+      U = Array.from({ length: 20 }, v),
+      t0 = v(),
+      t1 = v();
+    for (let i = 0; i < 250; i++) game.tick(1 / 60);
+    const told = B.onTell;
+    B.onTell = (...a) => (a[0] === 'rush' && o.rushes++, told(...a));
+    let was = s.pos.clone(),
+      round = 0;
+    for (let i = 0; i < 60 * 70 && O.stage === 'fight'; i++) {
+      // round it at the pace of a ship that takes its time
+      round += 0.28 / 60;
+      const at = was.clone().set(K.at.x + Math.sin(round) * 170, 296, K.at.z + Math.cos(round) * 170).sub(s.pos);
+      s.pos.add(at.clampLength(0, 62 / 60));
+      s.vel.set(0, 0, 0);
+      s.hull = s.st.hull;
+      s.safe = 9;
+      for (const m of B.marks) if (m.alive) m.hp = Math.max(m.hp, 50);
+      game.tick(1 / 60);
+      const dx = s.pos.x - K.at.x,
+        dz = s.pos.z - K.at.z,
+        far = Math.hypot(dx, dz),
+        f = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - K.yaw), Math.cos(Math.atan2(dx, dz) - K.yaw)));
+      if (K.up <= 0 || K.loose) continue;
+      o.n++;
+      if (f > Math.PI / 3) o.off++;
+      if (f > (Math.PI * 2) / 3) o.back++;
+      if (!B.after && B.blows.length === 0) ((o.apart += far), o.apartN++);
+      if (i % 3) continue;
+      for (let a = 0; a < 8; a++) {
+        for (let b = 0; b < 20; b++) {
+          const q = (a * 20 + b) * 4;
+          P[b].set(K.data[q], K.data[q + 1], K.data[q + 2]).applyMatrix4(K.root.matrixWorld);
+          U[b].set(K.data[q + 640], K.data[q + 641], K.data[q + 642]).transformDirection(K.root.matrixWorld);
+        }
+        for (let b = 1; b < 19; b++) {
+          t0.subVectors(P[b], P[b - 1]).normalize();
+          t1.subVectors(P[b + 1], P[b]).normalize();
+          o.bend = Math.max(o.bend, t0.angleTo(t1));
+          const t = t0.add(t1).normalize();
+          o.twist = Math.max(o.twist, U[b - 1].clone().addScaledVector(t, -U[b - 1].dot(t)).angleTo(U[b].clone().addScaledVector(t, -U[b].dot(t))));
+        }
+      }
+    }
+    return { ...o, off: +(o.off / o.n).toFixed(2), back: +(o.back / o.n).toFixed(2), apart: Math.round(o.apart / o.apartN), bend: +o.bend.toFixed(2), twist: +o.twist.toFixed(2) };
+  });
+  check(r.off > 0.15 && r.back > 0.02, `one gets round to its side and behind it ${say(r)}`);
+  check(r.rushes >= 2 && r.apart > 140, `it keeps away between its attacks, and runs up for them: ${r.apart} m, ${r.rushes} times`);
+  check(r.bend < 1.8 && r.twist < 0.7, `and no arm is ever kinked or wrung: ${r.bend} and ${r.twist}`);
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+  await page.close();
+};
+/** The end of it: the octopus leaps and dives with all of its arms, the sea answers, it swims whole in the water of the great wave, nobody looks back in there, and nothing slows that down. */
 const wave = async to => {
   const { page, errors } = await open(to, 3);
   const r = await page.evaluate(() => {
     const L = game.lands.icehenge,
-      { octo: O, kraken: K, field: F } = L,
+      { octo: O, kraken: K } = L,
       s = game.skiff,
+      v = () => s.pos.clone(),
+      _a = v(),
+      _b = v(),
+      // how high the highest of it is over the sea, and the longest way from one of its bones to the next
+      top = () => {
+        let y = K.at.y - 240;
+        for (let a = 0; a < 8; a++) for (let b = 0; b < 20; b++) y = Math.max(y, K.bone(a, b, _a).y - 240);
+        return y;
+      },
+      gap = () => {
+        let m = 0;
+        for (let a = 0; a < 8; a++) {
+          m = Math.max(m, K.bone(a, 0, _a).distanceTo(K.at) - 12);
+          for (let b = 0; b < 19; b++) m = Math.max(m, K.bone(a, b, _a).distanceTo(K.bone(a, b + 1, _b)));
+        }
+        return m;
+      },
       ride = back => {
-        const o = { secs: 0, yaw: 0, wall: 1e9, near: 1e9 };
+        const o = { secs: 0, yaw: 0, dry: 0, wet: 0, near: 1e9, gap: 0, dives: [], late: 0 };
         game.go('icehenge', { late: true });
         for (let i = 0; i < 200; i++) game.tick(1 / 60);
         O.skip(9);
         O.beast.marks[9].alive = true;
         L.struck(O.beast.marks[9], 999, 'shot');
-        for (let i = 0; i < 60 * 60 && O.stage !== 'free'; i++) {
+        let n = O.splashes.count,
+          since = -1,
+          flew = false;
+        for (let i = 0; i < 60 * 70 && (O.stage !== 'free' || O.at < 7); i++) {
           if (O.stage === 'ride' && back) game.rig.gaze(0.2, 0);
           if (O.stage === 'ride' && back) s.vel.z = Math.max(s.vel.z, 30);
           game.tick(1 / 60);
+          if (K.loose) o.gap = Math.max(o.gap, gap());
+          // a leap is over when it has gone in: from then on, how long any of it is still out
+          if (O.flying) flew = true;
+          else if (flew) {
+            if (since < 0) since = i;
+            if (top() < 1 || i - since > 240) {
+              o.dives.push([+((i - since) / 60).toFixed(1), !O.splashes.last.out && O.splashes.last.at.distanceTo(_a.copy(K.at).setY(240)) < 160, O.splashes.count - n]);
+              ((flew = false), (since = -1), (n = O.splashes.count));
+            }
+          }
           if (O.stage !== 'ride') continue;
           o.secs += 1 / 60;
           if (O.at < 3.5) continue;
           o.yaw = Math.max(o.yaw, Math.abs(Math.atan2(Math.sin(game.rig.yaw), Math.cos(game.rig.yaw))));
-          // how far each part of it is from the wall, while it is in there
-          const on = -2400 - K.at.z,
-            c = O.breaker.middle(on, K.at.clone());
-          if (K.at.y > 262) for (let a = 0; a < 8; a++) for (let b = 0; b < 20; b += 3) {
-            const p = K.bone(a, b, K.at.clone());
-            const m = O.breaker.middle(-2400 - p.z, K.at.clone());
-            o.wall = Math.min(o.wall, 58 * Math.min(1, O.breaker.tall) * ((m.y - 240) / 55) - Math.hypot((p.x - m.x) / 1.3, p.y - m.y));
+          // whether each part of it is in the water, while it is in there
+          if (O.breaker.within.w > 0.99) for (let a = 0; a < 8; a++) for (let b = 0; b < 20; b += 3) {
+            const p = K.bone(a, b, _a),
+              m = O.breaker.middle(-2400 - p.z, _b);
+            Math.hypot((p.x - m.x) / 1.3, p.y - m.y) > 58 * ((m.y - 240) / 55) - 3 ? o.wet++ : o.dry++;
           }
           o.near = Math.min(o.near, s.pos.z - K.at.z);
         }
         o.stage = O.stage;
         o.secs = +o.secs.toFixed(1);
+        o.gap = +o.gap.toFixed(1);
         return o;
       };
     return [ride(false), ride(true)];
@@ -862,7 +957,9 @@ const wave = async to => {
   const [still, back] = r;
   check(still.stage === 'free' && back.stage === 'free' && Math.abs(still.secs - back.secs) < 1.5, `the wave takes everybody out in the same time, whatever they do ${say(r)}`);
   check(back.yaw < 0.9, 'and nobody turns round in it');
-  check(still.wall > -4, `the octopus is in the hollow with all of it, ${still.wall.toFixed(1)} m from the wall`);
+  check(r.every(o => o.dives.length === 2 && o.dives.every(([secs, splash, n]) => secs < 2.5 && splash && n >= 2)), `it leaps and dives before the wave and after it, with no arm left over the water, and the sea answers ${say(r.map(o => o.dives))}`);
+  check(r.every(o => o.gap < 9), 'its arms and its body are never apart');
+  check(still.wet > 500 && still.dry / (still.wet + still.dry) < 0.04, `the octopus is in the water of the wave with all of it ${still.wet} ${still.dry}`);
   check(still.near > 60, 'and ahead of the ship');
   check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
   await page.close();
@@ -967,7 +1064,7 @@ const reef = async to => {
 };
 
 /** `ICE_PARTS=grip,fight` runs only those. */
-const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, arena, wave, reef, fight: to => fight(to, FIGHT) };
+const PARTS = { through: to => Promise.all([0, 1, 2].map(i => through(to, SHIPS.filter((_, k) => k % 3 === i)))), rules, places, visit, grip, bearing, arena, wave, reef, fight: to => fight(to, FIGHT) };
 export default async to => {
   await Promise.all((process.env.ICE_PARTS?.split(',') ?? Object.keys(PARTS)).map(k => PARTS[k](to)));
 };

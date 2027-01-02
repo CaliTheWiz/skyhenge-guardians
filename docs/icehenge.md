@@ -57,7 +57,8 @@ pushes the arm out, so that it lies round it. Coral in the way breaks too. Going
 rim stays leaning round the arm as a crown, and the hole freezes over when it has gone. Five of these are enough for everything that is out at once.
 
 `src/kraken.ts` is the body, and lends its arms (`lend`). `src/breakout.ts` is the end: it waits under the ring, the ice domes and splits, and it comes up with a ship in front of it, and never under one.
-`src/entrance.ts` is what the octopus does by that clock (`WHEN`): it knocks three times, five arms come through in ways of their own and go back, and then it bursts out turning, flies over the hole, lands beyond it, sets its arms down one by one, shakes the sea off and
+`src/entrance.ts` is what the octopus does by that clock (`WHEN`): it knocks three times, five arms come through in ways of their own and go back, and then it bursts out turning, flies over the hole, lands beyond it, sets its arms
+down one by one, shakes the sea off and
 roars. **No two arms have the same moment or speed in any of that**: with all of them in one pose it looked like a figure on a lift, however high it jumped. Nobody gets nearer than `HOLD` until it is out.
 **What is first seen there is drawn once long before that** (`unseen`, `rehearse` in `src/icehenge.ts`), one piece a frame and hidden by the snow. Otherwise a phone stands still for a quarter of a second just as it bursts out.
 
@@ -67,35 +68,56 @@ is busy (`blows`), each a generator that is asked once a frame. That reads in th
 
 It builds up to one moment: the octopus comes free and the frozen wave breaks. Three parts (`part`), each in another place:
 1. **Over the ice**, four of its arms carry a crystal (`CROWNED`). An arm that has come down beside the ship is stuck there for a moment (`stuck`), and its crystal breaks twice as fast. A free arm is coral red with blue rings, strikes at nobody, and lets the
-   sun burn a hole through ink and ice (`src/sunpools.ts`), which is a way down and up later on. It turns so that what is left of them is never all behind it (`aside`).
+   sun burn a hole through ink and ice (`src/sunpools.ts`), which is a way down and up later on. What is left of them may be on its far side: then one flies round it.
 2. **Under it.** With the fourth arm gone it comes up round the ship and takes it down (`drag`). Three crystals stand on the reef there, and it hunts in the dark between them. One freezes as anywhere under the ice, so it takes a breath or two up in the sun.
 3. **Over it again**, three crystals in its head, under ink (`head`). They lie open for some seconds after its largest moves, when it is out of breath (`tired`).
 
-- **It never stands still.** It walks on arms that are really set down (`haul` in `src/kraken.ts`), goes round the ship more than up to it, and goes off under the ice every few moves to burst out somewhere else. It only looks heavy because its arms come after: each
+- **It never stands still.** It walks on arms that are really set down (`haul` in `src/kraken.ts`), and goes off under the ice every few moves to burst out somewhere else. It only looks heavy because its arms come after: each
   bone is pulled to where it ought to be by a spring (`flow`), softer toward the end, so no pose has to lead to the next.
+- **It does not turn with the ship** (`mind` in `src/beast.ts`). Every three to eight seconds it looks where that is and turns there, or where it is going itself, each time at another speed. So one gets round to its side and behind
+  it, where it takes some seconds to notice and strikes more rarely. A boss that always
+  faces whoever flies round it has only one side. Its eyes follow at once. Only what it blows or spits needs its front (`front`).
+- **It keeps away, and comes for its attacks.** Between them it goes to some place of its own far from the ship (`settle`). For a blow with its arms it ducks, lights up and runs up to about `REACH` (`close`), and afterwards it goes
+  off again; every third move is one that works from afar. Always within reach, it gave nobody the time to look at it.
+- **An arm bends like an arm.** No bone turns further from the one before than `flow` lets it, and the side with the suckers turns along with it, a little from bone to bone (`roll`). Without that an arm that swung about was wrung
+  like a rag. As it leaves the body the way it grows, it has to be aimed a little past what it is to hit (`toward`).
 - **It is drawn at `BULK` of its size**, so that all of it is in the picture from where one fights it. At full size there was only skin to be seen.
 - **Every blow is announced**, by a shape, a sound and light in the arm that does it, for about a second, longer for the larger ones. Only an arm that strikes does harm (`hard`); one that just stands there pushes a ship aside.
 - **They all follow the ship, and a roll or a boost loses them** for a little more than half a second (`slip`). So flying on is not enough, and the dodge always is. Whoever does it late enough to be brushed by it is paid in Flow.
-- **The mark on the ship that says when to roll against a shot says it for the arms too** (`threat` in `src/beast.ts`, `danger` in `src/main.ts`), and BOOST lights up on a phone. A new blow has to say when it lands (`due`, or `comes` while it is on its way), and its script must
+- **The mark on the ship that says when to roll against a shot says it for the arms too** (`threat` in `src/beast.ts`, `danger` in `src/main.ts`), and BOOST lights up on a phone. A new blow has to say when it lands (`due`, or
+  `comes` while it is on its way), and its script must
   really miss whoever rolls as soon as the mark is there: what it had aimed at goes over, under or behind the ship. An arm that touches the ship in the middle of a roll is thrown back, and its crystal takes some of that.
-- **Rings and bombs** (`RINGS`, `BOMBS` in `src/octofight.ts`, `src/icerings.ts`) stand where its body hardly comes, five and three over the ice, three and two under it. A ring mends a little, fills half the boost and throws the ship on, and has its light back after 11 s. It is stones with nothing between
+- **Rings and bombs** (`RINGS`, `BOMBS` in `src/octofight.ts`, `src/icerings.ts`) stand where its body hardly comes, five and three over the ice, three and two under it. A ring mends a little, fills half the boost and throws the
+  ship on, and has its light back after 11 s. It is stones with nothing between
   them, so an arm swung through one pushes them apart and they come together again. Bombs are larger than at home, or nobody sees them from across the ring.
 - **The night is never just dark**: the octopus shows in rings and eyes, and its rings flare twice before each blow.
 - **Whoever loses the hull keeps what is done**, and each loss makes the next blows a little weaker and rarer (`mercy`).
 - The ship is kept inside the stones while it lasts (`tight`), and the octopus never goes further than `ROOM` from the middle.
-- `tests/octopilot.js` flies it in three grades. With the Arrow they need about five, six and nine minutes, and lose two, two or three, and four to seven hulls, without ever using a ring or a bomb. Keep it near that, and ask it again after changing any number there.
+- `tests/octopilot.js` flies it in three grades. With the Arrow they need about five, six and nine minutes, and lose two, two or three, and four to seven hulls, without ever using a ring or a bomb. Keep it near that, and ask it
+  again after changing any number there.
 
-**The thaw** (`thaw`): the void runs out of it from between its eyes, the sky tears open, the ice goes under, it sinks into the water, and then the great wave is seen from far off behind (`src/breaker.ts`). It always gains on a ship, however fast
+**The thaw** (`thaw`): the void runs out of it from between its eyes, the sky tears open, the ice goes under, and it floats, gathers itself and leaps: up across the view, once round, and down head first with its arms after it, where
+the water is deep (`open`, `leap`, `swim` in `src/octofight.ts`). Only once it is under does the great wave come into view from far off behind (`src/breaker.ts`). It always gains on a ship, however fast
 that is, or somebody in a hurry would never see it. The view turns to what matters by itself, slower than a thumb, and lets go as soon as one steers (`watch`). Nobody can lose the hull from there on.
-**The ride**: one flies in the hollow of it, past ice that it has picked up. **The octopus swims ahead in the same hollow and never touches its wall**: water that one can see through cuts anything that stands in it in two. It comes in through the floor and leaves the same way. The
-wave has its own speed, and what a ship does only says where in the hollow it is (`carry`); the view turns no further than `LOOKS`, as behind one there is nothing but the inside of the foam. When it has run out the octopus leaps, in front of whoever comes out (`LEAP`).
+**The ride**: one flies in the hollow of it, past ice that it has picked up. **The octopus swims ahead in the water of the wall**, on the side where that is thick enough for all of it (`wall` in `src/breaker.ts`), and the wall is
+clear in front of it, so that it is seen whole (`within`). The outer side of the wave has to be drawn before the inner one for that. The wave has its body and its arms alike (`borne`): at its speed arms that follow on springs are
+left behind. It comes up from below and leaves the same way. The
+wave has its own speed, and what a ship does only says where in the hollow it is (`carry`); the view turns no further than `LOOKS`, as behind one there is nothing but the inside of the foam. When it has run out the octopus leaps, in
+front of whoever comes out (`LEAP`).
+**The water answers** (`src/splash.ts`): whatever of it goes through the surface at some speed throws up a crown and a column and sends off a swell, each arm a small one of its own (`wet`). In the free reef it leaps again now and
+then, if somebody is near and the water is deep there.
 
-**The reef**: a barrier reef, far more of it under the water than over it. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. Two portals on the islands lead home. Flying in again later leads straight there, and a restart freezes it all again.
-- **It is coral red with blue rings there** (`TONES` in `src/kraken.ts`): gold belongs to the scorpion. Now and then it takes on the colors of what it swims by, which spread over it from between its eyes, and then its own come back. A ship that comes close startles it, and its rings flash.
-- **The floor is one function** (`raise` in `src/lagoon.ts`), baked into a table, and everything asks that table (`sand`, `reefy`): the ship, the plants, the fish, the sea's own colour and surf. An outer wall that falls away into blue, a back reef with channels and sand between, a
+**The reef**: a barrier reef, far more of it under the water than over it. The octopus lives there, at less than half the size it had with the void in it, and swims round one of the islands. Two portals on the islands lead home.
+Flying in again later leads straight there, and a restart freezes it all again.
+- **It is coral red with blue rings there** (`TONES` in `src/kraken.ts`): gold belongs to the scorpion. Now and then it takes on the colors of what it swims by, which spread over it from between its eyes, and then its own come back.
+  A ship that comes close startles it, and its rings flash.
+- **The floor is one function** (`raise` in `src/lagoon.ts`), baked into a table, and everything asks that table (`sand`, `reefy`): the ship, the plants, the fish, the sea's own colour and surf. An outer wall that falls away into
+  blue, a back reef with channels and sand between, a
   blue hole, a jelly basin, and flats and islands that stand out of the sea. Two ways through it stay open: the wave's, where a ship comes down out of the ride, and the octopus's own round (`ROUND`), as it is too large for a reef one can see the bottom of.
-- **Corals** (`src/corals.ts`) are planted in squares as a ship comes near, by what the place is: depth, slope, sand or reef. Each square stands in three degrees, and from afar only as lumps in the same colours. What is soft bends away from a ship, clams shut, eels draw in.
-- **Fish** (`src/fishes.ts`): the computer's own chip moves the schools, and the graphics chip each fish in one. A school that is left behind comes up again ahead of the ship, in a place that suits its kind, and grows in from nothing so that none is seen to appear. That way few schools fill a reef
+- **Corals** (`src/corals.ts`) are planted in squares as a ship comes near, by what the place is: depth, slope, sand or reef. Each square stands in three degrees, and from afar only as lumps in the same colours. What is soft bends
+  away from a ship, clams shut, eels draw in.
+- **Fish** (`src/fishes.ts`): the computer's own chip moves the schools, and the graphics chip each fish in one. A school that is left behind comes up again ahead of the ship, in a place that suits its kind, and grows in from
+  nothing so that none is seen to appear. That way few schools fill a reef
   of four kilometres. No mantas and no sea turtles: they are ship guardians, who live nowhere in the worlds.
 - **Arches, tunnels, pillars and the drowned ring** (`src/caverns.ts`) are the only things down there that stop a ship, next to the floor.
 - **Nobody freezes or runs out of air in it.** The freeze meter belongs to the ice.
@@ -114,9 +136,11 @@ back. Ink opens up close to the lens, as a screen full of black is nothing one c
 - **Icicles and snow** (`src/icefall.ts`) come down from arches and waves as a ship goes under, or when it shoots them. They do no harm.
 
 ## What it costs
-The fight and the thaw draw less than the course does: 90 to 140 draws, and at most half a million triangles. The free reef takes 120 to 210 draws and 140,000 to 450,000 triangles, and the course about 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
+The fight and the thaw draw less than the course does: 90 to 140 draws, and at most half a million triangles. The free reef takes 120 to 210 draws and 140,000 to 450,000 triangles, and the course about 330,000 to 750,000 triangles
+in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
 thing like that too. The near shape of a coral has ten thousand, so it is only used within 50 m, and under the ice within 24.
 
 ## To look at it
-`node tests/frost.mjs` photographs it from fixed places (`FROST=walls,ring`, or `s:a:y:yaw:pitch:seconds` for any place, and `:1` after that for the ship's own lens, which one wants under the ice), and `node tests/frostfly.mjs` while the test's pilot flies it, or films that.
+`node tests/frost.mjs` photographs it from fixed places (`FROST=walls,ring`, or `s:a:y:yaw:pitch:seconds` for any place, and `:1` after that for the ship's own lens, which one wants under the ice), and `node tests/frostfly.mjs`
+while the test's pilot flies it, or films that.
 `node tests/arms.mjs` photographs the octopus's arms at each place where they come through the ice (`ARMS=lash,9.1`: a kind, or a beat and which of its places), and `ARMS_FROM=ship` from where the ship is. `node tests/armplan.mjs` looks for such places.

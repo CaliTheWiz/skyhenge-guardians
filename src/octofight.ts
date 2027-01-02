@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { HOLE } from './breakout';
 import { BEAST, Beast } from './beast';
-import { Breaker, RIDE } from './breaker';
+import { Breaker, RIDE, bend } from './breaker';
 import { BOSS, CFG, TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
 import { Crowned } from './crowned';
 import { IceSpikes } from './icespikes';
@@ -19,6 +19,7 @@ import { SEA, aired } from './icelook';
 import { BULK } from './kraken';
 import { LAGOON, Lagoon, ROUND, reefy, sand } from './lagoon';
 import { turnBy } from './loop';
+import { Splashes } from './splash';
 import { SunPools } from './sunpools';
 import { gemMaterial } from './titan';
 import { PAY } from './upgrades';
@@ -39,13 +40,13 @@ import type { Charge, SandMark } from './types';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export type Stage = 'none' | 'fight' | 'thaw' | 'ride' | 'free';
-/** Seconds after its last crystal: the sky comes open, the ice goes under, it goes under itself and swims, the wave lets go, and the view comes round from that to where it goes. */
-const THAW = { sky: [1, 7.5], ice: [2.4, 9.5], dive: 6, swim: 7.8, loose: 6.8 } as const;
-/** When it comes up into the hollow of the wave, and how far one can turn the view in there. */
+/** Seconds after its last crystal: the sky comes open, the ice goes under, it gathers itself and leaps, and once it has dived and its arms have gone in after it, the wave lets go. */
+const THAW = { sky: [1, 7.5], ice: [2.4, 9.5], gather: 4.7, leap: 5.8, loose: 10.4 } as const;
+/** When it comes up into the water of the wave, and how far one can turn the view in there. */
 const RIDE_UP = [1.5, 2.5] as const,
   LOOKS = { side: 0.85, up: 0.6 } as const,
-  /** Its leap out of the water before whoever comes out of the wave: how long, how high and how fast. */
-  LEAP = { secs: 3.1, high: 96, pace: 62, ahead: 120 } as const;
+  /** Its leaps out of the water: how high and how fast, how soon it falls, and how far before whoever comes out of the wave. */
+  LEAP = { high: 100, pace: 52, fall: 82, ahead: 160 } as const;
 /** What helps whoever fights it: rings that mend and speed up, and bombs. How far out each stands, how far round, and how high over the ice or how far under it. They are where its body hardly comes. */
 const RINGS: readonly (readonly [r: number, round: number, y: number])[] = [
     ...[36, 62, 32, 70, 42].map((y, i) => [208, 0.42 + (i * TAU) / 5, y] as const),
@@ -77,6 +78,7 @@ export class OctoFight {
   readonly breaker: Breaker;
   readonly lagoon: Lagoon;
   readonly rings: IceRings;
+  readonly splashes: Splashes;
   /** Its bombs, where each belongs, and how far something has pushed it from there. */
   private bombs: { c: Charge; at: THREE.Vector3; off: THREE.Vector3; v: THREE.Vector3 }[] = [];
   private crowned!: Crowned;
@@ -88,7 +90,7 @@ export class OctoFight {
   /** How often the hull has gone in this fight. Each time it strikes a little less often and less hard, up to a point. */
   private lost = 0;
   get mercy() {
-    return Math.max(0.6, 1 - 0.1 * this.lost);
+    return Math.max(0.5, 1 - 0.12 * this.lost);
   }
   private won = false;
   /** How dark it is, and how free, each of 1. */
@@ -110,6 +112,7 @@ export class OctoFight {
     this.breaker = new Breaker(field.air);
     this.lagoon = new Lagoon(field, to.reef);
     this.rings = new IceRings(field.air, RINGS.length);
+    this.splashes = new Splashes(field.air);
     // what leaps out of the free sea: drops, and only a little mist
     this.lagoon.fishes.onSplash = ({ x, z }, k) => {
       const { fx } = this.game;
@@ -128,7 +131,7 @@ export class OctoFight {
     this.rings.raise(field.root);
     yield;
     this.crowned = new Crowned(field.root, 10, 3, aired(field.air), '-iced', gemMaterial());
-    field.root.add(this.spikes.mesh, this.ink.root, this.ink.glass, this.pools.root, this.breaker.root, this.lagoon.root);
+    field.root.add(this.spikes.mesh, this.ink.root, this.ink.glass, this.pools.root, this.breaker.root, this.splashes.root, this.lagoon.root);
     yield;
   }
   get marks(): readonly SandMark[] {
@@ -178,6 +181,7 @@ export class OctoFight {
         grab: p => audio.coilTight(p.x, p.z, 0.9),
         lunge: (p, s) => audio.lungeCall(p.x, p.z, s),
         night: (p, s) => audio.inkDraw(p.x, p.z, s * 0.6),
+        rush: (p, s) => audio.crouch(p.x, p.z, s),
       };
     b.onTell = (blow, p, secs) => tells[blow](p, secs);
     b.onStrike = (blow, p) => {
@@ -505,6 +509,9 @@ export class OctoFight {
     to.field.air.u.uFree.value.set(0, 0, 0, 0);
     to.kraken.whole();
     to.kraken.low = 0;
+    this.splashes.clear();
+    this.flying = this.leaves = false;
+    this.breaker.within.w = 0;
     this.lagoon.show(false);
     to.wave.root.visible = to.wave.on = true;
     to.frozen(true);
@@ -604,10 +611,10 @@ export class OctoFight {
     this.calm();
     this.go('free');
     const { kraken } = to;
-    kraken.at.set(game.skiff.pos.x + 24, SEA - 58, game.skiff.pos.z - LEAP.ahead);
-    kraken.way.set(-0.1, 1, -0.6).normalize();
+    this.breaker.within.w = 0;
+    kraken.borne(_a.set(game.skiff.pos.x + 24, SEA - 62, game.skiff.pos.z - LEAP.ahead).sub(kraken.at));
+    this.leap(_a.set(-0.15, 0, -1), LEAP.high, LEAP.pace + 14);
     game.audio.chime(7);
-    game.audio.icePlunge(false);
     game.rig.punch(10);
     game.earn(3000);
     game.pay(PAY.kraken, _a.copy(game.skiff.vel).setLength(40).add(game.skiff.pos));
@@ -638,10 +645,12 @@ export class OctoFight {
       default:
         this.roam(dt);
     }
+    if (this.stage !== 'fight' && this.stage !== 'ride') this.wet(dt);
     if (this.stage === 'thaw' || this.stage === 'ride' || this.breaker.on) this.breaker.update(dt, s, going);
     pools.update(dt);
     if (this.lagoon.root.visible) this.lagoon.update(dt, this.game.camera, s, to.field.below, 0.7 + 0.3 * Math.min(1, this.game.look.grass));
     this.spikes.update(dt);
+    this.splashes.update(dt);
     this.dark = damp(this.dark, this.stage === 'fight' && beast.night ? 1 : 0, beast.night ? 2.6 : 1.6, dt);
     const u = field.air.u;
     u.uFree.value.set(this.free, this.dark * (1 - this.free), 0, 0);
@@ -680,7 +689,7 @@ export class OctoFight {
     kraken.skin.set(damp(kraken.skin.x, 0, 3, dt), damp(kraken.skin.y, 0, 4, dt), damp(kraken.skin.z, 0.5 + 0.5 * Math.sin(at * 5) * smooth(6, 2, at), 4, dt), damp(kraken.skin.w, 0, 2, dt));
     kraken.fury = damp(kraken.fury, 0, 1, dt);
     kraken.lids = damp(kraken.lids, at < 2 ? 0.15 : 1, 2.4, dt);
-    kraken.bulk = lerp(BULK, FREE, smooth(2.5, THAW.swim, at));
+    kraken.bulk = lerp(BULK, FREE, smooth(2.5, THAW.leap, at));
     this.free = smooth(THAW.sky[0], THAW.sky[1], at);
     field.sink(smooth(THAW.ice[0], THAW.ice[1], at) * 1.3);
     if (passed(0.9)) this.game.audio.quake(0.7);
@@ -697,21 +706,32 @@ export class OctoFight {
       if (Math.random() < 0.35) game.audio.iceBlow(_a.x, _a.z, 0.7);
     }
     if (at > 1) game.rig.hold(Math.max(0.16 * smooth(1, 4, at) * smooth(9, 7, at), 0.3 * smooth(1500, 300, this.breaker.gap)));
-    // it goes down, and comes along
-    kraken.high = damp(kraken.high, at > THAW.dive - 1.6 ? -190 : 34 + 6 * Math.sin(at * 2), at > THAW.dive - 1.6 ? 1.5 : 2, dt);
-    kraken.go.multiplyScalar(Math.exp(-3 * dt));
-    kraken.lean.set(0.1 * Math.sin(at * 1.7), 1, 0.1 * Math.cos(at * 1.3));
-    if (passed(THAW.swim)) {
+    // there is less and less for it to stand on: it floats, with its arms hanging down in the water, draws itself together, and leaps
+    const draws = smooth(THAW.gather, THAW.leap - 0.12, at);
+    if (!kraken.loose) {
+      kraken.sunk = 46 * smooth(THAW.ice[0], THAW.gather, at);
+      kraken.perk.fill(0);
+      kraken.swell = 0.3 * draws;
+      kraken.high = damp(kraken.high, lerp(34, 15, smooth(THAW.ice[0], THAW.gather, at)) + 4 * Math.sin(at * 2) - 30 * draws, 4, dt);
+      kraken.go.multiplyScalar(Math.exp(-3 * dt));
+      kraken.lean.set(0.1 * Math.sin(at * 1.7), 1, 0.1 * Math.cos(at * 1.3)).addScaledVector(this.heads, 0.22 * draws);
+    }
+    if (passed(THAW.gather)) {
+      this.heads.copy(this.open());
+      game.audio.crouch(kraken.at.x, kraken.at.z, THAW.leap - THAW.gather);
+    }
+    if (passed(THAW.leap)) {
+      kraken.swell = 0;
+      kraken.at.y = SEA + kraken.high;
+      kraken.way.copy(kraken.tilt);
+      kraken.face.set(Math.sin(kraken.yaw), 0, Math.cos(kraken.yaw));
       kraken.loose = true;
       kraken.pose = 'trail';
-      kraken.at.y = SEA - 60;
-      kraken.way.set(0, 0, -1);
+      game.audio.krakenFree();
+      this.leap(this.heads, LEAP.high + 8);
     }
-    if (kraken.loose) kraken.at.z -= 60 * dt;
-    if (passed(THAW.swim - 0.7)) {
-      to.spray(kraken.at, 60, 60, 60);
-      game.audio.icePlunge(true);
-    }
+    // (where the ring was the bed is deep, and nowhere else near there)
+    if (kraken.loose) this.swim(dt, this.deep(_c.subVectors(field.ring, kraken.at).setY(0).normalize(), -50), 34);
     if (passed(THAW.loose)) {
       // it stands where it always stood, and is water now
       to.wave.root.visible = to.wave.on = false;
@@ -726,7 +746,7 @@ export class OctoFight {
       field.riding = true;
       if (field.below) s.vel.y = Math.max(s.vel.y, 46);
     }
-    this.watch(dt, at < THAW.loose - 1.2 ? _a.copy(kraken.at).setY(SEA + 60) : this.breaker.gap > 470 ? _a.set(60, SEA + 75, s.pos.z + 700) : _a.set(s.pos.x * 0.5, SEA + 45, s.pos.z - 200), this.breaker.gap > 470 ? 1.3 : 2.4);
+    this.watch(dt, at < THAW.loose + 0.5 ? _a.copy(kraken.at).setY(kraken.loose ? Math.max(SEA, kraken.at.y) : SEA + 60) : this.breaker.gap > 470 ? _a.set(60, SEA + 75, s.pos.z + 700) : _a.set(s.pos.x * 0.5, SEA + 45, s.pos.z - 200), at < THAW.loose ? 1.8 : this.breaker.gap > 470 ? 1.3 : 2.4);
     if (this.breaker.riding) this.go('ride');
   }
   private ride(dt: number, going: boolean) {
@@ -734,24 +754,28 @@ export class OctoFight {
       { skiff: s } = game,
       { field, kraken } = to,
       here = along(s.pos.z);
-    // it is in there too, ahead, going round and round the hollow: wholly in the air, for the wall is water, and would hide half of it. It comes up through the floor once the roof stands,
-    // and goes down through it again where the hollow closes, to be there when whoever follows comes out
+    // it is in there too, ahead, in the water of the wall where that is thickest: it comes up in it from below, weaves up and down in it, and goes down through the foot of it where the hollow closes,
+    // to be there when whoever follows comes out. The wave has all of it, its arms as well as its body, so they move on together
     const t = this.at,
-      on = here + 150 + 22 * Math.sin(t * 0.55) + 0.25 * clamp(-s.vel.z, 0, 130),
-      c = breaker.middle(on, _a),
-      deep = Math.max(smooth(RIDE_UP[1], RIDE_UP[0], t), smooth(RIDE.end - 620, RIDE.end - 520, on)),
-      turn = t * 0.95;
-    _b.set(c.x + Math.cos(turn) * 20, lerp(Math.max(SEA + 30, c.y + Math.sin(turn) * 13), SEA - 62, deep), c.z);
+      on = here + 205 + 24 * Math.sin(t * 0.5) + 0.25 * clamp(-s.vel.z, 0, 130),
+      deep = Math.max(smooth(RIDE_UP[1], RIDE_UP[0], t), smooth(RIDE.end - 620, RIDE.end - 500, on)),
+      goal = breaker.wall(on, 0.14 + 0.34 * Math.sin(t * 0.83), 36 + 4 * Math.sin(t * 1.3), _b),
+      was = _q3.copy(kraken.at);
+    goal.y = lerp(goal.y, SEA - 64, deep);
+    if (t <= dt) kraken.borne(_c.subVectors(goal, kraken.at));
+    else {
+      kraken.borne(_c.set(bend(along(kraken.at.z) + breaker.speed * dt) - bend(along(kraken.at.z)), 0, -breaker.speed * dt));
+      was.copy(kraken.at);
+      kraken.at.lerp(goal, 1 - Math.exp(-2.6 * dt));
+    }
     if (t - dt < RIDE_UP[0] + 0.25 && t >= RIDE_UP[0] + 0.25) {
-      to.spray(_c.copy(_b).setY(SEA), 60, 40, 80);
       game.audio.icePlunge(false);
       game.audio.krakenFree();
     }
+    breaker.within.set(kraken.at.x, kraken.at.y, kraken.at.z, 1 - deep);
     this.eye(dt, 1.3);
-    kraken.way.lerp(_c.subVectors(_b, kraken.at).multiplyScalar(0.03).add(_d.set(0, 0, -1.2)).normalize(), 1 - Math.exp(-4 * dt)).normalize();
-    // (the wave has it too, so it is as fast as that)
-    kraken.at.z -= breaker.speed * dt;
-    kraken.at.lerp(_b, 1 - Math.exp(-(t < 1 ? 30 : 3.4) * dt));
+    // (its own way through the water, which is not as fast as the wave)
+    kraken.way.lerp(_c.subVectors(kraken.at, was).multiplyScalar(dt > 0 ? 1 / dt : 0).clampLength(0, 40).add(_d.set(0, 0, -62)).normalize(), 1 - Math.exp(-4 * dt)).normalize();
     // nobody looks back in there: the roof comes down right behind, and there is nothing to see of that but white
     const far = lerp(Math.PI, LOOKS.side, smooth(0, 1.5, t)),
       { rig } = game;
@@ -764,7 +788,7 @@ export class OctoFight {
     game.rig.hold(0.05 + 0.10 * smooth(90, 20, breaker.gap));
     if (going) {
       this.floes(here);
-      this.watch(dt, breaker.middle(here + 150, _a), 1.6);
+      this.watch(dt, breaker.middle(here + 150, _a).lerp(kraken.at, lerp(0.62, 0.34, smooth(0.6, 1.5, game.camera.aspect)) * (1 - deep)), 1.6);
       if (s.hull < s.st.hull * 0.25) s.hull = s.st.hull * 0.25;
     }
   }
@@ -810,16 +834,122 @@ export class OctoFight {
     this.drift.length = 0;
     this.nextDrift = 0;
   }
+  /* ---------- through the water and the air ---------- */
+  private flying = false;
+  private readonly speed = V();
+  /** Where its leap goes, and how deep it is there. */
+  private readonly heads = V();
+  private room = 0;
+  private reach = 120;
+  private nextLeap = 24;
+  private turns = 0;
+  /** A side it can leap to: across the view of the ship, over the deepest water, and clear of the stones. */
+  private open() {
+    const { kraken, field } = this.to,
+      p = this.game.skiff.pos,
+      see = Math.atan2(kraken.at.x - p.x, kraken.at.z - p.z);
+    let best = -1e9;
+    for (const off of [1.35, -1.35, 0.9, -0.9, 1.8, -1.8, 2.4, -2.4])
+      for (const far of [140, 105, 75]) {
+        _d.set(Math.sin(see + off), 0, Math.cos(see + off));
+        let least = 1e9;
+        for (const k of [-22, 0, 30]) least = Math.min(least, SEA - sand(kraken.at.x + _d.x * (far + k), kraken.at.z + _d.z * (far + k)));
+        const x = kraken.at.x + _d.x * far,
+          z = kraken.at.z + _d.z * far,
+          r = Math.hypot(x - field.ring.x, z - field.ring.z),
+          n = Math.min(least, 72) - (r > 195 && r < 300 ? 60 : 0) - (Math.hypot(x - p.x, z - p.z) < 90 ? 40 : 0) - 12 * Math.abs(Math.abs(off) - 1.35) + far * 0.07;
+        if (n > best) {
+          best = n;
+          this.room = least;
+          this.reach = far;
+          this.heads.copy(_d);
+        }
+      }
+    return this.heads;
+  }
+  /** Out of the water, so high over it, and along `way`. It turns about itself once on the way. */
+  private leap(way: THREE.Vector3, high: number, pace = this.reach / Math.sqrt((8 * high) / LEAP.fall)) {
+    const { kraken } = this.to;
+    this.flying = true;
+    this.turns = Math.random() < 0.5 ? -1 : 1;
+    this.speed.copy(way).setY(0).setLength(pace).setY(Math.sqrt(2 * LEAP.fall * (SEA + high - kraken.at.y)));
+  }
+  /** As far down as `y` under the sea, if the bed leaves room for it. */
+  private deep(way: THREE.Vector3, y: number) {
+    const { at } = this.to.kraken,
+      bed = Math.max(sand(at.x + way.x * 40, at.z + way.z * 40), sand(at.x, at.z));
+    return way.setY(clamp((Math.max(bed + 24, SEA + y) - at.y) * 0.03, -0.9, 0.6)).normalize();
+  }
+  /** Along `want`, or wherever its leap takes it. What it comes down with carries it on, down and away, with all of its arms after it. */
+  private swim(dt: number, want: THREE.Vector3, pace: number) {
+    const { kraken } = this.to,
+      v = this.speed;
+    if (this.flying) {
+      v.y -= LEAP.fall * dt;
+      kraken.at.addScaledVector(v, dt);
+      kraken.way.lerp(_d.copy(v).normalize(), 1 - Math.exp(-6 * dt)).normalize();
+      kraken.face.applyAxisAngle(kraken.way, this.turns * 1.7 * dt);
+      kraken.skin.z = damp(kraken.skin.z, 0.8, 4, dt);
+      if (v.y < 0 && kraken.at.y < SEA) this.flying = false;
+      return;
+    }
+    const fast = pace + Math.max(0, v.length() - pace) * Math.exp(-0.85 * dt);
+    kraken.way.lerp(want, 1 - Math.exp(-(0.9 + 0.024 * Math.max(0, fast - 30)) * dt)).normalize();
+    v.copy(kraken.way).multiplyScalar(fast);
+    kraken.at.addScaledVector(v, dt);
+  }
+  /** Whether its body was over the water, and each of its bones, and how soon an arm may make another splash. */
+  private leaves = false;
+  private readonly over = new Uint8Array(8 * 20);
+  private readonly still = new Float32Array(8);
+  /** The sea gives way to whatever of it goes in or comes out. */
+  private wet(dt: number) {
+    const { kraken } = this.to,
+      { game } = this,
+      { at } = kraken,
+      v = this.speed;
+    const out = kraken.loose ? at.y > SEA : this.leaves,
+      seen = !kraken.away && at.distanceTo(game.camera.position) < 900;
+    if (out !== this.leaves) {
+      this.leaves = out;
+      if (kraken.loose && seen && v.length() > 45) {
+        _a.copy(at).setY(SEA);
+        const near = smooth(420, 80, _a.distanceTo(game.skiff.pos));
+        this.splashes.at(_a, out ? 30 : 38, v, out);
+        game.audio.icePlunge(!out);
+        if (!out) game.audio.quake(0.5 * near);
+        game.rig.shake((out ? 0.25 : 0.55) * near);
+        game.wave(_a, 1);
+        for (let i = 0; i < 26; i++) {
+          const a = rand(TAU),
+            r = rand(14, 30);
+          game.fx.puff(at.x + Math.cos(a) * r, SEA + rand(2, 10), at.z + Math.sin(a) * r, Math.cos(a) * rand(6, 24) + v.x * 0.2, rand(8, 34), Math.sin(a) * rand(6, 24) + v.z * 0.2, rand(0.8, 1.7), rand(4, 9), 0.8, 0.92, 0.95);
+        }
+      }
+    }
+    for (let a = 0; a < 8; a++) {
+      this.still[a] -= dt;
+      for (let i = 4; i < 20; i += 3) {
+        const o = a * 20 + i,
+          up = kraken.bone(a, i, _a).y > SEA ? 1 : 0;
+        if (up === this.over[o]) continue;
+        this.over[o] = up;
+        if (this.still[a] > 0 || !seen || !kraken.loose || v.length() < 45) continue;
+        this.still[a] = rand(0.16, 0.34);
+        this.splashes.at(_a, rand(6, 11), v, !!up);
+      }
+    }
+  }
   /** It swims with its eyes up, and as far as `k` says turned to the ship. */
   private eye(dt: number, k: number) {
     const { kraken } = this.to;
     _d.subVectors(this.game.skiff.pos, kraken.at).normalize().multiplyScalar(k).add(UP);
     kraken.face.lerp(_d.normalize(), 1 - Math.exp(-1.8 * dt)).normalize();
   }
-  /** It lives here: round and round the reef, up to have a look at the ship, and down again. */
   /** Somebody is close to it, and how much of a start that has just given it. */
   private shy = false;
   private flare = 0;
+  /** It lives here: round and round the reef, up to have a look at the ship, and down again. */
   private roam(dt: number) {
     const { kraken } = this.to,
       t = this.at;
@@ -829,37 +959,26 @@ export class OctoFight {
     }
     this.free = 1;
     this.eye(dt, 1.1);
-    if (t < LEAP.secs) {
-      const q = t / LEAP.secs,
-        y = SEA - 58 + 4 * (LEAP.high + 58) * q * (1 - q),
-        was = kraken.at.y;
-      _c.set(-6, ((4 * (LEAP.high + 58)) / LEAP.secs) * (1 - 2 * q), -LEAP.pace);
-      kraken.at.set(kraken.at.x + _c.x * dt, y, kraken.at.z + _c.z * dt);
-      kraken.way.lerp(_c.normalize(), 1 - Math.exp(-7 * dt)).normalize();
-      kraken.skin.z = 0.8;
-      if (was <= SEA !== y <= SEA) {
-        this.to.spray(_b.copy(kraken.at).setY(SEA), 90, 56, 90);
-        this.game.audio.icePlunge(y <= SEA);
-        this.game.wave(_b, 1);
-      }
-      return;
-    }
+    // (its leap out of the wave is for whoever comes out behind it)
+    if (this.stage === 'free' && t < 4.6) this.watch(dt, _a.copy(kraken.at).setY(Math.max(kraken.at.y, SEA + 10)), 1.5);
     const a = Math.atan2(kraken.at.x - ROUND.x, START - ROUND.s - kraken.at.z) + 0.26,
       // now and then it comes up, and has a look round
-      up = smooth(0.35, 0.95, Math.sin(t * 0.17 + 1)),
-      was = kraken.at.y;
+      up = smooth(0.35, 0.95, Math.sin(t * 0.17 + 1));
     _b.set(ROUND.x + Math.sin(a) * ROUND.r, 0, START - ROUND.s - Math.cos(a) * ROUND.r);
     _c.subVectors(_b, kraken.at).setY(0);
     const d = _c.length();
     _c.normalize();
-    const bed = Math.max(sand(kraken.at.x + _c.x * 40, kraken.at.z + _c.z * 40), sand(kraken.at.x, kraken.at.z)),
-      deep = Math.max(bed + 24, SEA - 42 + 34 * up);
-    _c.y = clamp((deep - kraken.at.y) * 0.03, was > SEA + 20 ? -1.6 : -0.5, 0.5);
-    kraken.way.lerp(_c, 1 - Math.exp(-(was > SEA + 20 ? 1.9 : 0.9) * dt)).normalize();
-    kraken.at.addScaledVector(kraken.way, (was > SEA + 20 ? 52 : Math.min(30, 13 + Math.max(0, d - 70) * 0.14)) * dt);
-    if (was > SEA && kraken.at.y <= SEA && t < 30) {
-      this.to.spray(kraken.at, 70, 46, 60);
-      this.game.audio.icePlunge(true);
+    this.swim(dt, this.deep(_c, -42 + 34 * up), Math.min(30, 13 + Math.max(0, d - 70) * 0.14));
+    // and now and then, with somebody there to see it, it leaps
+    if (this.won && t > this.nextLeap) {
+      this.nextLeap = t + 4;
+      const { pos } = this.game.skiff,
+        far = kraken.at.distanceTo(pos);
+      if (far > 110 && far < 380 && pos.y > SEA) {
+        this.nextLeap = t + rand(28, 50);
+        const way = this.open();
+        if (this.room > 62) this.leap(way, LEAP.high * 0.8);
+      }
     }
     // most of the time it has its own colours. Now and then it takes on those of whatever it swims over, for a while, and whoever comes close startles it out of them
     const near = this.game.skiff.pos.distanceTo(kraken.at) < 70,
