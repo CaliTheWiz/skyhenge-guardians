@@ -71,7 +71,7 @@ export const FLIGHT = {
   tackWind: 0.34, // how much of the wind it can hold one full crack is worth
   windy: [0.45, 0.2, -0.09, -0.12, -0.6], // how full straight flight gets it, and what it gains or loses a second: up to there, above it, sideways, and let go
   windPace: 24, // metres a second faster with all of it
-  slide: [1.2, 4.6], // how firmly it holds its course sideways: just after a crack, and otherwise
+  slide: [1.2, 4.6, 7], // how firmly it holds its course sideways: just after a crack, otherwise, and in a boost
   sweep: 1.1, // how much further than other ships it moves off the middle of the screen
   heel: 0.2, // how far its bow swings toward the way it is sliding, in radians
   // Needle: the stick places it. It keeps a station and sits as far from it as the stick is held, so a flick is a dart

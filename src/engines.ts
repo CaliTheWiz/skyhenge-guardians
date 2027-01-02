@@ -210,8 +210,8 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
     };
   },
   /** Halo, a boat under sail: air over the edge of cloth, in three breaths that swell and sink at their own pace, and the hollow pipes of
-      the crescent, which only speak with wind in them. The more of it the sail holds, the more of them. Held in a boost it is a storm
-      in the rigging, with the lowest pipe under it. */
+      the crescent, which only speak with wind in them. The more of it the sail holds, the more of them. Held in a boost the
+      tunnel has the ship: the air drops to a deep rush and every pipe sounds at once. */
   orrery(b) {
     const mix = b.gain(0, b.out),
       breaths = [320, 610, 1150].map((f, i) => {
@@ -236,11 +236,11 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
     hand.connect(b.curve(strike(18), beat.gain));
     b.hiss([b.filt('bandpass', 480, 0.9, beat)], b.noise, 0.8);
     return (s, up) => {
-      for (const [band, f] of breaths) b.to(band.frequency, f * (1 + s.go * 0.5 + s.spin * 0.35 + s.rush * 0.3 + s.wound * 0.4 + up * 0.08), 0.25);
-      b.to(mix.gain, 0.05 + s.go * 0.16 + s.spin * 0.1 + s.hold * 0.24, 0.2);
-      pipes.forEach((p, i) => b.to(p.gain, s.go * 0.016 * smooth(i * 0.2 - 0.1, i * 0.2 + 0.25, s.spin + s.hold * 0.4) + (i < 2 ? s.hold * 0.05 : 0) + s.wound * 0.008, 0.35));
+      for (const [band, f] of breaths) b.to(band.frequency, f * (1 + s.go * 0.5 + s.spin * 0.35 + s.rush * 0.3 + s.wound * 0.4 + up * 0.08) * (1 - s.hold * 0.5), 0.25);
+      b.to(mix.gain, 0.03 + s.go * 0.1 + s.spin * 0.055 + s.hold * 0.07, 0.2);
+      pipes.forEach((p, i) => b.to(p.gain, s.go * 0.011 * smooth(i * 0.2 - 0.1, i * 0.2 + 0.25, s.spin) + s.hold * 0.026 + s.wound * 0.006, 0.35));
       b.to(hand.frequency, 4 + s.go * 5 + s.hold * 7, 0.3);
-      b.to(flap.gain, 0.03 + s.go * 0.08 + s.hold * 0.1, 0.2);
+      b.to(flap.gain, 0.02 + s.go * 0.05 * (1 - s.hold * 0.7), 0.2);
     };
   },
   /** Spark, a lightning rod: the warm hum of a charged coil, never quite steady. Held in a boost, the hum opens out and

@@ -217,6 +217,8 @@ export class PlayerSkiff {
   tack = 0;
   private tackT = 0;
   private crackT = 9;
+  /** The same for a crack that threw it to the side. Turned over by the view it keeps its hold, or it would slide out of every bend. */
+  private thrownT = 9;
   private swung = 0;
   /** Seconds its sail is still thrown back, catching shots, and since it last let wind go out of it. */
   catchT = 0;
@@ -728,7 +730,7 @@ export class PlayerSkiff {
     this.boostCd = 0;
     this.dodgeT = 99;
     this.spool = this.tack = this.swung = 0;
-    this.crackT = this.puffT = 9;
+    this.crackT = this.thrownT = this.puffT = 9;
     this.veer = this.bank = 0;
     this.revs = 0;
     this.leadF = this.leadS = this.roamT = this.apart = this.loose = this.slack = this.plunge = 0;
@@ -1062,6 +1064,7 @@ export class PlayerSkiff {
         [half, up, down, aside, idle] = FLIGHT.windy;
       if (way === this.tack) this.tackT += dt;
       this.crackT += dt;
+      this.thrownT += dt;
       if (way && way !== this.tack) {
         if (this.tack) {
           const [least, full] = FLIGHT.tackHold,
@@ -1071,6 +1074,7 @@ export class PlayerSkiff {
           if (wf > 0.2) f += FLIGHT.tackPush[1] * k * this.ease;
           if (k > 0.2) {
             this.crackT = 0;
+            if (pushed) this.thrownT = 0;
             this.onCrack(k, way);
           }
         }
@@ -1169,7 +1173,7 @@ export class PlayerSkiff {
     } else if (st.trait === 'sail') {
       // the Halo: it gathers way like a boat, and what a crack of the sail throws it across dies away slowly
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : wf ? st.thrust : st.coast, dt);
-      s = damp(s, ws, this.drift ? st.driftGrip : lerp(FLIGHT.slide[0], ws ? FLIGHT.slide[1] : st.coast * 1.6, smooth(0, 0.45, this.crackT)), dt);
+      s = damp(s, ws, this.drift ? st.driftGrip : lerp(FLIGHT.slide[0], this.boosting ? FLIGHT.slide[2] : ws || wf ? FLIGHT.slide[1] : st.coast * 1.6, smooth(0, 0.45, this.thrownT)), dt);
       u = damp(u, 0, grip, dt);
     } else if (st.trait === 'fall') {
       const k = !wf && !ws ? FLIGHT.halted : this.burst > 0 ? 5 : this.boosting ? st.surge : st.thrust;
