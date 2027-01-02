@@ -2,6 +2,8 @@
    The octopus of Icehenge, taken by the void. Under the ice it is a shadow: it swims hind end first, in strokes, with its arms drawn out behind it and its eyes turned up.
    Before it breaks through nobody sees more of it than its arms, one or a few at a time, which tentacles.ts moves (`lend`). Once it has broken through it is there whole. Its arms are bent in the
    shader along a few points each (`bones`), which are all that is worked out here, so the shadow and the beast are the same shape.
+   How it holds them (`pose`) only says where each of those points ought to be. They are heavy, and get there in their own time (`flow`): where they grow they obey, and their ends come after. So
+   nothing has to lead from one way of holding them to the next. beast.ts says what it does, and when.
    Its own space is upright: the mantle up along y, the eyes toward z. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, smooth, wrapAngle } from './config';
@@ -18,6 +20,10 @@ export const ARMS = 8,
   /** How long an arm is, and how thick where it begins. */
   LONG = 270,
   THICK = 15;
+/** How large it is in its fight, to how it was made. */
+export const BULK = 0.62;
+/** How it holds its arms: up and out as it stands in the hole it has made, hauling itself over the ice with them, streaming after it as it goes through the air or the water, or wide open. */
+export type Pose = 'rise' | 'haul' | 'trail' | 'open';
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(5)).join(',')})`;
 
 /** A spot on an arm: `s` along it from 0 to 1, `a` round it. `uBones` has a row of middles for each arm, and above those a row of which way its suckers face. */
@@ -44,7 +50,7 @@ const GL_SKIN = /* glsl */ `
     vec3 l = mix(vec3(.30, .40, .46), vec3(.78, .86, .92), N.y * .5 + .5) + vec3(1.15, .88, .58) * max(dot(N, ${sun}), 0.); c *= l; c += vec3(.95, .60, .30) * pow(F, 3.) * .28;
     return c + vec3(.04, .62, 2.3) * ring.x * (1. - under) * (.75 + .35 * sin(uTime * 1.7 + a.g * 9.) + uSkin.z);
   }
-  vec3 skinned(vec4 a, vec4 b, vec3 N, vec3 V, vec3 o, float under, float open, float free, vec2 q){
+  vec3 skinned(vec4 a, vec4 b, vec3 N, vec3 V, vec3 o, float under, float open, float free, vec2 q, float hot){
     float F = 1. - clamp(dot(N, V), 0., 1.), where = smoothstep(.44, .60, a.r); vec2 ring = ringed(q);
     vec3 c = mix(vec3(.010, .007, .022), vec3(.050, .030, .088), b.r * b.r * 1.7); c = mix(c, vec3(.13, .07, .17), under * .8);
     vec3 up = mix(vec3(.10, .16, .24), vec3(.48, .50, .66), N.y * .5 + .5) * open; c *= .5 + 2.6 * up + vec3(1.5, .7, .4) * max(dot(N, ${sun}), 0.) * open;
@@ -54,6 +60,8 @@ const GL_SKIN = /* glsl */ `
     c = mix(c, vec3(.004, .003, .009) + skyAt(R, 2.) * (.03 + .65 * F * F * F) * open + vec3(.20, .12, .46) * pow(F, 3.) * .5, uSkin.x);
     c += vec3(.03, .55, 2.5) * ring.x * (1. - under) * uSkin.z + (vec3(2.6, 1.3, .5) * smoothstep(.45, .75, b.r) + vec3(.9, .42, .2)) * uSkin.w * (.3 + .7 * max(N.y, 0.));
     c *= mix(.55, 1., smoothstep(${(SEA - 2).toFixed(1)}, ${(SEA + 22).toFixed(1)}, o.y));
+    // an arm that is about to strike lights up from where it grows to its end
+    c += (vec3(3.4, .42, 1.7) * (v * 1.6 + .10 * F) + vec3(.10, .9, 3.2) * ring.x * (1. - under)) * hot;
     if (free > .001) c = mix(c, alive(a, b, N, V, F, ring, under), free);
     // the ice behind it, near enough
     if (uSkin.y > .001) { float n = texture2D(uPage, vec2(o.x + o.z * .6, o.y) * .0125).r, g = texture2D(uPage, vec2(o.x - o.z * .4, o.y * 1.3) * .031).g; vec3 ice = mix(vec3(.13, .30, .36), vec3(.74, .80, .86), smoothstep(.30, .62, n + N.y * .34)) * (.72 + .34 * N.y) + vec3(.3, .42, .46) * g * .5; c = mix(c, ice + vec3(.03, .55, 2.5) * ring.x * uSkin.z * .6, uSkin.y * (1. - .30 * F * F)); }
@@ -148,17 +156,47 @@ export class Kraken implements Hard {
   readonly mine = new Float32Array(ARMS);
   /** Ink on it, how far it looks like the ice, its rings, and the sun on it. */
   readonly skin = new THREE.Vector4();
-  /** What an arm is reaching for, in the world, how much of it does, how high it goes over on the way, whether it strikes just now, and how far its end is wound round that, along `way`. */
-  readonly reaches = Array.from({ length: ARMS }, () => ({ k: 0, to: V(), over: 60, hard: false, hug: 0, way: V(0, 0, -1) }));
+  /** What an arm is reaching for, in the world, how much of it does, how high it goes over on the way, whether it strikes just now, and how far its end is wound round that, along `way`.
+      With `line` it is not after a place but held out some way: `az` round, `el` up, and bent up by `bend` more toward its end, `long` of its whole length. `hot` is how brightly it is lit, and `quick` how promptly it obeys. */
+  readonly reaches = Array.from({ length: ARMS }, () => ({ k: 0, to: V(), over: 60, hard: false, hug: 0, way: V(0, 0, -1), line: false, az: 0, el: 0, bend: 0, long: 1, hot: 0, quick: 1 }));
+  pose: Pose = 'rise';
+  /** How high it is held over the sea, unless it stands where it broke out. */
+  high = 0;
+  /** Which way its mantle is to point, and how fast it turns to whoever it looks at. */
+  readonly lean = V(0, 1, 0);
+  nimble = 1;
+  /** How far it turns aside from whoever it looks at, to have another side of it toward them. */
+  veer = 0;
+  /** Which arms it holds up, like snakes: how far each is, and is to be. */
+  readonly lift = new Float32Array(ARMS);
+  readonly perk = new Float32Array(ARMS);
+  /** How fast it goes: where its arms are set down and which way they stream depend on that. */
+  readonly go = V();
+  /** It has set an arm down somewhere. */
+  onStep: (at: THREE.Vector3, far: number) => void = () => {};
+  private readonly tilt = V(0, 1, 0);
+  private readonly tilting = V();
+  /** How far the top of its mantle hangs behind, and how far it is swollen. */
+  private readonly soft = new THREE.Vector4();
+  private readonly softV = V();
+  private readonly wasGo = V();
+  swell = 0;
+  private readonly feet = Array.from({ length: ARMS }, () => ({ at: V(), from: V(), to: V(), t: 1, set: false }));
+  /** Where its bones are, in the world, and how fast they go. */
+  private readonly x = new Float32Array(BONES * ARMS * 3);
+  private readonly dx = new Float32Array(BONES * ARMS * 3);
+  private limp = true;
   mild = false;
   private count(n: number) {
     this.arms.instanceCount = n;
     this.cups.instanceCount = (this.cupsAll / ARMS) * n;
+    this.web.visible = !this.lent;
   }
   private lent = 0;
   private arms!: THREE.InstancedBufferGeometry;
   private cups!: THREE.InstancedBufferGeometry;
   private cupsAll = 0;
+  private readonly web = new THREE.Group();
   private body!: Mould;
   readonly goal = V();
   /** How fast it may go. */
@@ -180,7 +218,7 @@ export class Kraken implements Hard {
   private readonly trail: THREE.Vector3[] = Array.from({ length: 100 }, () => V());
   private readonly data = new Float32Array(BONES * ARMS * 2 * 4);
   private readonly bones = new THREE.DataTexture(this.data, BONES, ARMS * 2, THREE.RGBAFormat, THREE.FloatType);
-  private readonly u = { uBones: { value: this.bones as THREE.Texture }, uFury: { value: 0 }, uSkin: { value: this.skin }, uFreed: { value: -20 } };
+  private readonly u = { uBones: { value: this.bones as THREE.Texture }, uFury: { value: 0 }, uSkin: { value: this.skin }, uFreed: { value: -20 }, uSoft: { value: this.soft } };
   /** Where its bones were a moment ago, in the world. */
   private readonly were = new Float32Array(BONES * ARMS * 3);
   private paced = 0;
@@ -201,17 +239,23 @@ export class Kraken implements Hard {
       uniforms = { ...air.u, ...u },
       bodyM = new THREE.ShaderMaterial({
         uniforms,
-        vertexShader: 'attribute vec2 aIce; varying vec3 vP, vL, vN, vO; varying float vA; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vP = position; vL = normal; vN = mat3(modelMatrix) * normal; vO = w.xyz; vA = aIce.x; gl_Position = projectionMatrix * viewMatrix * w; }',
+        vertexShader: 'attribute vec2 aIce; varying vec3 vP, vL, vN, vO; varying float vA; uniform vec4 uSoft; void main(){ vec3 p = position; float k = smoothstep(74., 190., p.y); p.xz += uSoft.xy * k * k; p = mix(p, vec3(0., 124., -44.) + (p - vec3(0., 124., -44.)) * vec3(1. + uSoft.z, 1. - uSoft.z * .7, 1. + uSoft.z), smoothstep(70., 110., p.y)); vec4 w = modelMatrix * vec4(p, 1.); vP = position; vL = normal; vN = mat3(modelMatrix) * normal; vO = w.xyz; vA = aIce.x; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
           varying vec3 vP, vL, vN, vO; varying float vA; uniform float uFreed; ${GL_AIRY} ${GL_SKIN}
           vec4 laid(vec3 w, float s){ return texture2D(uPage, vP.zy * s) * w.x + texture2D(uPage, vP.xz * s + .37) * w.y + texture2D(uPage, vP.xy * s + .71) * w.z; }
           void main(){ vec3 w = pow(abs(vL), vec3(4.)); w /= w.x + w.y + w.z; vec4 a = laid(w, .0105), b = laid(w, .031); vec2 t = (texture2D(uTilt, vP.zy * .031) * w.x + texture2D(uTilt, vP.xy * .031 + .71) * (w.y + w.z)).xy - .5;
-            vec3 V = normalize(cameraPosition - vO), N = normalize(vN); N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); float free = smoothstep(uFreed + 8., uFreed - 8., length(vP - vec3(0., 92., 26.)) + (a.r - .5) * 40.); vec2 q = w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.zy + 7.3 : vP.xz + 31.; gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.), free, q * .062), vO), 1.); }`,
+            vec3 V = normalize(cameraPosition - vO), N = normalize(vN); N = normalize(N - (normalize(cross(vec3(0., 1., 0.), N) + 1e-4) * t.x + vec3(0., 1., 0.) * t.y) * .9); float free = smoothstep(uFreed + 8., uFreed - 8., length(vP - vec3(0., 92., 26.)) + (a.r - .5) * 40.); vec2 q = w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.zy + 7.3 : vP.xz + 31.; gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, 0., .25 + .75 * clamp(vA, 0., 1.), free, q * .062, 0.), vO), 1.); }`,
       });
     this.parts.push(new THREE.Mesh(body.shapes[0], bodyM));
     root.add(this.parts[0]);
     yield;
     // one arm, drawn eight times
+    const sheet = (rings: number, sides: number) => {
+      const g = tube(rings, sides),
+        p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setX(i, Math.floor(i / (sides + 1)) / (rings / 2) - 1);
+      return g;
+    };
     const tube = (rings: number, sides: number) => {
         const g = new THREE.InstancedBufferGeometry(),
           p: number[] = [],
@@ -237,11 +281,11 @@ export class Kraken implements Hard {
       new THREE.ShaderMaterial({
         uniforms,
         side: THREE.DoubleSide,
-        vertexShader: `${armed} varying vec3 vN, vO; varying vec2 vU; varying float vC, vF; void main(){ vF = texelFetch(uBones, ivec2(int(position.x * ${BONES - 1}. + .5), int(aArm)), 0).w; vec3 n; float c; vec4 w = modelMatrix * vec4(skin(n, c), 1.); vN = mat3(modelMatrix) * n; vO = w.xyz; vU = vec2(position.x * 2.7 + aArm * .31, position.y); vC = c; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        vertexShader: `${armed} varying vec3 vN, vO; varying vec2 vU; varying float vC, vF, vH; void main(){ ivec2 at = ivec2(int(position.x * ${BONES - 1}. + .5), int(aArm)); vF = texelFetch(uBones, at, 0).w; vH = texelFetch(uBones, at + ivec2(0, ${ARMS}), 0).w; vec3 n; float c; vec4 w = modelMatrix * vec4(skin(n, c), 1.); vN = mat3(modelMatrix) * n; vO = w.xyz; vU = vec2(position.x * 2.7 + aArm * .31, position.y); vC = c; gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: /* glsl */ `
-          varying vec3 vN, vO; varying vec2 vU; varying float vC, vF; ${GL_AIRY} ${GL_SKIN}
+          varying vec3 vN, vO; varying vec2 vU; varying float vC, vF, vH; ${GL_AIRY} ${GL_SKIN}
           void main(){ vec4 a = texture2D(uPage, vU), b = texture2D(uPage, vU * vec2(3., 1.) + .4); vec2 t = texture2D(uTilt, vU * vec2(3., 1.) + .4).xy - .5; vec3 V = normalize(cameraPosition - vO), N = normalize(vN); if (dot(N, V) < 0. && !gl_FrontFacing) N = N; vec3 q = normalize(cross(N, vec3(.3, .9, .2))); N = normalize(N - (q * t.x + cross(N, q) * t.y) * .9);
-            gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, smoothstep(.35, .8, vC), 1., clamp(vF, 0., 1.), vec2(vU.x * 6.5, vU.y * 5.)), vO), 1.); }`,
+            gl_FragColor = vec4(hazed(skinned(a, b, N, V, vO, smoothstep(.35, .8, vC), 1., clamp(vF, 0., 1.), vec2(vU.x * 6.5, vU.y * 5.), vH), vO), 1.); }`,
       }),
     );
     arms.frustumCulled = false;
@@ -283,6 +327,42 @@ export class Kraken implements Hard {
     );
     cups.frustumCulled = false;
     this.grasp.add(cups);
+    yield;
+    // the skin between one arm and the next, and under all of it where they meet, its beak
+    const WEB = 0.34,
+      web = new THREE.Mesh(
+        sheet(18, 10),
+        new THREE.ShaderMaterial({
+          uniforms,
+          side: THREE.DoubleSide,
+          vertexShader: /* glsl */ `
+            attribute float aArm; ${GL_ARM} varying vec3 vN, vU, vO; varying vec2 vP; varying float vF;
+            // \`s\` from -1 in the middle over 0 where the arms grow to 1 at its edge, which hangs in an arc; \`v\` from one arm to the next
+            vec3 skin(float s, float v, float b, float far, out vec3 U){ vec3 p, q, T, B, W; float k = max(s, 0.) * far * (1. - .5 * sin(v * 3.14159)); framed(k, aArm, p, T, U, B); framed(k, b, q, T, W, B); U = normalize(mix(U, W, v) + 1e-4);
+              float in_ = clamp(-s, 0., 1.), arc = sin(v * 3.14159); p = mix(p, q, v); p += U * (fat(k) * .35 - arc * 9. * max(s, 0.)) * (1. - in_); return mix(p, vec3(0., 9., 0.), in_); }
+            void main(){ float b = mod(aArm + 1., ${ARMS}.), s = position.x, v = position.y, l = length(through(${WEB}, aArm, 0., vO) - through(${WEB}, b, 0., vN)), far = ${WEB} * clamp(125. / max(l, 1.), .18, 1.); vec3 U, X; float e = .03; vec3 p = skin(s, v, b, far, U), x = skin(s + e, v, b, far, X) - skin(s - e, v, b, far, X), y = skin(s, v + e, b, far, X) - skin(s, v - e, b, far, X);
+              vF = texelFetch(uBones, ivec2(2, int(aArm)), 0).w; vec4 w = modelMatrix * vec4(p, 1.); vO = w.xyz; vN = mat3(modelMatrix) * cross(x, y); vU = mat3(modelMatrix) * U; vP = vec2(s, aArm + v); gl_Position = projectionMatrix * viewMatrix * w; }`,
+          fragmentShader: /* glsl */ `
+            varying vec3 vN, vU, vO; varying vec2 vP; varying float vF; ${GL_AIRY} ${GL_SKIN}
+            void main(){ vec2 q = vec2(vP.x * .55, vP.y * .5); vec4 a = texture2D(uPage, q), b = texture2D(uPage, q * 2.7 + .4); vec3 V = normalize(cameraPosition - vO), N = normalize(vN + 1e-5); if (dot(N, V) < 0.) N = -N; float under = smoothstep(-.1, .35, dot(N, normalize(vU)));
+              // folds run from the middle out, and the light comes a little through it
+              float fold = sin(vP.y * 25.13 + sin(vP.x * 5.) * 1.3); N = normalize(N + .22 * fold * normalize(cross(N, vec3(.2, 1., .1))));
+              vec3 c = skinned(a, b, N, V, vO, under * .8, 1., clamp(vF, 0., 1.), vec2(vP.x * 4., vP.y * 3.), 0.); c += vec3(.16, .03, .17) * (1. - uSkin.x) * smoothstep(.1, 1., vP.x) * (1. - clamp(vF, 0., 1.)); c *= mix(1., .12 + .88 * smoothstep(-.95, -.25, vP.x), under); gl_FragColor = vec4(hazed(c, vO), 1.); }`,
+        }),
+      ),
+      beak = new THREE.Mesh(
+        new THREE.ConeGeometry(8.5, 20, 9, 4),
+        new THREE.ShaderMaterial({
+          uniforms,
+          vertexShader: 'varying vec3 vN, vO; varying float vY; void main(){ vec3 p = position; p.z += pow(max(-p.y * .05 + .5, 0.), 2.) * -7.; vY = p.y; vec4 w = modelMatrix * vec4(p, 1.); vO = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
+          fragmentShader: `varying vec3 vN, vO; varying float vY; ${GL_AIRY} void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO), R = reflect(-V, N); R.y = abs(R.y); gl_FragColor = vec4(hazed(vec3(.02, .014, .03) + skyAt(R, 2.) * (.12 + .5 * pow(1. - max(dot(N, V), 0.), 3.)) + vec3(1.6, .16, .9) * smoothstep(-4., 9., vY), vO), 1.); }`,
+        }),
+      );
+    web.frustumCulled = false;
+    beak.rotation.x = Math.PI;
+    beak.position.y = 2;
+    this.web.add(web, beak);
+    this.grasp.add(this.web);
     yield;
     for (const at of EYES) {
       const e = new THREE.Mesh(
@@ -359,15 +439,52 @@ export class Kraken implements Hard {
   /** As the void has it, doing nothing. */
   whole() {
     this.freed = -20;
-    this.bulk = 1;
+    this.bulk = BULK;
+    this.pose = 'rise';
+    this.high = this.swell = 0;
+    this.nimble = 1;
+    this.veer = 0;
+    this.lift.fill(0);
+    this.perk.fill(0);
+    this.go.set(0, 0, 0);
+    this.lean.set(0, 1, 0);
+    this.tilt.set(0, 1, 0);
+    this.tilting.set(0, 0, 0);
+    this.limp = true;
     this.loose = false;
     this.face.set(0, 1, 0);
     this.mine.fill(0);
     this.skin.set(0, 0, 0, 0);
     for (const r of this.reaches) {
-      r.k = r.hug = 0;
+      r.k = r.hug = r.hot = 0;
+      r.hard = r.line = false;
+      r.quick = r.long = 1;
+    }
+  }
+  /** Gone under the ice from where it stood, and a shadow again. */
+  sink() {
+    this.up = this.shown = this.spread = 0;
+    this.heading = Math.atan2(-this.go.x, -this.go.z);
+    this.vel.copy(this.go).setY(0).clampLength(10, 60);
+    this.at.y = SEA - 40;
+    this.goal.copy(this.at);
+    const d = _a.copy(this.vel).normalize();
+    this.trail.forEach((p, i) => p.copy(this.at).addScaledVector(d, -i * 4));
+    for (const r of this.reaches) {
+      r.k = r.hug = r.hot = 0;
       r.hard = false;
     }
+    this.lend(0);
+  }
+  /** And whole again over it: `high` is where it starts from. */
+  rise(pose: Pose, high: number) {
+    this.up = 1;
+    this.low = 0;
+    this.pose = pose;
+    this.high = high;
+    this.limp = true;
+    this.lend(0);
+    for (const f of this.feet) f.set = false;
   }
   put(arm: number, i: number, p: THREE.Vector3, up: THREE.Vector3, free = 0) {
     const o = (arm * BONES + i) * 4,
@@ -445,8 +562,238 @@ export class Kraken implements Hard {
         lean += ((bend + 0.55 * Math.sin(w * 1.3 - u * 7)) * (1 - 0.75 * straight)) / (BONES - 1) * 1.55;
         twist += (0.5 * Math.sin(w * 0.8 - u * 4 + a)) / (BONES - 1);
       }
-      if (this.reaches[a].k > 0) this.stretch(a, ex, ez);
     }
+  }
+  /** What it does to hang on to itself: its mantle comes after the rest of it, and points where it is told to in its own time. */
+  private sway(dt: number) {
+    if (dt <= 0) return;
+    const { tilt, tilting, soft, softV } = this;
+    tilting.addScaledVector(_a.copy(this.lean).normalize().sub(tilt), 40 * dt).multiplyScalar(Math.exp(-8 * dt));
+    tilt.addScaledVector(tilting, dt).normalize();
+    _a.subVectors(this.go, this.wasGo).multiplyScalar(-0.5);
+    this.wasGo.copy(this.go);
+    _a.addScaledVector(this.go, -0.55 * dt).applyAxisAngle(UP, -this.yaw);
+    softV.x += _a.x * 1.1 - (soft.x * 34 + softV.x * 5) * dt;
+    softV.z += _a.z * 1.1 - (soft.y * 34 + softV.z * 5) * dt;
+    softV.y += ((this.swell + 0.035 * Math.sin(TIME.value * 2.1) - soft.z) * 46 - softV.y * 7) * dt;
+    softV.clampLength(0, 400);
+    soft.x = clamp(soft.x + softV.x * dt, -60, 60);
+    soft.y = clamp(soft.y + softV.z * dt, -60, 60);
+    soft.z = clamp(soft.z + softV.y * dt, -0.3, 0.5);
+  }
+  /** Which way an arm grows, in the world. */
+  private outward(a: number, to: THREE.Vector3) {
+    const ang = ((a + 0.5) / ARMS) * TAU + Math.PI / 2,
+      x = Math.cos(ang),
+      z = Math.sin(ang),
+      c = Math.cos(this.yaw),
+      s = Math.sin(this.yaw);
+    return to.set(x * c + z * s, 0, z * c - x * s);
+  }
+  /** How far round that is. */
+  grows(a: number) {
+    this.outward(a, _out);
+    return Math.atan2(_out.x, _out.z);
+  }
+  /** Where an arm begins, in the world. */
+  private root3(a: number, to: THREE.Vector3) {
+    const ang = ((a + 0.5) / ARMS) * TAU + Math.PI / 2;
+    return to.set(Math.cos(ang) * 34, -8, Math.sin(ang) * 34).applyMatrix4(this.root.matrixWorld);
+  }
+  private putWorld(a: number, i: number, p: THREE.Vector3, up: THREE.Vector3) {
+    _in.copy(p).applyMatrix4(_back);
+    _n.copy(up).transformDirection(_back);
+    this.put(a, i, _in, _n, this.mine[a]);
+  }
+  /** On its arms over the ice. Some of them carry it, each set down somewhere and staying there until it has to be moved, and some are up and look for whoever it is after. */
+  private haul(dt: number, t: number, see: THREE.Vector3) {
+    const S = this.bulk,
+      seg = (LONG / (BONES - 1)) * S,
+      wide = 122 * S,
+      pace = Math.hypot(this.go.x, this.go.z),
+      { feet } = this;
+    _back.copy(this.root.matrixWorld).invert();
+    for (let a = 0; a < ARMS; a++) {
+      const f = feet[a],
+        out = this.outward(a, _out),
+        lift = smooth(0, 1, this.lift[a]);
+      this.root3(a, _from);
+      _to.copy(this.at).addScaledVector(out, wide * (1 + 0.1 * ((a * 5) % 3))).addScaledVector(this.go, 0.34).setY(SEA);
+      if (!f.set) {
+        f.at.copy(_to);
+        f.t = 1;
+        f.set = true;
+      } else if (f.t >= 1) {
+        const off = f.at.distanceTo(_to);
+        // never two next to each other, unless it is in a great hurry
+        if (off > 120 * S || (off > 40 * S && feet[(a + 1) % ARMS].t >= 1 && feet[(a + ARMS - 1) % ARMS].t >= 1)) {
+          f.from.copy(f.at);
+          f.t = 0;
+        }
+      }
+      let hop = 0;
+      if (f.t < 1) {
+        f.t = Math.min(1, f.t + dt / clamp(0.46 - pace * 0.0035, 0.2, 0.46));
+        f.to.copy(_to).addScaledVector(this.go, 0.12);
+        const k = smooth(0, 1, f.t);
+        f.at.lerpVectors(f.from, f.to, k);
+        hop = Math.sin(f.t * Math.PI) * 46 * S;
+        if (f.t >= 1 && lift < 0.4) this.onStep(f.at, pace);
+      }
+      // down to where it is set, and its end lies on the ice there, curled
+      const F = _foot.copy(f.at).setY(SEA + 5 * S + hop),
+        knee = 62 + 10 * Math.sin(t * 1.3 + a * 2.1);
+      _c1.copy(_from).addScaledVector(out, 46 * S).setY(_from.y + knee * S);
+      _c2.copy(F).addScaledVector(out, -6 * S).setY(F.y + 74 * S);
+      const turn = (a % 2 ? 1 : -1) * (0.2 + 0.1 * Math.sin(t * 0.9 + a));
+      let az = Math.atan2(out.x, out.z);
+      _lie.copy(F);
+      // up, like a snake
+      _up.copy(_from);
+      _way.subVectors(see, _from).setY(0).normalize();
+      const at = Math.atan2(_way.x, _way.z),
+        from = Math.atan2(out.x, out.z),
+        off = clamp(wrapAngle(at - from), -1.9, 1.9);
+      for (let i = 0; i < BONES; i++) {
+        const u = i / (BONES - 1);
+        if (i <= FOOT) {
+          const k = i / FOOT,
+            v = 1 - k;
+          _p.copy(_from).multiplyScalar(v * v * v).addScaledVector(_c1, 3 * v * v * k).addScaledVector(_c2, 3 * v * k * k).addScaledVector(F, k * k * k);
+          _q.copy(out).multiplyScalar(-(1 - k)).setY(-0.2 - k);
+        } else {
+          az += turn * (0.7 + 0.13 * (i - FOOT));
+          _lie.x += Math.sin(az) * seg;
+          _lie.z += Math.cos(az) * seg;
+          _lie.y = Math.max(SEA + 2, _lie.y - seg * 0.6 * (hop > 0 ? 0.3 : 1)) + (hop > 0 ? hop * 0.1 : Math.max(0, Math.sin(t * 1.9 - i * 0.9 + a)) * 2.4 * S);
+          _p.copy(_lie);
+          _q.set(0, -1, 0);
+        }
+        if (lift > 0) {
+          const w = t * 1.15 + a * 2.3,
+            head = from + off * smooth(0.3, 0.8, u) + 0.34 * Math.sin(w - u * 3.4) * u,
+            el = 0.28 + 1.05 * smooth(0.02, 0.38, u) - 2.3 * smooth(0.48, 0.95, u) + 0.24 * Math.sin(w * 1.37 - u * 4.6) * smooth(0, 0.4, u);
+          _n.set(Math.sin(head), 0, Math.cos(head));
+          _t.copy(_n).multiplyScalar(Math.sin(el)).setY(-Math.cos(el));
+          _p.lerp(_up, lift);
+          _q.lerp(_t, lift);
+          _up.addScaledVector(_n, Math.cos(el) * seg);
+          _up.y += Math.sin(el) * seg;
+        }
+        this.putWorld(a, i, _p, _q);
+      }
+    }
+  }
+  /** Through the air, or what it goes through: its arms come after it, close together, or opened like a hand about to shut. */
+  private stream(t: number, open: boolean) {
+    const S = this.bulk,
+      seg = (LONG / (BONES - 1)) * S,
+      way = _way.copy(this.go);
+    way.y = this.climb;
+    if (way.length() < 12) way.set(0, 1, 0);
+    way.normalize();
+    for (let a = 0; a < ARMS; a++) {
+      const out = this.outward(a, _out);
+      this.root3(a, _p);
+      for (let i = 0; i < BONES; i++) {
+        const u = i / (BONES - 1),
+          w = 0.22 * Math.sin(t * 5 - u * 6 + a * 1.9) * u;
+        if (open) _d.copy(out).multiplyScalar(1.1 - 0.5 * smooth(0.6, 1, u)).addScaledVector(way, 0.5 - 1.15 * smooth(0.1, 0.8, u)).addScaledVector(UP, w);
+        else _d.copy(out).multiplyScalar(0.62 * (1 - u) ** 2 + 0.05).addScaledVector(way, -1).addScaledVector(_t.crossVectors(out, way), w);
+        _d.normalize();
+        _q.copy(out).multiplyScalar(-1);
+        this.putWorld(a, i, _p, _q);
+        _p.addScaledVector(_d, seg);
+      }
+    }
+  }
+  /** How fast it goes up. */
+  climb = 0;
+  /** One that is held out some way, bent in a plane that stands upright. */
+  private held(a: number) {
+    const r = this.reaches[a],
+      S = this.bulk,
+      seg = (LONG / (BONES - 1)) * S * r.long,
+      e = smooth(0, 1, r.k),
+      { data } = this;
+    this.root3(a, _p);
+    this.outward(a, _out);
+    const from = Math.atan2(_out.x, _out.z),
+      off = wrapAngle(r.az - from);
+    for (let i = 0; i < BONES; i++) {
+      const u = i / (BONES - 1),
+        az = from + off * smooth(0, 0.16, u),
+        el = _p.y <= SEA + 4.2 * S ? Math.max(0, r.el + r.bend * u * u) : r.el + r.bend * u * u,
+        o = (a * BONES + i) * 4,
+        h = o + ARMS * BONES * 4;
+      _d.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+      _q.set(Math.sin(az) * Math.sin(el), -Math.cos(el), Math.cos(az) * Math.sin(el));
+      _in.copy(_p).applyMatrix4(_back);
+      _n.copy(_q).transformDirection(_back);
+      for (const [j, c] of (['x', 'y', 'z'] as const).entries()) {
+        data[o + j] = lerp(data[o + j], _in[c], e);
+        data[h + j] = lerp(data[h + j], _n[c], e);
+      }
+      _p.addScaledVector(_d, seg);
+      if (_p.y < SEA + 4 * S) _p.y = SEA + 4 * S;
+    }
+  }
+  /** Its arms are heavy. Each bone is drawn to where it ought to be, those near its body at once and those at the end late and past it, and no arm gets any longer for that. */
+  private flow(dt: number) {
+    const { x, dx, data } = this,
+      M = this.root.matrixWorld,
+      seg = (LONG / (BONES - 1)) * this.bulk,
+      steps = Math.max(1, Math.ceil(dt / 0.0085)),
+      h = dt / steps,
+      dry = this.pose === 'haul' && !this.loose;
+    _back.copy(M).invert();
+    for (let a = 0; a < ARMS; a++) {
+      const r = this.reaches[a],
+        hard = r.k > 0 ? r.quick * smooth(0, 1, r.k) : 0;
+      for (let i = 0; i < BONES; i++) {
+        const n = (a * BONES + i) * 3,
+          o = (a * BONES + i) * 4,
+          u = i / (BONES - 1);
+        _p.set(data[o], data[o + 1], data[o + 2]).applyMatrix4(M);
+        if (this.limp || i < 2 || dt <= 0) {
+          if (dt > 0 || this.limp) {
+            _p.toArray(x, n);
+            dx[n] = dx[n + 1] = dx[n + 2] = 0;
+          }
+        } else {
+          const w = lerp(lerp(24, 8.5, u ** 0.7), lerp(40, 27, u), hard),
+            z = lerp(1.15, 1.7, hard) * w;
+          for (let s = 0; s < steps; s++)
+            for (let j = 0; j < 3; j++) {
+              dx[n + j] += ((_p.getComponent(j) - x[n + j]) * w * w - dx[n + j] * z) * h;
+              x[n + j] += dx[n + j] * h;
+            }
+          // as long as it is, and no longer
+          const q = n - 3,
+            ex = x[n] - x[q],
+            ey = x[n + 1] - x[q + 1],
+            ez = x[n + 2] - x[q + 2],
+            l = Math.hypot(ex, ey, ez) || 1,
+            k = clamp(l, seg * 0.45, seg * 1.05) / l;
+          if (k !== 1 && this.pose !== 'rise') {
+            x[n] = x[q] + ex * k;
+            x[n + 1] = x[q + 1] + ey * k;
+            x[n + 2] = x[q + 2] + ez * k;
+          }
+          const rest = SEA + (THICK * (1 - u) ** 0.78 + 0.7) * this.bulk * 0.55;
+          if (dry && u > 0.2 && x[n + 1] < rest) {
+            x[n + 1] = rest;
+            if (dx[n + 1] < 0) dx[n + 1] = 0;
+          }
+        }
+        _p.set(x[n], x[n + 1], x[n + 2]).applyMatrix4(_back);
+        data[o] = _p.x;
+        data[o + 1] = _p.y;
+        data[o + 2] = _p.z;
+        data[o + ARMS * BONES * 4 + 3] = r.hot * smooth(u - 0.25, u, r.hot * 1.25);
+      }
+    }
+    this.limp = false;
   }
   /** Swimming: its arms close together behind it, opening and closing with each stroke. In its own space. */
   private trailing(t: number) {
@@ -554,15 +901,23 @@ export class Kraken implements Hard {
       this.root.visible = true;
       const k = smooth(0, 1, this.up),
         low = smooth(0, 1, this.low),
-        to = Math.atan2(see.x - this.at.x, see.z - this.at.z);
-      this.yaw += clamp(wrapAngle(to - this.yaw) * 0.9, -0.5, 0.5) * dt;
+        to = Math.atan2(see.x - this.at.x, see.z - this.at.z) + this.veer;
+      this.yaw += clamp(wrapAngle(to - this.yaw) * 0.9 * this.nimble, -0.5 * this.nimble, 0.5 * this.nimble) * dt;
       this.root.position.set(this.at.x, SEA - 205 * (1 - k) - 52 * low + 9 * Math.sin(Math.min(this.up, 1) * Math.PI) + Math.sin(t * 0.8) * 2.6, this.at.z);
       this.root.rotation.set(0.05 * Math.sin(t * 0.53) + 0.06 * k - 0.52 * low, this.yaw, 0.045 * Math.sin(t * 0.41 + 1), 'YXZ');
       // it breathes
       const b = (1 + 0.02 * Math.sin(t * 1.25)) * this.bulk;
       this.root.scale.set(b, (1 + 0.012 * Math.sin(t * 1.25 + 2)) * this.bulk, b);
+      this.sway(dt);
+      if (this.pose !== 'rise' && !this.loose) {
+        this.root.position.set(this.at.x, SEA + this.high, this.at.z);
+        _b.copy(this.tilt);
+        _d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).addScaledVector(_b, -(_b.x * Math.sin(this.yaw) + _b.z * Math.cos(this.yaw))).normalize();
+        _m.makeBasis(_a.crossVectors(_b, _d), _b, _d);
+        this.root.quaternion.setFromRotationMatrix(_m);
+      }
       if (this.loose) {
-        this.stroke += dt * 0.42;
+        this.stroke += dt * (0.42 + 0.006 * this.go.length());
         _b.copy(this.way).normalize();
         _d.copy(this.face).addScaledVector(_b, -_b.dot(this.face)).normalize();
         _m.makeBasis(_a.crossVectors(_b, _d), _b, _d);
@@ -579,8 +934,20 @@ export class Kraken implements Hard {
         this.grasp.quaternion.identity();
         this.grasp.scale.setScalar(1);
         this.count(low > 0.97 ? 0 : ARMS);
+        this.root.updateMatrixWorld();
+        for (let a = 0; a < ARMS; a++) this.lift[a] = damp(this.lift[a], this.perk[a], 2.6, dt);
         if (this.loose) this.trailing(t);
-        else this.risen(t, Math.min(this.up, 1 - low * 0.94));
+        else if (this.pose === 'rise') this.risen(t, Math.min(this.up, 1 - low * 0.94));
+        else {
+          this.haul(dt, t, see);
+          if (this.pose !== 'haul') this.stream(t, this.pose === 'open');
+        }
+        for (let a = 0; a < ARMS; a++) {
+          if (this.reaches[a].k <= 0) continue;
+          if (this.reaches[a].line) this.held(a);
+          else this.stretch(a, Math.cos(((a + 0.5) / ARMS) * TAU + Math.PI / 2), Math.sin(((a + 0.5) / ARMS) * TAU + Math.PI / 2));
+        }
+        this.flow(dt);
       }
       this.root.updateMatrixWorld();
       if (!this.lent) this.pacing(dt);
@@ -642,7 +1009,7 @@ export class Kraken implements Hard {
   }
   far(p: THREE.Vector3) {
     const d = this.nearest(p);
-    this.mild = this.up > 0 && (this.arm < 0 || !this.reaches[this.arm].hard);
+    this.mild = true; // who is struck by it is for beast.ts to say
     if (this.arm < 0 || this.up <= 0 || this.lent) this.vel.set(0, 0, 0);
     else this.vel.copy(this.going[this.arm * BONES + this.bit]);
     return d;
@@ -672,8 +1039,16 @@ export class Kraken implements Hard {
     gl.setRenderTarget(was);
   }
 }
-/** From which bone on an arm winds round what it has got. */
-const HUG = 12;
+/** From which bone on an arm winds round what it has got, and which one is set down. */
+const HUG = 12,
+  FOOT = 12;
+const _back = new THREE.Matrix4(),
+  _from = V(),
+  _to = V(),
+  _out = V(),
+  _foot = V(),
+  _lie = V(),
+  _up = V();
 const _c1 = V(),
   _way = V(),
   _n = V(),

@@ -1,15 +1,16 @@
 /* A pilot for the octopus of Icehenge, in three grades. It has a pair of hands like anybody: it turns the view no faster than a thumb, sees what happens some time after it does,
    aims a little beside, and does not always get out of the way. What it does not get is anything a player could not see. `octoPilot('average')` gives a function for each frame. */
 window.GRADES = {
-  weak: { see: 0.5, turn: 0.026, off: 4.2, dodge: 0.3, roll: 2.4, boost: 0.2, sly: false, bomb: 0 },
-  average: { see: 0.28, turn: 0.042, off: 2, dodge: 0.65, roll: 1, boost: 0.5, sly: true, bomb: 0.3 },
-  good: { see: 0.14, turn: 0.065, off: 0.8, dodge: 0.93, roll: 0.4, boost: 0.9, sly: true, bomb: 1 },
+  weak: { see: 0.5, turn: 0.026, off: 4.2, dodge: 0.3, roll: 2.4 },
+  average: { see: 0.28, turn: 0.042, off: 2, dodge: 0.65, roll: 1 },
+  good: { see: 0.14, turn: 0.065, off: 0.8, dodge: 0.93, roll: 0.4 },
 };
 window.octoPilot = grade => {
   const G = GRADES[grade],
     L = game.lands.icehenge,
     { octo: O, field: F, kraken: K } = L,
     { skiff: s, rig } = game,
+    SEA = 240,
     V = s.pos.constructor,
     v = (x = 0, y = 0, z = 0) => new V(x, y, z),
     hands = { on: true, steer: 0, throttle: 0, lift: 0, boost: false, fire: false, look: [0, 0] };
@@ -24,17 +25,30 @@ window.octoPilot = grade => {
     };
   }
   game.octoHands = hands;
+  const B = O.beast;
   let t = 0,
-    pick = null,
     side = 1,
     sideT = 0,
     evade = null,
-    told = null,
     rolled = 0,
-    bombT = 6,
-    seen = [],
-    drift = v(0, 275, 0);
-  const ring = F.ring;
+    warm = false,
+    seen = [];
+  const ring = F.ring,
+    tell = B.onTell,
+    strike = B.onStrike,
+    away = (from, k = side) => {
+      const d = s.pos.clone().sub(from).setY(0).normalize();
+      return v(-d.z * k, 0, d.x * k);
+    },
+    ways = { sweep: 1, ring: 1, rift: 1, whirl: 1, clap: 1, slam: 0, stab: 0, leap: 0, burst: 0, throw: 0, jet: 0, volley: 0, lunge: 0, grab: 0 };
+  // it knows that something is coming from when it is seen to begin, and moves about when it comes, some earlier and some later
+  const plan = (blow, at, secs) => {
+    if (!(blow in ways) || Math.random() > G.dodge) return;
+    const up = ways[blow] ? v(0, s.pos.y > SEA + 95 ? -1 : 1, 0) : v(0, 0, 0);
+    seen.push({ at: t + Math.max(G.see, secs + (Math.random() - 0.35) * G.see * 1.6), way: up, flat: !ways[blow] || blow === 'clap', from: at.clone(), roll: Math.random() < 0.6 });
+  };
+  B.onTell = (blow, at, secs) => (tell(blow, at, secs), plan(blow, at, secs));
+  B.onStrike = (blow, at) => (strike(blow, at), plan(blow === 'stab' || blow === 'jet' ? blow : '', at, 0.1));
   return dt => {
     t += dt;
     sideT -= dt;
@@ -45,86 +59,49 @@ window.octoPilot = grade => {
     let aim = null,
       fire = false,
       boost = false;
-    const dodge = (id, way) => {
-      if (told === id) return;
-      told = id;
-      seen.push({ at: t + G.see * (0.8 + Math.random() * 0.5), way, yes: Math.random() < G.dodge });
-    };
-    seen = seen.filter(q => t < q.at || (q.yes && (evade = { way: q.way.clone().normalize(), t: 0.9 }), false));
-    const away = (from, k = side) => {
-      const d = p.clone().sub(from).setY(0).normalize();
-      return v(-d.z * k, 0, d.x * k);
-    };
-    if (O.stage === 'arms') {
-      const live = O.arms.limbs.filter(l => l.free < 0);
-      if (!pick || pick.free >= 0 || (pick.way === 'hunt' && !pick.mark.alive)) pick = live.filter(l => l.way !== 'hunt' || l.mark.alive || live.length === 1).sort((a, b) => a.at.distanceTo(p) - b.at.distanceTo(p))[0] ?? null;
-      for (const l of live) {
-        if (l.way === 'whip' && l.step === 'wind' && l.at.distanceTo(p) < 220) dodge('whip' + Math.round(t - l.t), away(l.at));
-        if (l.way === 'hunt' && l.step === 'under' && Math.hypot(l.at.x - p.x, l.at.z - p.z) < 60) dodge('hunt' + Math.round(t / 2), p.clone().sub(l.at).setY(0).add(away(l.at)));
-        if (l.way === 'hunt' && l.step === 'under' && G.bomb && bombT < 0 && Math.hypot(l.at.x - p.x, l.at.z - p.z) < 110 && Math.random() < G.bomb * 0.05) {
-          bombT = 9;
-          game.holdBomb();
-          game.letBombGo();
-        }
+    for (const q of seen)
+      if (t >= q.at) {
+        evade = { way: q.way.clone().add(q.flat ? away(q.from) : v()).normalize(), t: 0.55, boost: !q.roll };
+        if (q.roll) game.rollBuffer = 0.1;
       }
-      bombT -= dt;
-      for (const r of O.arms.rocks) if (r.state === 'flying' && r.block.at.distanceTo(p) < 170) dodge('rock' + Math.round(t - r.t), away(r.block.at));
-      if (pick) {
-        const m = pick.mark,
-          far = m.alive ? m.pos.distanceTo(p) : 1e9;
-        // whoever is quick has the block out of its grip
-        const held = pick.way === 'throw' && G.bomb === 1 && pick.block?.state === 'held' && pick.block.mark.alive ? pick.block.mark : null;
-        aim = held ? held.pos : m.alive ? m.pos : pick.at.clone().setY(285);
-        fire = m.alive && far < 260;
-        if (pick.way === 'coil' && G.sly && pick.arm) {
-          const ax = pick.arm.b.clone().setY(0).normalize(),
-            on = Math.sign(p.clone().sub(m.pos).dot(ax)) || 1,
-            spot = m.pos.clone().addScaledVector(ax, on * 62);
-          want.copy(spot).sub(p);
-          // through it, if it is open
-          const line = p.clone().sub(m.pos).setY(0).normalize().dot(ax) * on;
-          if (line > 0.93 && Math.abs(p.y - m.pos.y) < 14 && pick.step === 'open' && grade === 'good') want.copy(m.pos).sub(p);
-        } else {
-          const d = p.clone().sub(aim).setY(0),
-            r = d.length();
-          want.copy(d.normalize()).multiplyScalar(r > 120 ? -1 : r < 75 ? 1 : 0).add(away(aim).multiplyScalar(0.8));
-          want.multiplyScalar(60);
-          want.y = 278 + 12 * Math.sin(t * 0.6) - p.y;
-        }
-      } else {
-        aim = ring.clone().setY(270);
-        want.copy(away(ring)).multiplyScalar(60);
-        want.y = 280 - p.y;
-      }
-    } else if (O.stage === 'duel') {
-      const D = O.duel,
-        sw = D.swing;
-      if (sw && sw.blow !== 'grab') dodge(sw.blow + Math.round(t - sw.t), sw.blow === 'slam' ? away(K.at) : v(0, 1, 0).multiplyScalar(p.y > 280 ? -1 : 1));
-      if (sw?.blow === 'grab') dodge('grab' + Math.round(t - sw.t), p.clone().sub(K.at).setY(0).add(away(K.at)));
-      if (D.held > 0) {
-        if (D.held > G.roll && rolled < 0) ((rolled = 1), (game.rollBuffer = 0.1));
+    seen = seen.filter(q => t < q.at);
+    const live = B.marks.filter(m => m.alive && m.hp > 0).sort((x, y) => x.pos.distanceTo(p) - y.pos.distanceTo(p)),
+      openings = O.pools.all.filter(q => q.r > 12 && !(q.shut > 0)).sort((x, y) => x.at.distanceTo(p) - y.at.distanceTo(p));
+    if (O.stage === 'fight') {
+      if (B.held > 0) {
+        if (B.held > G.roll && rolled < 0) ((rolled = 1), (game.rollBuffer = 0.1));
       }
       rolled -= dt;
-      const live = D.marks.filter(m => m.alive).sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p));
-      if (live.length) {
-        aim = live[0].pos;
-        fire = aim.distanceTo(p) < 330;
-        const front = v(0, 0, 1).applyQuaternion(K.root.quaternion).setY(0).normalize();
-        want.copy(K.at).addScaledVector(front, 150).setY(325).sub(p);
-      } else {
-        aim = K.at.clone().setY(300);
-        fire = !!sw && sw.blow === 'grab';
-        const pools = O.pools.all.filter(q => q.r > 12 && !(q.shut > 0)).sort((a, b) => a.at.distanceTo(K.at) - b.at.distanceTo(K.at));
-        if (G.sly && pools.length && t > 6) {
-          const q = pools[0].at,
-            d = q.clone().sub(K.at).setY(0).normalize();
-          want.copy(q).addScaledVector(d, 84).setY(290).sub(p);
-          if (want.length() < 30) want.copy(away(K.at)).multiplyScalar(20);
+      if (L.cold > 0.72) warm = true;
+      if (L.cold < 0.1) warm = false;
+      const hole = openings[0]?.at;
+      if (F.below) {
+        const up = warm || B.part !== 'deep' || !live.length;
+        aim = up && hole ? hole.clone().setY(SEA + 40) : live[0]?.pos ?? K.at;
+        if (up && hole) {
+          want.copy(hole).sub(p);
+          const flat = Math.hypot(want.x, want.z);
+          want.y = flat < 18 ? 60 : SEA - 30 - p.y;
         } else {
-          if (drift.distanceTo(p) < 50 || Math.random() < dt / 9) drift.set(ring.x + (Math.random() - 0.5) * 420, 265 + Math.random() * 50, ring.z + (Math.random() - 0.5) * 420);
-          if (drift.distanceTo(K.at) < 110) drift.x = ring.x - Math.sign(K.at.x - ring.x) * 200;
-          want.copy(drift).sub(p);
+          const d = p.clone().sub(aim),
+            r = d.length();
+          want.copy(aim).sub(p).setY(0).normalize().multiplyScalar(r > 70 ? 60 : r < 45 ? -50 : 0).add(away(aim).multiplyScalar(18));
+          want.y = (SEA - 40 - p.y) * 2;
+          fire = r < 130;
         }
+      } else if (B.part === 'deep' && !warm && hole) {
+        want.copy(hole).sub(p);
+        const flat = Math.hypot(want.x, want.z);
+        aim = flat < 50 ? hole.clone().setY(SEA - 60) : hole.clone().setY(SEA + 20);
+        want.y = flat < 16 ? -60 : SEA + 26 - p.y;
+      } else {
+        const m = live.find(q => B.stuck >= 0 && q === B.marks[[0, 7, 2, 5].indexOf(B.stuck)]) ?? live[0];
+        aim = m ? m.pos : K.at.clone().setY(SEA + 70);
+        fire = !!m && aim.distanceTo(p) < 300;
+        const r = Math.hypot(p.x - K.at.x, p.z - K.at.z),
+          d = p.clone().sub(K.at).setY(0).normalize();
+        want.copy(d).multiplyScalar(r < 110 ? 50 : r > 190 ? -60 : 0).add(away(K.at).multiplyScalar(45));
+        want.y = (SEA + 44 + 16 * Math.sin(t * 0.6) - p.y) * 2;
       }
     } else if (O.stage === 'ride') {
       const c = O.breaker.middle(-2400 - p.z + 150, v());
@@ -139,12 +116,12 @@ window.octoPilot = grade => {
       aim = p.clone().add(v(0, 0, -200)).setY(262);
       want.set(0, 0, -50);
     }
-    if (evade && !O.duel.held) {
+    if (evade && !(B.held > 0)) {
       want.copy(evade.way).multiplyScalar(80);
-      boost = Math.random() < G.boost;
+      boost = evade.boost;
     }
     // never into the sea, nor into what stands about
-    if (O.stage !== 'free') want.y += p.y < 258 ? 40 : p.y > 335 ? -40 : 0;
+    if (O.stage !== 'free' && !F.below && !(B.part === 'deep' && !warm)) want.y += p.y < SEA + 18 ? 40 : p.y > SEA + 95 ? -40 : 0;
     if (want.lengthSq() > 1) {
       const dir = want.clone().normalize();
       // round whatever is in the way, by the side that is open
@@ -185,28 +162,36 @@ window.octoRun = (grade, most = 400) => {
     r = (window.octoLog ??= { grade, secs: {}, hits: {}, lost: 0, deaths: 0, where: [] });
   if (!r.fly) {
     r.fly = octoPilot(grade);
+    let blow = '';
+    const hit = O.beast.onHit,
+      crush = O.beast.onSqueeze,
+      ink = O.ink.onHurt,
+      as = (k, f) => (...a) => ((blow = k ?? a[3]), f(...a), (blow = ''));
+    O.beast.onHit = as(null, hit);
+    O.beast.onSqueeze = as('grip', crush);
+    O.ink.onHurt = as('ink', ink);
     const on = s.damage.bind(s),
       down = L.down.bind(L);
     s.damage = (n, ...a) => {
       const was = s.hull,
         ok = on(n, ...a);
       if (was > s.hull) {
-        const k = `${O.stage}:${O.duel.swing?.blow ?? ''}${n}`;
+        const k = `${O.stage === 'fight' ? O.beast.part : O.stage}:${blow || 'other'}`;
         r.hits[k] = (r.hits[k] ?? 0) + 1;
         r.lost += was - s.hull;
       }
       return ok;
     };
     L.down = () => {
-      if (L.outT < 0 && O.shut) (r.deaths++, r.where.push(O.stage + Math.round(O.at)));
+      if (L.outT < 0 && O.shut) (r.deaths++, r.where.push(O.stage === 'fight' ? O.beast.part : O.stage));
       down();
     };
   }
   for (let i = 0; i < most * 60 && O.stage !== 'free'; i++) {
     if (!s.dead) r.fly(1 / 60);
     game.tick(1 / 60);
-    const k = O.stage === 'duel' ? 'duel' + O.duel.left : O.stage === 'arms' ? 'arms' + O.arms.left : O.stage;
+    const k = O.stage === 'fight' ? O.beast.part + O.beast.left() : O.stage;
     r.secs[k] = (r.secs[k] ?? 0) + 1 / 60;
   }
-  return { ...r, fly: 0, stage: O.stage, secs: Object.fromEntries(Object.entries(r.secs).map(([a, b]) => [a, Math.round(b)])), lost: Math.round(r.lost), bar: L.bar, left: O.arms.limbs.map(l => l.way + Math.round(l.mark.hp)).join(' ') };
+  return { ...r, fly: 0, stage: O.stage, secs: Object.fromEntries(Object.entries(r.secs).map(([a, b]) => [a, Math.round(b)])), lost: Math.round(r.lost), bar: L.bar, left: O.beast.marks.map(m => Math.round(m.hp)).join(' ') };
 };

@@ -87,7 +87,7 @@ export const GATES: readonly { readonly s: number; readonly holds: readonly (rea
   { s: 4215, holds: [[-21, 55], [21, 55], [0, 25]] },
 ];
 /** What hangs and stands down in the water (icedeep.ts), and how many of each at the most. */
-export const BELOW: readonly (readonly [MouldId, number])[] = [['fang', 190], ['spire', 34], ['ridge', 9]];
+export const BELOW: readonly (readonly [MouldId, number])[] = [['fang', 250], ['spire', 46], ['ridge', 9]];
 /** Blades that break out of the sea, or a floe that is thrown up on edge. Without a side they come up where the ship is headed. */
 type Heave = readonly [s: number, a: number | null, kind: 'blades' | 'slab', size: number];
 const HEAVES: readonly Heave[] = [
@@ -244,6 +244,7 @@ export class Icefield implements Realm {
   onThrough: (down: boolean) => void = () => {};
   /** Whether the sea is open somewhere, `more` metres past the edge of that or so: where the sun has come down on it, and in the end all over. */
   melted(x: number, z: number, more = 0) {
+    if (this.gapWide > 12 && Math.hypot(this.gap.x - x, this.gap.z - z) < this.gapWide - 6 + more) return true;
     return this.air.u.uPools.value.some(h => h.z > 0 && Math.hypot(h.x - x, h.y - z) < h.z - 4 + more);
   }
   /** All of it is, and how far that goes: from past the first stones of the ring to the far end of the reef. */
@@ -252,6 +253,11 @@ export class Icefield implements Realm {
   riding = false;
   /** The middle of what the octopus has broken up, which goes along with it. */
   readonly arena = this.ring.clone();
+  /** A hole that it has broken and that is still open, and how wide that is: one can go through there as well. */
+  readonly gap = this.ring.clone();
+  gapWide = 0;
+  /** While it is out nobody gets any further away from it than the stones. */
+  tight = false;
   /** What stops a shot and breaks, and nothing else. */
   brittle: { solid(x: number, y: number, z: number): boolean } | null = null;
   /** How near the closest ice is to the ship, for the wind in one's ears. */
@@ -299,7 +305,7 @@ export class Icefield implements Realm {
     yield;
     yield* this.hangPanes();
     // the sea goes on past where anything can be seen of it
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.arena));
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Q), seaMaterial(this.air, GL_WAY(START.toFixed(1), WAY), this.arena, this.ring));
     this.sea.position.y = SEA;
     this.sea.frustumCulled = false;
     this.sea.renderOrder = -5; // before anything else one can see through
@@ -736,11 +742,13 @@ export class Icefield implements Realm {
       round = s > RING.s - 360,
       cx = round ? this.ring.x : middle(s),
       off = p.x - cx,
-      wide = round ? RING.r + 105 : SIDE,
+      rim = this.tight ? -14 : 105,
+      wide = round ? RING.r + rim : SIDE,
       push = (Math.abs(off) - wide) * 2.2;
     if (push > 0) v.x -= Math.sign(off) * Math.min(push, 90) * dt * 3;
     if (s < -140) v.z -= Math.min(90, (-140 - s) * 2.2) * dt * 3;
-    if (s > RING.s + RING.r + 95) v.z += Math.min(90, (s - RING.s - RING.r - 95) * 2.2) * dt * 3;
+    if (s > RING.s + RING.r + rim - 10) v.z += Math.min(90, (s - RING.s - RING.r - rim + 10) * 2.2) * dt * 3;
+    if (this.tight && s > RING.s - RING.r - 130 && s < RING.s - RING.r - 20) v.z -= Math.min(90, (RING.s - RING.r - 20 - s) * 2.2) * dt * 3;
     if (k.phased) return SEA;
     this.barred(k);
     this.bump(k, dt, pace);

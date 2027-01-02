@@ -155,6 +155,7 @@ export class Icehenge implements Land {
       rubble: this.rubble,
       reef: this.reef,
       wave: this.wave,
+      finale: this.finale,
       hit: (way, much, push) => this.hit(way, much, push),
       spray: (p, n, wide, up) => this.spray(p, n, wide, up),
       frozen: on => {
@@ -454,7 +455,7 @@ export class Icehenge implements Land {
       this.stalk(dt, going);
     }
     this.rubble.update(dt, s.pos);
-    if (octo.stage === 'none') finale.update(dt);
+    finale.update(dt);
     if (finale.over) octo.begin();
     this.outside = finale.out ? this.outside + dt : 0;
     // and its ink goes up over the white sky
@@ -763,7 +764,7 @@ export class Icehenge implements Land {
     return this.octo.roll();
   }
   held() {
-    return this.octo.duel.held > 0;
+    return this.octo.beast.held > 0;
   }
   /** The whole way again. By key, whoever had got to the octopus goes straight back to that. */
   restart(byKey = false): Entry {

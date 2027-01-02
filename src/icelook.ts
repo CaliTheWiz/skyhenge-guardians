@@ -144,6 +144,8 @@ export class Air {
     uWind: { value: THREE.Vector4 };
     /** Whether the lens is under the ice, and how far the ink there has drifted. */
     uDeep: { value: THREE.Vector4 };
+    /** The hole that the octopus has broken last: where, and how wide. */
+    uGap: { value: THREE.Vector4 };
     uHoles: { value: [THREE.Vector4, THREE.Vector4] };
     uLure: { value: THREE.Vector2 };
     uLamp: { value: THREE.Vector3 };
@@ -178,6 +180,7 @@ export class Air {
       uDrift: { value: this.page.texture },
       uWind: { value: new THREE.Vector4(0, 0, 1, 0) },
       uDeep: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uGap: { value: new THREE.Vector4(0, 0, 0, 0) },
       uHoles: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
       uLure: { value: new THREE.Vector2(0, 0) },
       uLamp: { value: new THREE.Vector3(0, 0, -1) },
@@ -357,14 +360,14 @@ export const iceMaterial = (air: Air) => {
 /* ---- the sea ---- */
 /** How far the middle of the way is from x = 0 at some z. The same sum as `middle` in icefield.ts. */
 export const GL_WAY = (from: string, sum: string) => `float wayX(float z){ float s = ${from} - z; return ${sum}; }`;
-export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3) =>
+export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3, ring: THREE.Vector3) =>
   new THREE.ShaderMaterial({
     // it lets the reef through where the ice is clear, and is drawn before anything else one can see through
     transparent: true,
-    uniforms: { ...air.u, ...TRACK, uArena: { value: arena }, uGone: { value: 0 } },
+    uniforms: { ...air.u, ...TRACK, uArena: { value: arena }, uRing: { value: ring }, uGone: { value: 0 } },
     vertexShader: 'varying vec3 vO; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */ `
-      varying vec3 vO; uniform sampler2D uUnder; uniform vec2 uLure; uniform vec3 uUnderAt, uArena; uniform float uGone; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip; ${way}
+      varying vec3 vO; uniform sampler2D uUnder; uniform vec2 uLure; uniform vec3 uUnderAt, uArena, uRing; uniform float uGone; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip; ${way}
       float hB(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
       // open water, and how much of what lies in it comes through
       vec4 water(vec2 p, vec3 v, float far){
@@ -381,7 +384,7 @@ export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3) =>
         if (wet > .995) { vec4 w = water(p, v, far); w.rgb += vec3(.5, .55, .5) * clamp(track.y, 0., 1.) * .5; float s = length(p - uShip.xz), hi = uShip.y - vO.y; w.rgb *= 1. - .35 * smoothstep(7. + hi * .22, 1., s) * smoothstep(60., 4., hi) * uShip.w; gl_FragColor = vec4(hazed(w.rgb, vO), 1. - w.a); return; }
         vec4 a = texture2D(uPage, p * .0017), b = texture2D(uPage, p * .0071 + .3), d = texture2D(uPage, p * .031);
         // swept clean along the way and all over the ring, and under drifts to both sides
-        float off = abs(p.x - wayX(p.y)) / 120., open = max(1. - smoothstep(.45, 1.9, off), smoothstep(430., 250., length(p - uArena.xz)));
+        float off = abs(p.x - wayX(p.y)) / 120., open = max(1. - smoothstep(.45, 1.9, off), smoothstep(430., 250., length(p - uRing.xz)));
         float drift = a.r * .62 + b.r * .38, snow = smoothstep(.405, .47, drift + (d.r - .5) * .16 + (1. - open) * .16 - open * .02) * (1. - hole);
         // through the ice: each layer of cracks deeper than the last
         vec2 r = v.xz / max(cosV, .22); float fine = mix(.4, 1., near);

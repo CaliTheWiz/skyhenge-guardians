@@ -191,18 +191,18 @@ const armMaterial = (air: Air) =>
       void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO); float F = 1. - abs(dot(N, V)); vec3 c = mix(vec3(.02, .010, .045), vec3(.10, .03, .16), vU) + vec3(.30, .14, .85) * F * F * F + vec3(1.5, .16, .8) * smoothstep(.75, 1., vU) * .7 + skyAt(reflect(-V, N), 3.) * .06; gl_FragColor = vec4(hazed(c, vO), 1.); }`,
   });
 /** Ink in the air. `aInk` is how far it has gone, from 0 to 1, a number of its own, and how hot its edge is. */
-const inkMaterial = (air: Air) =>
+export const inkMaterial = (air: Air) =>
   new THREE.ShaderMaterial({
     uniforms: air.u,
     vertexShader: /* glsl */ `
       attribute vec3 aInk; uniform float uTime; varying vec3 vN, vO, vP; varying vec3 vI;
-      void main(){ vec3 p = position; float t = uTime * 2.2 + aInk.y * 20.; p *= 1. + .10 * sin(p.x * 4. + t) + .10 * sin(p.y * 5. - t * 1.3) + .08 * sin(p.z * 6. + t * .8); vP = position + aInk.y * 3.; vI = aInk;
-        vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.); vO = w.xyz; vN = mat3(modelMatrix) * mat3(instanceMatrix) * normalize(position + .25 * vec3(cos(p.x * 4. + t), cos(p.y * 5. - t * 1.3), cos(p.z * 6. + t * .8))); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main(){ vec3 p = position; float t = uTime * 2.2 + aInk.y * 20.; p *= 1. + .10 * sin(p.x * 4. + t) + .10 * sin(p.y * 5. - t * 1.3) + .08 * sin(p.z * 6. + t * .8); vec3 q0 = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; float big = length(instanceMatrix[0].xyz); p *= smoothstep(.7 * big, 2.3 * big, distance(cameraPosition, q0)); vP = position + aInk.y * 3.; vI = aInk;
+        vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.); vO = w.xyz; mat3 m = mat3(instanceMatrix); vN = mat3(modelMatrix) * m * (1. / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])) * normalize(position + .25 * vec3(cos(p.x * 4. + t), cos(p.y * 5. - t * 1.3), cos(p.z * 6. + t * .8)))); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
       varying vec3 vN, vO, vP, vI; ${GL_AIRY} uniform sampler2D uPage; uniform float uTime;
       void main(){ vec3 N = normalize(vN), V = normalize(cameraPosition - vO), a = abs(normalize(vN)); float n = texture2D(uPage, vP.xy * .13 + uTime * .01).r * (a.z + .2) + texture2D(uPage, vP.zy * .13 - uTime * .008).r * a.x + texture2D(uPage, vP.xz * .13).r * a.y; n /= a.x + a.y + a.z + .2;
         float F = 1. - clamp(abs(dot(N, V)), 0., 1.), gone = vI.x * 1.25 - .12 + F * F * .30 * step(.001, vI.x) + 1.3 * smoothstep(17., 6., distance(cameraPosition, vO)), e = n - gone * .9; if (e < 0.) discard;
-        float curl = abs(fract(n * 5. + uTime * .05) - .5) * 2.; vec3 c = vec3(.012, .005, .03) + vec3(.10, .03, .19) * curl * curl * curl * (1. - F) + vec3(.16, .05, .27) * F * F + vec3(.25, .12, .7) * F * F * F * F + (vec3(2.4, .24, 1.3) * smoothstep(.06, .0, e) * step(.001, vI.x) * .7 + vec3(2.6, .3, 1.5) * F * F * vI.z) + skyAt(reflect(-V, N), 2.) * .05; gl_FragColor = vec4(hazed(c, vO), 1.); }`,
+        float curl = abs(fract(n * 5. + uTime * .05) - .5) * 2.; vec3 c = vec3(.012, .005, .03) + vec3(.10, .03, .19) * curl * curl * curl * (1. - F) + vec3(.16, .05, .27) * F * F + vec3(.25, .12, .7) * F * F * F * F + (vec3(2.4, .24, 1.3) * smoothstep(.06, .0, e) * step(.001, vI.x) * .7 + vec3(3., .34, 1.7) * F * F * F * vI.z) + skyAt(reflect(-V, N), 2.) * .05; gl_FragColor = vec4(hazed(c, vO), 1.); }`,
   });
 
 export class Nautili {

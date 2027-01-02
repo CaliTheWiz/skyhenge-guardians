@@ -1,25 +1,28 @@
 /* SKYHENGE GUARDIANS / octofight.ts
    The octopus of Icehenge, from when it has broken out to when it is free, in the order that it goes:
-     arms   four of its arms, one at a time (fourarms.ts). Each that is freed lets the sun in over one patch of the sea (sunpools.ts)
-     duel   the octopus itself, which the sun burns the ink off (duel.ts)
+     fight  the octopus itself, over the ice, under it, and over it again (beast.ts). Each arm that is freed lets the sun in over one patch of the sea, which is a way down and up (sunpools.ts)
      thaw   its last crystal is gone: it gets its colours back, the sky comes open, the ice goes under, and the wave that froze over the way in lets go
      ride   the wave takes the ship out to the reef (breaker.ts)
      free   the reef as it was (lagoon.ts), with the octopus living in it
    What each of them does is in those files. Here is what comes after what, and what is seen, heard and won. */
 import * as THREE from 'three';
 import { HOLE } from './breakout';
+import { BEAST, Beast } from './beast';
 import { Breaker, RIDE } from './breaker';
-import { BOSS, CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
+import { BOSS, CFG, TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
 import { Crowned } from './crowned';
-import { DUEL, Duel } from './duel';
-import { ARM, FourArms } from './fourarms';
+import { IceSpikes } from './icespikes';
+import { Inkwork } from './inkwork';
 import { START, along } from './icefield';
 import { SEA, aired } from './icelook';
+import { BULK } from './kraken';
 import { LAGOON, Lagoon, ROUND, sand } from './lagoon';
 import { turnBy } from './loop';
 import { SunPools } from './sunpools';
 import { gemMaterial } from './titan';
 import { PAY } from './upgrades';
+import type { Blow, Part } from './beast';
+import type { Breakout } from './breakout';
 import type { Icefield } from './icefield';
 import type { IceReef } from './icereef';
 import type { IceWave } from './icewave';
@@ -33,9 +36,14 @@ import type { Tentacles } from './tentacles';
 import type { SandMark } from './types';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export type Stage = 'none' | 'arms' | 'duel' | 'thaw' | 'ride' | 'free';
+export type Stage = 'none' | 'fight' | 'thaw' | 'ride' | 'free';
 /** Seconds after its last crystal: the sky comes open, the ice goes under, it goes under itself and swims, the wave lets go, and the view comes round from that to where it goes. */
 const THAW = { sky: [1, 7.5], ice: [2.4, 9.5], dive: 6, swim: 7.8, loose: 6.8 } as const;
+/** When it comes up into the hollow of the wave, and how far one can turn the view in there. */
+const RIDE_UP = [1.5, 2.5] as const,
+  LOOKS = { side: 0.85, up: 0.6 } as const,
+  /** Its leap out of the water before whoever comes out of the wave: how long, how high and how fast. */
+  LEAP = { secs: 3.1, high: 96, pace: 62, ahead: 120 } as const;
 /** What the rest of Icehenge lends to it. */
 export interface Lent {
   readonly field: Icefield;
@@ -44,6 +52,7 @@ export interface Lent {
   readonly rubble: Shatter;
   readonly reef: IceReef;
   readonly wave: IceWave;
+  readonly finale: Breakout;
   hit(way: THREE.Vector3, much: number, push: number): void;
   spray(p: THREE.Vector3, n: number, wide: number, up: number): void;
   /** What only the frozen sea has, seen or not. */
@@ -52,30 +61,26 @@ export interface Lent {
 
 export class OctoFight {
   readonly pools: SunPools;
-  readonly arms: FourArms;
-  readonly duel: Duel;
+  readonly beast: Beast;
+  readonly spikes: IceSpikes;
+  readonly ink: Inkwork;
   readonly breaker: Breaker;
   readonly lagoon: Lagoon;
   private crowned!: Crowned;
   stage: Stage = 'none';
   /** Seconds in this part. */
   at = 0;
-  /** Which arms have been freed, and how many of the crystals on its head are gone. */
-  private readonly kept: number[] = [];
-  private broke = 0;
   /** What was left of each crystal when the hull went: nobody has to do the same twice. */
-  private worn: number[] = [];
+  private kept: number[] | null = null;
   /** How often the hull has gone in this fight. Each time it strikes a little less often and less hard, up to a point. */
   private lost = 0;
   get mercy() {
-    return Math.max(0.55, 1 - 0.12 * this.lost);
+    return Math.max(0.6, 1 - 0.1 * this.lost);
   }
   private won = false;
   /** How dark it is, and how free, each of 1. */
   dark = 0;
   free = 0;
-  private boil = 0;
-  private gone = 0;
   /** Blocks that come up in the wave's way. */
   private readonly drift: { block: Block; home: [THREE.Vector3, number] }[] = [];
   private nextDrift = 0;
@@ -84,10 +89,11 @@ export class OctoFight {
     private readonly game: GameManager,
     private readonly to: Lent,
   ) {
-    const { field, limbs, kraken } = to;
+    const { field, kraken } = to;
     this.pools = new SunPools(field);
-    this.arms = new FourArms(field, limbs);
-    this.duel = new Duel(field, kraken, this.pools);
+    this.spikes = new IceSpikes(field.air);
+    this.ink = new Inkwork(field.air);
+    this.beast = new Beast(field, kraken, to.finale, this.spikes, this.ink);
     this.breaker = new Breaker(field.air);
     this.lagoon = new Lagoon(field.air, to.reef);
     this.wire();
@@ -95,16 +101,18 @@ export class OctoFight {
   *raise(): Making<void> {
     const { field } = this.to;
     yield* this.lagoon.raise();
-    this.crowned = new Crowned(field.root, 7, 3, aired(field.air), '-iced', gemMaterial());
-    field.root.add(this.pools.root, this.breaker.root, this.lagoon.root);
+    this.crowned = new Crowned(field.root, 10, 3, aired(field.air), '-iced', gemMaterial());
+    field.root.add(this.spikes.mesh, this.ink.root, this.ink.glass, this.pools.root, this.breaker.root, this.lagoon.root);
     yield;
   }
   get marks(): readonly SandMark[] {
-    return [...this.arms.marks, ...this.duel.marks];
+    return this.beast.marks;
   }
   get bar(): Land['bar'] {
-    const { arms, duel } = this;
-    return this.stage === 'duel' ? [0.55 * duel.health, duel.left, duel.open > 0, 3] : this.stage === 'arms' ? [0.55 + 0.45 * arms.health, arms.left, false, 4] : [0, 0, false];
+    const { beast: b } = this;
+    if (this.stage !== 'fight') return [0, 0, false];
+    const [from, much] = b.part === 'ice' ? [0.64, 0.36] : b.part === 'deep' ? [0.42, 0.22] : [0, 0.42];
+    return [from + much * b.health(), b.left(), b.open > 0 || b.stuck >= 0, b.part === 'ice' ? 4 : 3];
   }
   get tune(): Land['tune'] | null {
     return this.stage === 'free' || (this.stage === 'ride' && this.at > 999) ? ['reef'] : null;
@@ -121,120 +129,176 @@ export class OctoFight {
 
   /* ---------- what is heard and seen of it ---------- */
   private wire() {
-    const { game, to, arms: a, duel: d, breaker: w } = this,
-      { kraken } = to,
+    const { game, to, beast: b, ink, breaker: w } = this,
+      { kraken, finale } = to,
       { fx, audio, rig } = game,
-      near = (p: THREE.Vector3, r: number) => smooth(r, r * 0.25, p.distanceTo(game.skiff.pos));
-    a.onWind = l => audio.armWind(l.at.x, l.at.z, 0.9);
-    a.onFall = l => audio.armCrack(l.at.x, l.at.z);
-    a.onGrab = p => {
-      audio.blockUp(p.x, p.z);
-      to.spray(p, 26, 15, 46);
+      near = (p: THREE.Vector3, r: number) => smooth(r, r * 0.25, p.distanceTo(game.skiff.pos)),
+      tells: Record<Blow, (p: THREE.Vector3, secs: number) => void> = {
+        slam: (p, s) => audio.armWind(p.x, p.z, s),
+        sweep: (p, s) => audio.armBack(p.x, p.z, s),
+        stab: (p, s) => audio.armCoil(p.x, p.z, s),
+        clap: (p, s) => audio.armsWide(p.x, p.z, s),
+        ring: (p, s) => audio.armsUp(p.x, p.z, s),
+        rift: (p, s) => audio.armWind(p.x, p.z, s * 0.8),
+        throw: p => {
+          audio.blockUp(p.x, p.z);
+          to.spray(p, 26, 13, 42);
+        },
+        volley: (p, s) => audio.inkSwell(p.x, p.z, s),
+        jet: (p, s) => audio.inkDraw(p.x, p.z, s),
+        whirl: (p, s) => audio.armsUp(p.x, p.z, s),
+        leap: (p, s) => audio.crouch(p.x, p.z, s),
+        burst: (p, s) => audio.iceSplit(p.x, p.z, s),
+        grab: p => audio.coilTight(p.x, p.z, 0.9),
+        lunge: (p, s) => audio.lungeCall(p.x, p.z, s),
+        night: (p, s) => audio.inkDraw(p.x, p.z, s * 0.6),
+      };
+    b.onTell = (blow, p, secs) => tells[blow](p, secs);
+    b.onStrike = (blow, p) => {
+      const { x, z } = kraken.at;
+      if (blow === 'slam' || blow === 'ring' || blow === 'rift') audio.armCrack(x, z);
+      else if (blow === 'sweep' || blow === 'clap') audio.armSwing(x, z);
+      else if (blow === 'stab') audio.armStab(x, z);
+      else if (blow === 'throw') audio.blockOff(x, z);
+      else if (blow === 'volley') audio.inkOut(x, z);
+      else if (blow === 'jet') audio.inkStream(x, z, 2.5);
+      else if (blow === 'whirl') audio.whirl(x, z, 3.4);
+      else if (blow === 'leap') {
+        audio.armSwing(x, z);
+        to.spray(kraken.at, 36, 60, 46);
+      } else if (blow === 'lunge') audio.lunge(p.x, p.z);
     };
-    a.onFling = p => audio.blockOff(p.x, p.z);
-    a.onLand = p => {
-      audio.iceBlow(p.x, p.z, 1.1);
-      to.spray(p, 26, 14, 52);
-      game.wave(p, 0.6);
-      rig.shake(0.35 * near(p, 190));
+    b.onLand = (blow, p, from) => {
+      if (blow === 'clap') {
+        audio.coilShut(p.x, p.z);
+        fx.shock(p.x, p.y, p.z, 46, 0.4, 1.4, 1.9, 2.2, false);
+        for (let i = 0; i < 22; i++) fx.puff(p.x, p.y, p.z, rand(-40, 40), rand(-30, 40), rand(-40, 40), rand(0.4, 0.9), rand(2, 6), 0.72, 0.82, 0.92);
+        return rig.shake(0.35 * near(p, 150));
+      }
+      const big = blow === 'leap' ? 1.5 : blow === 'ring' ? 1.25 : blow === 'stab' ? 0.5 : blow === 'rift' ? 0.7 : 1;
+      audio.iceBlow(p.x, p.z, 0.8 + 0.4 * big);
+      if (big > 1) audio.quake(0.35 * big);
+      const n = blow === 'slam' ? 6 : 1;
+      for (let i = 0; i < n; i++) to.spray(_a.lerpVectors(from, p, n > 1 ? (i + 0.5) / n : 1), blow === 'leap' ? 60 : 14, blow === 'leap' ? 64 : 11, 40 + 22 * big);
+      game.wave(p, 0.7 * big);
+      rig.shake(0.45 * big * near(p, 240));
     };
-    a.onRock = (b, p, v) => {
-      to.rubble.break(b, p, v, 16);
-      audio.iceBlow(p.x, p.z, 0.8);
+    b.onHit = (way, much, push) => to.hit(way, much * this.mercy, push);
+    b.onDodged = () => {
+      audio.slipBy();
+      game.addFlow(0.6);
     };
-    a.onGrip = (p, shut) => {
-      if (!shut) return audio.coilTight(p.x, p.z, 0.9);
-      audio.coilShut(p.x, p.z);
-      rig.shake(0.3 * near(p, 90));
+    b.onDive = p => {
+      audio.icePlunge(true);
+      to.spray(p, 70, 52, 70);
+      rig.shake(0.35 * near(p, 260));
     };
-    a.onUnder = (p, k) => {
-      audio.iceBulge(p.x, p.z, k);
-      to.spray(p, 3 + Math.round(3 * k), 8, 14 + 12 * k);
-      fx.shock(p.x, SEA + 1.5, p.z, 24, 0.7, 0.5, 1.1, 1.4, true);
+    b.onUp = p => {
+      const { x, z } = p;
+      audio.burstOut();
+      audio.iceGate();
+      game.wave(p, 1.4);
+      rig.shake(0.35 + 0.4 * near(p, 300));
+      fx.flash(x, SEA + 14, z, 120, 0.4, 1.2, 1.9, 2.2);
+      fx.shock(x, SEA + 3, z, 240, 1.2, 0.9, 1.7, 2);
+      to.spray(p, 80, 50, 110);
+      for (let i = 0; i < 50; i++) {
+        const a = rand(TAU),
+          r = Math.sqrt(Math.random()) * 60;
+        fx.puff(x + Math.cos(a) * r, SEA + rand(0, 20), z + Math.sin(a) * r, Math.cos(a) * 20, rand(30, 120), Math.sin(a) * 20, rand(1.1, 2.4), rand(7, 16), 0.62, 0.78, 0.88);
+      }
     };
-    a.onHit = (way, much, push) => to.hit(way, much * this.mercy, push);
-    a.onRam = l => {
-      const { x, y, z } = l.mark.pos,
-        s = game.skiff;
-      fx.flash(x, y, z, 30, 0.3, 2.6, 0.9, 2.2);
-      fx.shock(x, y, z, 40, 0.5, 2.3, 0.7, 2.2, false);
-      audio.inkTorn(x, z);
-      rig.shake(0.35);
-      game.addFlow(1);
-      s.safe = Math.max(s.safe, 0.7);
-      if (this.arms.hurt(l.mark, ARM.hp * ARM.ram)) return;
-      game.hitstop = CFG.hitstop * 0.6;
-    };
-    a.onFreed = l => {
-      this.burst(l.mark.pos);
-      audio.krakenRoar(0.7);
-      audio.chime(4 - this.arms.left);
-      this.mend(0.3);
-    };
-    a.onGone = l => {
-      this.kept.push(l.slot);
-      this.sun(l.slot, l.way === 'hunt' ? l.at : l.home);
-    };
-    d.onBurn = (p, k) => {
-      if ((this.boil -= 1 / 60) > 0) return;
-      this.boil = 0.09;
-      audio.inkBoil(p.x, p.z, k);
-      this.steam(5, 1);
-    };
-    d.onBare = () => {
+    b.onBare = () => {
       const p = kraken.at;
-      audio.krakenRoar(0.9);
       audio.inkTorn(p.x, p.z);
-      this.steam(60, 2.2);
-      fx.flash(p.x, SEA + 90, p.z, 120, 0.5, 2.4, 1.6, 0.8);
-      rig.shake(0.5);
+      audio.chime(2);
+      this.steam(40, 1.2);
     };
-    d.onInk = dark => {
+    b.onPant = () => audio.pant(kraken.at.x, kraken.at.z);
+    b.onInk = dark => {
       const p = kraken.at;
       audio.inkBloom(p.x, p.z);
       if (dark) audio.blackout();
-      for (let i = 0; i < (dark ? 90 : 40); i++) {
+      for (let i = 0; i < (dark ? 90 : 36); i++) {
         const t = rand(TAU),
           v = rand(20, dark ? 120 : 60);
         fx.puff(p.x + Math.cos(t) * 30, SEA + rand(40, 130), p.z + Math.sin(t) * 30, Math.cos(t) * v, rand(-8, 46), Math.sin(t) * v, rand(1.4, 3.4), rand(9, 26), 0.03, 0.016, 0.05);
       }
     };
-    d.onHide = () => audio.hideAway(audio.panOf(kraken.at.x, kraken.at.z));
-    d.onWind = (p, blow) => audio.armWind(kraken.at.x, kraken.at.z, blow === 'slam' ? 0.85 : 0.7);
-    d.onBlow = (p, blow) => {
-      if (blow === 'sweep') return audio.armSwing(p.x, p.z);
-      audio.iceBlow(p.x, p.z, 1.2);
-      to.spray(p, 34, 16, 60);
-      game.wave(p, 0.9);
-      rig.shake(0.5 * near(p, 200));
+    b.onDawn = () => {
+      audio.chime(3);
+      this.steam(50, 1.8);
     };
-    d.onGrab = () => {
+    b.onFlare = n => audio.ringFlare(kraken.at.x, kraken.at.z, n);
+    b.onTrail = (p, v) => {
+      if (p.y < SEA + 14) {
+        fx.puff(p.x, SEA + 2, p.z, v.x * 0.4 + rand(-6, 6), rand(8, 26), v.z * 0.4 + rand(-6, 6), rand(0.6, 1.2), rand(3, 7), 0.72, 0.82, 0.92);
+        fx.spark(p.x, SEA + 2, p.z, v.x + rand(-9, 9), rand(12, 40), v.z + rand(-9, 9), rand(0.5, 1), rand(0.16, 0.34), 0.9, 1.7, 2, 42, 0.3);
+      } else fx.puff(p.x, p.y, p.z, v.x * 0.3, rand(-4, 6), v.z * 0.3, rand(0.3, 0.6), rand(2, 4), 0.72, 0.8, 0.9);
+    };
+    let ran = 0;
+    b.onRun = p => {
+      if (++ran % 3 === 0) audio.spikeUp(p.x, p.z);
+      if (ran % 2) fx.puff(p.x, SEA + 3, p.z, rand(-6, 6), rand(10, 24), rand(-6, 6), rand(0.5, 0.9), rand(3, 5), 0.7, 0.82, 0.92);
+    };
+    b.onRock = (r, p, v) => {
+      to.rubble.break(r, p, v, 16);
+      audio.iceBlow(p.x, p.z, 0.8);
+    };
+    b.onRoar = k => {
+      audio.krakenRoar(k);
+      rig.shake(0.3 * k);
+    };
+    b.onGrab = down => {
       audio.suckers();
+      if (down) audio.krakenRoar(0.9);
       rig.shake(0.5);
     };
-    d.onSqueeze = n => {
+    b.onSqueeze = n => {
       const s = game.skiff;
       s.safe = s.hurt = 0;
       s.damage(n, 0, 1);
       audio.coilTight(s.pos.x, s.pos.z, 0.3);
     };
-    d.onLet = rolled => {
+    b.onLet = rolled => {
       const s = game.skiff,
         out = _a.subVectors(s.pos, kraken.at).setY(0).normalize();
       audio.slipOut();
       rig.shake(0.4);
       s.safe = Math.max(s.safe, rolled ? 1.1 : 0.1);
       s.vel.copy(out).multiplyScalar(rolled ? 62 : 90).setY(rolled ? 14 : 26);
-      if (rolled) game.addFlow(1);
-      else s.damage(DUEL.throw, -out.x, -out.z);
+      if (to.field.below) s.vel.setY(-4);
+      else if (rolled) game.addFlow(1);
+      else s.damage(BEAST.fling * this.mercy, -out.x, -out.z);
     };
-    d.onBreak = (p, left) => {
-      this.burst(p);
-      this.broke = 3 - left;
-      audio.krakenRoar(1);
-      this.mend(0.35);
-      rig.shake(0.6);
-      if (!left) this.go('thaw');
+    b.onBreak = (part, i, p, left) => this.broken(part, i, p, left);
+    kraken.onStep = (p, pace) => {
+      if (this.stage !== 'fight') return;
+      audio.armStep(p.x, p.z, 0.5 + pace * 0.008);
+      for (let i = 0; i < 4; i++) fx.puff(p.x + rand(-5, 5), SEA + 2, p.z + rand(-5, 5), rand(-9, 9), rand(4, 13), rand(-9, 9), rand(0.5, 1), rand(2.5, 5), 0.72, 0.82, 0.92);
+    };
+    finale.onTell = p => to.spray(p, 10, 30, 20);
+    ink.onHurt = (way, much) => {
+      const s = game.skiff;
+      if (s.safe > 0 || s.phased || s.dead) return;
+      ink.blot(3);
+      to.hit(way, much * this.mercy, 16);
+      audio.inkGlass();
+    };
+    ink.onBurst = p => {
+      audio.inkBloom(p.x, p.z);
+      for (let i = 0; i < 10; i++) fx.puff(p.x, p.y, p.z, rand(-30, 30), rand(-8, 30), rand(-30, 30), rand(0.5, 1.2), rand(3, 7), 0.04, 0.02, 0.07);
+    };
+    ink.onTorn = p => {
+      audio.inkTorn(p.x, p.z);
+      game.addFlow(0.4);
+    };
+    ink.onBack = p => {
+      fx.flash(p.x, p.y, p.z, 40, 0.3, 2.4, 0.5, 1.8);
+      audio.inkTorn(p.x, p.z);
+      game.addFlow(1);
+      const m = b.marks.filter(k => k.alive).sort((x, y) => x.pos.distanceToSquared(p) - y.pos.distanceToSquared(p))[0];
+      if (m) b.hurt(m, 14);
     };
     w.onSkim = (p, n) => {
       for (let i = 0; i < 3; i++) fx.spark(p.x, p.y, p.z + rand(-3, 3), n.x * rand(6, 20), n.y * rand(6, 20) + rand(0, 6), rand(-40, -10), rand(0.4, 0.9), rand(0.12, 0.3), 1.2, 1.9, 2.1, 30, 0.3);
@@ -288,10 +352,28 @@ export class OctoFight {
       fx.puff(_a.x, _a.y, _a.z, rand(-10, 10), rand(14, 40) * k, rand(-10, 10), rand(0.9, 2.2), rand(5, 13), i % 3 ? 0.05 : 0.62, i % 3 ? 0.03 : 0.56, i % 3 ? 0.08 : 0.5);
     }
   }
-  /** The sun gets in over where an arm was, and what it falls on is water. */
-  private sun(slot: number, at: THREE.Vector3) {
-    const { game, to } = this;
-    this.pools.open(slot, at);
+  /** One of its crystals is gone, `left` more of that part being whole. */
+  private broken(part: Part, i: number, p: THREE.Vector3, left: number) {
+    const { game } = this;
+    this.burst(p);
+    this.mend(part === 'deep' ? 0.2 : 0.35);
+    game.rig.shake(0.5);
+    game.audio.chime(part === 'ice' ? 4 - left : 3 - left);
+    if (part === 'ice') this.sun(i);
+    else if (part === 'deep') game.audio.krakenRoar(0.6);
+    else if (!left) this.go('thaw');
+  }
+  /** Where the sun gets in for each of its arms. */
+  private spot(i: number, to: THREE.Vector3) {
+    const a = 1.25 + (i * TAU) / 4,
+      { ring } = this.to.field;
+    return to.set(ring.x + Math.sin(a) * 172, SEA, ring.z + Math.cos(a) * 172);
+  }
+  /** The sun gets in there, and what it falls on is water. */
+  private sun(i: number) {
+    const { game, to } = this,
+      at = this.spot(i, _c);
+    this.pools.open(i, at);
     game.audio.icePlunge(false);
     game.audio.icicles(at.x, at.z, 9);
     to.spray(at, 40, 26, 46);
@@ -303,15 +385,14 @@ export class OctoFight {
   reset() {
     const { to } = this;
     this.stage = 'none';
-    this.at = this.dark = this.free = this.broke = this.gone = 0;
-    this.kept.length = 0;
+    this.at = this.dark = this.free = 0;
+    this.kept = null;
     this.won = false;
     this.lost = 0;
-    this.worn = [];
-    this.arms.calm = this.duel.calm = 1;
+    this.beast.calm = 1;
+    this.beast.took = false;
     this.pools.reset();
-    this.arms.reset();
-    this.duel.reset();
+    this.beast.reset();
     this.breaker.reset();
     this.calm();
     to.field.freeze();
@@ -323,31 +404,26 @@ export class OctoFight {
     this.lagoon.show(false);
     to.wave.root.visible = to.wave.on = true;
     to.frozen(true);
-    for (let i = 0; i < 7; i++) this.crowned.hide(i);
+    for (let i = 0; i < 10; i++) this.crowned.hide(i);
   }
   private go(stage: Stage) {
     const { game, to } = this,
       { kraken } = to;
     this.stage = stage;
     this.at = 0;
-    if (stage === 'arms') {
-      game.boss(`The ${BOSS.kraken}`);
-      this.arms.begin(this.kept, this.worn);
-      this.worn = [];
-    } else if (stage === 'duel') {
+    if (stage === 'fight') {
       game.boss(`The ${BOSS.kraken}`);
       to.limbs.clear();
-      this.arms.reset();
-      kraken.mine.forEach((_, i) => (kraken.mine[i] = i % 2 ? 0 : 1));
-      this.duel.begin(this.broke);
-      game.audio.krakenRoar();
-      game.audio.leviathan(0.8, 0);
-      game.rig.shake(0.6);
+      if (!this.kept) to.finale.settle();
+      this.beast.begin(this.kept);
     } else if (stage === 'thaw') {
       game.boss(null);
       game.audio.krakenFree();
-      this.duel.on = false;
-      for (const m of this.duel.marks) m.alive = false;
+      this.beast.reset();
+      to.finale.still();
+      kraken.up = 1;
+      kraken.loose = false;
+      if (kraken.pose !== 'haul') kraken.rise('haul', 0);
       this.mend(1);
       to.field.thawed = LAGOON;
       for (const r of to.field.rises) {
@@ -360,24 +436,23 @@ export class OctoFight {
   }
   /** From when it has broken out. Whoever lost the hull on the way goes on where they were. */
   begin() {
-    if (this.stage === 'none') this.go(this.kept.length < 4 ? 'arms' : 'duel');
+    if (this.stage === 'none') this.go('fight');
   }
   /** The hull went, and the ship comes back from outside the ring. */
   again() {
     const { stage, to } = this;
-    if (stage !== 'arms' && stage !== 'duel') return;
-    // one that had just been freed stays so
-    for (const l of this.arms.limbs) if (this.arms.on && l.free >= 0 && !this.kept.includes(l.slot)) this.kept.push(l.slot);
+    if (stage !== 'fight') return;
     this.lost++;
-    this.arms.calm = this.duel.calm = 1 / this.mercy;
-    this.worn = stage === 'arms' ? this.arms.limbs.map(l => Math.max(1, l.mark.hp)) : [];
-    this.arms.reset();
-    this.duel.reset();
+    this.beast.calm = 1 / this.mercy;
+    this.kept = this.beast.marks.map(m => m.hp);
+    this.beast.reset();
+    to.finale.still();
     to.limbs.clear();
-    to.kraken.at.copy(to.field.ring).setY(to.kraken.at.y);
-    to.kraken.low = stage === 'arms' ? 1 : 0;
+    to.kraken.whole();
+    to.kraken.at.copy(to.field.ring);
+    to.kraken.rise('haul', 20);
     this.dark = 0;
-    for (const l of this.arms.limbs) if (this.kept.includes(l.slot)) this.pools.open(l.slot, this.pools.all[l.slot].open ? this.pools.all[l.slot].at : l.home, true);
+    this.pools.all.forEach((p, i) => p.open && this.pools.open(i, this.spot(i, _c), true));
     this.stage = 'none';
     this.begin();
   }
@@ -391,7 +466,7 @@ export class OctoFight {
     this.free = 1;
     field.thawed = LAGOON;
     this.pools.all.forEach((p, i) => {
-      this.pools.open(i, this.arms.limbs[i].home, true);
+      this.pools.open(i, this.spot(i, _c), true);
       p.r = p.to = FLOOD;
     });
     field.sink(9);
@@ -414,6 +489,9 @@ export class OctoFight {
     to.field.riding = false;
     this.calm();
     this.go('free');
+    const { kraken } = to;
+    kraken.at.set(game.skiff.pos.x + 24, SEA - 58, game.skiff.pos.z - LEAP.ahead);
+    kraken.way.set(-0.1, 1, -0.6).normalize();
     game.audio.chime(7);
     game.audio.icePlunge(false);
     game.rig.punch(10);
@@ -423,32 +501,18 @@ export class OctoFight {
 
   /* ---------- every moment ---------- */
   update(dt: number, going: boolean) {
-    const { game, to, arms, duel, pools } = this,
+    const { game, to, beast, pools } = this,
       { skiff: s } = game,
-      { field, kraken, limbs } = to,
-      over = going && !field.below;
+      { field, kraken } = to;
     if (this.stage === 'none') return;
     this.at += dt;
-    arms.show = !field.below;
     switch (this.stage) {
-      case 'arms':
-        // it goes down to its eyes, and there it stays and looks on
-        kraken.low = damp(kraken.low, 1, 1.7, dt);
-        if (kraken.low > 0.985) kraken.low = 1;
-        kraken.fury = damp(kraken.fury, 0.25, 1, dt);
-        kraken.lids = 0.72 + 0.28 * smooth(-0.96, -0.9, Math.sin(this.at * 0.7));
-        if (this.at > 1.2) arms.update(dt, s, over);
-        limbs.update(dt, s.pos);
-        if (arms.over) {
-          if ((this.gone += dt) > 1.6) this.go('duel');
-        } else this.gone = 0;
-        break;
-      case 'duel':
-        kraken.lids = damp(kraken.lids, duel.open > 0 ? 0.45 : 1, 4, dt);
-        duel.update(dt, s, over);
+      case 'fight':
+        this.ink.aspect(game.camera.aspect);
+        beast.update(dt, s, going);
         // it has a good look at whoever it has got, and is looked at
-        if (duel.held) this.watch(dt, _a.set(0, 62, 60).applyMatrix4(kraken.root.matrixWorld), 2.2);
-        this.shove();
+        if (beast.held) this.watch(dt, beast.dragged ? _a.copy(kraken.at).setY(SEA + kraken.high + 40) : _a.set(0, 62, 60).applyMatrix4(kraken.root.matrixWorld), 2.2);
+        if (kraken.up && !kraken.loose) this.shove();
         break;
       case 'thaw':
         this.thaw(dt, s);
@@ -461,29 +525,27 @@ export class OctoFight {
     }
     if (this.stage === 'thaw' || this.stage === 'ride' || this.breaker.on) this.breaker.update(dt, s, going);
     pools.update(dt);
-    this.dark = damp(this.dark, this.stage === 'duel' && duel.night > 0 ? 1 : 0, duel.night > 0 ? 2.6 : 1.3, dt);
+    this.spikes.update(dt);
+    this.dark = damp(this.dark, this.stage === 'fight' && beast.night ? 1 : 0, beast.night ? 2.6 : 1.6, dt);
     const u = field.air.u;
     u.uFree.value.set(this.free, this.dark * (1 - this.free), 0, 0);
     u.uWind.value.w *= 1 - this.free;
     this.show(dt);
   }
   private show(dt: number) {
-    const { crowned, arms, duel } = this;
-    arms.limbs.forEach((l, i) => {
-      if (l.mark.alive) crowned.show(i, dt, l.mark.pos, _q.setFromUnitVectors(UP, _a.subVectors(this.game.camera.position, l.mark.pos).normalize()), ARM.size, l.mark.hp / ARM.hp, l.mark.hit);
-      else crowned.hide(i);
-    });
-    duel.marks.forEach((m, i) => {
-      if (m.alive) crowned.show(4 + i, dt, m.pos, duel.ways[i], DUEL.size * smooth(0, 0.3, DUEL.open - duel.open + 0.1), m.hp / DUEL.hp, m.hit);
-      else crowned.hide(4 + i);
+    const { crowned, beast: b } = this,
+      to = (p: THREE.Vector3) => _q.setFromUnitVectors(UP, _a.subVectors(this.game.camera.position, p).normalize());
+    b.marks.forEach((m, i) => {
+      const of = i < 4 ? BEAST.arm : i < 7 ? BEAST.sunk : BEAST.head;
+      if (!m.alive) return crowned.hide(i);
+      crowned.show(i, dt, m.pos, i < 7 ? to(m.pos) : b.ways[i - 7], i < 7 ? of.size : of.size * smooth(0, 0.3, BEAST.bare - b.open + 0.1), m.hp / of.hp, m.hit);
     });
   }
   /** The ice gives way to it wherever it goes. */
   private shove() {
     const { field, kraken, rubble } = this.to;
-    field.arena.set(kraken.at.x, SEA, kraken.at.z);
     for (const b of field.ice.blocks) {
-      if (!b.on || b.broken || Math.hypot(b.mid.x - kraken.at.x, b.mid.z - kraken.at.z) > HOLE * 0.72) continue;
+      if (!b.on || b.broken || Math.hypot(b.mid.x - kraken.at.x, b.mid.z - kraken.at.z) > HOLE * 0.5 || b.mid.y - b.reach > SEA + kraken.high + 120) continue;
       rubble.break(b, _a.copy(b.mid), _b.subVectors(b.mid, kraken.at).setY(0).normalize().multiplyScalar(30));
       this.to.spray(_a, 12, 14, 30);
     }
@@ -502,7 +564,7 @@ export class OctoFight {
     kraken.skin.set(damp(kraken.skin.x, 0, 3, dt), damp(kraken.skin.y, 0, 4, dt), damp(kraken.skin.z, 0.5 + 0.5 * Math.sin(at * 5) * smooth(6, 2, at), 4, dt), damp(kraken.skin.w, 0, 2, dt));
     kraken.fury = damp(kraken.fury, 0, 1, dt);
     kraken.lids = damp(kraken.lids, at < 2 ? 0.15 : 1, 2.4, dt);
-    kraken.bulk = lerp(1, FREE, smooth(2.5, THAW.swim, at));
+    kraken.bulk = lerp(BULK, FREE, smooth(2.5, THAW.swim, at));
     this.free = smooth(THAW.sky[0], THAW.sky[1], at);
     field.sink(smooth(THAW.ice[0], THAW.ice[1], at) * 1.3);
     if (passed(0.9)) this.game.audio.quake(0.7);
@@ -520,10 +582,12 @@ export class OctoFight {
     }
     if (at > 1) game.rig.hold(Math.max(0.16 * smooth(1, 4, at) * smooth(9, 7, at), 0.3 * smooth(1500, 300, this.breaker.gap)));
     // it goes down, and comes along
-    if (at > THAW.dive - 1.6) kraken.low = damp(kraken.low, 1.8, 1.6, dt);
+    kraken.high = damp(kraken.high, at > THAW.dive - 1.6 ? -190 : 34 + 6 * Math.sin(at * 2), at > THAW.dive - 1.6 ? 1.5 : 2, dt);
+    kraken.go.multiplyScalar(Math.exp(-3 * dt));
+    kraken.lean.set(0.1 * Math.sin(at * 1.7), 1, 0.1 * Math.cos(at * 1.3));
     if (passed(THAW.swim)) {
       kraken.loose = true;
-      kraken.low = 0;
+      kraken.pose = 'trail';
       kraken.at.y = SEA - 60;
       kraken.way.set(0, 0, -1);
     }
@@ -554,15 +618,30 @@ export class OctoFight {
       { skiff: s } = game,
       { field, kraken } = to,
       here = along(s.pos.z);
-    // it swims along, in the wall of it, and looks in
-    const last = smooth(RIDE.end - 900, RIDE.end - 350, here), // in the end it goes ahead, low, and leaps where whoever follows can see it
-      on = here + lerp(88 + 34 * Math.sin(this.at * 0.5), 74, last) + 0.6 * clamp(-s.vel.z, 0, 130),
+    // it is in there too, ahead, going round and round the hollow: wholly in the air, for the wall is water, and would hide half of it. It comes up through the floor once the roof stands,
+    // and goes down through it again where the hollow closes, to be there when whoever follows comes out
+    const t = this.at,
+      on = here + 150 + 22 * Math.sin(t * 0.55) + 0.25 * clamp(-s.vel.z, 0, 130),
       c = breaker.middle(on, _a),
-      up = lerp(0.3 + 0.32 * Math.sin(this.at * 0.43), -0.1, last);
-    _b.set(c.x + Math.cos(up) * lerp(86, 52, last), Math.max(SEA - 30, c.y + Math.sin(up) * 66), c.z);
+      deep = Math.max(smooth(RIDE_UP[1], RIDE_UP[0], t), smooth(RIDE.end - 620, RIDE.end - 520, on)),
+      turn = t * 0.95;
+    _b.set(c.x + Math.cos(turn) * 20, lerp(Math.max(SEA + 30, c.y + Math.sin(turn) * 13), SEA - 62, deep), c.z);
+    if (t - dt < RIDE_UP[0] + 0.25 && t >= RIDE_UP[0] + 0.25) {
+      to.spray(_c.copy(_b).setY(SEA), 60, 40, 80);
+      game.audio.icePlunge(false);
+      game.audio.krakenFree();
+    }
     this.eye(dt, 1.3);
-    kraken.way.lerp(_c.subVectors(_b, kraken.at).normalize().add(_d.set(0, 0, -1.2)).normalize(), 1 - Math.exp(-2 * dt));
-    kraken.at.lerp(_b, 1 - Math.exp(-1.6 * dt));
+    kraken.way.lerp(_c.subVectors(_b, kraken.at).multiplyScalar(0.03).add(_d.set(0, 0, -1.2)).normalize(), 1 - Math.exp(-4 * dt)).normalize();
+    // (the wave has it too, so it is as fast as that)
+    kraken.at.z -= breaker.speed * dt;
+    kraken.at.lerp(_b, 1 - Math.exp(-(t < 1 ? 30 : 3.4) * dt));
+    // nobody looks back in there: the roof comes down right behind, and there is nothing to see of that but white
+    const far = lerp(Math.PI, LOOKS.side, smooth(0, 1.5, t)),
+      { rig } = game;
+    if (t - dt <= 0) rig.upright();
+    rig.yaw = clamp(wrapAngle(rig.yaw), -far, far);
+    rig.pitch = clamp(rig.pitch, -lerp(1.5, LOOKS.up, smooth(0, 1.5, t)), lerp(1.5, LOOKS.up, smooth(0, 1.5, t)));
     kraken.skin.z = damp(kraken.skin.z, 0.7, 1, dt);
     this.free = 1;
     field.sink(9);
@@ -631,6 +710,21 @@ export class OctoFight {
     }
     this.free = 1;
     this.eye(dt, 1.1);
+    if (t < LEAP.secs) {
+      const q = t / LEAP.secs,
+        y = SEA - 58 + 4 * (LEAP.high + 58) * q * (1 - q),
+        was = kraken.at.y;
+      _c.set(-6, ((4 * (LEAP.high + 58)) / LEAP.secs) * (1 - 2 * q), -LEAP.pace);
+      kraken.at.set(kraken.at.x + _c.x * dt, y, kraken.at.z + _c.z * dt);
+      kraken.way.lerp(_c.normalize(), 1 - Math.exp(-7 * dt)).normalize();
+      kraken.skin.z = 0.8;
+      if (was <= SEA !== y <= SEA) {
+        this.to.spray(_b.copy(kraken.at).setY(SEA), 90, 56, 90);
+        this.game.audio.icePlunge(y <= SEA);
+        this.game.wave(_b, 1);
+      }
+      return;
+    }
     const a = Math.atan2(kraken.at.x - ROUND.x, START - ROUND.s - kraken.at.z) + 0.26,
       // now and then it comes up, and has a look round
       up = smooth(0.35, 0.95, Math.sin(t * 0.17 + 1)),
@@ -665,17 +759,17 @@ export class OctoFight {
 
   /* ---------- hits ---------- */
   struck(m: SandMark, n: number) {
-    return this.arms.marks.includes(m) ? this.arms.hurt(m, n) : this.duel.hurt(m, n);
+    return this.beast.hurt(m, n);
   }
   owns(m: SandMark) {
     return this.marks.includes(m);
   }
   blown(at: THREE.Vector3, R: number) {
-    if (this.stage === 'arms') this.arms.blown(at, R);
+    if (this.stage === 'fight') this.beast.blown(at, R);
   }
   /** A shot has ended on something solid: in the wave that may be ice. */
   chip(x: number, y: number, z: number) {
-    if (this.stage === 'duel') this.duel.chip();
+    if (this.stage === 'fight') return this.beast.chip(x, y, z);
     if (this.stage !== 'ride') return false;
     _a.set(x, y, z);
     const d = this.drift.find(k => k.block.on && k.block.far(_a) < 3);
@@ -686,11 +780,11 @@ export class OctoFight {
     return true;
   }
   roll() {
-    return this.stage === 'duel' && this.duel.let(true);
+    return this.stage === 'fight' && this.beast.let(true);
   }
   /** What tells somebody who is stuck what to do. */
   get hint() {
-    if (this.duel.held > 1.2) return `${this.game.skiff.st.trickName} to break free`;
+    if (this.beast.held > 1.2 && !this.beast.dragged) return `${this.game.skiff.st.trickName} to break free`;
     return '';
   }
 }

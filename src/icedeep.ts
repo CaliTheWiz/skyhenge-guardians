@@ -188,6 +188,17 @@ export class IceDeep {
       }
       yield;
     }
+    // and round the ring, where there is a fight down here as well
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4 + 0.5,
+        r = 70 + Math.sqrt(i / 15) * 205,
+        x = field.ring.x + Math.sin(a) * r,
+        z = field.ring.z + Math.cos(a) * r,
+        great = i % 3 === 0;
+      if (great) this.hang('spire', x, z, 0.3 + 0.2 * q(), q());
+      for (let k = 0; k < 3; k++) this.hang('fang', x + (q() - 0.5) * 34, z + (q() - 0.5) * 34, 0.2 + 0.34 * q(), q());
+    }
+    yield;
     // and under each gate the sea is shut
     for (const g of GATES)
       for (const n of [-1, 0, 1]) {
@@ -204,7 +215,7 @@ export class IceDeep {
         uniforms: air.u,
         vertexShader: 'varying vec3 vO; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vO; ${GL_AIRY} uniform sampler2D uPage, uTilt; uniform float uTime;
+          varying vec3 vO; ${GL_AIRY} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uGap;
           void main(){
             vec2 p = vO.xz; float l = length(vO - cameraPosition);
             if (uFree.x > .99) {
@@ -221,6 +232,8 @@ export class IceDeep {
             for (int i = 0; i < 2; i++) { vec4 h = uHoles[i]; if (h.z <= 0.) continue; vec2 q = p - h.xy; float r = length(q), rag = (texture2D(uPage, p * .045).r - .5) * 7., in1 = smoothstep(h.z, h.z - 1.6, r + rag), web = crazed(q, h.z, uPage), on = smoothstep(.55, 1., h.w);
               float w = texture2D(uPage, p * .03 + uTime * .03).r; c = mix(c, (vec3(.52, .74, .80) + vec3(.5) * smoothstep(.45, .62, w)) * exp(-l * .0045), in1 * on); c += vec3(.30, .52, .56) * web * (.35 + .65 * h.w) * (1. - on) * exp(-l * .007) * 1.5 + vec3(.14, .24, .26) * smoothstep(h.z * 2.4, h.z, r) * (.25 + on) * exp(-l * .008); }
             for (int i = 0; i < 4; i++) { vec4 h = uPools[i]; if (h.z <= 0.) continue; float r = length(p - h.xy) + (texture2D(uPage, p * .045).r - .5) * 9., w = texture2D(uPage, p * .03 + uTime * .03).r, on = smoothstep(h.z, h.z - 2.5, r); c = mix(c, (vec3(.62, .80, .78) + vec3(.9, .8, .5) * smoothstep(.45, .62, w)) * (.35 + .65 * h.w) * exp(-l * .0045), on); c += vec3(.26, .28, .20) * smoothstep(h.z * 1.9, h.z, r) * h.w * (1. - on) * exp(-l * .008); }
+            // where it has broken through, floes with the day between them
+            if (uGap.z > 0.) { float r = length(p - uGap.xy) + (texture2D(uPage, p * .013).r - .5) * 30., on = smoothstep(uGap.z, uGap.z - 4., r), w = smoothstep(.40, .62, texture2D(uPage, p * .021 + uTime * .006).r + .3 * texture2D(uPage, p * .07).g); c = mix(c, mix(vec3(.05, .13, .16), vec3(.62, .84, .90) * 1.25, w) * exp(-l * .0042), on); c += vec3(.16, .26, .28) * smoothstep(uGap.z * 1.8, uGap.z, r) * (1. - on) * exp(-l * .008); }
             gl_FragColor = vec4(c, 1.); }`,
       }),
     );
@@ -293,6 +306,8 @@ export class IceDeep {
   near(x: number, z: number, more: number) {
     const c = this.cracks.find(c => c.open > 0.3 && Math.hypot(c.at.x - x, c.at.z - z) < DEEP.hole - 2.5 + more);
     if (c) return c.at;
+    const { field: f } = this;
+    if (f.gapWide > 16 && Math.hypot(f.gap.x - x, f.gap.z - z) < f.gapWide - 8 + more) return _p.copy(f.gap);
     const h = this.field.air.u.uPools.value.find(h => h.z > 0 && h.z < 60 && Math.hypot(h.x - x, h.y - z) < h.z - 4 + more);
     return h ? _p.set(h.x, SEA, h.y) : null;
   }

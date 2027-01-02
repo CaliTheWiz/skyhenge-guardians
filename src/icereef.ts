@@ -17,6 +17,12 @@ const BED = -84,
   BACK = 90,
   AHEAD = 350;
 
+/** Where three crystals stand under the ring: how far from its middle and which way. Each is on a rock of its own (beast.ts). */
+export const DEPTHS: readonly (readonly [r: number, a: number])[] = [
+  [118, 0.5],
+  [132, 2.75],
+  [126, 4.75],
+];
 /** Solids of few sides, with how near the tip each corner is (`aTip`), which is what glows. */
 class Coral {
   private readonly pos: number[] = [];
@@ -244,12 +250,19 @@ export class IceReef {
       this.kinds.push({ mesh, tone, all: [] });
     });
     const o = new THREE.Object3D();
-    for (let s = -40, k = 1; s < RING.s - 190; s += 46 + q() * 34, k = -k) {
-      // where the ice is swept clean: to both sides of the middle in turn, and now and then right under it
-      const a = k * (18 + q() * 72),
-        r = 17 + q() * 21,
-        h = 34 + q() * 32,
-        turn = q() * TAU,
+    const rocks: [s: number, a: number, r: number, h: number][] = [];
+    for (let s = -40, k = 1; s < RING.s - 190; s += 46 + q() * 34, k = -k) rocks.push([s, k * (18 + q() * 72), 17 + q() * 21, 34 + q() * 32]); // where the ice is swept clean: to both sides of the middle in turn, and now and then right under it
+    // and a whole garden of them under the ring, with room between them for something large
+    for (const [r, a] of DEPTHS) rocks.push([RING.s - Math.cos(a) * r, Math.sin(a) * r, 31, 40]);
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4,
+        r = 40 + Math.sqrt(i / 26) * 245,
+        at = [RING.s - Math.cos(a) * r, Math.sin(a) * r] as const;
+      if (DEPTHS.some(([d, b]) => Math.hypot(RING.s - Math.cos(b) * d - at[0], Math.sin(b) * d - at[1]) < 62)) continue;
+      rocks.push([...at, 15 + q() * 19, 18 + q() * 30]);
+    }
+    for (const [s, a, r, h] of rocks) {
+      const turn = q() * TAU,
         p = spot(s, a, BED);
       o.position.copy(p);
       o.rotation.set(0, turn, 0);
@@ -451,7 +464,7 @@ export class IceReef {
       for (const k of this.kinds) {
         let n = 0;
         for (const c of k.all) {
-          if (c.s < s - (out ? 420 : BACK) || c.s > s + (out ? 420 : AHEAD) || (out && Math.abs(c.m.elements[12] - ship.x) > 420)) continue;
+          if (c.s < s - (out ? 420 : s > RING.s - 340 ? 330 : BACK) || c.s > s + (out ? 420 : AHEAD) || (out && Math.abs(c.m.elements[12] - ship.x) > 420)) continue;
           if (n >= k.tone.count) break;
           k.mesh.setMatrixAt(n, c.m);
           k.tone.setXYZW(n++, c.c.r, c.c.g, c.c.b, c.by);

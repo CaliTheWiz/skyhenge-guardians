@@ -25,9 +25,8 @@ const D = Math.PI / 180,
 export const RIDE = {
   /** Where it runs out, along the way. */
   end: 8150,
-  /** How fast it takes a ship along that does nothing, and how fast it comes after it. */
-  carry: 60,
-  pace: 78,
+  /** How fast it runs, and takes along whoever is in it. */
+  carry: 148,
   /** What the roof costs whoever it comes down on. */
   crash: 9,
 } as const;
@@ -68,6 +67,8 @@ export class Breaker {
   onSurge: () => void = () => {};
   onOut: () => void = () => {};
   private surged = 0;
+  /** How fast it runs. Nothing that a ship does in it changes that. */
+  speed = 0;
 
   constructor(private readonly air: Air) {
     const pos: number[] = [],
@@ -109,11 +110,11 @@ export class Breaker {
             vec2 t = texture2D(uTilt, vec2(q.x * 3.1, q.y * .9)).xy - .5; N = normalize(N + (normalize(cross(N, vec3(0., 0., 1.)) + 1e-4) * t.y + vec3(0., 0., 1.) * t.x) * .55);
             float F = .03 + .97 * pow(1. - clamp(dot(N, V), 0., 1.), 5.), thin = smoothstep(.10, .95, j) * in1 + (1. - in1) * smoothstep(.9, .1, j), sunlit = pow(max(dot(-V, TOSUN), 0.), 3.);
             // the day comes through it, green below and gold where it is thin
-            vec3 c = mix(vec3(.010, .17, .24), vec3(.10, .66, .62), thin * (.55 + .6 * st)) + vec3(.95, .80, .42) * sunlit * thin * (.35 + .75 * st) + vec3(.10, .30, .28) * smoothstep(.55, .8, fine) * (.4 + thin);
+            vec3 c = mix(vec3(.010, .17, .24), vec3(.06, .56, .56), thin * (.55 + .6 * st)) + vec3(.80, .66, .34) * sunlit * thin * (.35 + .75 * st) + vec3(.10, .30, .28) * smoothstep(.55, .8, fine) * (.4 + thin);
             vec3 R = reflect(-V, N); R.y = abs(R.y); c = mix(c, skyAt(R, 1.5), F * .7); c += vec3(1.5, 1.2, .8) * pow(max(dot(R, TOSUN), 0.), 60.) * .5;
             // foam: along the lip, in threads on the wall, at its foot, and all of it where it falls in
             float fall = smoothstep(46., -30., u + (st - .5) * 60.), lip = smoothstep(.90, 1., in1 > .5 ? j : 1. - j) , foot = smoothstep(.12, .0, in1 > .5 ? j : 1. - j); float foam = clamp(max(max(smoothstep(.30, .9, lip + (fine - .5) * 1.1) , fall * (.55 + .9 * fine)), max(web * smoothstep(.45, .65, st) * .22, smoothstep(.35, .8, foot + (fine - .5)))), 0., 1.);
-            c = mix(c, vec3(.80, .92, .95) * (.62 + .5 * fine) + vec3(.35, .22, .08) * sunlit, foam); float a = mix(mix(.90, .62, thin * in1), 1., max(foam, F)); a *= smoothstep(.0, .06, vW.w);
+            c = mix(c, vec3(.80, .92, .95) * (.62 + .5 * fine) + vec3(.35, .22, .08) * sunlit, foam); float a = mix(mix(.98, .86, thin * in1), 1., max(foam, F)); a *= smoothstep(.0, .06, vW.w);
             gl_FragColor = vec4(hazed(c, vO), a);
           }`,
       }),
@@ -173,7 +174,10 @@ export class Breaker {
       this.front += Math.max(70, -ship.vel.z + 90, Math.min(420, (this.gap - 130) * 0.6)) * dt;
       // it comes from far off, and is higher out there than it is once it is over one
       this.tall = 0.94 + 0.8 * smooth(260, 1100, this.gap);
-      if (this.gap < 190) this.riding = true;
+      if (this.gap < 190) {
+        this.riding = true;
+        this.speed = Math.max(60, -ship.vel.z);
+      }
     } else {
       this.side = damp(this.side, 0, 0.35, dt);
       // it is never far behind, and now and then it makes a rush
@@ -183,7 +187,8 @@ export class Breaker {
         this.surged = 3.2;
         this.onSurge();
       }
-      this.front += (RIDE.pace + rush + clamp((this.gap - 165) * 0.45, -30, 90)) * dt;
+      this.speed = damp(this.speed, RIDE.carry + rush, 1.5, dt);
+      this.front += this.speed * dt;
       if (going) this.carry(dt, ship, s);
       if (s > RIDE.end - 130 || this.front > RIDE.end) {
         this.riding = false;
@@ -198,10 +203,11 @@ export class Breaker {
   private carry(dt: number, ship: PlayerSkiff, s: number) {
     const p = ship.pos,
       v = ship.vel,
-      on = smooth(2.5, 5, this.t);
-    // along with it, and round its bends
-    p.z -= RIDE.carry * on * dt;
-    p.x += (bend(s + RIDE.carry * dt) - bend(s)) * 0.85;
+      // along with it, whichever way one flies: that only makes out where in the hollow one is, and at both ends of it there is water that says no
+      own = clamp(-v.z, -40, 130),
+      go = this.speed + 0.45 * (own - 62) + 1.3 * Math.max(0, 85 - this.gap) - 0.8 * Math.max(0, this.gap - 215);
+    p.z -= (go + v.z) * dt;
+    p.x += (bend(s + go * dt) - bend(s)) * 0.85;
     const c = this.cross(s);
     if (this.gap < 12) {
       this.front = s - 130;

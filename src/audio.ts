@@ -1997,6 +1997,119 @@ export class AudioEngine {
     this.swell('bandpass', 260, 2400, 0.42, 0.9 * vol, { q: 1, wet, pan, peak: 0.9 });
     this.hiss('highpass', 3400, 1800, 0.09, 0.7 * vol, 0.7, wet + 0.2, pan, 0.38);
   }
+  /** It is drawn back along the ice, a long way: a rope being paid out, lower and lower, for the one that goes round. */
+  armBack(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sawtooth', 150, 62, D, 0.2 * vol, { attack: D * 0.3, wet, pan });
+    this.swell('bandpass', 900, 260, D, 0.5 * vol, { q: 2.5, wet, pan, peak: 0.7 });
+  }
+  /** Wound up as tight as it goes, in clicks that come faster and faster. Then it goes off like a bolt. */
+  armCoil(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 13; i++) this.hiss('bandpass', 700 + i * 130, 500 + i * 90, 0.035, 0.5 * vol, 7, wet, pan, D * (1 - (1 - i / 13) ** 2));
+  }
+  armStab(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 5200, 900, 0.16, 1 * vol, 1.4, wet, pan);
+    this.tone('square', 320, 70, 0.16, 0.3 * vol, { attack: 0.002, wet, pan });
+  }
+  /** Two are opened, one to each side: a wide low chord that stands still, and waits. */
+  armsWide(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const [f, k] of [[65, -0.8], [98, 0.8], [69, 0]] as const) this.tone('sawtooth', f, f * 1.03, D, 0.13 * vol, { attack: D * 0.5, wet, pan: clamp(pan + k * 0.5, -1, 1) });
+  }
+  /** All of it rears up. */
+  armsUp(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sawtooth', 44, 132, D, 0.26 * vol, { attack: D * 0.7, wet, pan });
+    this.tone('sine', 88, 264, D, 0.14 * vol, { attack: D * 0.8, wet, pan });
+    this.swell('lowpass', 300, 1500, D, 0.6 * vol, { q: 1, wet, pan, peak: 0.9 });
+  }
+  /** One of its arms is set down on the ice. */
+  armStep(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', rand(58, 74), 34, 0.28, 0.42 * vol * k, { attack: 0.004, wet, pan });
+    this.hiss('lowpass', 900, 200, 0.16, 0.34 * vol * k, 1, wet, pan);
+    this.hiss('bandpass', rand(1800, 3000), 1200, 0.05, 0.12 * vol * k, 6, wet, pan, 0.03);
+  }
+  /** It gathers itself to jump, and everything about it creaks. */
+  crouch(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('triangle', 120, 46, D, 0.4 * vol, { attack: D * 0.2, wet, pan });
+    this.tone('sine', 46, 210, 0.22, 0.4 * vol, { at: D - 0.1, attack: 0.02, wet, pan });
+  }
+  /** Round and round: what one hears of it is each arm that goes by. */
+  whirl(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { vol, wet } = this.place(x, z);
+    for (let t = 0, i = 0; t < D; t += 0.27, i++) this.swell('bandpass', 260, 900, 0.3, 0.55 * vol * Math.min(1, t + 0.4), { q: 1.6, wet, pan: i % 2 ? 0.6 : -0.6, at: t });
+  }
+  /** A point of ice comes up, one of many. */
+  spikeUp(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', rand(2400, 4200), 1500, 0.07, 0.34 * vol, 1, wet, pan);
+    this.tone('triangle', rand(150, 210), 60, 0.1, 0.24 * vol, { attack: 0.002, wet, pan });
+  }
+  /** It draws in, for everything it has: a breath as long as a tunnel. And then a river of it. */
+  inkDraw(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.swell('bandpass', 180, 1100, D, 1 * vol, { q: 2.2, wet, pan, peak: 0.95 });
+    this.tone('sine', 52, 96, D, 0.34 * vol, { attack: D * 0.8, wet, pan });
+  }
+  inkStream(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.swell('lowpass', 1500, 700, D, 1.1 * vol, { q: 1.4, wet, pan, peak: 0.12 });
+    for (let i = 0; i < D * 9; i++) this.tone('sine', rand(160, 420), rand(90, 160), 0.1, 0.12 * vol, { at: i / 9 + rand(0, 0.06), wet, pan });
+  }
+  /** Ink on one's own glass: it slaps, and then it runs. */
+  inkGlass() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 1500, 240, 0.2, 0.9, 2, 0.1, 0);
+    for (let i = 0; i < 5; i++) this.tone('sine', rand(300, 520), rand(140, 200), 0.09, 0.14, { at: 0.12 + i * 0.16, attack: 0.01, wet: 0.2, pan: rand(-0.6, 0.6) });
+  }
+  /** In the dark its rings light up, twice: the second a fifth higher. */
+  ringFlare(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z);
+    for (const k of [1, 2.01]) this.tone('sine', (n ? 440 : 294) * k, (n ? 430 : 288) * k, 0.5, 0.3 / k, { attack: 0.005, wet: wet + 0.2, pan });
+  }
+  /** Out of breath. */
+  pant(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.swell('bandpass', 260, 520, 0.5, 0.5 * vol, { q: 1.6, wet, pan, peak: 0.6 });
+    this.swell('bandpass', 420, 170, 0.55, 0.6 * vol, { q: 1.4, wet, pan, peak: 0.2, at: 0.52 });
+  }
+  /** Something large went by, very near, and missed. */
+  slipBy() {
+    if (!this.ctx) return;
+    this.swell('bandpass', 420, 3000, 0.34, 0.6, { q: 1.2, wet: 0.2, pan: 0, peak: 0.5 });
+    this.tone('sine', 784, 1176, 0.24, 0.12, { attack: 0.01, wet: 0.5 });
+  }
+  /** Down in the dark: it has seen one. Two notes that slide apart. Then all of it goes by. */
+  lungeCall(x: number, z: number, D: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z);
+    this.tone('sine', 196, 294, D, 0.4, { attack: D * 0.3, wet: wet + 0.3, pan });
+    this.tone('sine', 190, 142, D, 0.4, { attack: D * 0.3, wet: wet + 0.3, pan });
+    for (let i = 0; i < 4; i++) this.tone('sine', 58, 38, 0.22, 0.6, { at: (i * D) / 4, attack: 0.01, wet: 0.2, pan });
+  }
+  lunge(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z);
+    this.swell('lowpass', 240, 1400, 1.3, 1.2, { q: 1.2, wet, pan, peak: 0.45 });
+    this.tone('sawtooth', 70, 38, 1.2, 0.34, { attack: 0.2, wet, pan });
+  }
   /** Something as large as a house is pulled out of the ice, and something that large goes by through the air. */
   blockUp(x: number, z: number) {
     if (!this.ctx) return;

@@ -184,7 +184,82 @@ export class Breakout {
       this.teeth.push({ b: field.ice.put('blades', 0, 0, 0, { size: 0.55 + q() * 0.5, clear: 0.95, loose: true }), a, r: HOLE + 12 + q() * 26, lag: q() * 0.25 });
     }
   }
+  /** Another one, somewhere else, after the first is over: `tell` is called while the ice swells there, with how far that is, from 0 to 1, and `blow` when it gives. */
+  tell(at: THREE.Vector3, size: number, k: number) {
+    const { star, ice, more } = this;
+    if (more.step !== 'tell') {
+      more.step = 'tell';
+      star.at(at.x, at.z, HOLE * 1.5 * size);
+      this.onTell(at);
+    }
+    more.size = size;
+    more.at.copy(at).setY(SEA);
+    star.mesh.position.set(at.x, SEA + 0.12, at.z);
+    star.set(smooth(0, 0.8, k), k ** 2);
+    ice.position.copy(more.at);
+    ice.scale.setScalar(size);
+    ice.visible = k > 0.5;
+    ice.material.uniforms.uT.value = 0;
+    ice.material.uniforms.uLift.value = smooth(0.5, 1, k) * (1 + 0.1 * Math.sin(k * 90));
+  }
+  /** The one it came out of at first is such a hole too, from then on. */
+  settle() {
+    Object.assign(this.more, { step: 'gone', t: 9, size: 1, wide: 1, hold: 1e9 });
+    this.more.at.copy(this.field.ring);
+    this.field.arena.copy(this.field.ring);
+    this.field.gap.copy(this.field.ring);
+  }
+  /** `wide` is how much of a hole is left, as a share of what has flown off. */
+  blow(wide = 0.9) {
+    const { more, field } = this;
+    more.step = 'gone';
+    more.t = 0;
+    more.wide = wide;
+    more.hold = 1e9;
+    field.arena.copy(more.at);
+    field.gap.copy(more.at);
+  }
+  /** It freezes over, so many seconds from now. */
+  shut(secs = 0) {
+    this.more.hold = Math.min(this.more.hold, this.more.t + secs);
+  }
+  /** What was about to come up does not. */
+  hush() {
+    if (this.more.step === 'tell') this.still();
+  }
+  /** Nothing more is going on, and the ice is whole. */
+  still() {
+    const { more, star, ice } = this;
+    more.step = 'none';
+    star.mesh.visible = ice.visible = false;
+    this.wide(0);
+  }
+  private wide(r: number) {
+    this.field.sea.material.uniforms.uGone.value = r;
+    this.field.gapWide = this.more.step === 'gone' ? r : 0;
+    this.field.air.u.uGap.value.set(this.field.arena.x, this.field.arena.z, this.field.gapWide, 1);
+  }
+  private readonly more = { step: 'none' as 'none' | 'tell' | 'gone', at: V(), size: 1, t: 0, wide: 1, hold: 1e9 };
+  private after(dt: number) {
+    const { more, star, ice } = this;
+    if (more.step !== 'gone') return;
+    const s = (more.t += dt);
+    ice.visible = s < 6;
+    ice.material.uniforms.uT.value = s;
+    ice.material.uniforms.uLift.value = 1;
+    star.set(1, Math.exp(-s * 3), smooth(3.5, 1, s));
+    star.mesh.visible = s < 3.5;
+    const k = smooth(more.hold, more.hold + 2.4, s);
+    this.wide(HOLE * more.size * more.wide * (0.35 + 0.65 * smooth(0, 0.35, s)) * (1 - k));
+    if (k >= 1 && s > 6) this.still();
+  }
+  onTell: (at: THREE.Vector3) => void = () => {};
   reset() {
+    this.more.step = 'none';
+    this.field.gapWide = 0;
+    this.field.air.u.uGap.value.set(0, 0, 0, 0);
+    this.ice.scale.setScalar(1);
+    this.ice.position.copy(this.field.ring);
     this.t = -1;
     this.star.mesh.visible = this.ice.visible = false;
     for (const t of this.teeth) t.b.on = false;
@@ -202,6 +277,7 @@ export class Breakout {
   }
   update(dt: number, still = false) {
     if (this.t < 0) return;
+    if (this.over) return this.after(dt);
     const was = this.t,
       t = (this.t += dt),
       passed = (w: number) => was < w && t >= w,
