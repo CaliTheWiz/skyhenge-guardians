@@ -55,7 +55,13 @@ const GL_FREE = /* glsl */ `
 const GL_DROWN = /* glsl */ `
   uniform vec4 uDeep, uHoles[2]; uniform vec3 uLamp, uLampAt; ${GL_FREE}
   // and once it is free, it is as clear as the air
-  vec3 clear(vec3 c, vec3 p){ vec3 v = p - cameraPosition; float l = length(v); v /= max(l, .01); float deep = max(${SEA.toFixed(1)} - p.y, 0.); c = min(c, vec3(1.3)) * mix(vec3(.34, .70, .76), vec3(.98, 1.02, .96), exp(-deep * .012)); vec3 far = mix(vec3(.02, .27, .36), vec3(.12, .60, .64), clamp(v.y * .8 + .45, 0., 1.)) + vec3(.22, .24, .16) * pow(max(dot(v, TOSUN), 0.), 6.); return mix(c, far, 1. - exp(-l * .0048)); }
+  vec3 clear(vec3 c, vec3 p){
+    vec3 v = p - cameraPosition; float l = length(v); v /= max(l, .01); float deep = max(${SEA.toFixed(1)} - p.y, 0.), cam = max(${SEA.toFixed(1)} - cameraPosition.y, 0.), lit = smoothstep(75., 12., length(p - uLampAt));
+    // red is the first to go, but the ship brings its own light
+    c = min(c, vec3(1.5)) * exp(-(deep * .8 + l * .45) * vec3(.0185, .0052, .0026) * (1. - .75 * lit));
+    vec3 far = mix(vec3(.006, .075, .21), vec3(.04, .43, .62), smoothstep(-.55, .75, v.y)) * mix(.28, 1., exp(-cam * .0125)) + vec3(.20, .27, .20) * pow(max(dot(v, TOSUN), 0.), 5.) * exp(-cam * .02);
+    return mix(c, far, 1. - exp(-l * .0040 - l * l * .0000045));
+  }
   vec3 drowned(vec3 c, vec3 p, float b){
     vec3 was = c, v = p - cameraPosition, d = p - uLampAt; float l = length(v), m = length(d), cone = smoothstep(.66, .965, dot(uLamp, d / max(m, .01))); v /= max(l, .01);
     float lamp = (cone * 2.1 + .5 * smoothstep(40., 4., m)) * exp(-m * .0125) + .045, hole = 0.; for (int i = 0; i < 2; i++) hole += smoothstep(.55, 1., uHoles[i].w) * exp(-length(p.xz - uHoles[i].xy) / 27.) * exp(-max(${SEA.toFixed(1)} - p.y, 0.) / 38.);
@@ -100,13 +106,20 @@ export const aired =
       } gl_FragColor.rgb = hazed(gl_FragColor.rgb, vPatW);`,
     )}`;
   };
+/** What `deep` metres of clear water make of a colour, looked at from the air. */
+const GL_TINT = 'vec3 tinted(vec3 c, float deep){ return c * exp(-deep * vec3(.125, .024, .017)) + vec3(.0, .115, .245) * (1. - exp(-deep * .042)); }';
 /** What is under the ice, seen from above it: `sunk` gives a thing there its light, what there is of it, and the colour of the water before it. `woken` is how near a low ship is. */
 const GL_SUNK = /* glsl */ `
+  ${GL_TINT}
   const vec3 DEEP = vec3(.006, .070, .105);
   float dimmed(vec3 o){ vec3 v = o - cameraPosition; float d = max(${SEA.toFixed(1)} - o.y, 0.); return exp(-d / clamp(-normalize(v).y, .30, 1.) * mix(.017, .0085, uFree.x)); }
   float woken(vec3 o){ return smoothstep(44., 6., length(o.xz - uShip.xz)) * smoothstep(46., 6., uShip.y - ${SEA.toFixed(1)}) * uShip.w; }
   vec3 sunk(vec3 c, vec3 o, vec3 n, vec3 glow){
-    if (uDeep.x > .5 && uFree.x > .99) { float w = texture2D(uPage, o.xz * .016 + uTime * .006).r - texture2D(uPage, o.xz * .021 - uTime * .005).r; return clear(c * (mix(vec3(.36, .50, .54), vec3(1.2, 1.2, 1.05), n.y * .5 + .5) + vec3(.9, .95, .75) * smoothstep(.10, .0, abs(w)) * max(n.y, 0.)), o); }
+    if (uFree.x > .99) {
+      float deep = max(${SEA.toFixed(1)} - o.y, 0.), w = texture2D(uPage, o.xz * .021 + uTime * .008).r - texture2D(uPage, o.xz * .027 - uTime * .007).r, net = smoothstep(.085, .0, abs(w)) * max(n.y * .8 + .2, 0.) * exp(-deep * .022);
+      c *= mix(vec3(.26, .42, .56), vec3(.80, .98, 1.02), n.y * .5 + .5) * mix(.35, 1., exp(-deep * .016)) + vec3(1.05, .98, .74) * max(dot(n, TOSUN) * .7 + .3, 0.) * exp(-deep * .014) * .62 + vec3(1.15, 1.10, .85) * net; c += glow;
+      return uDeep.x > .5 ? clear(c, o) : tinted(c, deep * (.55 + .45 / clamp(-normalize(o - cameraPosition).y, .35, 1.)));
+    }
     if (uDeep.x > .5) { float f = texture2D(uPage, o.xz * .09 + o.y * .05).r; c = mix(mix(vec3(dot(c, vec3(.33))), c, .5) * .8, vec3(.62, .76, .82), smoothstep(.25, .85, n.y + (f - .5) * 1.2) * .72); return drowned(c * (.55 + .6 * max(dot(n, normalize(uLampAt - o)), 0.)), o, smoothstep(.36, .64, textureLod(uPage, o.xz * .0052 + vec2(o.y * .0071, uDeep.y), 1.).r)); }
     float a = texture2D(uPage, o.xz * .016 + uTime * .006).r - texture2D(uPage, o.xz * .016 * 1.3 - uTime * .005).r, net = smoothstep(.10, .0, abs(a)) * max(n.y, 0.);
     vec3 l = mix(vec3(.10, .22, .30), vec3(.95, 1.25, 1.25), n.y * .5 + .5) + vec3(.35, .60, .60) * net;
@@ -120,7 +133,7 @@ export const GL_SHORE = /* glsl */ `
   vec3 shored(vec3 c, vec3 o, vec3 n, vec3 glow){
     float h = o.y - ${SEA.toFixed(1)}; if (h < -2. || uDeep.x > .5 || uFree.x < .5) return sunk(c, o, n, glow);
     float w = texture2D(uPage, o.xz * .031 + uTime * .01).r, lap = .5 + .35 * sin(uTime * .8 + o.x * .05 + o.z * .07) + (w - .5) * 2.4; vec3 a = c * mix(.55, 1., smoothstep(lap, lap + 1.6, h));
-    a *= mix(vec3(.30, .38, .44), vec3(.62, .72, .80), n.y * .5 + .5) + vec3(1.30, .98, .64) * max(dot(n, TOSUN), 0.) + vec3(.20, .16, .10) * max(n.y, 0.); a = mix(a, vec3(.92, .97, .96), smoothstep(.75, .1, abs(h - lap)) * .75);
+    a *= mix(vec3(.30, .38, .44), vec3(.62, .72, .80), n.y * .5 + .5) + vec3(1.30, .98, .64) * max(dot(n, TOSUN), 0.) + vec3(.20, .16, .10) * max(n.y, 0.); a = mix(a, vec3(.92, .97, .96), smoothstep(.75, .1, abs(h - lap)) * .75 * smoothstep(.9, .2, smoothstep(.86, .97, n.y) * smoothstep(.62, .46, texture2D(uPage, o.xz * .083 - uTime * .013).r)));
     a = hazed(a + glow, o); return h > 0. ? a : mix(sunk(c, o, n, glow), a, h * .5 + 1.);
   }
 `;
@@ -158,6 +171,9 @@ export class Air {
     /** How free it all is, and the patches of sun on open water: see GL_FREE. */
     uFree: { value: THREE.Vector4 };
     uPools: { value: [THREE.Vector4, THREE.Vector4, THREE.Vector4, THREE.Vector4] };
+    /** The free reef from above: how deep it is in red, and how much of it is reef in green; and where that picture lies. lagoon.ts fills both in. */
+    uChart: { value: THREE.Texture | null };
+    uChartAt: { value: THREE.Vector4 };
   };
   /** The light of it, for metal. */
   env: THREE.Texture | null = null;
@@ -190,6 +206,8 @@ export class Air {
       uShip: { value: new THREE.Vector4(0, 0, 0, 0) },
       uFree: { value: new THREE.Vector4(0, 0, 0, 0) },
       uPools: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+      uChart: { value: null },
+      uChartAt: { value: new THREE.Vector4() },
     };
   }
   /** Paints both pictures, a strip at a time. */
@@ -367,10 +385,22 @@ export const seaMaterial = (air: Air, way: string, arena: THREE.Vector3, ring: T
     uniforms: { ...air.u, ...TRACK, uArena: { value: arena }, uRing: { value: ring }, uGone: { value: 0 } },
     vertexShader: 'varying vec3 vO; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */ `
-      varying vec3 vO; uniform sampler2D uUnder; uniform vec2 uLure; uniform vec3 uUnderAt, uArena, uRing; uniform float uGone; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt; uniform float uTime; uniform vec4 uShip; ${way}
+      varying vec3 vO; uniform sampler2D uUnder; uniform vec2 uLure; uniform vec3 uUnderAt, uArena, uRing; uniform float uGone; ${GL_AIRY} ${GL_TRACK} uniform sampler2D uPage, uTilt, uChart; uniform float uTime; uniform vec4 uShip, uChartAt; ${GL_TINT} ${way}
       float hB(vec2 p){ p = fract(p * vec2(.1031, .1130) + .117); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.71); }
+      // the free sea over the reef: it has its colour from how deep it is there, and breaks where the reef comes up
+      vec4 lagoon(vec2 p, vec3 v, float far){
+        float t = uTime * .022, near = smoothstep(1100., 40., far); vec2 w1 = texture2D(uTilt, p * .0093 + vec2(t, t * .6)).xy - .5, w2 = texture2D(uTilt, p * vec2(.041, .033) - vec2(t * 1.9, t * 1.2)).xy - .5; vec3 N = normalize(vec3((w1 * .55 + w2 * .60) * (.22 + .78 * near), 1.).xzy);
+        vec2 at = vec2(p.x - uChartAt.x, uChartAt.y - p.y) * uChartAt.zw; vec3 ch = texture2D(uChart, at + N.xz * .0012).rgb; float y = ch.r * 64. - 56., deep = max(-y, 0.) + .4, a = texture2D(uPage, p * .027 + vec2(t, 0.)).r, b = texture2D(uPage, p * .071 - vec2(0., t * 1.4)).r, r = texture2D(uPage, p * .0127).r, q = texture2D(uPage, p * .047).r;
+        vec3 bed = mix(vec3(.96, .90, .70), mix(vec3(.30, .27, .15), vec3(.52, .36, .30), smoothstep(.45, .58, r)) * (.55 + .9 * q), smoothstep(.30, .55, ch.g + (q - .5) * .5)); bed += vec3(.5, .5, .36) * smoothstep(.09, .0, abs(a - b)) * exp(-deep * .07) * near;
+        // at a glance it is not looked down into, but through more water
+        float c = max(dot(-v, N), 0.), F = .02 + .62 * pow(1. - c, 5.); vec3 R = reflect(v, N); R.y = abs(R.y); vec3 k = mix(tinted(bed, deep * (.8 + .35 * (1. - c))), skyAt(R, 1.5), F); k += vec3(2.3, 1.75, 1.15) * pow(max(dot(R, TOSUN), 0.), 220.);
+        // surf: along the edge, in lines that come in from outside, and white all over where there is hardly any water
+        float run = fract(deep * .30 + uTime * .11 + (r - .5) * 2.2), line = smoothstep(.55, .95, run) * smoothstep(1., .97, run), rag = smoothstep(.40, .62, a * .6 + b * .5); float foam = ch.g * (smoothstep(3.4, 1.1, deep) * line * (.25 + .75 * rag) + smoothstep(1.1, .4, deep) * smoothstep(.46, .62, a * .6 + b * .5) * .85) + (1. - ch.g) * smoothstep(1.7, .5, deep) * smoothstep(.25, .8, line + rag * .5) * .8; foam = clamp(foam, 0., 1.); k = mix(k, vec3(.93, .98, .97), foam);
+        float see = (1. - F) * smoothstep(430., 130., far) * (1. - foam * .9) * .96 * smoothstep(54., 34., deep); return vec4(k, see);
+      }
       // open water, and how much of what lies in it comes through
       vec4 water(vec2 p, vec3 v, float far){
+        if (uFree.x > .99) return lagoon(p, v, far);
         float t = uTime * .022, near = smoothstep(1400., 60., far); vec2 w1 = texture2D(uTilt, p * .0093 + vec2(t, t * .6)).xy - .5, w2 = texture2D(uTilt, p * vec2(.041, .033) - vec2(t * 1.9, t * 1.2)).xy - .5; vec3 N = normalize(vec3((w1 * .75 + w2 * .55) * (.30 + .70 * near), 1.).xzy);
         float c = max(dot(-v, N), 0.), F = .03 + .90 * pow(1. - c, 5.); vec3 R = reflect(v, N); R.y = abs(R.y); float reef = texture2D(uPage, p * .0019 + .4).r, cr = texture2D(uPage, p * .027 + vec2(t, 0.)).r * .5 + texture2D(uPage, p * .071 - vec2(0., t * 1.4)).r * .5;
         vec3 day = mix(vec3(.010, .25, .34), vec3(.06, .56, .58), smoothstep(.34, .66, reef)), deep = mix(vec3(.006, .060, .085), day, max(uFree.x, .35)); deep += vec3(.04, .14, .12) * smoothstep(.1, .6, cr) * uFree.x;

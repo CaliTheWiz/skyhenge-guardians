@@ -95,7 +95,8 @@ export class OctoFight {
     this.ink = new Inkwork(field.air);
     this.beast = new Beast(field, kraken, to.finale, this.spikes, this.ink);
     this.breaker = new Breaker(field.air);
-    this.lagoon = new Lagoon(field.air, to.reef);
+    this.lagoon = new Lagoon(field, to.reef);
+    this.lagoon.fishes.onSplash = (at, k) => to.spray(at, 1 + Math.round(5 * k), 2.5 * k, 9 + 8 * k);
     this.wire();
   }
   *raise(): Making<void> {
@@ -533,6 +534,7 @@ export class OctoFight {
     }
     if (this.stage === 'thaw' || this.stage === 'ride' || this.breaker.on) this.breaker.update(dt, s, going);
     pools.update(dt);
+    if (this.lagoon.root.visible) this.lagoon.update(dt, this.game.camera, s, to.field.below, 0.7 + 0.3 * Math.min(1, this.game.look.grass));
     this.spikes.update(dt);
     this.dark = damp(this.dark, this.stage === 'fight' && beast.night ? 1 : 0, beast.night ? 2.6 : 1.6, dt);
     const u = field.air.u;
@@ -752,6 +754,8 @@ export class OctoFight {
     }
     kraken.skin.z = 0.25 + 0.2 * Math.sin(t * 0.6);
     kraken.lids = 0.7;
+    // (it is a great deal to draw, and nobody sees as far as this through water)
+    kraken.away = kraken.at.distanceToSquared(this.game.camera.position) > 520 ** 2;
   }
   /** Brings the view round to something, for whoever isn't turning it themselves. */
   private watch(dt: number, p: THREE.Vector3, rate: number) {

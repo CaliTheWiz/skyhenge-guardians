@@ -388,11 +388,13 @@ export class IceDeep {
         k.burn(DEEP.bite * dt);
         if (Math.random() < dt * 14) fx.spark(p.x + rand(-2, 2), p.y + rand(-1, 1), p.z + rand(-2, 2), rand(-5, 5), rand(-3, 5), rand(-5, 5), rand(0.4, 0.8), rand(0.08, 0.16), 0.9, 1.5, 1.8);
       }
+    } else if (!below || field.thawed) {
+      this.cold = Math.max(0, this.cold - dt / DEEP.thaw);
+    }
+    if (below && going) {
       // bubbles, from behind it
       this.bubble += dt * (8 + k.speed * 0.3);
       for (; this.bubble > 1; this.bubble--) fx.spark(p.x + rand(-1.4, 1.4) + _d.x * -3, p.y + rand(-0.7, 0.7), p.z + rand(-1.4, 1.4) + _d.z * -3, rand(-2, 2) - _d.x * 6, rand(3, 9), rand(-2, 2) - _d.z * 6, rand(0.7, 1.7), rand(0.07, 0.2), 0.3, 0.55, 0.62);
-    } else if (!below || field.thawed) {
-      this.cold = Math.max(0, this.cold - dt / DEEP.thaw);
     }
     const f = this.frost.material.uniforms;
     f.uCold.value = damp(f.uCold.value, this.cold, 6, dt);

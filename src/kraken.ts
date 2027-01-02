@@ -120,6 +120,8 @@ export class Kraken implements Hard {
   get on() {
     return this.up > 0.15;
   }
+  /** It is too far off in the free sea for anybody to see it, and not drawn. */
+  away = false;
   /** Shows `n` of its arms and nothing else of it. Where they are is for whoever asked to say, with `put`, in the space of `root`. */
   lend(n: number) {
     this.lent = n;
@@ -438,6 +440,7 @@ export class Kraken implements Hard {
   }
   /** As the void has it, doing nothing. */
   whole() {
+    this.away = false;
     this.freed = -20;
     this.bulk = BULK;
     this.pose = 'rise';
@@ -898,7 +901,7 @@ export class Kraken implements Hard {
     this.mid.copy(this.at).setY(SEA + 40);
     if (up) {
       // (arms that were lent and are gone are its own again once it stands up)
-      this.root.visible = true;
+      this.root.visible = !this.away;
       const k = smooth(0, 1, this.up),
         low = smooth(0, 1, this.low),
         to = Math.atan2(see.x - this.at.x, see.z - this.at.z) + this.veer;

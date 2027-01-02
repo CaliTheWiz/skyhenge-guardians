@@ -139,11 +139,11 @@ function turtle(b: GeoBatch, gold: GeoBatch, at: THREE.Matrix4, tone: number) {
 export class IceStones {
   private readonly sets: THREE.Mesh[] = [];
   /** Only what is near enough to be seen through the snow is drawn, and nothing from under the ice. */
-  update(z: number, below: boolean) {
+  update(z: number, below: boolean, far = 620) {
     for (const m of this.sets) {
       const b = m.geometry.boundingSphere!,
         off = z - b.center.z;
-      m.visible = !below && off > -b.radius - 60 && off < b.radius + 620;
+      m.visible = !below && off > -b.radius - Math.max(60, far - 620) && off < b.radius + far;
     }
   }
   *raise(field: Icefield): Making<void> {

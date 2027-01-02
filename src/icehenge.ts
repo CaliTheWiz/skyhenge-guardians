@@ -453,7 +453,7 @@ export class Icehenge implements Land {
       this.nautili.root.visible = !below;
       this.stones.update(s.pos.z, below);
       this.stalk(dt, going);
-    }
+    } else this.stones.update(s.pos.z, false, below ? 620 : 1400); // (in the clear they are seen from either side)
     this.rubble.update(dt, s.pos);
     finale.update(dt);
     if (finale.over) octo.begin();

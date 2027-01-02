@@ -690,7 +690,7 @@ export class Icefield implements Realm {
     // on the ship's own side of the ice
     const bed = this.below && this.water ? this.water : null,
       lo = bed ? bed.bed(p.x, p.z) + 1.6 : SEA + 1.4,
-      hi = bed ? SEA - 3 : Infinity;
+      hi = bed ? Math.max(lo, SEA - 3) : Infinity;
     for (let i = 0; i < 4; i++) {
       let d = 1.6,
         hit: Hard | null = null;
