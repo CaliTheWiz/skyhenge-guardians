@@ -9,7 +9,7 @@ import { START } from './icefield';
 import { GL_SHORE, SEA } from './icelook';
 import { Coral } from './icereef';
 import { noise } from './icework';
-import { lean, reefy, sand } from './lagoon';
+import { inside, lean, reefy, sand } from './lagoon';
 import type { Air } from './icelook';
 import type { Making } from './making';
 import type { Random } from './types';
@@ -110,7 +110,7 @@ function sheet() {
   return c.build();
 }
 /** A soft tree, whose branches end in bunches. */
-function bunches(q: Random, many: number, n: number) {
+function bunches(q: Random, many: number, n: number, fine: number) {
   const c = new Coral();
   c.limb(V(0, -0.4), V(0.1, 2.4, 0), 0.36, 0.22, 0, 0.25, n, false);
   for (let i = 0; i < many; i++) {
@@ -120,7 +120,7 @@ function bunches(q: Random, many: number, n: number) {
       r = 1.65 * (1 - 0.6 * k) * (0.75 + q() * 0.4),
       to = V(Math.cos(a) * r, y + 0.35, Math.sin(a) * r);
     c.limb(V(0.05, y - 0.4), to, 0.12, 0.09, 0.2, 0.5, 3, false);
-    const g = new THREE.IcosahedronGeometry(0.42 + q() * 0.22, 0),
+    const g = new THREE.IcosahedronGeometry(0.42 + q() * 0.22, fine),
       p = g.attributes.position,
       at: number[] = [];
     for (let j = 0; j < p.count; j++) {
@@ -282,10 +282,10 @@ const KINDS = [
   { id: 'antlers', way: 'stone', sway: 0, size: [1.1, 2.6], lump: [2.6, 2.6], most: [150, 420], tones: [[0x8a5a2a, 0xffe0a8], [0x3f5fb0, 0xbfe0ff], [0x7a3f9c, 0xf0c4ff], [0x5c7a34, 0xe8ffae], [0xb0506a, 0xffd0d8]], make: (q, f) => (f ? antlers(q, 1, 3, 1.5) : antlers(q, 3, 4, 1.05)) },
   { id: 'table', way: 'stone', sway: 0, size: [0.9, 2.3], lump: [3.2, 1.2], most: [110, 320], tones: [[0x6f5a36, 0xd8c890], [0x4f7060, 0xc0f0d0], [0x7c4f74, 0xf4c0e8], [0x3f6a94, 0xb8e4ff]], make: (q, f) => table(q, f ? 9 : 20, f) },
   { id: 'brain', way: 'folds', sway: 0, size: [0.9, 2.8], lump: [2.1, 1.6], most: [90, 260], tones: [[0x8c7a34, 0xe0e88a], [0x4a7a52, 0xa6f0a0], [0x9a5a48, 0xffc49a], [0x7a6a8c, 0xe0d0f8]], make: (q, f) => lumps(q, 1, f ? 2 : 4, 0.9).scale(1.5, 1.3, 1.5) },
-  { id: 'knobs', way: 'stone', sway: 0, size: [0.9, 2.4], lump: [2.4, 1.6], most: [90, 260], tones: [[0xb0703c, 0xffdc9c], [0x9c3f5c, 0xffb0c0], [0xa0a04c, 0xf8ffb0], [0x5a6aa8, 0xc8d8ff]], make: (q, f) => lumps(q, f ? 4 : 9, f ? 0 : 1, 1.15) },
+  { id: 'knobs', way: 'stone', sway: 0, size: [0.9, 2.4], lump: [2.4, 1.6], most: [90, 260], tones: [[0xb0703c, 0xffdc9c], [0x9c3f5c, 0xffb0c0], [0xa0a04c, 0xf8ffb0], [0x5a6aa8, 0xc8d8ff]], make: (q, f) => lumps(q, f ? 3 : 8, f ? 1 : 2, 1.15) },
   { id: 'cabbage', way: 'stone', sway: 0, size: [1, 2.6], lump: [2.3, 1.7], most: [90, 240], tones: [[0x9c8a3c, 0xfff0a0], [0x4c8c6c, 0xb0ffd8], [0xa85c40, 0xffcaa0], [0x74508c, 0xe8c0ff]], make: (q, f) => cabbage(q, f ? 3 : 5, f ? 5 : 12, f ? 1 : 3) },
   { id: 'fan', way: 'net', sway: 0.35, size: [1.1, 2.7], lump: [2, 2], most: [110, 260], tones: [[0xd03048, 0xff9a8c], [0xe07a20, 0xffe08c], [0x9a3cb4, 0xf0a8ff], [0xe0b820, 0xfff4b0]], make: () => sheet() },
-  { id: 'tree', way: 'soft', sway: 0.4, size: [0.8, 2], lump: [1.5, 2.2], most: [90, 220], tones: [[0xe85a8c, 0xffd0e4], [0xf07a4c, 0xffe0b8], [0xa050d0, 0xf4c8ff], [0xf0e0dc, 0xff6a70]], make: (q, f) => bunches(q, f ? 7 : 20, f ? 3 : 6) },
+  { id: 'tree', way: 'soft', sway: 0.4, size: [0.8, 2], lump: [1.5, 2.2], most: [90, 220], tones: [[0xe85a8c, 0xffd0e4], [0xf07a4c, 0xffe0b8], [0xa050d0, 0xf4c8ff], [0xf0e0dc, 0xff6a70]], make: (q, f) => bunches(q, f ? 7 : 18, f ? 3 : 6, f ? 0 : 1) },
   { id: 'toadstool', way: 'soft', sway: 0.16, size: [0.9, 2.1], lump: [2, 1.5], most: [70, 180], tones: [[0xa89468, 0xf4ecc0], [0x8ca070, 0xe8ffc0], [0xb08878, 0xffe0d0]], make: (_, f) => toadstool(f ? 8 : 20, f ? 1 : 3) },
   { id: 'pipes', way: 'soft', sway: 0.08, size: [1, 2.3], lump: [1.5, 2.6], most: [70, 180], tones: [[0xf0c020, 0xfff48c], [0x8a4cc8, 0xe8b8ff], [0x38a0b8, 0xb0ffff], [0xe06030, 0xffc890]], make: (q, f) => pipes(q, f ? 4 : 8, f ? 4 : 8) },
   { id: 'barrel', way: 'soft', sway: 0, size: [1.1, 2.6], lump: [1.6, 2.6], most: [40, 120], tones: [[0x9c4a3c, 0xffb090], [0x7c5c8c, 0xe0c0f0], [0x8c6c3c, 0xf0d898]], make: (_, f) => barrel(f ? 8 : 22) },
@@ -431,8 +431,8 @@ export class Corals {
         varying vec3 vO, vN, vP; varying vec4 vC, vE; varying float vT;
         void main(){
           vec3 p = position, n = normal, at = vec3(aX.w, aY.w, aZ.w); float by = aTone.a * 40., near = smoothstep(26., 5., length(at - uLampAt)); vT = aTip; vP = position;
-          // none of it stands in the way of the lens, and far off it sinks away and does not go out at once
-          float big = length(aY.xyz), off = length(at - cameraPosition); p *= smoothstep(2., 5.2, off / big) * smoothstep(${FAR.toFixed(1)}, ${(FAR * 0.72).toFixed(1)}, off);
+          // none of it stands in the way of the lens or before the ship, and far off it sinks away and does not go out at once
+          float big = length(aY.xyz), off = length(at - cameraPosition); vec3 see = uLampAt - cameraPosition, mid = at + vec3(aX.y, aY.y, aZ.y) * 1.2; float on = clamp(dot(mid - cameraPosition, see) / max(dot(see, see), .01), 0., .8); p *= mix(.3, 1., smoothstep(1.2, 3., length(mid - cameraPosition - see * on) / big)) * smoothstep(2., 5.2, off / big) * smoothstep(${FAR.toFixed(1)}, ${(FAR * 0.72).toFixed(1)}, off);
           if (uWay.x > 4.5) { p.y = p.y * (1. - near) - .5 * near; p.x += .25 * sin(uTime * 1.1 + by + p.z * 2.) * aTip; } // eels: down into the sand
           else if (uWay.x > 3.5) { float open = .30 + .10 * sin(uTime * .5 + by) - .42 * smoothstep(30., 12., length(at - uLampAt)); float s = sign(p.z + .0001), a = open * s, y = p.y; p.y = y * cos(a); p.z += sin(a) * y * 1.1; } // clams: shut
           vec3 o = vec3(dot(aX.xyz, p), dot(aY.xyz, p), dot(aZ.xyz, p)) + at; vN = vec3(dot(aX.xyz, n), dot(aY.xyz, n), dot(aZ.xyz, n));
@@ -491,7 +491,7 @@ export class Corals {
           turn = q() * TAU,
           y = sand(x, z),
           h = y - SEA;
-        if (h > 0.4) continue;
+        if (h > 0.4 || !inside(x, z)) continue;
         const reef = reefy(x, z),
           s = START - z,
           // each stretch has its own
@@ -543,9 +543,6 @@ export class Corals {
     for (let k = 0; k < lumps.length / EACH; k++) mixed!.set(lumps.slice(k * EACH, (k + 1) * EACH), (k % 2 ? half + (k >> 1) : k >> 1) * EACH);
     const pack = (l: number[]) => (l.length ? new Float32Array(l) : null);
     return { x: mx, z: mz, y: sand(mx, mz), sets: sets.map(pack), lumps: mixed };
-  }
-  reset() {
-    this.seen.set(0, -1e4, 0);
   }
   /** Hands over what can be seen from `eye`, which looks along `way`. `rich` is how far off everything still has its detail, 1 at best. Squares plant themselves a few at a time, the nearest first. */
   update(eye: THREE.Vector3, way: THREE.Vector3, below: boolean, wide: number, rich: number, most = 9) {

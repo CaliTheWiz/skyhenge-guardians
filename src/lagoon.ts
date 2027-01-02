@@ -37,6 +37,8 @@ export const CAYS: readonly (readonly [x: number, s: number, r: number, high: nu
 export const ROUND = { x: 265, s: 8690, r: 228 } as const;
 /** The round hole, which goes straight down through a flat reef. */
 export const HOLE = { x: 410, s: 7560, r: 92, deep: 168 } as const;
+/** An older ring of stones, which the sea has taken: where its middle is, how wide, and how many gates it had. */
+export const DROWNED = { x: -250, s: 7960, r: 66, of: 8 } as const;
 const channel = (x: number, s: number) => smooth(100, 42, Math.abs(Math.hypot(x - ROUND.x, s - ROUND.s) - ROUND.r)),
   wig = (x: number, s: number, f: number, k: number) => noise(x * f + k * 7.3, k * 1.7, s * f) - 0.5;
 /** Where the outer wall stands, for a place along the way: everything to the left of that is the open sea. */
@@ -64,6 +66,23 @@ function raise(x: number, s: number) {
     y -= 142 * clamp(t + 0.075 * Math.sin(t * 15), 0, 1) + 14 * wig(x, s, 0.02, 12) * smooth(0, 0.3, t);
     reef = Math.max(reef, smooth(0, 30, west) * smooth(210, 110, west));
   }
+  // needles of rock out there, which come up out of the dark
+  if (west > 60) {
+    const a = Math.floor(x / 150),
+      b = Math.floor(s / 150);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const px = (a + i + 0.25 + 0.5 * noise(a + i, 71, b + j)) * 150,
+          ps = (b + j + 0.25 + 0.5 * noise(a + i, 72, b + j)) * 150;
+        if (px > brow(ps) - 105 || noise(a + i, 73, b + j) < 0.42) continue;
+        const r = 15 + 16 * noise(a + i, 74, b + j),
+          q = Math.hypot(x - px, s - ps) / r + wig(x, s, 0.045, 23) * 0.8;
+        if (q > 2.4) continue;
+        const k = 0.62 * smooth(1.15, 0.6, q) + 0.38 * smooth(2.4, 0.9, q);
+        y = lerp(y, Math.max(y, -14 - 42 * noise(a + i, 75, b + j)), k);
+        reef = Math.max(reef, smooth(0.05, 0.3, k));
+      }
+  }
   // a flat top, higher along its edge, where it breaks through the water, and with pools in the middle
   const flat = smooth(0.49, 0.575, n),
     edge = smooth(0.545, 0.6, n) * smooth(0.74, 0.64, n),
@@ -81,9 +100,11 @@ function raise(x: number, s: number) {
         px = (cx + i + 0.2 + 0.6 * noise(cx + i, 43, cs + j)) * 88,
         ps = (cs + j + 0.2 + 0.6 * noise(cx + i, 44, cs + j)) * 88,
         q = Math.hypot(x - px, s - ps) / r + wig(x, s, 0.06, 13) * 0.7;
-      if (q > 1.25 || Math.abs(px - bend(ps)) < 150 + r || ring < 430 || channel(px, ps) > 0 || brow(ps) > px) continue;
+      // (low ones in the way of the wave, which goes over them)
+      const low = Math.abs(px - bend(ps)) < 150 + r && ps < 8350 ? 17 : 0;
+      if (q > 1.25 || ring < 430 || channel(px, ps) > 0 || brow(ps) > px) continue;
       const k = smooth(1.2, 0.7, q);
-      y = Math.max(y, lerp(y, -3 - 15 * noise(cx + i, 45, cs + j) ** 2 + 5 * wig(x, s, 0.07, 14), k));
+      y = Math.max(y, lerp(y, -3 - low - 15 * noise(cx + i, 45, cs + j) ** 2 + 5 * wig(x, s, 0.07, 14), k));
       reef = Math.max(reef, k);
     }
   const hole = Math.hypot(x - HOLE.x, s - HOLE.s) / HOLE.r + 0.16 * wig(x, s, 0.016, 15);
@@ -99,6 +120,12 @@ function raise(x: number, s: number) {
     const up = high * (1 - 1.05 * k * k) - 3.5 * smooth(0.7, 2, k) * k;
     reef *= smooth(0.95, 1.45, k);
     y = k < 1.2 ? up : Math.max(y, lerp(up, y, smooth(1.2, 1.5, k)));
+  }
+  // a hollow of sand among the reefs, with the older ring in it
+  const old = smooth(1.75, 1.3, Math.hypot(x - DROWNED.x, s - DROWNED.s) / DROWNED.r + 0.3 * wig(x, s, 0.025, 24));
+  if (old) {
+    y = lerp(y, -50 + 5 * wig(x, s, 0.03, 25), old);
+    reef = lerp(reef, 0.1, old);
   }
   // the ring of stones stands on a flat of its own, with the hole in the middle that the octopus came out of
   const on = smooth(420, 325, ring) * smooth(150, 190, ring),
@@ -137,8 +164,9 @@ export const sand = (x: number, z: number) => {
     o = j * W + i;
   return SEA + lerp(lerp(high[o], high[o + 1], u - i), lerp(high[o + W], high[o + W + 1], u - i), v - j);
 };
-/** How much reef there is at a place, and which way the floor faces there. */
+/** How much reef there is at a place, whether there is any floor, and which way that faces. */
 export const reefy = (x: number, z: number) => lush[clamp(Math.round((START - z - S0) / CELL), 0, NS) * W + clamp(Math.round((x - X0) / CELL), 0, NX)] / 255;
+export const inside = (x: number, z: number) => Math.abs(x) < -X0 - 4 && START - z > S0 + 4 && START - z < S0 + NS * CELL - 4;
 export const lean = (x: number, z: number, to: THREE.Vector3, e = 5) => to.set(sand(x - e, z) - sand(x + e, z), 2 * e, sand(x, z - e) - sand(x, z + e)).normalize();
 
 /** Living rock: crusts of many colours that grow into one another, each with an edge of its own, and pits between them. `q` is where on it, in metres, and `f` the finest grain there. */
@@ -150,6 +178,7 @@ const GL_ROCK = /* glsl */ `
     k = mix(k, vec3(.42, .36, .27), .30); k *= (.45 + .9 * s.r) * (.72 + .5 * f) * (1. - .45 * r.g) * (1. + .5 * smoothstep(.52, .62, r.b)); k = mix(k, k * vec3(.8, .78, .86), smoothstep(.9, .4, N.y));
     return k;
   }
+  vec3 dried(vec3 k, float h, float f){ return mix(k, vec3(.42, .36, .28) * (.5 + .7 * f), smoothstep(.4, 2., h) * .75); }
   vec2 across(vec3 o, vec3 N){ vec3 A = abs(N); return A.y > .64 ? o.xz : A.x > A.z ? o.zy + 37. : o.xy + 91.; }
 `;
 
@@ -157,6 +186,7 @@ export class Lagoon {
   readonly root = new THREE.Group();
   private readonly corals: Corals;
   readonly fishes: Fishes;
+  private readonly rays: THREE.Mesh;
   private readonly caverns: Caverns;
   private readonly cays: Cays;
   private fresh = true;
@@ -170,6 +200,7 @@ export class Lagoon {
     this.fishes = new Fishes(field.air);
     this.caverns = new Caverns(field, this.corals);
     this.cays = new Cays(field.air);
+    this.rays = this.shafts();
   }
   *raise(keep: readonly { readonly x: number; readonly z: number }[]): Making<void> {
     if (!ready) {
@@ -202,9 +233,9 @@ export class Lagoon {
     yield* this.floor();
     yield* this.caverns.raise(this.cut());
     yield* this.corals.raise();
-    yield* this.fishes.raise();
+    yield* this.fishes.raise(this.caverns.blocks);
     yield* this.cays.raise(keep);
-    this.root.add(this.blue(), this.shafts(), this.corals.root, this.fishes.root, this.caverns.root, this.cays.root);
+    this.root.add(this.blue(), this.rays, this.corals.root, this.fishes.root, this.caverns.root, this.cays.root);
   }
   /** Every frame that it is there. */
   update(dt: number, lens: THREE.PerspectiveCamera, ship: PlayerSkiff, below: boolean, rich: number) {
@@ -213,6 +244,7 @@ export class Lagoon {
     this.corals.update(lens.position, _w, below, Math.atan(up * Math.hypot(1, lens.aspect)), rich, this.fresh ? 400 : 9);
     this.fishes.update(dt, lens, _w, ship.pos, ship.vel, this.corals.homes, this.fresh);
     this.cays.update(lens.position);
+    this.rays.visible = below;
     this.fresh = false;
   }
   /** The floor in square pieces, each with all of its places for near by, and a few of them for further off. A skirt hangs from the edges, so that no gap shows between the two. */
@@ -343,7 +375,7 @@ export class Lagoon {
           // grass where the sea does not get to
           c = mix(c, mix(vec3(.13, .30, .05), vec3(.36, .52, .13), b), smoothstep(3.6, 6.5, h + (b - .5) * 6.));
           float on = smoothstep(.34, .58, vL.x + (b - .5) * .7); vec3 k = living(q, N, f.r);
-          k = mix(k, vec3(.42, .36, .28) * (.5 + .7 * f.r), smoothstep(.4, 2., h) * .75); c = mix(c, k, on); vec2 t = texture2D(uTilt, q * .037).xy + texture2D(uTilt, q * .11).xy - 1.; N = normalize(N + vec3(t.x, 0., t.y) * (.35 + 1.1 * on));
+          k = dried(k, h, f.r); c = mix(c, k, on); vec2 t = texture2D(uTilt, q * .037).xy + texture2D(uTilt, q * .11).xy - 1.; N = normalize(N + vec3(t.x, 0., t.y) * (.35 + 1.1 * on));
           c *= mix(.42, 1., vL.y);
           gl_FragColor = vec4(shored(c, vO, N, vec3(0.)), 1.);
         }`,
@@ -356,7 +388,7 @@ export class Lagoon {
       vertexShader: 'attribute vec2 aIce; varying vec3 vO, vN; varying float vL; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vO = w.xyz; vN = mat3(modelMatrix) * normal; vL = aIce.x; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: /* glsl */ `
         varying vec3 vO, vN; varying float vL; uniform sampler2D uTilt; ${GL_SHORE} ${GL_ROCK}
-        void main(){ vec3 N = normalize(vN); vec2 q = across(vO, N); vec3 k = living(q, N, texture2D(uPage, q * .17).r); vec2 t = texture2D(uTilt, q * .037).xy + texture2D(uTilt, q * .11).xy - 1.; N = normalize(N + vec3(t.x, t.y * .4, t.y) * 1.2); gl_FragColor = vec4(shored(k * mix(.30, 1., vL), vO, N, vec3(0.)), 1.); }`,
+        void main(){ vec3 N = normalize(vN); vec2 q = across(vO, N); float f = texture2D(uPage, q * .17).r; vec3 k = dried(living(q, N, f), vO.y - ${SEA.toFixed(1)}, f); vec2 t = texture2D(uTilt, q * .037).xy + texture2D(uTilt, q * .11).xy - 1.; N = normalize(N + vec3(t.x, t.y * .4, t.y) * 1.2); gl_FragColor = vec4(shored(k * mix(.30, 1., vL), vO, N, vec3(0.)), 1.); }`,
     });
   }
   show(on: boolean) {

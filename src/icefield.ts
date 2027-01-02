@@ -688,8 +688,10 @@ export class Icefield implements Realm {
   /** Keeps the lens out of the ice. */
   lens(p: THREE.Vector3, ship: THREE.Vector3) {
     // on the ship's own side of the ice
-    const bed = this.below && this.water ? this.water : null,
-      lo = bed ? bed.bed(p.x, p.z) + 1.6 : SEA + 1.4,
+    const bed = this.below && this.water ? this.water : null;
+    // where the floor behind a ship comes up to the sea there is only room nearer to it
+    if (bed) for (let k = 0; k < 9 && bed.bed(p.x, p.z) + 1.6 > SEA - 3; k++) p.lerp(ship, 0.2);
+    const lo = bed ? bed.bed(p.x, p.z) + 1.6 : SEA + 1.4,
       hi = bed ? Math.max(lo, SEA - 3) : Infinity;
     for (let i = 0; i < 4; i++) {
       let d = 1.6,

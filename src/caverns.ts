@@ -8,7 +8,7 @@ import { RING, START } from './icefield';
 import { SEA } from './icelook';
 import { Block, Mould, noise } from './icework';
 import { bend } from './breaker';
-import { CAYS, HOLE, ROUND, brow, sand } from './lagoon';
+import { CAYS, DROWNED, HOLE, ROUND, brow, sand } from './lagoon';
 import type { Corals, Plant } from './corals';
 import type { Icefield } from './icefield';
 import type { Cut, Fn } from './icework';
@@ -57,8 +57,6 @@ const CUTS: Record<'arch' | 'stool' | 'tunnel' | 'gate', { readonly cut: Cut; re
   gate: { cut: { lo: [-22, -7, -8], hi: [22, 38, 8], cell: 1.7, f: gate }, high: 35, out: -6 },
 };
 type Shape = keyof typeof CUTS;
-/** The older ring: where its middle is, how wide, and how many gates it has left. */
-export const DROWNED = { x: -250, s: 7960, r: 62, of: 8 } as const;
 
 export class Caverns {
   readonly root = new THREE.Group();
@@ -75,7 +73,7 @@ export class Caverns {
     for (let i = 0; i < DROWNED.of; i++) {
       if (i === 2 || i === 5) continue; // these have fallen
       const a = (i / DROWNED.of) * TAU;
-      spots.push({ shape: 'gate', x: DROWNED.x + Math.sin(a) * DROWNED.r, s: DROWNED.s + Math.cos(a) * DROWNED.r, yaw: -a, size: 0.8 });
+      spots.push({ shape: 'gate', x: DROWNED.x + Math.sin(a) * DROWNED.r, s: DROWNED.s + Math.cos(a) * DROWNED.r, yaw: -a, size: 1.15 });
     }
     const free = (x: number, s: number, more: number) =>
       Math.abs(x - bend(s)) > (s < 8350 ? 190 : 0) &&
@@ -85,18 +83,25 @@ export class Caverns {
       Math.abs(Math.hypot(x - ROUND.x, s - ROUND.s) - ROUND.r) > 105 &&
       CAYS.every(([a, b, r]) => Math.hypot(x - a, s - b) > r * 1.7 + 30) &&
       spots.every(o => Math.hypot(o.x - x, o.s - s) > more);
-    for (let i = 0, n = 0; i < 4000 && n < 22; i++) {
+    for (let i = 0, n = 0; i < 9000 && n < 22; i++) {
       const s = 5900 + q() * 3500,
         wall = n % 4 === 3, // every fourth stands out from the outer wall, on one of its steps
         x = wall ? brow(s) - 20 - q() * 50 : (q() * 2 - 1) * 720,
         deep = SEA - sand(x, START - s),
         shape = (wall ? ['arch', 'tunnel'] : ['stool', 'arch', 'tunnel', 'stool'])[n % (wall ? 2 : 4)] as Shape;
-      if (x < brow(s) - 90 || deep < (wall ? 44 : 23) || deep > (wall ? 90 : 46) || !free(x, s, 150)) continue;
+      if (x < brow(s) - 90 || deep < (wall ? 44 : 23) || deep > (wall ? 90 : 46) || !free(x, s, 150) || uneven(x, START - s) > (wall ? 26 : 17)) continue;
       const { high, out } = CUTS[shape];
       spots.push({ shape, x, s, yaw: wall ? Math.PI / 2 + (q() - 0.5) : q() * TAU, size: wall ? 1.25 : clamp((deep + out + (shape === 'stool' ? q() * 3 - 3 : -q() * 8)) / high, 0.62, 1.35) });
       n++;
     }
     yield;
+    // the old ring has a garden of giant clams in the middle
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4,
+        x = DROWNED.x + Math.sin(a) * 6.5 * Math.sqrt(i),
+        z = START - DROWNED.s + Math.cos(a) * 6.5 * Math.sqrt(i);
+      this.corals.plant({ kind: i % 5 === 4 ? 'anemone' : 'clam', at: new THREE.Vector3(x, sand(x, z) - 0.2, z), out: UP, size: 2.6 - i * 0.07 });
+    }
     for (const { shape, x, s, yaw, size } of spots) {
       const z = START - s,
         m = moulds[shape],
@@ -144,6 +149,18 @@ export class Caverns {
     for (const b of this.blocks) b.on = on;
   }
 }
+/** How much higher the floor is on one side of a place than on the other: what stands on a slope is buried in it. */
+const uneven = (x: number, z: number) => {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (let k = 0; k < 12; k++) {
+    const r = k % 2 ? 26 : 13,
+      y = sand(x + Math.sin((k / 12) * TAU) * r, z + Math.cos((k / 12) * TAU) * r);
+    lo = Math.min(lo, y);
+    hi = Math.max(hi, y);
+  }
+  return hi - lo;
+};
 const UP = new THREE.Vector3(0, 1, 0),
   _n = new THREE.Vector3(),
   _p = new THREE.Vector3();

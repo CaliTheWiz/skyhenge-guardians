@@ -108,7 +108,7 @@ back. Ink opens up close to the lens, as a screen full of black is nothing one c
 - **Icicles and snow** (`src/icefall.ts`) come down from arches and waves as a ship goes under, or when it shoots them. They do no harm.
 
 ## What it costs
-The fight and the thaw draw less than the course does: 90 to 140 draws, and at most half a million triangles. The free reef takes 180 to 210 draws and @@. About 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
+The fight and the thaw draw less than the course does: 90 to 140 draws, and at most half a million triangles. The free reef takes 120 to 210 draws and 140,000 to 450,000 triangles, and the course about 330,000 to 750,000 triangles in a picture, and 380,000 to 540,000 under the ice. Icicles, coral and stones are kept in lists along the way, and only those near the ship go to the graphics chip. Draw a new kind of
 thing like that too. The near shape of a coral has ten thousand, so it is only used within 50 m, and under the ice within 24.
 
 ## To look at it

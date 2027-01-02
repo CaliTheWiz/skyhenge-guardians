@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / fishes.ts
-   Who lives in the free reef (lagoon.ts). Twenty kinds, each with a body, a coat and ways of its own: clouds that stand over the corals and dart into them, schools that stream along the wall, a slow
+   Who lives in the free reef (lagoon.ts). Twenty-one kinds, each with a body, a coat and ways of its own: clouds that stand over the corals and dart into them, schools that stream along the wall, a slow
    whirl of barracudas over the round hole, sharks on their rounds, a whale shark out in the blue, clownfish that never leave their anemone, and over the water dolphins that leap beside a ship and
    flying fish that burst out of the sea before one.
    Where a school is and where it turns is worked out here. Every fish in it finds its own place and beats its own tail in the vertex shader, so a hundred of them cost no more than one.
@@ -11,6 +11,7 @@ import { GL_SHORE, SEA } from './icelook';
 import { Coral, jelly } from './icereef';
 import { HOLE, LAGOON, brow, reefy, sand } from './lagoon';
 import type { Air } from './icelook';
+import type { Block } from './icework';
 import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -67,11 +68,11 @@ const KINDS: readonly Kind[] = [
   { id: 'snapper', long: 2.5, body: { high: 0.36, wide: 0.17, tail: [0.2, 0.3, 0.4], back: [0.2, 0.8, 0.11, 0.06], under: [0.58, 0.8, 0.09, 0.08], side: 0.18 }, coat: 'stripe', hues: [0xffd81c, 0x58b8ff, 0xfffbe0], way: 'cloud', where: 'sand', many: [4, 34], span: [14, 5, 14], lift: 7, pace: [4, 26] },
   { id: 'grouper', long: 9, body: { high: 0.38, wide: 0.26, fore: 0.36, blunt: 0.55, tail: [0.16, 0.28, 0], back: [0.22, 0.85, 0.09, 0.05], under: [0.6, 0.82, 0.08, 0.06], side: 0.18, fine: true }, coat: 'spots', hues: [0x6c5a44, 0xd8c8a0, 0x2c2418], way: 'lone', where: 'reef', many: [2, 1], span: [0, 0, 0], lift: 7, pace: [4, 20] },
   { id: 'wrasse', long: 8, body: { high: 0.42, wide: 0.2, fore: 0.34, blunt: 0.9, tail: [0.16, 0.3, 0], back: [0.25, 0.88, 0.08, 0.08], under: [0.5, 0.88, 0.07, 0.08], side: 0.2, fine: true }, coat: 'scales', hues: [0x1c8c9c, 0x70e0c8, 0x3058b0], way: 'lone', where: 'reef', many: [2, 1], span: [0, 0, 0], lift: 8, pace: [7, 26] },
-  { id: 'trevally', long: 4, body: { high: 0.4, wide: 0.15, fore: 0.35, blunt: 0.4, tail: [0.26, 0.44, 0.85], back: [0.35, 0.8, 0.12, 0.1], under: [0.45, 0.8, 0.11, 0.1], side: 0.22 }, coat: 'plain', hues: [0x7890a4, 0xf4fbff, 0x2c3c50], way: 'stream', where: 'wall', many: [3, 12], span: [12, 6, 24], lift: 30, pace: [20, 60] },
+  { id: 'trevally', long: 4, body: { high: 0.4, wide: 0.15, fore: 0.35, blunt: 0.4, tail: [0.26, 0.44, 0.85], back: [0.35, 0.8, 0.12, 0.1], under: [0.45, 0.8, 0.11, 0.1], side: 0.22 }, coat: 'plain', hues: [0x7890a4, 0xf4fbff, 0x2c3c50], way: 'stream', where: 'wall', many: [5, 14], span: [12, 6, 24], lift: 30, pace: [20, 60] },
   { id: 'barracuda', long: 4.6, body: { high: 0.13, wide: 0.1, fore: 0.5, tail: [0.16, 0.24, 0.75], back: [0.68, 0.8, 0.08, 0.05], under: [0.68, 0.8, 0.07, 0.05], side: 0.07 }, coat: 'bands', hues: [0xb8ccd8, 0x4c6070, 0xf4fcff], way: 'whirl', where: 'hole', many: [1, 130], span: [52, 46, 0], lift: 60, pace: [0, 0] },
   { id: 'jack', long: 3, body: { high: 0.36, wide: 0.14, fore: 0.35, blunt: 0.35, tail: [0.24, 0.4, 0.85], back: [0.4, 0.82, 0.1, 0.1], under: [0.45, 0.82, 0.1, 0.1], side: 0.2 }, coat: 'plain', hues: [0x8ca8b8, 0xf0fbff, 0xffe070], way: 'whirl', where: 'open', many: [1, 130], span: [19, 15, 0], lift: 26, pace: [5, 14] },
   { id: 'clown', long: 1.05, body: { high: 0.42, wide: 0.2, tail: [0.18, 0.28, 0], back: [0.2, 0.8, 0.12, 0.05], under: [0.55, 0.8, 0.1, 0.05], side: 0.2 }, coat: 'clown', hues: [0xff6410, 0xfffaf0, 0x100804], way: 'cloud', where: 'home', many: [10, 5], span: [2.2, 1.1, 2.2], lift: 3, pace: [0, 0] },
-  { id: 'shark', long: 13, body: { high: 0.17, wide: 0.15, fore: 0.36, tail: [0.22, 0.34, 0.5], back: [0.4, 0.55, 0.15, 0.1], under: [0.72, 0.8, 0.05, 0.05], side: 0.24, fine: true }, coat: 'shark', hues: [0x5c6c74, 0xf0f4f0, 0x0c1014], way: 'lone', where: 'wall', many: [5, 1], span: [0, 0, 0], lift: 14, pace: [13, 34] },
+  { id: 'shark', long: 13, body: { high: 0.17, wide: 0.15, fore: 0.36, tail: [0.22, 0.34, 0.5], back: [0.4, 0.55, 0.15, 0.1], under: [0.72, 0.8, 0.05, 0.05], side: 0.24, fine: true }, coat: 'shark', hues: [0x5c6c74, 0xf0f4f0, 0x0c1014], way: 'lone', where: 'wall', many: [6, 1], span: [0, 0, 0], lift: 14, pace: [13, 34] },
   { id: 'giant', long: 62, body: { high: 0.19, wide: 0.2, fore: 0.3, blunt: 0.55, tail: [0.2, 0.32, 0.45], back: [0.52, 0.64, 0.09, 0.08], under: [0.72, 0.78, 0.04, 0.04], side: 0.2, fine: true }, coat: 'spots', hues: [0x2c4a64, 0xe8f6ff, 0xd8e4e8], way: 'lone', where: 'open', many: [1, 1], span: [0, 0, 0], lift: 45, pace: [9, 12] },
   { id: 'dolphin', long: 9, body: { high: 0.2, wide: 0.18, fore: 0.38, blunt: 0.25, tail: [0.13, 0.34, 0.5], back: [0.42, 0.6, 0.12, 0.12], side: 0.16, flat: true, fine: true }, coat: 'shark', hues: [0x5c7488, 0xf0f6f8, 0x4c6070], way: 'leap', where: 'top', many: [1, 5], span: [24, 0, 20], lift: 0, pace: [36, 60] },
   { id: 'flier', long: 2.8, body: { high: 0.17, wide: 0.13, tail: [0.24, 0.3, 0.8], side: 0.5 }, coat: 'plain', hues: [0x2c6cc8, 0xf0fbff, 0xb8ecff], way: 'skim', where: 'top', many: [3, 34], span: [17, 0, 24], lift: 0, pace: [44, 44] },
@@ -165,8 +166,12 @@ export class Fishes {
   /** Something has gone into the water, or come out of it. */
   onSplash: (at: THREE.Vector3, size: number) => void = () => {};
 
+  /** Rock that they swim round. */
+  private rocks: readonly Block[] = [];
+
   constructor(private readonly air: Air) {}
-  *raise(): Making<void> {
+  *raise(rocks: readonly Block[]): Making<void> {
+    this.rocks = rocks;
     for (const kind of KINDS) {
       const [schools, fish] = kind.many,
         n = schools * fish,
@@ -248,7 +253,7 @@ export class Fishes {
         uHow: { value: new THREE.Vector4(WAYS.indexOf(k.way), COATS.indexOf(k.coat), +!!k.body.flat, k.body.high) },
       },
       vertexShader: /* glsl */ `
-        attribute float aTip, aWho; attribute vec4 aBy; uniform vec4 uAt[${MOST}], uGo[${MOST}], uSpan, uHow; uniform float uTime; varying vec3 vO, vN, vP; varying float vT, vB;
+        attribute float aTip, aWho; attribute vec4 aBy; uniform vec4 uAt[${MOST}], uGo[${MOST}], uSpan, uHow; uniform float uTime; uniform vec3 uLampAt; varying vec3 vO, vN, vP; varying float vT, vB;
         void main(){
           int i = int(aWho + .5); vec4 at = uAt[i], go = uGo[i], by = aBy; float id = floor(at.w / 4.); by.xz *= vec2(mod(id, 2.) < .5 ? 1. : -1., mod(id, 4.) < 1.5 ? 1. : -1.); float w = by.w, big = uSpan.w * (.78 + .44 * fract(w * 7.3)), way = uHow.x, t = uTime + id * 3.7, scare = at.w - id * 4.; vec3 f = normalize(go.xyz), c; if (uSpan.x <= 0.) big = uSpan.w * (.85 + .3 * fract(id * .37));
           vec3 side = normalize(vec3(-f.z, 0., f.x) + vec3(1e-5, 0., 0.));
@@ -259,11 +264,12 @@ export class Fishes {
           } else if (way < 2.5) { // round and round, in a tower that is narrow in the middle
             float y = by.y, r = uSpan.x * (.62 + .38 * y * y) * (.84 + .22 * by.z) * (1. + .35 * scare), a = by.x * 3.1416 + t * (.9 + .5 * scare) * 9. / (r + 8.) + y * 1.3; c = vec3(cos(a) * r, y * uSpan.y + sin(t * .4 + a) * 1.6, sin(a) * r); f = normalize(vec3(-sin(a), .10 * cos(t * .4 + a), cos(a)));
           } else if (way < 3.5) { c = vec3(0.);
-          } else if (way < 4.5) { // over the water and under it again
-            float u = fract(t * .42 + w * 3.7), l = .46, a = (u - l * .5) / (l * .5), y = u < l ? (1. - a * a) * 7.5 : -6. * sin((u - l) / (1. - l) * 3.1416); c = side * by.x * uSpan.x + vec3(0., y - 1.5, 0.) + f * by.z * uSpan.z; f = normalize(f + vec3(0., u < l ? -a * .75 : -cos((u - l) / (1. - l) * 3.1416) * .8, 0.));
+          } else if (way < 4.5) { // over the water and under it again, and deeper down for those that come or go
+            float u = fract(t * .42 + w * 3.7), l = .46, a = (u - l * .5) / (l * .5), y = u < l ? (1. - a * a) * 7.5 : -6. * sin((u - l) / (1. - l) * 3.1416); c = side * by.x * uSpan.x + vec3(0., y - 1.5 - 17. * scare, 0.) + f * by.z * uSpan.z; f = normalize(f + vec3(0., u < l ? -a * .75 : -cos((u - l) / (1. - l) * 3.1416) * .8, 0.));
           } else { // out of the sea in one burst, on spread fins, and back
             float u = (go.w - abs(by.z) * .55) / (1.9 + w * .9); c = side * by.x * uSpan.x * (1. + .6 * u) + f * by.z * uSpan.z + vec3(0., u > 0. && u < 1. ? (1.2 + 4.2 * w) * sin(3.1416 * u) - .4 : -400., 0.); f = normalize(f + vec3(0., cos(3.1416 * clamp(u, 0., 1.)) * .22, 0.) + side * by.x * .25); }
           if (way < 3.5) big *= smoothstep(0., 1.6, go.w); // one that has only just turned up comes out of the blue bit by bit
+          if (way < 2.5) { vec3 see = uLampAt - cameraPosition, m = at.xyz + c - cameraPosition; float on = clamp(dot(m, see) / max(dot(see, see), .01), 0., .8); big *= smoothstep(.5, 1.5, length(m - see * on) / uSpan.w); } // and none is in the way of the lens
           side = normalize(vec3(-f.z, 0., f.x) + vec3(1e-5, 0., 0.)); vec3 up = cross(side, f);
           vec3 p = position, n = normal; float beat = t * (way > 3.5 ? 9. : 26. / (uSpan.w + 1.6) * (1. + .8 * scare)) + w * 40., k = (p.z + .42) * (p.z + .42), b = sin(beat - p.z * 4.6) * (.055 + .16 * k) * (way > 4.5 ? .2 : 1.);
           if (uHow.z > .5) p.y += b; else p.x += b;
@@ -328,6 +334,7 @@ export class Fishes {
         z = eye.z + Math.cos(a) * r;
       if (!this.fits(k.where, x, z)) continue;
       h.at.set(x, this.height(k, x, z), z);
+      if (this.rocks.some(b => b.mid.distanceTo(h.at) < b.reach + room(k) && b.far(h.at) < room(k))) continue;
       h.to.copy(h.at);
       h.way.set(q() - 0.5, 0, q() - 0.5).normalize();
       h.wait = q() * 2;
@@ -356,8 +363,10 @@ export class Fishes {
         if (k.where === 'home') {
           const o = homes[i];
           if (!o || !_view.intersectsSphere(_ball.set(o, _ball.radius))) return;
-          at[n].set(o.x, o.y + k.lift, o.z, smooth(24, 9, o.distanceTo(ship)) + i * 4);
-          go[n++].set(Math.sin(i * 2.1), 0, Math.cos(i * 2.1), 9);
+          // a family goes by where its home is, as the list of those is a new one every few metres
+          const id = Math.abs(Math.round(o.x * 7 + o.z * 13)) % 64;
+          at[n].set(o.x, o.y + k.lift, o.z, smooth(24, 9, o.distanceTo(ship)) + id * 4);
+          go[n++].set(Math.sin(id * 2.1), 0, Math.cos(id * 2.1), 9);
           return;
         }
         if (k.where === 'top') this.over(dt, k, h, eye, ship, speed, pace);
@@ -409,6 +418,16 @@ export class Fishes {
     h.at.addScaledVector(h.way, go * dt);
     if (h.at.y < least) h.at.y = damp(h.at.y, least, 2.5, dt);
     h.at.y = Math.min(h.at.y, SEA - 2.5 - k.span[1] * 0.4);
+    // round whatever stands there
+    const wide = room(k);
+    for (const b of this.rocks) {
+      if (b.mid.distanceToSquared(h.at) > (b.reach + wide) ** 2) continue;
+      const far = b.far(h.at);
+      if (far > wide) continue;
+      b.out(h.at, _a);
+      h.at.addScaledVector(_a, Math.min(wide - far, (go + 4) * 1.3 * dt));
+      h.way.addScaledVector(_a, dt * 4).normalize();
+    }
   }
   /** Those that come out of the water keep a ship company that is low over it. */
   private over(dt: number, k: Kind, h: School, eye: THREE.Vector3, ship: THREE.Vector3, speed: THREE.Vector3, pace: number) {
@@ -444,6 +463,7 @@ export class Fishes {
       if (SEA - sand(h.at.x, h.at.z) < 16) return void (h.at.y = -1e4);
       h.way.subVectors(ship, h.at).setY(0).normalize();
       h.t = 0;
+      h.scare = 1;
     }
     h.t += dt;
     if (h.wait < 0) {
@@ -462,8 +482,11 @@ export class Fishes {
     h.way.lerp(_a.normalize(), 1 - Math.exp(-1.1 * dt)).setY(0).normalize();
     h.at.addScaledVector(h.way, clamp(pace * 0.9 + (far - 30) * 0.3, k.pace[0], k.pace[1]) * dt);
     h.at.y = SEA;
-    if (deep < 7 || h.t > 70) h.at.y = -1e4;
+    // they come up out of the deep and go down again
+    h.scare = clamp(h.scare + (deep < 9 || h.t > 70 ? dt : -dt) * 1.1, 0, 1);
+    if (h.scare === 1 && h.t > 2) h.at.y = -1e4;
     // where each of them goes in and comes out: as the shader has it
+    if (h.scare > 0.05) return;
     const all = this.all.find(s => s.kind === k)!,
       by = all.mesh.geometry.attributes.aBy,
       t = this.air.u.uTime.value;
@@ -475,6 +498,8 @@ export class Fishes {
     }
   }
 }
+/** How much room a school keeps to rock. */
+const room = (k: Kind) => 1 + k.long * (k.way === 'lone' ? 0.33 : 0.5) + (k.way === 'cloud' ? 0.2 : 0.55) * k.span[0];
 const UP = V(0, 1, 0),
   _a = V(),
   _b = V(),
