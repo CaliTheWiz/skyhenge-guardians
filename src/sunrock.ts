@@ -67,7 +67,7 @@ export class SunRock {
   /** A crystal breaks, and the ship comes up to the creature. */
   onBreak: (at: THREE.Vector3, left: number) => void = () => {};
   onTake: () => void = () => {};
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0.25, brink: 0, steer: -0.6, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0.25, brink: 0, steer: -0.6, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, sail: 1, tack: 0, shown: true };
 
   constructor(
     scene: THREE.Object3D,

@@ -1,9 +1,8 @@
 /* SKYHENGE GUARDIANS / crafts.ts
-   Three of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
+   Two of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
    from rune stone where another ship would have engines.
      Arrow   a sloop with sabre wings that sweep back
      Shadow  a dark delta with wingtips that float free
-     Halo    a long hull through a turning stone ring
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU } from './config';
@@ -13,13 +12,13 @@ import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides, wear } from './yard';
 import { hammerCraft } from './hammer';
 import { needleCraft } from './needle';
+import { sailer } from './sailer';
 import { shardCraft } from './shard';
 import { sparkCraft } from './spark';
 import type { GeoBatch } from './world';
 import type { ChassisId, Hull, HullMaterials } from './types';
 
-const STONE = 0xe4d8ca,
-  STONE2 = 0xcfc0b0;
+const STONE = 0xe4d8ca;
 
 /** A sealed teardrop of aether glass, framed in gold. */
 export function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1: number, w: number, h: number) {
@@ -229,80 +228,11 @@ function shadowCraft(mats: HullMaterials): Hull {
   return { ...whole, joints: { core: y.group, sail, wings: tips.map(t => t.g) } };
 }
 
-/* ---------- Halo ---------- */
-function haloCraft(mats: HullMaterials): Hull {
-  const y = new Yard(mats, 'orbit'),
-    PEARL = 0xf0ebe4,
-    NAVY = 0x2f3d78;
-  y.piece(y.group, b => {
-    loft(
-      b.paint,
-      [
-        { z: -4.6, w: 0.05, h: 0.05, y: 0.1 },
-        { z: -3.7, w: 0.27, h: 0.24, y: 0.1 },
-        { z: -2.3, w: 0.52, h: 0.48, y: 0.1 },
-        { z: -0.7, w: 0.6, h: 0.56, y: 0.1 },
-        { z: 0.9, w: 0.46, h: 0.44, y: 0.1 },
-        { z: 2.4, w: 0.26, h: 0.26, y: 0.1 },
-        { z: 3.0, w: 0.06, h: 0.06, y: 0.1 },
-      ],
-      16,
-      mottled((i, a) => (i === 0 || i === 4 ? NAVY : a > 0.58 && a < 0.94 ? NAVY : PEARL)),
-    );
-    canopy(b.gem, b.gold, 0.42, -2.7, -0.7, 0.36, 0.36);
-    for (const z of [-3.1, -0.45, 1.35])
-      b.gold.add(new THREE.TorusGeometry(z === -3.1 ? 0.41 : z > 0 ? 0.42 : 0.62, 0.05, 5, 18), M(0, 0.1, z), 0xffffff);
-    // spokes hold the ring's gold race, and the stones ride on that
-    for (let i = 0; i < 3; i++) {
-      const a = Math.PI / 2 + (i * TAU) / 3;
-      blade(
-        b.gold,
-        2.05,
-        0.4,
-        0.07,
-        0xffffff,
-        M(Math.cos(a) * 0.3, 0.1 + Math.sin(a) * 0.3, 0.55).multiply(
-          new THREE.Matrix4().makeRotationFromQuaternion(
-            new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(a), Math.sin(a), 0)),
-          ),
-        ),
-        0,
-        0.2,
-      );
-    }
-    b.gold.add(new THREE.TorusGeometry(2.28, 0.06, 5, 52), M(0, 0.1, 0.55), 0xffffff);
-    for (const k of sides) {
-      blade(b.paint, 1.7, 0.5, 0.07, NAVY, M(k * 0.36, 0.06, 1.5, 0, k * 0.5, 0)); // tail planes
-      b.glow.add(box(0.05, 0.05, 1.5), M(k * 0.55, 0.2, -1.4, 0, k * -0.02), 0xffffff);
-      b.gold.add(new THREE.TorusGeometry(0.24, 0.05, 5, 12), M(k * 0.62, 0.0, 1.5), 0xffffff);
-      b.gold.add(cyl(0.05, 0.05, 0.4, 5), M(k * 0.46, 0.02, 1.42, 0, 0, Math.PI / 2), 0xffffff);
-      y.vent(k, 0.62, 0.0, 1.5, 0.74);
-    }
-  });
-  const ring = y.hinge(0, 0.1, 0.55);
-  y.piece(ring, b => {
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * TAU,
-        big = i % 5 === 0,
-        at = (r: number, z: number) => M(Math.cos(a) * r, Math.sin(a) * r, z, 0, 0, a);
-      wear(b.paint, 'stone', () => b.paint.add(box(big ? 0.5 : 0.32, big ? 0.9 : 1.22, big ? 0.7 : 0.5), at(2.6, 0), big ? NAVY : i % 2 ? STONE : STONE2, { jitter: 0.05 }));
-      if (big) b.gold.add(box(0.56, 0.3, 0.76), at(2.6, 0), 0xffffff);
-      for (const z of sides) b.glow.add(box(0.07, big ? 0.6 : 0.5, 0.03), at(2.6, z * (big ? 0.37 : 0.26)), 0xffffff);
-    }
-  });
-  let wound = 0;
-  return y.done([0.16, 0.0, -4.0], m => {
-    wound += m.dt * (0.35 + m.pace * 1.3 + m.boost * 3.6);
-    ring.rotation.z = wound;
-    ring.scale.setScalar(1 + m.boost * 0.07);
-  });
-}
-
 export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   interceptor: arrowCraft,
   vanguard: hammerCraft,
   phantom: shadowCraft,
-  orrery: haloCraft,
+  orrery: sailer,
   dragonfly: sparkCraft,
   needle: needleCraft,
   shard: shardCraft,

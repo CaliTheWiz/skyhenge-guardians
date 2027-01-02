@@ -3,7 +3,7 @@
      Arrow   Redtail    a hawk whose carved feathers are spikes (redtail.ts)
      Hammer  Ringback   a stone sea turtle that rows with its flippers and carries a henge on its shell
      Shadow  Nightfin   a ray that ripples through the air
-     Halo    Starscale  a dragon of the night sky that swims, with a pearl and a moon in orbit (starscale.ts)
+     Halo    Moonwing   a moon moth with two long tails (moth.ts)
      Spark   Glasswing  a dragonfly with wings of stained glass (glasswing.ts)
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
@@ -17,7 +17,7 @@ import { glasswing } from './glasswing';
 import { needleRelic } from './needle';
 import { foxRelic } from './fox';
 import { redtail } from './redtail';
-import { starscale } from './starscale';
+import { moonwing } from './moth';
 import type { ChassisId, Hull, HullMaterials } from './types';
 import type { Chord, Paint } from './yard';
 
@@ -489,7 +489,7 @@ export const RELICS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   interceptor: redtail,
   vanguard: ringback,
   phantom: nightfin,
-  orrery: starscale,
+  orrery: moonwing,
   dragonfly: glasswing,
   needle: needleRelic,
   shard: foxRelic,

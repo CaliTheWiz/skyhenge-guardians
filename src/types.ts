@@ -668,6 +668,10 @@ export interface HullMotion {
   apart: number;
   swirl: number;
   flung: number;
+  /** A ship under sail: how full the sail is, 1 being full, more when it cracks and below 0 when it is thrown back, and the side it stands
+      on, 1 the right and -1 the left. */
+  sail: number;
+  tack: number;
   /** How near the sound barrier it is, 0 to 1. Only an Arrow in a held Dive gets there (ways.ts). */
   brink: number;
   /** On show in the menu, where a creature may do as it likes. In flight it has to keep out of the way of the crosshair. */
