@@ -28,9 +28,9 @@ export const UPGRADES = {
     ram: { name: 'Bigger Ram', line: 'A wider plate hits more and guards your sides', at: [1, 1.3, 1.6, 2], says: ['Plain plate', '30% wider', '60% wider', 'Twice as wide'] },
   },
   orrery: {
-    fork: { name: 'Leaping Sunbeam', line: 'A hot Sunbeam leaps on to enemies nearby', at: [0, 1, 2, 3], says: ['No leap', '1 more enemy', '2 more enemies', '3 more enemies'] },
-    burn: { name: 'Lasting sun', line: 'The Little sun burns for longer', ...counted([CFG.sunTime, 5.1, 5.7, 6.4], n => `${n} seconds`) },
-    slow: { name: 'Slower time', line: 'Enemies crawl even more while time is slowed', ...counted([CFG.slow, 0.36, 0.3, 0.24], n => `${Math.round(n * 100)}% speed`) },
+    hoop: { name: 'Wider rings', line: 'The wind rings grow bigger and go through more at once', at: [1, 1.25, 1.5, 1.8], says: ['Plain rings', '25% wider', '50% wider', '80% wider'] },
+    spell: { name: 'Lasting whirlwind', line: 'The whirlwind stands for longer', ...counted([3, 3.6, 4.2, 5], n => `${n} seconds`) },
+    gale: { name: 'Longer tunnel', line: 'The tunnel of wind reaches further ahead', ...counted([62, 76, 92, 110], n => `${n} meters`) },
   },
   needle: {
     run: { name: 'Longer runs', line: 'More needles in every run', ...counted([CFG.stitchRun, 6, 7, 8], n => `${n} needles`) },
@@ -60,7 +60,7 @@ const OF: readonly Kind[] = ['gun', 'bomb', 'boost'];
 export const EACH = 0.2;
 export const EACH_BOSS = 0.05;
 /** Steps of the oldest kind that make for more damage by themselves, and get nothing on top. */
-const MORE: readonly UpgradeId[] = ['pellets', 'shock', 'burn', 'run', 'seam'];
+const MORE: readonly UpgradeId[] = ['pellets', 'shock', 'spell', 'run', 'seam'];
 
 /** Runes for each step of an upgrade. One world pays about 200, which is meant to buy one or two of anything here. */
 export const PRICE = [80, 110, 150] as const;
@@ -280,7 +280,7 @@ export const POWERS = {
 export type PowerId = keyof typeof POWERS;
 export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 /** Upgrades there used to be. What a save spent on them comes back as runes. */
-const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy'];
+const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail', 'quick', 'pull', 'decoy', 'fork', 'burn', 'slow'];
 /** Ways a ship had before it had paths. They were paid for by `OPENS`, and come back as runes too. */
 const LEFT: Partial<Record<ChassisId, readonly string[]>> = {
   interceptor: ['through', 'shave', 'ring', 'wake', 'loaded', 'great'],

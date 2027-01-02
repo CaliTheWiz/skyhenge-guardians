@@ -334,7 +334,7 @@ export class Warren {
       v.y = gale;
     }
     const inHall = outOfRoom(p.x, p.y, p.z) < 6 || p.y > -226;
-    k.ease = Math.min(1, (inHall ? 50 : 35) / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0)));
+    k.ease = Math.min(1, (inHall ? 50 : 35) / (k.st.cruise + (k.st.trait === 'sail' ? 12 : 0)));
     let on = 0;
     const pace = v.length();
     for (let i = 0; i < 3; i++) {

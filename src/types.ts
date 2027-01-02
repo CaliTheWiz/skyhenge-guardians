@@ -6,7 +6,8 @@ import type { Pool } from './springs';
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
 import type { Foe } from './foes';
-import type { BlackHole, LittleSun } from './heavens';
+import type { BlackHole } from './heavens';
+import type { Twister } from './winds';
 import type { Meteor } from './salvo';
 import type { Prop, PropBatch } from './world';
 
@@ -51,9 +52,9 @@ export interface ChassisConfig {
   readonly coast: number;
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
-  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
+  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a boat under sail, free in every direction,
       by going where the stick is rather than the way it points, or by falling whichever way it is pushed. */
-  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
+  readonly trait: 'stoop' | 'planted' | 'glide' | 'sail' | 'hover' | 'station' | 'fall';
   /** Colour of the light in the ship itself and in its shots. */
   readonly glow: RGB;
   /** The light it throws on its own hull, and the shade of its thin glass, where `glow` would dye the whole ship. Otherwise as `glow`. */
@@ -67,7 +68,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch' | 'cut';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'ring' | 'sting' | 'stitch' | 'cut';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -75,15 +76,15 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam' | 'split';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'whirl' | 'storm' | 'seam' | 'split';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling' | 'swirl';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'catch' | 'dart' | 'sling' | 'swirl';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach' | 'plunge';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'gale' | 'wake' | 'reach' | 'plunge';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -206,7 +207,7 @@ export interface Bomb extends PoolableEntity {
   kind: ChassisConfig['bomb'];
   /** How big it is, 0 to `bombSizes`: how long the button was held. */
   n: number;
-  /** Seconds left of a singularity's pull or a small sun's burn; 0 while the bomb is still flying. */
+  /** Seconds left of a singularity's pull or a whirlwind's turning; 0 while the bomb is still flying. */
   well: number;
   readonly core: Prop;
   /** The Hammer's siege bomb is a burning rock, not a ball of light. Made the first time this bomb is one. */
@@ -220,12 +221,10 @@ export interface Bomb extends PoolableEntity {
   readonly along: THREE.Vector3;
   pull: number;
   blown: number;
-  /** The Halo's planets: one for each step of its sun's size. */
-  readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
-  /** The Halo's little sun and the Shadow's black hole, made the first time this bomb is one. */
-  sun: LittleSun | null;
+  /** The Halo's whirlwind and the Shadow's black hole, made the first time this bomb is one. */
+  whirl: Twister | null;
   hole: BlackHole | null;
 }
 /** A bomb charge waiting to be picked up. */
@@ -311,7 +310,7 @@ export interface PlasmaOrb extends PoolableEntity {
   sees: boolean;
   glance: number;
   puff: number;
-  /** Caught on the Needle's lines and whirling round it, at this angle. */
+  /** Caught on the Needle's lines or in the Halo's sail and going round there, at this angle. */
   held: number | null;
   /** What it looks like, which says who fired it. */
   look: ShotLook;

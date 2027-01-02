@@ -865,11 +865,10 @@ export class AudioEngine {
       // falls away instead of rising: something being swallowed
       v.tone('sine', 280, 52, 0.5, 0.5, { wet: 0.5 });
       v.tone('sawtooth', 640, 120, 0.34, 0.07, { wet: 0.6 });
-    } else if (kind === 'sun') {
-      // a warm fifth opening up
-      v.tone('triangle', 330, 495, 0.42, 0.2, { attack: 0.05, wet: 0.6 });
-      v.tone('sine', 165, 110, 0.5, 0.4);
-      v.hiss('bandpass', 900, 2400, 0.4, 0.16, 1, 0.4);
+    } else if (kind === 'whirl') {
+      // a top spun off its string: a hum that winds up as it goes
+      v.tone('sine', 130, 392, 0.55, 0.3, { attack: 0.02, wet: 0.3 });
+      for (let i = 0; i < 4; i++) v.hiss('bandpass', 380 + i * 190, 900 + i * 260, 0.11, 0.26, 2.2, 0.25, 0, i * 0.085);
     } else if (kind === 'seam') {
       // a bow drawn and let go
       v.tone('triangle', 196, 392, 0.16, 0.22, { attack: 0.02 });
@@ -1000,11 +999,11 @@ export class AudioEngine {
       v.tone('sawtooth', 110, 880, 0.24, 0.1 * vol, { pan });
       v.tone('sine', 74, 20, 1.2, 0.95 * vol, { at: 0.22, attack: 0.003, pan: pan * 0.3 });
       v.hiss('lowpass', 900, 50, 0.9, 0.5 * vol, 0.7, wet, pan, 0.22);
-    } else if (kind === 'sun') {
-      // a flare going out: a bright fall with a sizzle that climbs away
-      v.tone('sawtooth', 660, 55, 0.9, 0.2 * vol, { wet: wet + 0.3, pan });
-      v.tone('sine', 110, 30, 1.1, 0.7 * vol, { pan: pan * 0.3 });
-      v.hiss('highpass', 2200, 7600, 0.9, 0.4 * vol, 0.8, wet + 0.2, pan);
+    } else if (kind === 'whirl') {
+      // it lets go: the roar climbs, stops dead, and is flung off to both sides
+      v.hiss('bandpass', 260, 1900, 0.2, 0.6 * vol, 1, wet, pan);
+      v.tone('sine', 98, 26, 0.9, 0.85 * vol, { at: 0.17, attack: 0.003, pan: pan * 0.3 });
+      for (const side of [-0.8, 0.8]) v.hiss('bandpass', 1500, 190, 0.8, 0.42 * vol, 0.8, wet + 0.2, clamp(pan + side, -1, 1), 0.18);
     } else if (kind === 'storm') {
       // a thunderclap: the crack first, the rumble after
       v.hiss('bandpass', 2400, 500, 0.2, 0.46 * vol, 0.7, wet, pan);
@@ -1232,13 +1231,62 @@ export class AudioEngine {
       s.stop(n + 0.6);
     };
   }
-  /** The Halo's little sun while it hangs: a steady burning chord, where the Shadow's vortex climbs. */
-  sunHum(x: number, z: number, dur: number) {
+  /** The Halo's whirlwind while it stands: a low roar that goes round and round your head. */
+  whirlHum(x: number, z: number, dur: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      n = Math.round(dur / 0.22);
+    this.tone('sine', 62, 88, dur, 0.34 * vol, { attack: 0.3, pan });
+    this.hiss('lowpass', 420, 900, dur, 0.34 * vol, 0.9, wet, pan);
+    for (let i = 0; i < n; i++) {
+      const k = i / n;
+      this.hiss('bandpass', 620 + k * 500, 420 + k * 500, 0.24, (0.16 + k * 0.1) * vol, 2.4, wet, clamp(pan + Math.sin(i * 1.9) * 0.7, -1, 1), i * 0.22);
+    }
+  }
+  /** Its gun: two breaths blown through a horn, the second caught up in the first. */
+  blowRings() {
+    if (!this.ctx) return;
+    const k = rand(0.95, 1.05);
+    this.tone('sine', 294 * k, 196 * k, 0.2, 0.2, { attack: 0.012, wet: 0.2 });
+    this.tone('sine', 440 * k, 330 * k, 0.16, 0.1, { at: 0.07, attack: 0.012, wet: 0.3 });
+    this.hiss('bandpass', 520 * k, 1300 * k, 0.16, 0.34, 1.6, 0.15);
+    this.hiss('bandpass', 800 * k, 1700 * k, 0.14, 0.2, 1.8, 0.2, 0, 0.07);
+  }
+  /** A ring goes through somebody: a thump of air, as on a drum skin. */
+  ringHit(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
-    this.tone('triangle', 196, 202, dur, 0.2 * vol, { attack: 0.2, wet, pan });
-    this.tone('sine', 294, 290, dur, 0.12 * vol, { attack: 0.3, wet: wet + 0.3, pan });
-    this.hiss('bandpass', 2400, 2000, dur, 0.07 * vol, 3, wet, pan);
+    this.tone('sine', 210, 70, 0.14, 0.4 * vol, { attack: 0.002, pan });
+    this.hiss('bandpass', 900, 380, 0.1, 0.3 * vol, 1, wet, pan);
+  }
+  /** What was thrown meets stone, or one of its own. */
+  smash(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('triangle', 190, 48, 0.24, 0.5 * vol, { attack: 0.001, pan });
+    this.hiss('lowpass', 2200, 260, 0.24, 0.5 * vol, 0.8, wet, pan);
+    for (let i = 0; i < 4; i++) this.tone('triangle', rand(500, 1100), rand(200, 360), 0.05, 0.1 * vol, { at: 0.03 + i * rand(0.03, 0.06), attack: 0.001, wet, pan });
+  }
+  /** The sail swings across and fills: cloth cracking, and the mast taking it. */
+  crackSail(k: number) {
+    if (!this.ctx) return;
+    this.hiss('highpass', 1900, 900, 0.05, 0.3 * k, 0.9, 0.2);
+    this.hiss('bandpass', 700, 240, 0.22, 0.34 * k, 1.1, 0.2, 0, 0.03);
+    this.tone('sine', 150, 58, 0.2, 0.34 * k, { at: 0.02, attack: 0.002 });
+  }
+  /** It is thrown back against the wind: a flap, and the air held. */
+  catches() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 3; i++) this.hiss('bandpass', 620 - i * 110, 300, 0.07, 0.34, 1, 0.15, 0, i * 0.055);
+    this.tone('sine', 110, 165, 0.44, 0.24, { attack: 0.16, wet: 0.3 });
+    this.hiss('bandpass', 1700, 420, 0.4, 0.14, 2.6, 0.3);
+  }
+  /** And lets go of all of it at once. */
+  blowsBack() {
+    if (!this.ctx) return;
+    this.hiss('highpass', 1700, 800, 0.05, 0.42, 0.9, 0.2);
+    this.hiss('bandpass', 1500, 260, 0.55, 0.55, 0.8, 0.35);
+    this.tone('sine', 180, 42, 0.45, 0.6, { attack: 0.003 });
   }
   /** The Needle's shots: a taut string plucked, short, with no hiss in it at all. Each of a run is a step higher. */
   stitch(n: number) {
@@ -1506,13 +1554,6 @@ export class AudioEngine {
     this.tone('sine', 300, 1180, 0.11, 0.08, { at: 0.1, wet: 0.6 });
     this.hiss('bandpass', 2400, 600, 0.1, 0.03, 2, 0.4);
   }
-  /** The Halo's rewind: its boost's clock run backwards, quickening and climbing. */
-  rewind() {
-    if (!this.ctx) return;
-    for (let i = 0; i < 6; i++)
-      this.tone('triangle', 1175 * 2 ** (i / 12), 1170 * 2 ** (i / 12), 0.07, 0.05 + i * 0.012, { at: 0.42 - 0.42 * (1 - i / 6) ** 2, wet: 0.7 });
-    this.tone('sine', 82, 330, 0.5, 0.3, { attack: 0.3, wet: 0.6 });
-  }
   /** A crystal calling for help. */
   summon(x: number, z: number) {
     if (!this.ctx) return;
@@ -1536,12 +1577,6 @@ export class AudioEngine {
     this.tone('sawtooth', 1900, 90, 0.3, 0.2 * vol, { pan });
     this.hiss('highpass', 6000, 900, 0.32, 0.34 * vol, 0.8, wet, pan);
   }
-  /** The Halo's sunbeam: one short overlapping note per tick, rising as it heats. */
-  sear(heat: number) {
-    if (!this.ctx) return;
-    this.tone('sawtooth', 210 + heat * 210, 216 + heat * 220, 0.16, 0.035 + heat * 0.03, { attack: 0.03, wet: 0.3 });
-    this.tone('sine', 420 + heat * 420, 424 + heat * 424, 0.18, 0.06, { attack: 0.03, wet: 0.4 });
-  }
   /** Each ship's boost starts in its own way. What it sounds like while it lasts is in src/engines.ts, and how it ends is
       `letGo`. The Shadow's start is `phase`. */
   drive(kind: ChassisConfig['drive']) {
@@ -1559,10 +1594,12 @@ export class AudioEngine {
         this.hiss('bandpass', 1250 + i * 130, 760, 0.1, 0.5 + i * 0.1, 5, 0.25, 0, at);
       });
       this.tone('sawtooth', 62, 98, 0.7, 0.2, { attack: 0.08, wet: 0.2 });
-    } else if (kind === 'time') {
-      for (let i = 0; i < 4; i++)
-        this.tone('triangle', 1568, 1560, 0.1, 0.1 - i * 0.015, { at: 0.08 * i * (1 + i * 0.5), wet: 0.7 }); // a clock running down
-      this.tone('sine', 330, 82, 1, 0.3, { wet: 0.6 });
+    } else if (kind === 'gale') {
+      // a great door thrown open on a windy night: the latch, and then the wind comes through it and a low pipe with it
+      this.tone('triangle', 260, 90, 0.07, 0.24, { attack: 0.001 });
+      this.hiss('bandpass', 240, 1500, 0.5, 0.46, 0.8, 0.3, 0, 0.04);
+      this.tone('sine', 98, 147, 0.7, 0.28, { at: 0.04, attack: 0.1, wet: 0.5 });
+      this.tone('sine', 196, 293.7, 0.7, 0.12, { at: 0.08, attack: 0.12, wet: 0.6 });
     } else if (kind === 'wake') {
       // a switch thrown: one soft snap, then the charge climbing
       this.hiss('bandpass', 2200, 1100, 0.09, 0.14, 0.9, 0.2);
@@ -1595,9 +1632,10 @@ export class AudioEngine {
       this.tone('sine', 1320, 440, 0.3, 0.03, { attack: 0.03, wet: 0.7 });
       this.hiss('bandpass', 380, 1250, 0.5, 0.1, 7, 0.5, 0, 0.05);
     } else if (ship === 'orrery') {
-      // the bowl struck once: time goes on
-      for (const [f, v, d] of [[293.7, 0.2, 1.8], [588, 0.1, 1.3], [810, 0.08, 0.9], [1586, 0.05, 0.5]])
-        this.tone('sine', f, f, d, v, { attack: 0.003, wet: 0.6 });
+      // the wind drops: one long breath out, and the cloth flapping twice as it goes slack
+      this.hiss('bandpass', 1100, 180, 0.8, 0.26, 0.9, 0.35);
+      this.tone('sine', 147, 73, 0.7, 0.14, { wet: 0.5 });
+      for (const at of [0.24, 0.42]) this.hiss('bandpass', 560, 260, 0.07, 0.24, 1, 0.2, 0, at);
     } else if (ship === 'dragonfly') {
       // it fizzles: spits further and further apart
       [0, 0.05, 0.12, 0.23, 0.4].forEach((at, i) => {

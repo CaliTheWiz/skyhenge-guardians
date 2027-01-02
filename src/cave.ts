@@ -431,7 +431,7 @@ export class Cave {
   /** Keeps the ship inside, after each step has moved it. A wall never stops it: what was speed into the rock becomes speed along
       it, and for as long as the hull is on the rock the view is eased round toward the way out. */
   hold(k: PlayerSkiff, dt: number) {
-    k.ease = this.calm ? Math.min(1, 25 / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0))) : 1;
+    k.ease = this.calm ? Math.min(1, 25 / (k.st.cruise + (k.st.trait === 'sail' ? 12 : 0))) : 1;
     const p = k.pos,
       v = k.vel,
       s = this.along(p.x, p.z, this.s),

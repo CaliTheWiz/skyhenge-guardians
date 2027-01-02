@@ -1,11 +1,11 @@
 /* SKYHENGE GUARDIANS / engines.ts
    What each ship sounds like while it flies and while it boosts. Every ship is a different instrument, not one engine at seven
-   pitches: a turbine, millstones, blown hollow stone, a singing bowl, a charged coil, a bowed string
+   pitches: a turbine, millstones, blown hollow stone, a boat under sail, a charged coil, a bowed string
    and wind with bits missing.
 
    A phone's speaker plays almost nothing under about 300 Hz, so what tells a ship apart always sits above that. The low notes
    are only for headphones and big speakers. */
-import { clamp, lerp, rand } from './config';
+import { clamp, lerp, rand, smooth } from './config';
 import type { ChassisId, Throttle } from './types';
 
 type Drive = (s: Throttle, up: number) => void;
@@ -209,49 +209,38 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
       b.to(under.gain, s.hold * 0.062, s.hold ? 0.09 : 0.2);
     };
   },
-  /** Halo, a hull in a stone ring: a bowl that sings one steady chord. The note never climbs; the ring's turning goes round your
-      head, faster with speed. Slowing time drops it an octave and leaves a clock. */
+  /** Halo, a boat under sail: air over the edge of cloth, in three breaths that swell and sink at their own pace, and the hollow pipes of
+      the crescent, which only speak with wind in them. The more of it the sail holds, the more of them. Held in a boost it is a storm
+      in the rigging, with the lowest pipe under it. */
   orrery(b) {
-    const bowl = b.gain(0, b.out),
-      upper = b.gain(1, bowl), // all but the lowest note, which a phone loses once it has dropped an octave
-      turn = b.osc('sine', 0.8),
-      notes: [OscillatorNode, number][] = [];
-    // [note, loudness, how much its place swings]
-    [
-      [293.7, 0.5, 0.7],
-      [294.9, 0.42, -0.7],
-      [440, 0.3, 0.5],
-      [441.6, 0.24, -0.5],
-      [810, 0.1, 0.9],
-      [1586, 0.045, -0.9],
-    ].forEach(([f, v, side]) => {
-      const [seat, where] = b.pan(f < 300 ? bowl : upper),
-        swell = b.gain(v, seat);
-      turn.connect(b.gain(v * 0.62 * Math.sign(side), swell.gain));
-      if (where) turn.connect(b.gain(side, where));
-      notes.push([b.osc('sine', f, swell), f]);
-    });
-    const stone = b.gain(0, b.out),
-      rub = b.gain(0.5, stone);
-    turn.connect(b.gain(0.45, rub.gain));
-    b.hiss([b.filt('bandpass', 420, 2.4, rub)]);
-    const clock = b.gain(0, b.out),
-      tick = b.gain(0, clock),
-      tock = b.gain(0, clock),
-      hand = b.osc('sawtooth', 2.6),
-      other = b.osc('sawtooth', 1.3);
-    hand.connect(b.curve(strike(42), tick.gain));
-    other.connect(b.curve(strike(84), tock.gain));
-    b.osc('triangle', 1175, tick);
-    b.osc('triangle', 1760, tock);
+    const mix = b.gain(0, b.out),
+      breaths = [320, 610, 1150].map((f, i) => {
+        const own = b.gain(0.6, mix),
+          band = b.filt('bandpass', f, 1.1 + i * 0.5, own);
+        b.osc('sine', 0.23 + i * 0.17, b.gain(0.34, own.gain));
+        b.osc('sine', 0.61 + i * 0.29, b.gain(f * 0.16, band.frequency));
+        return [band, f] as const;
+      });
+    b.hiss(breaths.map(([band]) => band));
+    // five stones of the crescent, tuned to a chord without a third
+    const pipes = [98, 147, 196, 293.7, 440].map((f, i) => {
+        const own = b.gain(0, b.out);
+        b.osc('sine', f, own);
+        b.osc('sine', f * 2.004, b.gain(0.18, own));
+        b.osc('sine', 0.17 + i * 0.11, b.gain(0.004, own.gain));
+        return own;
+      }),
+      flap = b.gain(0, b.out),
+      beat = b.gain(0, flap),
+      hand = b.osc('sawtooth', 5);
+    hand.connect(b.curve(strike(18), beat.gain));
+    b.hiss([b.filt('bandpass', 480, 0.9, beat)], b.noise, 0.8);
     return (s, up) => {
-      const low = s.hold ? 0.5 : 1;
-      for (const [o, f] of notes) b.to(o.frequency, f * low * (1 + s.wound * 0.12), 0.16);
-      b.to(turn.frequency, s.hold ? 0.55 : 0.7 + s.go * 5.2 + s.spin * 3.4 + s.rush * 2 + s.wound * 3, 0.25);
-      b.to(bowl.gain, 0.04 + s.go * 0.072 + up * 0.012 + s.hold * 0.2);
-      b.to(upper.gain, s.hold ? 3 : 1);
-      b.to(stone.gain, 0.04 + s.go * 0.3);
-      b.to(clock.gain, s.hold * 0.6, 0.05);
+      for (const [band, f] of breaths) b.to(band.frequency, f * (1 + s.go * 0.5 + s.spin * 0.35 + s.rush * 0.3 + s.wound * 0.4 + up * 0.08), 0.25);
+      b.to(mix.gain, 0.05 + s.go * 0.16 + s.spin * 0.1 + s.hold * 0.24, 0.2);
+      pipes.forEach((p, i) => b.to(p.gain, s.go * 0.016 * smooth(i * 0.2 - 0.1, i * 0.2 + 0.25, s.spin + s.hold * 0.4) + (i < 2 ? s.hold * 0.05 : 0) + s.wound * 0.008, 0.35));
+      b.to(hand.frequency, 4 + s.go * 5 + s.hold * 7, 0.3);
+      b.to(flap.gain, 0.03 + s.go * 0.08 + s.hold * 0.1, 0.2);
     };
   },
   /** Spark, a lightning rod: the warm hum of a charged coil, never quite steady. Held in a boost, the hum opens out and
