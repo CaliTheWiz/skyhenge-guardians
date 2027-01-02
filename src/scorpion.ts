@@ -13,6 +13,7 @@ import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './confi
 import { MOUTH } from './gorge';
 import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
+import { Regard } from './regard';
 import { Rubble, Venom } from './rubble';
 import { ScorpionDay } from './scorpionday';
 import { crag, shore } from './pools';
@@ -55,6 +56,11 @@ const CLAW = { tell: 0.7, hit: 0.92, stay: 3, end: 3.6, reach: 60 },
     has learned to. */
 const FEINT = 0.9,
   JAB = 0.56;
+/** How fast it comes round on its feet, in radians a second: as a rule, when it means to strike, and when it has had you behind it for `patience` seconds.
+    It strikes at nobody further round than `aim`. */
+const TURN = { slow: 0.7, keen: 1.05, whirl: 2.2, aim: 1.15, patience: 2.6 } as const;
+/** Between two blows it keeps this far from you, in metres. For a claw or the tail it runs in at you, until it is near enough or has run long enough. */
+const ROOM = { least: 84, most: 118, back: 34, rush: 68, claw: 50, stab: 80, last: 1.5 } as const;
 /** How it digs itself out, in seconds: the sand heaves, one claw comes through and then the other, it hauls itself up in three pulls, the tail whips clear, it shakes
     itself and stretches, and is done. `lies` is how deep it is before that, with nothing of it to be seen. */
 const DIG = { claws: [0.9, 1.7], hauls: [2.7, 3.5, 4.3], tail: 3.3, shake: 5.1, stretch: 5.5, end: 7.3, lies: 25 } as const;
@@ -188,6 +194,10 @@ export class Scorpion {
   private going = false;
   private burstT = 0;
   private way = 1;
+  /** Where it thinks you are, and how long it still runs in at you. */
+  private readonly regard = new Regard([0.5, 1.9], 0.35);
+  private rushT = 0;
+  private rushTo: 'claw' | 'stab' = 'claw';
   private dig = 0;
   private itch = 0;
   private readonly snapT = [1, 2.2];
@@ -476,7 +486,7 @@ export class Scorpion {
     this.move = m;
     this.mt = 0;
     this.spent = this.lost = false;
-    this.shot = 0;
+    this.shot = this.rushT = 0;
   }
   reset() {
     this.turnTo('gone');
@@ -864,7 +874,10 @@ export class Scorpion {
 
   /* ---------- the fight ---------- */
   private face(to: THREE.Vector3, quick: number, dt: number) {
-    const by = wrapAngle(Math.atan2(to.x - this.pos.x, to.z - this.pos.z) - this.yaw);
+    return this.head(Math.atan2(to.x - this.pos.x, to.z - this.pos.z), quick, dt);
+  }
+  private head(yaw: number, quick: number, dt: number) {
+    const by = wrapAngle(yaw - this.yaw);
     this.turn = damp(this.turn, clamp(by * 2.4, -quick, quick), 6, dt);
     this.yaw += this.turn * dt;
     return Math.abs(by);
@@ -984,7 +997,12 @@ export class Scorpion {
   /** Turns to you and comes on, until it is time for the next thing. */
   private walking(dt: number, game: GameManager, far: number) {
     const k = game.skiff,
-      by = this.face(k.pos, 1.05, dt);
+      you = Math.atan2(k.pos.x - this.pos.x, k.pos.z - this.pos.z),
+      by = Math.abs(wrapAngle(you - this.yaw)),
+      rush = this.rushT > 0,
+      keen = rush || (this.restT < 0.35 && by > TURN.aim * 0.7),
+      want = this.regard.look(dt, you, this.yaw, keen);
+    this.head(want, this.regard.lost > TURN.patience ? TURN.whirl : keen ? TURN.keen : TURN.slow, dt);
     // in short bursts, as they all do: a few quick steps on or to the side, and dead still to feel where you are
     if ((this.burstT -= dt) < 0) {
       this.going = !this.going;
@@ -992,23 +1010,43 @@ export class Scorpion {
       if (this.going && Math.random() < 0.4) this.way = -this.way;
     }
     const go = +this.going;
-    this.pace = damp(this.pace, go * (far > 78 ? 26 : far < 40 ? -16 : 6), 8, dt);
-    this.slip = damp(this.slip, go * this.way * 19, 8, dt);
+    this.pace = damp(this.pace, rush ? ROOM.rush * smooth(1.2, 0.5, by) : by > 1.4 ? 0 : go * (far > ROOM.most ? 26 : far < ROOM.least ? -ROOM.back : 0), 8, dt);
+    this.slip = damp(this.slip, rush ? 0 : go * this.way * 19, 8, dt);
     this.step(this.pace, dt, this.slip);
     this.guard(dt);
     this.swing(clamp(this.turn * 14, -14, 14), dt);
+    if (rush) {
+      if (k.dead) return void (this.rushT = 0);
+      if ((this.rushT -= dt) > 0 && far > ROOM[this.rushTo]) return;
+      this.rushT = 0;
+      // whoever outran its claws gets the tail instead
+      return this.begin(this.rushTo === 'claw' && far < ROOM.claw + 8 && k.pos.y - this.pos.y < 62 && by < TURN.aim ? 'claw' : 'stab', game);
+    }
     if ((this.restT -= dt) > 0 || k.dead) return;
     const goal = this.goal,
       low = k.pos.y - this.pos.y < 62,
-      near = far < 58 && low && this.last !== 'claw';
+      near = low && this.last !== 'claw' && (far < 58 || Math.random() < 0.5);
     let to: Move;
+    // it has to have you in front of it. Only its whole weight, coming down, reaches whoever is under its tail
+    if (by > TURN.aim) return goal !== 'claws' && far < 44 && low && this.last !== 'stomp' ? this.begin('stomp', game) : undefined;
+    if (far > ROOM.most + 8 && goal !== 'heart') return; // it comes nearer first
     if (goal === 'claws') {
       const spit = this.parts < 4;
-      to = near && by < 2.2 ? 'claw' : spit && this.last !== 'spray' && Math.random() < 0.45 ? 'spray' : far < 58 && low && by < 2.2 && this.last === 'stab' ? 'claw' : 'stab';
+      to = near ? 'claw' : spit && this.last !== 'spray' && Math.random() < 0.45 ? 'spray' : far < 58 && low && this.last === 'stab' ? 'claw' : 'stab';
     } else if (goal === 'sting') {
       const n = this.chain++ % 4;
       to = far < 40 && low && this.last !== 'stomp' ? 'stomp' : n === 1 ? 'charge' : n === 3 ? 'spray' : 'stab';
     } else to = far < 44 && low && this.last !== 'stomp' && Math.random() < 0.6 ? 'stomp' : 'charge';
+    if ((to === 'claw' || to === 'stab') && far > ROOM[to] + 4) {
+      this.rushTo = to;
+      this.rushT = ROOM.last;
+      this.audio.lockOn(this.pos.x, this.pos.z);
+      return;
+    }
+    this.begin(to, game);
+  }
+  private begin(to: Move, game: GameManager) {
+    const k = game.skiff;
     this.go(to);
     this.audio.lockOn(this.pos.x, this.pos.z);
     this.slip = 0;
@@ -1035,7 +1073,7 @@ export class Scorpion {
     this.lunge = t < CLAW.tell ? -7 * smooth(0, 0.5, t) : t < CLAW.stay ? 11 : 0;
     if (t < 0) return this.feint(dt, game, o, -e);
     if (t < CLAW.tell) {
-      this.face(k.pos, 1.8, dt);
+      this.face(k.pos, 1.3, dt);
       this.reach(c, _c.set(e * 36, 40, 12), _d.set(e * 0.25, 0.75, 0.6), 7, dt);
       c.open = damp(c.open, 1.25, 9, dt);
       this.lead(game, 0.24, this.aim);
@@ -1099,7 +1137,7 @@ export class Scorpion {
     const u = this.mt + FEINT,
       k = game.skiff,
       o = this.claws[this.side];
-    this.face(k.pos, 1.8, dt);
+    this.face(k.pos, 1.3, dt);
     this.reach(o, _c.set(-e * 32, 24, 22), _d.set(-e * 0.2, 0.4, 0.8), 5, dt);
     o.open = damp(o.open, 0.9, 6, dt);
     if (u < 0.42) {
@@ -1144,7 +1182,7 @@ export class Scorpion {
       v = (u % JAB) / JAB,
       was = ((u - dt) % JAB) / JAB,
       [a, b, c] = this.bend;
-    this.face(k.pos, 2, dt);
+    this.face(k.pos, 1.3, dt);
     this.guard(dt);
     if (v < 0.5) {
       const q = 1 - Math.exp(-13 * dt);
@@ -1203,7 +1241,7 @@ export class Scorpion {
     // it leans back from the blow, throws itself after it, and then hauls
     this.lunge = t < STAB.tell ? -9 * smooth(0, 0.6, t) : t < STAB.hit + 0.35 ? 13 : t < STAB.stay ? -5 + 7 * Math.sin(t * 7) : 0;
     if (t < STAB.tell) {
-      this.face(k.pos, 1.2, dt);
+      this.face(k.pos, 0.9, dt);
       this.guard(dt);
       const ease = 1 - Math.exp(-6 * dt),
         x = Math.sin(t * 34) * 1.6 * smooth(0.5, 1, t);
@@ -1287,7 +1325,7 @@ export class Scorpion {
       k = game.skiff,
       [a, b, c] = this.bend,
       ease = 1 - Math.exp(-6 * dt);
-    this.face(k.pos, 1.2, dt);
+    this.face(k.pos, 0.7, dt);
     this.guard(dt);
     this.swell = damp(this.swell, t < SPRAY.end ? smooth(0, SPRAY.tell, t) : 0, 8, dt);
     const u = clamp((t - SPRAY.tell) / (SPRAY.end - SPRAY.tell), 0, 1),
@@ -1344,7 +1382,7 @@ export class Scorpion {
     this.swing(Math.sin(t * 16) * 8, dt, 7);
     if (t < CHARGE.tell) {
       // it paws the ground, and does not take its eyes off you until the last moment
-      const quick = t < CHARGE.tell - 0.2 ? 2.6 : 0;
+      const quick = t < CHARGE.tell - 0.2 ? 2 : 0;
       this.face(k.pos, quick, dt);
       this.lean = damp(this.lean, 0.16, 6, dt);
       this.pace = -10 * smooth(0, 0.3, t) * smooth(CHARGE.tell, CHARGE.tell - 0.3, t);
@@ -1494,7 +1532,8 @@ export class Scorpion {
   }
   private rest(a: number, b: number) {
     this.go('walk');
-    this.restT = rand(a, b);
+    this.regard.set(this.yaw);
+    this.restT = rand(a, b) + 0.5;
     this.swell = 0;
   }
   /** The void lets go of it. The black shell bursts off, plate after plate, and what was in it goes up through the roof; then it lies there. And then

@@ -129,6 +129,16 @@
     there is little room, most of all over the crater (`cross` in `src/keeper.ts`).
   - `effort` says how hard it works, not how big its strokes are: uphill it never glides, and well downhill it hardly strokes.
   - `node tests/wings.mjs` films it at home and in the fight. Judge it from the film.
+- **No boss keeps its face to you all the time** (`src/regard.ts`). It looks where you are, comes round to there at a pace of its own, holds that, and only after a while looks
+  again, so there is a way round behind it and the fight is not one long stare. That goes for the Dragon, the Titan and the scorpion; a new boss should do it too.
+  The whale never faces anybody.
+  - It strikes only at somebody in front of it (`aim` in each one's `TURN`), so its back is worth reaching. After a few seconds of that it has had enough, and each
+    answers in its own way: the Dragon drops on the lava, or flies off, the Titan whips round with its cloak flying, the scorpion scuttles round. What falls from above or goes out all round still comes.
+  - In an attack the Dragon's head does the aiming and its body need not follow. Body and head look at different times (`regard`, `peer`).
+  - `npm test -- flank` flies round each of them and measures how long one is behind it.
+- **Between attacks a boss keeps its distance, and it closes that to strike** (`ROOM`, `CLOSE` in `src/keeper.ts`, `BERTH` in `src/warden.ts`). The Dragon comes up about 90 m off, sweeps in
+  for its breath, its scythe and its crescents, and backs off again. Out of breath or in the middle of an attack it hardly gives way, or a ship with a short reach would never get at it. Its flights pass
+  at 50 to 100 m, since half of its wings is 70.
 - Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
   The breath turns more slowly than any ship can fly across it.
 - **There is always room to breathe.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
