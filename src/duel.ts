@@ -124,7 +124,7 @@ export class Duel {
     this.open = this.night = this.hidden = this.held = 0;
     this.swing = null;
     for (const m of this.marks) m.alive = false;
-    for (const r of this.kraken.reaches) r.k = 0;
+    for (const r of this.kraken.reaches) r.k = r.hug = 0;
   }
   /** Ink over everything again, and for a while there is no day either. */
   private ink(dark: boolean) {
@@ -220,7 +220,10 @@ export class Duel {
       p = ship.pos,
       far = Math.hypot(p.x - k.at.x, p.z - k.at.z);
     if (!this.swing) {
-      for (const r of k.reaches) r.k = Math.max(0, r.k - dt * 1.5);
+      for (const r of k.reaches) {
+        r.k = Math.max(0, r.k - dt * 1.5);
+        r.hug = Math.max(0, r.hug - dt * 4);
+      }
       if (ship.dead || (this.wait -= dt) > 0 || far > REACH) return;
       const { blows } = TURNS[this.part],
         blow = blows[this.turn++ % blows.length];
@@ -303,6 +306,9 @@ export class Duel {
     _b.set(0, 74, 112).applyMatrix4(k.root.matrixWorld);
     _b.y = Math.max(_b.y, SEA + 26) + Math.sin(this.held * 9) * 1.6;
     s.to.lerp(_b, 1 - Math.exp(-2.6 * dt));
+    const r = k.reaches[s.arm];
+    r.hug = Math.min(1, r.hug + dt * 3.2);
+    r.way.set(-Math.sin(ship.yaw), 0, -Math.cos(ship.yaw));
     if ((this.bled -= dt) < 0) {
       this.bled = 0.75;
       this.onSqueeze(DUEL.squeeze);
@@ -328,6 +334,7 @@ export class Duel {
   private drop(dt: number) {
     for (const r of this.kraken.reaches) {
       r.k = Math.max(0, r.k - dt * 2);
+      r.hug = Math.max(0, r.hug - dt * 4);
       r.hard = false;
     }
     if (this.held) this.let(true);

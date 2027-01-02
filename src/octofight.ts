@@ -446,6 +446,8 @@ export class OctoFight {
       case 'duel':
         kraken.lids = damp(kraken.lids, duel.open > 0 ? 0.45 : 1, 4, dt);
         duel.update(dt, s, over);
+        // it has a good look at whoever it has got, and is looked at
+        if (duel.held) this.watch(dt, _a.set(0, 62, 60).applyMatrix4(kraken.root.matrixWorld), 2.2);
         this.shove();
         break;
       case 'thaw':
@@ -679,7 +681,7 @@ export class OctoFight {
   }
   /** What tells somebody who is stuck what to do. */
   get hint() {
-    if (this.duel.held > 1.2) return 'Roll to break free';
+    if (this.duel.held > 1.2) return `${this.game.skiff.st.trickName} to break free`;
     return '';
   }
 }

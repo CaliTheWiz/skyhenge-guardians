@@ -146,8 +146,8 @@ export class Kraken implements Hard {
   readonly mine = new Float32Array(ARMS);
   /** Ink on it, how far it looks like the ice, its rings, and the sun on it. */
   readonly skin = new THREE.Vector4();
-  /** What an arm is reaching for, in the world, how much of it does, how high it goes over on the way, and whether it strikes just now. */
-  readonly reaches = Array.from({ length: ARMS }, () => ({ k: 0, to: V(), over: 60, hard: false }));
+  /** What an arm is reaching for, in the world, how much of it does, how high it goes over on the way, whether it strikes just now, and how far its end is wound round that, along `way`. */
+  readonly reaches = Array.from({ length: ARMS }, () => ({ k: 0, to: V(), over: 60, hard: false, hug: 0, way: V(0, 0, -1) }));
   mild = false;
   private count(n: number) {
     this.arms.instanceCount = n;
@@ -247,7 +247,7 @@ export class Kraken implements Hard {
     this.grasp.add(arms);
     // suckers, in two rows, smaller and smaller
     const cup = new THREE.InstancedBufferGeometry(),
-      lathe = new THREE.LatheGeometry([[0.2, 0.02], [0.55, 0.06], [0.8, 0.42], [1, 0.46], [1.06, 0.1], [0.9, -0.3]].map(([x, y]) => new THREE.Vector2(x, y)), 10),
+      lathe = new THREE.LatheGeometry([[0, 0.2], [0.5, 0.2], [0.76, 0.46], [0.98, 0.5], [1.06, 0.14], [0.9, -0.3]].map(([x, y]) => new THREE.Vector2(x, y)), 14),
       on: number[] = [];
     cup.setAttribute('position', lathe.attributes.position);
     cup.setAttribute('normal', lathe.attributes.normal);
@@ -362,7 +362,7 @@ export class Kraken implements Hard {
     this.mine.fill(0);
     this.skin.set(0, 0, 0, 0);
     for (const r of this.reaches) {
-      r.k = 0;
+      r.k = r.hug = 0;
       r.hard = false;
     }
   }
@@ -490,6 +490,34 @@ export class Kraken implements Hard {
       _d.set(data[n] - data[n - 4], data[n + 1] - data[n - 3], data[n + 2] - data[n - 2]).cross(_b).normalize();
       if (_d.y > 0) _d.negate();
       for (let j = 0; j < 3; j++) data[h + j] = lerp(data[h + j], _d.getComponent(j), e);
+    }
+    if (this.reaches[a].hug > 0) this.wind(a, smooth(0, 1, this.reaches[a].hug) * e);
+  }
+  /** Its end round what it has got, suckers in: one turn and a half, drawn out a little along the way that looks, so that nothing of it is in front of that. */
+  private wind(a: number, e: number) {
+    const { to, way } = this.reaches[a],
+      { data } = this,
+      o = a * BONES * 4,
+      turn = TAU * 1.5;
+    this.root.worldToLocal(_q.copy(to));
+    _way.copy(way).transformDirection(_m.copy(this.root.matrixWorld).invert());
+    // it comes from where it grows, and is round that side first
+    _n.set(data[o], data[o + 1] + 150, data[o + 2]).sub(_q).addScaledVector(_way, -_n.dot(_way)).normalize();
+    _t.crossVectors(_way, _n);
+    for (let i = HUG - 3; i < BONES; i++) {
+      const n = o + i * 4,
+        h = n + ARMS * BONES * 4,
+        u = (i - HUG) / (BONES - 1 - HUG),
+        ang = Math.max(0, u) * turn,
+        c = Math.cos(ang),
+        s = Math.sin(ang),
+        R = 15 - 5.5 * Math.max(0, u) + (u < 0 ? 34 * u * u * 9 : 0),
+        k = e * smooth(HUG - 4, HUG, i);
+      for (const [j, q] of (['x', 'y', 'z'] as const).entries()) {
+        const out = _n[q] * c + _t[q] * s;
+        data[n + j] = lerp(data[n + j], _q[q] + out * R + _way[q] * (-4 + 15 * Math.max(0, u)), k);
+        data[h + j] = lerp(data[h + j], -out, k);
+      }
     }
   }
   /** Where one of its bones is, in the world. */
@@ -641,7 +669,12 @@ export class Kraken implements Hard {
     gl.setRenderTarget(was);
   }
 }
+/** From which bone on an arm winds round what it has got. */
+const HUG = 12;
 const _c1 = V(),
+  _way = V(),
+  _n = V(),
+  _t = V(),
   _c2 = V(),
   _w = new THREE.Quaternion(),
   _in = V(),
